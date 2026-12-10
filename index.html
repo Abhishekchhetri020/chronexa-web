@@ -21,6 +21,16 @@
 <meta name="twitter:description" content="Build clash-free school timetables, plan daily substitutions, and print clean reports — privately in your browser.">
 <meta name="twitter:image" content="https://abhishekchhetri020.github.io/chronexa-web/assets/icon-512.png">
 
+<!-- Fonts: preconnect, then load without blocking first paint (display=swap
+     shows system fonts until they arrive). Kept as three requests on purpose:
+     one malformed family 400s a combined URL (see css/design-v3.css). -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,800&amp;display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&amp;display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&amp;display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,800&amp;display=swap"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&amp;display=swap"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&amp;display=swap"></noscript>
+
 <!-- PWA: installable + offline-capable. Solver runs on the user's CPU via Web Workers. -->
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0d4f54">
