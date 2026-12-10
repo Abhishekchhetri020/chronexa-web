@@ -17,7 +17,8 @@ import { CpModel, CpSolver, CpSolverSolutionCallback, LinearExpr } from './dist/
 // school-data parsing (time-off masks, windows, tags, caps, homerooms…).
 // The extended soft-constraint section reuses it so the two backends can
 // never drift on data interpretation.
-import { __test_internals as __jsInternals } from '../csp_solver.js';
+import { __test_internals as __jsInternals, lessonConditionalPeriods, nonTeacherTimeOffFailure } from '../csp_solver.js';
+import { conditionalPeriods, unavailableInBlock } from '../time_off.js';
 import { orderedSubjects } from '../relation_enforcer.js';
 const jsBuildModel = __jsInternals.buildModel;
 
@@ -179,6 +180,7 @@ export async function buildAndSolve(school, options = {}) {
   const m = new CpModel();
   const tIdxOf = new Map((jm.teacherIds || []).map((id, i) => [id, i]));
   const subjIdx = new Map((jm.subjectIds || []).map((id, i) => [id, i]));
+  const rIdxOf = new Map(jm.roomIds.map((id, i) => [id, i]));
   const lockedDaysSet = new Set(school.lockedDays || school.blockedDays || []);
 
   const validStarts = (card) => {
@@ -216,25 +218,10 @@ export async function buildAndSolve(school, options = {}) {
       }
       if (!validBlock) continue;
 
-      if (jm.teacherAvailabilityMask) {
-        let conflict = false;
-        for (const t of card.teachers) {
-          const ti = tIdxOf.get(t);
-          if (ti != null) {
-            const mask = jm.teacherAvailabilityMask[ti * ndays + d];
-            const p0 = pidx.get(p);
-            for (let off = 0; off < card.length; off++) {
-              const bit = (1 << ((p0 != null ? p0 : (p - 1)) + off)) >>> 0;
-              if ((mask & bit) === 0) {
-                conflict = true;
-                break;
-              }
-            }
-          }
-          if (conflict) break;
-        }
-        if (conflict) continue;
-      }
+      if (card.teachers.some(id => unavailableInBlock(
+        jm.teacherAvailabilityMask[tIdxOf.get(id) * ndays + d], p - 1, card.length))) continue;
+      if (jm.hasNonTeacherTimeOff && card.lesson_idx != null &&
+          nonTeacherTimeOffFailure(jm, card.lesson_idx, -1, d, p - 1, card.length) !== null) continue;
 
       out.push([d, p]);
     }
@@ -261,6 +248,9 @@ export async function buildAndSolve(school, options = {}) {
         const rs = [];
         for (const r of card.rooms) {
           const v = m.newBoolVar(`y_${ci}_${slotIndex.get(s.join(','))}_${r}`);
+          const roomIdx = rIdxOf.get(r);
+          if (roomIdx != null && unavailableInBlock(
+            jm.roomTimeOff.available[roomIdx * ndays + s[0]], s[1] - 1, card.length)) m.addEquality(v, 0);
           yroom.set(`${ci}|${s.join(',')}|${r}`, v);
           rs.push(v);
         }
@@ -1088,19 +1078,21 @@ export async function buildAndSolve(school, options = {}) {
         }
       }
 
-      // ---- 9. teacher conditional time-off ('?' slots) ---------------------
-      if (jm.teacherConditionalMask) {
-        for (const t of teacherIdsInUse) {
-          const ti = tIdxOf.get(t);
-          if (ti == null) continue;
-          for (const d of days) {
-            const mask = jm.teacherConditionalMask[ti * days.length + d];
-            if (!mask) continue;
-            for (const P of periods) {
-              const pos = bellPosOf.get(P);
-              if (pos == null || ((mask >>> pos) & 1) !== 1) continue;
-              const vs = tVars(t, d, P);
-              if (vs) for (const v of vs) softTerms.push([W.conditional, v]);
+      // Conditional periods for all participating entities and the chosen room.
+      if (jm.scorerFlags.conditional) {
+        for (let ci = 0; ci < cards.length; ci++) {
+          const card = cards[ci];
+          if (card.lesson_idx == null) continue;
+          for (const [skey, avar] of assign[ci]) {
+            const [day, period] = skey.split(',').map(Number);
+            const count = lessonConditionalPeriods(jm, card.lesson_idx, -1, day, period - 1, card.length);
+            if (count) softTerms.push([W.conditional * count, avar]);
+            for (const room of card.rooms) {
+              const roomIdx = rIdxOf.get(room);
+              const yvar = yroom.get(`${ci}|${skey}|${room}`);
+              if (roomIdx == null || !yvar) continue;
+              const countInRoom = conditionalPeriods(jm.roomTimeOff.conditional[roomIdx * ndays + day], period - 1, card.length);
+              if (countInRoom) softTerms.push([W.conditional * countInRoom, yvar]);
             }
           }
         }
