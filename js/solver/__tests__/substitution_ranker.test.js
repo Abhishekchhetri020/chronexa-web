@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from "vitest";
 import "../../ui/substitution/candidate_ranker.js";
+import "../../ui/substitution/planner_model.js";
 
 const card = (tid, period, extra = {}) => ({ lessonId: "L" + tid + period, day: 0, period, classIds: ["c1"], subjectId: "s1", teacherIds: [tid], ...extra });
 
@@ -43,5 +44,16 @@ describe("substitute ranking (aSc criteria)", () => {
     const r = rank(school({ history }));
     expect(r.chosen.teacherId).toBe("a");
     expect(r.allCandidates.find((c) => c.teacherId === "b").reasons).toContain("5 subs in last 30 days");
+  });
+});
+
+describe("school-saved weights reach the class-wise/teacher-wise/memo ranking", () => {
+  it("uses saved weights when present and the original numbers otherwise", () => {
+    const base = rank(school());
+    const bBase = base.allCandidates.find((c) => c.teacherId === "b").score;
+    const s = school();
+    s.substitutionWeights = { classTeacherBonus: 500 };
+    const bSaved = rank(s).allCandidates.find((c) => c.teacherId === "b").score;
+    expect(bSaved - bBase).toBe(500 - 10);
   });
 });

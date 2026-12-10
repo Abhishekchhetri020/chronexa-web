@@ -59,6 +59,16 @@ import "./main.js";
     if (!school || !school._idx) return [];
     if (date === undefined) date = window.APP && window.APP.substitution && window.APP.substitution.date;
     const recent = recentLoad(school, date);
+    // A school that saved its own weights (Weights view) gets them here too, so
+    // the class-wise, teacher-wise and memo views rank like the planner. Without
+    // saved weights this keeps its original numbers.
+    const saved = school.substitutionWeights && window.SmartPlanner
+      ? { keys: school.substitutionWeights, P: window.SmartPlanner.policyFor(school) } : null;
+    const w = (key, legacy) => (saved && saved.keys[key] !== undefined ? saved.P[key] : legacy);
+    const W = {
+      subject: w("sameSubjectBonus", 100), cls: w("sameClassBonus", 30), ct: w("classTeacherBonus", 10),
+      recent: w("recentAssignmentPenalty", 3), today: w("todayAssignmentPenalty", 5), adjacent: w("adjacentLessonBonus", 5),
+    };
     const classTeacherOf = Object.create(null);
     for (const c of school.classes || []) if (c._teacherId) classTeacherOf[c.id] = c._teacherId;
     const absentSet = new Set(absentIds);
@@ -130,28 +140,28 @@ import "./main.js";
         const reasons = [];
 
         if (slot.subjectId && subjectsByTeacher[t.id].has(slot.subjectId)) {
-          score += 100;
+          score += W.subject;
           reasons.push("same subject");
         }
         if (slot.classId && classesByTeacher[t.id].has(slot.classId)) {
-          score += 30;
+          score += W.cls;
           reasons.push("teaches this class");
         }
         if (slot.classId && classTeacherOf[slot.classId] === t.id) {
-          score += 10;
+          score += W.ct;
           reasons.push("class teacher");
         }
         if (recent[t.id]) {
-          score -= 3 * recent[t.id];
+          score -= W.recent * recent[t.id];
           reasons.push(`${recent[t.id]} sub${recent[t.id] === 1 ? "" : "s"} in last 30 days`);
         }
         const already = subsToday[t.id] || 0;
         if (already > 0) {
-          score -= 5 * already;
+          score -= W.today * already;
           reasons.push(`${already} sub${already === 1 ? "" : "s"} today`);
         }
         if (!busyByTeacher[t.id].has(slot.period + 1)) {
-          score += 5;
+          score += W.adjacent;
           reasons.push("free next period");
         }
 

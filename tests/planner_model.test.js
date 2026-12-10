@@ -11,7 +11,7 @@ import { describe, it, expect } from "vitest";
 import {
   POLICY, STATUS, isFilled, rankCandidates, rankCandidatesForGroup,
   optimisePeriod, buildSmartPlan, hungarianMax, eligibleActingCTs, planCounts,
-  classTeacherMap, motherTeacherMap, recentLoad, __testHooks,
+  classTeacherMap, motherTeacherMap, recentLoad, __testHooks, policyFor, WEIGHT_FIELDS,
 } from "../js/ui/substitution/planner_model.js";
 
 const { prospectiveStreak } = __testHooks;
@@ -304,5 +304,56 @@ describe("buildSmartPlan", () => {
     expect(classTeacherMap(school)["c-a"]).toBe("t1");
     expect(result.plan.actingCT["c-a"]).toBe("t7");
     expect(result.actingAssignments.length).toBe(1);
+  });
+});
+
+describe("time-off and school weights (aSc parity)", () => {
+  it("never offers a teacher marked unavailable in that period, in either stored shape", () => {
+    const grid = Array.from({ length: 5 }, () => Array(8).fill(0));
+    grid[0][0] = 2; // Monday P1 unavailable
+    const school = index(makeSchool());
+    school.teachers.find((t) => t.id === "t2").timeOff = grid;
+    school.teachers.find((t) => t.id === "t5").timeOff = { "0_1": "unavailable" };
+    const plan = makePlan(school);
+    const p1 = plan.slots.find((s) => s.period === 1);
+    const p2 = plan.slots.find((s) => s.period === 2);
+    const ranked1 = byId(rankCandidates(school, plan, p1));
+    expect(ranked1.t2).toBeUndefined();
+    expect(ranked1.t5).toBeUndefined();
+    const ranked2 = byId(rankCandidates(school, plan, p2));
+    expect(ranked2.t2).toBeDefined(); // only P1 was blocked
+    expect(ranked2.t5).toBeDefined();
+  });
+
+  it("uses the school's saved weights and ignores bad values", () => {
+    const school = index(makeSchool({ substitutionWeights: { sameSubjectBonus: 7, sameClassBonus: -50, bogus: 999, continuityBonus: "x" } }));
+    const policy = policyFor(school);
+    expect(policy.sameSubjectBonus).toBe(7);
+    expect(policy.sameClassBonus).toBe(POLICY.sameClassBonus);
+    expect(policy.continuityBonus).toBe(POLICY.continuityBonus);
+    expect(policy.bogus).toBeUndefined();
+    const plan = makePlan(school);
+    const p2 = plan.slots.find((s) => s.period === 2);
+    const t2 = byId(rankCandidates(school, plan, p2)).t2;
+    const subj = t2.breakdown.find((b) => /teaches Maths/.test(b.label));
+    expect(subj.points).toBe(7);
+  });
+
+  it("falls back to the defaults when nothing is saved, and every weight has a label", () => {
+    expect(policyFor(index(makeSchool()))).toBe(POLICY);
+    for (const [key, label] of WEIGHT_FIELDS) {
+      expect(typeof POLICY[key]).toBe("number");
+      expect(label.length).toBeGreaterThan(3);
+    }
+  });
+
+  it("auto-fill never assigns a teacher who is on time-off", () => {
+    const school = index(makeSchool());
+    // Block every candidate except t5 for Monday P2.
+    for (const t of school.teachers) if (t.id !== "t5") t.timeOff = { "0_2": "unavailable" };
+    const plan = makePlan(school);
+    const res = buildSmartPlan(school, plan);
+    const p2 = (res.plan || res).slots.find((s) => s.period === 2);
+    if (p2.substituteTeacherId) expect(p2.substituteTeacherId).toBe("t5");
   });
 });
