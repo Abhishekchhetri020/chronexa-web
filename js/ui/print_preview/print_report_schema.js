@@ -131,6 +131,9 @@ import "../state.js";
       extraCols: opts.extraCols || [],
       extraRows: opts.extraRows || [],
 
+      // Include scheduled supervision in the timetable itself.
+      printsubstduty: opts.printsubstduty === true,
+
       // Page setup (Phase 5)
       pageSetup: {
         orientation: "landscape",
