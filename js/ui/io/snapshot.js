@@ -115,6 +115,7 @@ import "../ribbon/topbar.js";
         if (school.cards) fresh.cards = school.cards;
         if (school.absences) fresh.absences = school.absences;
         if (school.substitutions) fresh.substitutions = school.substitutions;
+        if (school.substitutionWeights) fresh.substitutionWeights = school.substitutionWeights;
         if (school.relations) fresh.relations = school.relations;
         APP.io.applySchool(fresh);
       } else {
@@ -261,6 +262,7 @@ import "../ribbon/topbar.js";
       if (data.cards) target.cards = data.cards;
       if (data.absences) target.absences = data.absences;
       if (data.substitutions) target.substitutions = data.substitutions;
+      if (data.substitutionWeights) target.substitutionWeights = data.substitutionWeights;
       if (data.relations) target.relations = data.relations;
       if (data.customFields) target.customFields = data.customFields;
       ["teachers", "classes", "subjects", "classrooms", "students"].forEach(ent => {

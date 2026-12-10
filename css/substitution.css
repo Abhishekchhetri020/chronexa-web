@@ -372,3 +372,47 @@
 .chrx-sub-tr.is-tier-none .chrx-sub-subcell{border-left:3px solid #ef4444}
 .chrx-sub-cand__why{font-size:11px;color:#64748b;grid-column:1/-1}
 .chrx-sub-table td .chrx-sub-btn{white-space:nowrap}
+
+/* ---------------- phone width + dark dropdowns (aSc parity pass) ----------------
+   The four tabs used to clip "4. Print memo" off a 390px screen; they now
+   scroll sideways inside the header. Native <select>s ignored the dark theme
+   and rendered pale text on white. */
+.chrx-sub-head .chrx-sub-tabs {
+  flex: 1 1 auto; min-width: 0;
+  overflow-x: auto; scrollbar-width: none;
+}
+.chrx-sub-head .chrx-sub-tabs::-webkit-scrollbar { display: none; }
+.chrx-sub-tab { white-space: nowrap; flex: 0 0 auto; }
+@media (max-width: 560px) {
+  .chrx-sub-head { flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
+  .chrx-sub-head h2 { flex: 1 1 auto; }
+  .chrx-sub-head .chrx-sub-tabs { order: 3; flex-basis: 100%; }
+}
+:root[data-theme="dark"] .chrx-sub-dialog select {
+  background: var(--chrx-bg-input);
+  color: var(--chrx-fg);
+  border-color: var(--chrx-line);
+  color-scheme: dark;
+}
+
+/* ---------------- substitution weights (EduPage "criteria") ---------------- */
+.chrx-sub-weights-btn {
+  background: transparent; border: 1px solid var(--chrx-line);
+  padding: 4px 10px; border-radius: 6px; cursor: pointer;
+  font-size: var(--chrx-font-small); color: var(--chrx-fg-secondary);
+  white-space: nowrap;
+}
+.chrx-sub-weights-btn:hover { background: var(--chrx-line-soft); color: var(--chrx-fg); }
+.chrx-sub-weights { display: grid; gap: 6px; max-width: 560px; }
+.chrx-sub-weights__row {
+  display: grid; grid-template-columns: 1fr 88px; align-items: center; gap: 12px;
+  padding: 6px 0; border-bottom: 1px solid var(--chrx-line-soft);
+}
+.chrx-sub-weights__row small { display: block; color: var(--chrx-fg-secondary); }
+.chrx-sub-weights__row input {
+  width: 100%; padding: 4px 6px; border-radius: 6px;
+  border: 1px solid var(--chrx-line); background: var(--chrx-bg-input, #fff); color: var(--chrx-fg);
+  font: inherit; text-align: right;
+}
+.chrx-sub-weights__row input.is-changed { border-color: var(--chrx-accent, #007AFF); }
+.chrx-sub-weights__actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }

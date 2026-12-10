@@ -50,6 +50,53 @@ export const POLICY = Object.freeze({
   coverageBonus: 100000,        // covering one more slot beats any score
 });
 
+/** What each weight means, in the words the Weights dialog shows (EduPage's
+ *  "Substitution criteria" table, plus the school's own protections). */
+export const WEIGHT_FIELDS = Object.freeze([
+  ["dutyPoolBonus", "On duty that day", "bonus"],
+  ["coTeacherBonus", "Co-teaches this class this period", "bonus"],
+  ["sameSubjectBonus", "Teaches the same subject", "bonus"],
+  ["sameClassBonus", "Teaches this class", "bonus"],
+  ["classTeacherBonus", "Is the class teacher", "bonus"],
+  ["continuityBonus", "Covered this class the period before", "bonus"],
+  ["adjacentLessonBonus", "Has a lesson right before or after", "bonus"],
+  ["mergedClassBonus", "Can take merged classes together", "bonus"],
+  ["todayAssignmentPenalty", "Per substitution already today", "penalty"],
+  ["recentAssignmentPenalty", "Per substitution in the last 7 days (equable)", "penalty"],
+  ["preferredDailyMaximum", "Preferred substitutions per day", "limit"],
+  ["overDailyMaximumPenalty", "Penalty per substitution above that", "penalty"],
+  ["preferredConsecutiveMaximum", "Preferred consecutive periods", "limit"],
+  ["overConsecutivePenalty", "Penalty per period above that", "penalty"],
+  ["motherTeacherPenalty", "Early-years class teacher protection", "penalty"],
+  ["swapRequiredPenalty", "Needs a swap", "penalty"],
+  ["minimumScore", "Lowest score auto-fill will accept", "limit"],
+]);
+
+/** The policy for this school: the defaults above with any weights the school
+ *  saved (school.substitutionWeights) laid over them. Only finite, non-negative
+ *  numbers for known keys are taken, so a bad saved value can never break
+ *  ranking. */
+export function policyFor(school) {
+  const saved = school && school.substitutionWeights;
+  if (!saved || typeof saved !== "object") return POLICY;
+  const out = { ...POLICY };
+  for (const [key] of WEIGHT_FIELDS) {
+    const v = saved[key];
+    if (typeof v === "number" && Number.isFinite(v) && v >= 0) out[key] = v;
+  }
+  return Object.freeze(out);
+}
+
+/** True when the teacher marked (day, period) unavailable in their time-off
+ *  grid. Both stored shapes: [day][period-1] === 2, or "day_period" keys. */
+export function teacherOffAt(teacher, day, period) {
+  const off = teacher && teacher.timeOff;
+  if (!off) return false;
+  if (Array.isArray(off)) return ((off[day] && off[day][period - 1]) | 0) === 2;
+  const v = off[`${day}_${period}`];
+  return v === "unavailable" || v === "blocked" || v === 2;
+}
+
 export const STATUS = Object.freeze({
   PENDING: "PENDING",
   FILLED: "FILLED",
@@ -328,6 +375,7 @@ export function rankCandidates(school, plan, slot, opts = {}) {
   const recent = opts.recent || recentLoad(school, plan.date);
   const lastBy = opts.lastBy || lastAssigned(school);
   const taught = opts.taught || teacherSubjectClassSets(school, rows);
+  const P = opts.policy || policyFor(school);
   const out = [];
 
   for (const t of school.teachers || []) {
@@ -342,6 +390,7 @@ export function rankCandidates(school, plan, slot, opts = {}) {
     if (busySet.has(+slot.period) && !isCo) continue;     // teaching this period
     if (already && !opts.allowSwap) continue;             // already covering this period
     if (opts.forAuto && isMother) continue;
+    if (teacherOffAt(t, ctx.day, +slot.period)) continue;  // marked unavailable
 
     let score = 0;
     const why = [];
@@ -354,35 +403,35 @@ export function rankCandidates(school, plan, slot, opts = {}) {
       else if (points < 0) warnings.push(`${label} (${points})`);
     };
 
-    if (ctx.dutyPool.has(tid)) add(POLICY.dutyPoolBonus, "on duty");
-    if (isCo) add(POLICY.coTeacherBonus, "co-teaches this class");
+    if (ctx.dutyPool.has(tid)) add(P.dutyPoolBonus, "on duty");
+    if (isCo) add(P.coTeacherBonus, "co-teaches this class");
     if (slot.subjectId && taught.subjects[tid] && taught.subjects[tid].has(slot.subjectId)) {
-      add(POLICY.sameSubjectBonus, `teaches ${slot.subject || "this subject"}`);
+      add(P.sameSubjectBonus, `teaches ${slot.subject || "this subject"}`);
     }
     if (slot.classId && taught.classes[tid] && taught.classes[tid].has(slot.classId)) {
-      add(POLICY.sameClassBonus, `teaches ${slot.classSection || "this class"}`);
+      add(P.sameClassBonus, `teaches ${slot.classSection || "this class"}`);
     }
-    if (tid === ctx.ctTeacher && ctx.ctLoad >= 4) add(POLICY.classTeacherBonus, "class teacher");
-    if (ctx.continuity === tid) add(POLICY.continuityBonus, "covered previous period");
+    if (tid === ctx.ctTeacher && ctx.ctLoad >= 4) add(P.classTeacherBonus, "class teacher");
+    if (ctx.continuity === tid) add(P.continuityBonus, "covered previous period");
 
     // Teaching on exactly one side of this period — a free middle reads better
     // than a gap in the middle of a busy day.
     const adjacent = busySet.has(+slot.period - 1) !== busySet.has(+slot.period + 1);
-    if (adjacent) add(POLICY.adjacentLessonBonus, "adjacent lesson");
+    if (adjacent) add(P.adjacentLessonBonus, "adjacent lesson");
 
     const todayN = ctx.todayExtras[tid] || 0;
     const weekN = recent[tid] || 0;
-    if (todayN) add(-todayN * POLICY.todayAssignmentPenalty, `${todayN} already today`);
-    if (weekN) add(-weekN * POLICY.recentAssignmentPenalty, `${weekN} in the last 7 days`);
-    if (todayN >= POLICY.preferredDailyMaximum) {
-      add(-(todayN - POLICY.preferredDailyMaximum + 1) * POLICY.overDailyMaximumPenalty, "above preferred daily load");
+    if (todayN) add(-todayN * P.todayAssignmentPenalty, `${todayN} already today`);
+    if (weekN) add(-weekN * P.recentAssignmentPenalty, `${weekN} in the last 7 days`);
+    if (todayN >= P.preferredDailyMaximum) {
+      add(-(todayN - P.preferredDailyMaximum + 1) * P.overDailyMaximumPenalty, "above preferred daily load");
     }
     const streak = prospectiveStreak(school, plan, slot, tid, rows);
-    if (streak > POLICY.preferredConsecutiveMaximum) {
-      add(-(streak - POLICY.preferredConsecutiveMaximum) * POLICY.overConsecutivePenalty, `${streak} consecutive periods`);
+    if (streak > P.preferredConsecutiveMaximum) {
+      add(-(streak - P.preferredConsecutiveMaximum) * P.overConsecutivePenalty, `${streak} consecutive periods`);
     }
-    if (isMother) add(-POLICY.motherTeacherPenalty, "early-years class teacher protected");
-    if (already) add(-POLICY.swapRequiredPenalty, "swap required");
+    if (isMother) add(-P.motherTeacherPenalty, "early-years class teacher protected");
+    if (already) add(-P.swapRequiredPenalty, "swap required");
 
     const teacher = t;
     out.push({
@@ -412,6 +461,7 @@ export function rankCandidates(school, plan, slot, opts = {}) {
 /** Rank candidates for a group of slots that must share ONE substitute (merged
  *  classes). A candidate must be eligible for every slot in the group. */
 export function rankCandidatesForGroup(school, plan, members, opts = {}) {
+  const P = policyFor(school);
   const lists = members.map((slot) => {
     const byId = Object.create(null);
     for (const c of rankCandidates(school, plan, slot, { ...opts, allowSwap: false, forAuto: true })) {
@@ -425,8 +475,8 @@ export function rankCandidatesForGroup(school, plan, members, opts = {}) {
     const matches = lists.map((m) => m[t.id]);
     if (matches.some((x) => !x)) continue;
     let score = Math.round(matches.reduce((sum, c) => sum + c.score, 0) / matches.length);
-    if (members.length > 1) score += POLICY.mergedClassBonus;
-    if (score < POLICY.minimumScore) continue;
+    if (members.length > 1) score += P.mergedClassBonus;
+    if (score < P.minimumScore) continue;
     const why = [];
     const warnings = [];
     for (const c of matches) {
@@ -519,6 +569,7 @@ export function pendingGroups(plan, period) {
  * left over get a null candidate so the UI can name them as gaps.
  */
 export function optimisePeriod(school, plan, period, opts = {}) {
+  const P = policyFor(school);
   const groups = pendingGroups(plan, period);
   if (!groups.length) return [];
   const rankings = groups.map((members) =>
@@ -532,7 +583,7 @@ export function optimisePeriod(school, plan, period, opts = {}) {
     const byId = Object.create(null);
     for (const c of list) byId[c.teacherId] = c;
     return names
-      .map((id) => (byId[id] ? POLICY.coverageBonus * 1 + byId[id].score : IMPOSSIBLE))
+      .map((id) => (byId[id] ? P.coverageBonus * 1 + byId[id].score : IMPOSSIBLE))
       .concat(new Array(groups.length).fill(0));   // dummy columns: leave empty
   });
   const picked = hungarianMax(matrix);
@@ -605,6 +656,7 @@ export function eligibleActingCTs(school, plan, classId) {
  * applied and the caller can undo by keeping the old plan object.
  */
 export function buildSmartPlan(school, plan) {
+  const P = policyFor(school);
   const next = structuredClonePlan(plan);
   const recent = recentLoad(school, next.date);
   const lastBy = lastAssigned(school);
@@ -657,7 +709,7 @@ export function buildSmartPlan(school, plan) {
     const results = optimisePeriod(school, view, period, opts);
     for (const r of results) {
       if (!r.candidate) {
-        gaps.push({ members: r.members, reason: `no safe match reached score ${POLICY.minimumScore}` });
+        gaps.push({ members: r.members, reason: `no safe match reached score ${P.minimumScore}` });
         continue;
       }
       const reason = r.candidate.why.slice(0, 3).join(" · ") || "best eligible workload balance";
@@ -732,7 +784,7 @@ export function teacherLoad(school, plan) {
 export const __testHooks = { prospectiveStreak };
 
 export const SmartPlanner = {
-  POLICY, STATUS, isFilled, slotKey,
+  POLICY, WEIGHT_FIELDS, policyFor, teacherOffAt, STATUS, isFilled, slotKey,
   timetableRows, teacherSubjectClassSets,
   absentIdsOf, classTeacherMap, motherTeacherMap, recentLoad, lastAssigned,
   buildSlotContext, prospectiveStreak, rankCandidates, rankCandidatesForGroup,

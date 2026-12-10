@@ -126,12 +126,77 @@ import "./planner_model.js";
         el("button", { class: "chrx-sub-tab", "data-tab": "print",
           onclick: () => renderTab("print") }, "4. Print memo"),
       ),
+      el("button", { type: "button", class: "chrx-sub-weights-btn", id: "chrx-sub-weights-open",
+        title: "How substitutes are ranked", onclick: () => renderWeights() }, "Weights"),
       el("button", { class: "chrx-sub-x", "aria-label": "Close", onclick: close }, "×"),
     ));
 
     panel.appendChild(el("section", { class: "chrx-sub-body", id: "chrx-sub-body" }));
     root.appendChild(panel);
     return root;
+  }
+
+  /**
+   * Substitution weights — EduPage's "substitution criteria" table. Every
+   * number the ranker uses is shown with its meaning and can be changed for
+   * this school; only values that differ from the defaults are saved
+   * (school.substitutionWeights), so a later default change still reaches
+   * schools that never touched it. Saved through APP.mutate, so it can be undone.
+   */
+  function renderWeights() {
+    const planner = window.SmartPlanner;
+    const body = host && host.querySelector("#chrx-sub-body");
+    if (!planner || !body) return;
+    host.querySelectorAll(".chrx-sub-tab").forEach((b) => b.classList.remove("is-active"));
+    const P = planner.policyFor(APP.school);
+    const D = planner.POLICY;
+    const kindText = { bonus: "added to the score", penalty: "taken off the score", limit: "limit" };
+    body.innerHTML = "";
+    const form = el("form", { class: "chrx-sub-weights", id: "chrx-sub-weights", novalidate: "",
+      onsubmit: (e) => { e.preventDefault(); save(); } });
+    form.appendChild(el("p", { class: "chrx-sub-hint" },
+      "How substitutes are ranked. Higher bonuses make a reason count more; higher penalties make it count against. Changes apply to the next ranking or auto-fill."));
+    for (const [key, label, kind] of planner.WEIGHT_FIELDS) {
+      const input = el("input", { type: "number", min: "0", step: "1", inputmode: "numeric",
+        name: key, value: String(P[key]), "data-default": String(D[key]), "aria-label": label });
+      const mark = () => input.classList.toggle("is-changed", input.value !== String(D[key]));
+      input.addEventListener("input", mark);
+      mark();
+      form.appendChild(el("label", { class: "chrx-sub-weights__row" },
+        el("span", null, label, el("small", null, kindText[kind] + " · default " + D[key])), input));
+    }
+    const status = el("p", { class: "chrx-sub-hint", id: "chrx-sub-weights-status", role: "status" });
+    form.appendChild(el("div", { class: "chrx-sub-weights__actions" },
+      el("button", { type: "submit", class: "chrx-sub-btn chrx-sub-btn--primary", id: "chrx-sub-weights-save" }, "Save weights"),
+      el("button", { type: "button", class: "chrx-sub-btn", id: "chrx-sub-weights-reset", onclick: () => {
+        form.querySelectorAll("input[name]").forEach((i) => { i.value = i.dataset.default; i.dispatchEvent(new Event("input")); });
+        status.textContent = "Defaults restored here. Press Save weights to keep them.";
+      } }, "Reset to defaults"),
+      el("button", { type: "button", class: "chrx-sub-btn", onclick: () => renderTab("absence") }, "Back"),
+    ));
+    form.appendChild(status);
+    body.appendChild(form);
+
+    function save() {
+      const out = {};
+      let bad = null;
+      form.querySelectorAll("input[name]").forEach((i) => {
+        const v = Number(i.value);
+        if (i.value === "" || !Number.isFinite(v) || v < 0) { bad = bad || i; return; }
+        if (v !== D[i.name]) out[i.name] = v;
+      });
+      if (bad) {
+        status.textContent = "Each weight must be a number of 0 or more.";
+        bad.focus();
+        return;
+      }
+      mutateCompat("Change substitution weights", (school) => {
+        if (Object.keys(out).length) school.substitutionWeights = out;
+        else delete school.substitutionWeights;
+      });
+      const n = Object.keys(out).length;
+      status.textContent = n ? `Saved. ${n} weight${n === 1 ? " differs" : "s differ"} from the defaults.` : "Saved. Using the default weights.";
+    }
   }
 
   function renderTab(tab) {
@@ -813,7 +878,7 @@ import "./planner_model.js";
 
   // ---------------- exports ----------------
   window.Substitution = {
-    open, close, renderTab,
+    open, close, renderTab, renderWeights,
     el, esc, todayYmd, ymdToDay,
     mutateCompat,
     recordAbsence, removeAbsence, getAbsences,
