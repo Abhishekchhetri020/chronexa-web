@@ -7,6 +7,7 @@ import "./saved_reports.js";
 import { prepare as prepareSheets, companionIds, sheetPlan, groupIntoSheets, cellOrder, sheetSize, orderedPages } from "./sheet_engine.js";
 import { attach as attachContextMenu } from "./preview_context_menu.js";
 import { checkPage } from "./fit_check.js";
+import { supportsSupervisionSection } from "./supervision_section.js";
 
 /* Print preview — swaps the ribbon into preview mode, renders one of 5
  * starter report templates onto A4 pages, prints via window.print().
@@ -153,6 +154,31 @@ import { checkPage } from "./fit_check.js";
     }
     updateColorToggleUI();
     bar._updateColorUI = updateColorToggleUI;
+
+    const dutiesToggleBtn = el("button", {
+      class: "chrx-tb-btn",
+      type: "button",
+      title: "Include supervision duties on each timetable",
+      "aria-pressed": "false",
+      onclick: () => {
+        ensureActiveReport();
+        const active = APP.activePrintReport;
+        if (active) active.printsubstduty = !active.printsubstduty;
+        render(currentTemplate);
+      },
+    }, "Supervision duties");
+    function updateDutiesToggleUI() {
+      const preset = APP.PrintPresets?.get(currentTemplate);
+      const active = APP.activePrintReport?._presetId === currentTemplate ? APP.activePrintReport : null;
+      const isOn = Boolean(active?.printsubstduty);
+      dutiesToggleBtn.hidden = !supportsSupervisionSection(active || preset) || typeof preset?.render === "function";
+      // .chrx-tb-btn sets display, which beats the [hidden] attribute.
+      dutiesToggleBtn.style.display = dutiesToggleBtn.hidden ? "none" : "";
+      dutiesToggleBtn.setAttribute("aria-pressed", String(isOn));
+      dutiesToggleBtn.classList.toggle("chrx-tb-btn--primary", isOn);
+    }
+    updateDutiesToggleUI();
+    bar._updateDutiesUI = updateDutiesToggleUI;
 
     const filterBtn  = el("button", { class: "chrx-tb-btn", type: "button",
       title: "Filter — pick which classes / teachers / rooms / subjects / periods / days to print",
@@ -304,7 +330,7 @@ import { checkPage } from "./fit_check.js";
     const close = el("button", { class: "chrx-tb-btn chrx-tb-btn--danger", type: "button",
       style: "margin-left:auto", onclick: closePreview }, "✕ Close preview");
 
-    [prev, next, print, indicator, fitBadge, sel, layoutsBtn, colorToggleBtn, zoomOut, zoomReadout, zoomIn, fitBtn, filterBtn, tuningBtn, structBtn, extraBtn, styleBtn, sizeBtn, designBtn, colorBtn, globalBtn, close]
+    [prev, next, print, indicator, fitBadge, sel, layoutsBtn, colorToggleBtn, dutiesToggleBtn, zoomOut, zoomReadout, zoomIn, fitBtn, filterBtn, tuningBtn, structBtn, extraBtn, styleBtn, sizeBtn, designBtn, colorBtn, globalBtn, close]
       .forEach(c => bar.appendChild(c));
     bar._indicator = indicator;
     return bar;
@@ -985,6 +1011,7 @@ import { checkPage } from "./fit_check.js";
   function render(template) {
     currentTemplate = template;
     try { APP.activePrintTemplate = template; } catch {}
+    overlay?.querySelector(".chrx-preview-controls")?._updateDutiesUI?.();
     pageIdx = 0;
     pages = [];
     const s = APP.school;
