@@ -148,6 +148,9 @@ import "./planner_model.js";
     const body = host && host.querySelector("#chrx-sub-body");
     if (!planner || !body) return;
     host.querySelectorAll(".chrx-sub-tab").forEach((b) => b.classList.remove("is-active"));
+    const wb = host.querySelector("#chrx-sub-weights-open");
+    if (wb) { wb.classList.add("is-active"); wb.setAttribute("aria-pressed", "true"); }
+    const backTo = lastTab;
     const P = planner.policyFor(APP.school);
     const D = planner.POLICY;
     const kindText = { bonus: "added to the score", penalty: "taken off the score", limit: "limit" };
@@ -172,7 +175,7 @@ import "./planner_model.js";
         form.querySelectorAll("input[name]").forEach((i) => { i.value = i.dataset.default; i.dispatchEvent(new Event("input")); });
         status.textContent = "Defaults restored here. Press Save weights to keep them.";
       } }, "Reset to defaults"),
-      el("button", { type: "button", class: "chrx-sub-btn", onclick: () => renderTab("absence") }, "Back"),
+      el("button", { type: "button", class: "chrx-sub-btn", onclick: () => renderTab(backTo) }, "Back"),
     ));
     form.appendChild(status);
     body.appendChild(form);
@@ -182,11 +185,11 @@ import "./planner_model.js";
       let bad = null;
       form.querySelectorAll("input[name]").forEach((i) => {
         const v = Number(i.value);
-        if (i.value === "" || !Number.isFinite(v) || v < 0) { bad = bad || i; return; }
+        if (i.value === "" || !Number.isInteger(v) || v < 0) { bad = bad || i; return; }
         if (v !== D[i.name]) out[i.name] = v;
       });
       if (bad) {
-        status.textContent = "Each weight must be a number of 0 or more.";
+        status.textContent = "Each weight must be a whole number of 0 or more.";
         bad.focus();
         return;
       }
@@ -199,8 +202,12 @@ import "./planner_model.js";
     }
   }
 
+  let lastTab = "absence";
   function renderTab(tab) {
     if (!host) return;
+    lastTab = tab;
+    const wb = host.querySelector("#chrx-sub-weights-open");
+    if (wb) { wb.classList.remove("is-active"); wb.removeAttribute("aria-pressed"); }
     host.querySelectorAll(".chrx-sub-tab").forEach(b => {
       b.classList.toggle("is-active", b.dataset.tab === tab);
     });

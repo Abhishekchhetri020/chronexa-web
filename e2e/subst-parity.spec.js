@@ -88,9 +88,24 @@ test("the school can change substitution weights, and ranking uses them", async 
   await page.locator("#chrx-sub-weights-save").click();
   await expect(page.locator("#chrx-sub-weights-status")).toContainText("0 or more");
   expect(await page.evaluate(() => window.APP.school.substitutionWeights)).toEqual({ sameSubjectBonus: 7 });
+  // Fractions are refused too.
+  await field.fill("1.5");
+  await page.locator("#chrx-sub-weights-save").click();
+  await expect(page.locator("#chrx-sub-weights-status")).toContainText("whole number");
   // Reset + save goes back to the defaults.
   await page.locator("#chrx-sub-weights-reset").click();
   await page.locator("#chrx-sub-weights-save").click();
   await expect(page.locator("#chrx-sub-weights-status")).toContainText("default weights");
   expect(await page.evaluate(() => window.APP.school.substitutionWeights)).toBeUndefined();
+});
+
+test("Back from Weights returns to the tab you came from", async ({ page }) => {
+  await loadDemoSchool(page);
+  await openPlanner(page);
+  await page.locator('.chrx-sub-tab[data-tab="teacherwise"]').click();
+  await page.locator("#chrx-sub-weights-open").click();
+  await expect(page.locator("#chrx-sub-weights-open")).toHaveClass(/is-active/);
+  await page.locator("#chrx-sub-weights button", { hasText: "Back" }).click();
+  await expect(page.locator('.chrx-sub-tab[data-tab="teacherwise"]')).toHaveClass(/is-active/);
+  await expect(page.locator("#chrx-sub-weights-open")).not.toHaveClass(/is-active/);
 });

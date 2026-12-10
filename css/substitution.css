@@ -416,3 +416,24 @@
 }
 .chrx-sub-weights__row input.is-changed { border-color: var(--chrx-accent, #007AFF); }
 .chrx-sub-weights__actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+/* Weights view: use the panel width (two columns when there is room) and keep
+   the Save/Reset/Back row in view; mark the Weights button while it is open;
+   fade the tab strip's edge on phones so it reads as scrollable. */
+.chrx-sub-weights { max-width: none; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); column-gap: 32px; }
+.chrx-sub-weights > p, .chrx-sub-weights__actions { grid-column: 1 / -1; }
+.chrx-sub-weights__actions {
+  position: sticky; bottom: -16px; background: var(--chrx-bg-sheet, #fff);
+  padding: 10px 0; border-top: 1px solid var(--chrx-line-soft);
+}
+:root[data-theme="dark"] .chrx-sub-weights__actions { background: var(--chrx-bg-elev); }
+.chrx-sub-weights-btn.is-active {
+  background: var(--chrx-accent-bg, #e8f1ff); color: var(--chrx-accent, #007AFF);
+  border-color: var(--chrx-accent, #007AFF);
+}
+@media (max-width: 560px) {
+  .chrx-sub-weights { grid-template-columns: 1fr; }
+  .chrx-sub-head .chrx-sub-tabs {
+    -webkit-mask-image: linear-gradient(to right, #000 85%, transparent);
+            mask-image: linear-gradient(to right, #000 85%, transparent);
+  }
+}
