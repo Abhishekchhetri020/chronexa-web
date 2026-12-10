@@ -623,9 +623,9 @@ import { applyRunConditions } from "../../solver/run_conditions.js";
     }
 
     const algo = spec.algorithm || "browser";
+    if (algo === "cloud") return runCloud(school, options, spec.onFallback);
     if (algo === "auto" || spec.mode === "best") return runTwoStage(school, options);
 
-    if (algo === "cloud") return runCloud(school, options, spec.onFallback);
     // A cold, direct CP-SAT solve is still too slow/flaky in the browser. For
     // "Generate timetable + CP-SAT in browser", build a JS draft first and let
     // CP-SAT polish it; if WASM wedges, the two-stage path returns the draft.

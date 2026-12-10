@@ -10,8 +10,7 @@ import "../ribbon/topbar.js";
  * loaded. This module finds the `ttuidocDBIAccessor` response inside the
  * HAR that carries the `cardrelationships` rows and imports them.
  *
- * Triggered by `app:import-classic-har`. The Files → Import menu wires
- * an entry. The importer:
+ * Listens for `app:import-cardrelationships-har`. The importer:
  *   1. Reads the .har file as text (JSON)
  *   2. Walks `log.entries[]` for any POST to /timetable/app/server/ttdoc.js
  *      whose response body has `cardrelationships` rows

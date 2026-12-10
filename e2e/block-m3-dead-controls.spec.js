@@ -35,6 +35,26 @@ test("M3-1: school toolbar actions reach their dialogs", async ({ page }) => {
   await expect(page.locator(".chrx-preview-overlay")).toBeVisible();
 });
 
+test("M3: toolbar cloud generation shows the browser fallback after a 503", async ({ page }) => {
+  await loadDemoSchool(page);
+  const cloudUrl = "https://mock-cloud-503.example";
+  const startUrl = `${cloudUrl}/solve/start`;
+  await page.route(startUrl, (route) => route.fulfill({ status: 503, body: "Service Unavailable" }));
+  await page.evaluate(url => { window.CHRONEXA_BACKEND_URL = url; }, cloudUrl);
+
+  if (await page.locator("#chrx-shell.is-fullscreen").count()) {
+    await page.getByRole("button", { name: "Toggle fullscreen editor" }).click();
+  }
+  const toolbar = page.getByRole("toolbar", { name: "Entity toolbar" });
+  await toolbar.getByTitle("Generate in cloud", { exact: true }).click();
+  const response = page.waitForResponse(startUrl);
+  await page.getByRole("button", { name: "Build timetable", exact: true }).click();
+  expect((await response).status()).toBe(503);
+
+  const progress = page.getByRole("dialog", { name: "Building your timetable…" });
+  await expect(progress.getByText("The cloud solver is temporarily unavailable — running on your device instead.")).toBeVisible();
+});
+
 test("M3-2: ribbon applies view changes and offers working cloud generation", async ({ page }) => {
   await loadDemoSchool(page, { view: "overview" });
   // The modern shell hides the classic ribbon. Reveal its real buttons to
