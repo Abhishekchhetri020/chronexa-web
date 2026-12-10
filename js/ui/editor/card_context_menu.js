@@ -235,6 +235,15 @@ import { mergeSinglesToDouble } from "./grid_actions.js";
     return subjName + (classes ? " (" + classes + ")" : "");
   }
 
+  // Verification scoped to this one card: the panel lists only this card's
+  // conflicts, so a single-clash card does not open onto the whole school's
+  // noise. Requires the card to be live in APP.school.cards (identity is what
+  // the panel matches on).
+  function verifyCard(card) {
+    if (!card) return;
+    window.dispatchEvent(new CustomEvent("app:verify", { detail: { card } }));
+  }
+
   function open(lessonId, day, period, x, y, clickedRowKey) {
     close();
     const S = window.APP && window.APP.school;
@@ -255,6 +264,7 @@ import { mergeSinglesToDouble } from "./grid_actions.js";
       { icon: "✎",  label: "Edit lesson", run: () => editLesson(lessonId) },
       { icon: "🔍", label: "Find",        run: () => findCard(lessonId) },
       { sep: true },
+      { icon: "✔",  label: "Verification", run: () => verifyCard(card) },
       { icon: "🚫", label: "Time off",     run: () => timeOff(lessonId) },
       { icon: "⚡", label: "Quick changes", run: () => quickChanges(lessonId) },
     ];

@@ -2,6 +2,7 @@
 import "../state.js";
 import "./verification.js";
 import "../ribbon/topbar.js";
+import { rowMatcher } from "../editor/grid_actions.js";
 
 /* Enhanced Verification Panel — sortable, groupable, auto-fix suggester.
  *
@@ -35,18 +36,27 @@ import "../ribbon/topbar.js";
     return n;
   }
 
-  function collectViolations(school) {
+  function slotLabel(day, period) {
+    const name = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][day] || `Day ${day + 1}`;
+    return `${name}, period ${period}`;
+  }
+
+  function collectViolations(school, matches = () => true) {
     const out = [];
     const lessonById = (school._idx && school._idx.lessonById) ||
       Object.fromEntries((school.lessons || []).map(l => [l.id, l]));
     const subjectById = (school._idx && school._idx.subjectById) ||
       Object.fromEntries((school.subjects || []).map(s => [s.id, s]));
     for (const card of (school.cards || [])) {
+      if (!matches(card)) continue;
       const lesson = lessonById[card.lessonId];
       if (!lesson) continue;
       const subj = subjectById[lesson.subjectId];
-      const cardLabel = (subj?.short || subj?.name || "?") +
-        " · D" + (card.day + 1) + "P" + (card.period + 1);
+      const classNames = (lesson.classIds || []).map(id =>
+        school._idx?.classById?.[id]?.name || (school.classes || []).find(cls => cls.id === id)?.name
+      ).filter(Boolean);
+      const cardLabel = [subj?.name || subj?.short || "Lesson", ...classNames,
+        slotLabel(card.day, card.period)].join(" · ");
       // Direct constraint check
       if (window.SolverConstraints?.checkPlacement) {
         const r = window.SolverConstraints.checkPlacement(school, lesson.id, card.day, card.period, card.classroomId);
@@ -100,29 +110,39 @@ import "../ribbon/topbar.js";
 
   function suggestFix(school, violation) {
     if (!window.SolverConstraints?.checkPlacement) return null;
-    const card = violation.card;
-    const lesson = violation.lesson;
-    const days = 6;
-    const periods = (school.bell?.periods?.length) || 8;
+    const { card, lesson } = violation;
+    if (moveRefusal(card, lesson)) return null;
+    const days = school.daysPerWeek || 6;
+    const periods = (school.bell?.periods || []).filter(p => p.isTeaching !== false && p.index > 0);
     let best = null;
     for (let d = 0; d < days; d++) {
-      for (let p = 0; p < periods; p++) {
+      for (const { index: p } of periods) {
         if (d === card.day && p === card.period) continue;
-        const r = window.SolverConstraints.checkPlacement(school, lesson.id, d, p, card.classroomId || null);
-        const hard = (r.hard || []).length;
-        const soft = (r.soft || []).length;
-        let r2hard = 0;
-        if (window.RelationEnforcer) {
-          const r2 = window.RelationEnforcer.check(school, lesson.id, d, p);
-          r2hard = r2.hard.length;
-        }
-        if (hard + r2hard === 0) {
-          const score = soft;
-          if (!best || score < best.score) best = { d, p, score, soft };
-        }
+        const score = moveScore(school, violation, d, p);
+        if (Number.isFinite(score) && (!best || score < best.score)) best = { d, p, score };
       }
     }
     return best;
+  }
+
+  function moveRefusal(card, lesson) {
+    if (card.locked) return "Unlock this card first";
+    if (lesson.fixedDay != null || lesson.fixedPeriod != null) return "This lesson has a fixed time";
+    if (Math.max(lesson.lessonLength || 1, lesson.periodsPerCard || 1) > 1 || lesson.isLabDouble) {
+      return "Move this block on the timetable";
+    }
+    return "";
+  }
+
+  function moveScore(school, { card, lesson }, day, period) {
+    if (!school.cards.includes(card) || moveRefusal(card, lesson)) return Infinity;
+    if (school.cards.some(c => c !== card && c.lessonId === lesson.id && c.day === day && c.period === period)) {
+      return Infinity;
+    }
+    const placement = window.SolverConstraints.checkPlacement(school, lesson.id, day, period, card.classroomId);
+    const relation = window.RelationEnforcer?.check(school, lesson.id, day, period);
+    if (placement.hard?.length || relation?.hard?.length) return Infinity;
+    return (placement.soft?.length || 0) + (relation?.soft?.length || 0);
   }
 
   function applyFix(card, target) {
@@ -153,7 +173,7 @@ import "../ribbon/topbar.js";
     if (s) s.textContent = summaryText(violations);
   }
 
-  function render(violations, school, root, panel) {
+  function render(violations, school, panel, scan, showCard) {
     // B9 — the header count must reflect the current list after every
     // apply/auto-fix, not just the initial open.
     refreshSummary(panel, violations);
@@ -173,11 +193,15 @@ import "../ribbon/topbar.js";
       const groupHeader = el("div", { class: "chrx-vpro-group" },
         `${groupName} (${items.length})`);
       listEl.appendChild(groupHeader);
-      items.slice(0, 100).forEach(v => {
+      function addRow(v, before = null) {
         const row = el("div", { class: "chrx-vpro-row chrx-vpro-row--" + v.severity });
         row.appendChild(el("div", { class: "chrx-vpro-msg" },
           el("strong", null, v.entity), " · ", v.message));
-        const fixBtn = el("button", { class: "chrx-vpro-fix" }, "🔧 Suggest fix");
+        if (showCard) {
+          row.appendChild(el("button", { class: "chrx-vpro-show", onclick: () => showCard(v.card) }, "Show card"));
+        }
+        const refusal = moveRefusal(v.card, v.lesson);
+        const fixBtn = el("button", { class: "chrx-vpro-fix", disabled: refusal ? "" : null }, refusal || "Suggest fix");
         fixBtn.onclick = () => {
           const target = suggestFix(school, v);
           if (!target) {
@@ -197,29 +221,49 @@ import "../ribbon/topbar.js";
               "Proposal ready — click “Apply” again to move the card. Verification re-runs automatically."));
           }
           fixBtn.onclick = () => {
+            if (!Number.isFinite(moveScore(school, v, target.d, target.p))) {
+              (window._chrxNotify || console.log)("That move is no longer available. Choose a new suggestion.", "warn");
+              render(scan(), school, panel, scan, showCard);
+              return;
+            }
             applyFix(v.card, target);
             (window._chrxNotify || console.log)(`✓ Applied fix: ${v.entity} → ${label}.`);
             // B9 — re-run verification so the header count updates.
-            render(collectViolations(school), school, root, panel);
+            render(scan(), school, panel, scan, showCard);
           };
         };
         row.appendChild(fixBtn);
-        listEl.appendChild(row);
-      });
+        listEl.insertBefore(row, before);
+        return row;
+      }
+      items.slice(0, 100).forEach(v => addRow(v));
       if (items.length > 100) {
-        listEl.appendChild(el("div", { class: "chrx-vpro-more" }, `… ${items.length - 100} more`));
+        const more = el("button", { class: "chrx-vpro-fix", onclick: () => {
+          const rows = items.slice(100).map(v => addRow(v, more));
+          more.remove();
+          rows[0]?.querySelector("button:not([disabled])")?.focus();
+        } }, `Show ${items.length - 100} more`);
+        listEl.appendChild(more);
       }
     });
   }
 
-  function open(school) {
+  function open(school, scope = {}) {
     school = school || (window.APP && window.APP.school);
     if (!school) { (window._chrxNotify || console.log)("Open a timetable first.", "error"); return; }
     if (activeRoot && activeRoot.isConnected) {
-      activeRoot.querySelector(".chrx-vpro-panel")?.focus();
-      return activeRoot;
+      activeRoot.querySelector(".chrx-vpro-close")?.click();
     }
     ensureStyles();
+    const matches = scope.card ? card => card === scope.card
+      : rowMatcher(school, scope.perspective, scope.rowId);
+    const scan = () => collectViolations(school, matches);
+    const showCard = school === global.APP?.school ? card => {
+      close();
+      document.dispatchEvent(new CustomEvent("editor:focusCard", { detail: {
+        cardId: `placed_${card.lessonId}_${card.day}_${card.period}`, card,
+      } }));
+    } : null;
     const previousFocus = document.activeElement;
     const root = el("div", { class: "chrx-vpro-root",
       onclick: e => { if (e.target === root) close(); } });
@@ -227,35 +271,38 @@ import "../ribbon/topbar.js";
       "aria-modal": "true", "aria-labelledby": "chrx-vpro-title", tabindex: "-1" });
 
     panel.appendChild(el("header", null,
-      el("h2", { id: "chrx-vpro-title" }, "Verification and suggested fixes"),
+      el("h2", { id: "chrx-vpro-title" }, ["Verification and suggested fixes", scope.label].filter(Boolean).join(" · ")),
       el("button", { class: "chrx-vpro-close", "aria-label": "Close", onclick: close }, "×"),
     ));
 
-    const violations = collectViolations(school);
+    const violations = scan();
     panel.appendChild(el("div", { class: "chrx-vpro-summary" }, summaryText(violations)));
 
     panel.appendChild(el("div", { class: "chrx-vpro-list" }));
     panel.appendChild(el("footer", null,
       el("button", { class: "chrx-vpro-autofix", onclick: () => {
         let fixed = 0;
-        for (const v of violations) {
-          if (v.severity !== "hard") continue;
+        const remaining = scan().filter(v => v.severity === "hard");
+        const seen = new Set();
+        for (const v of remaining) {
+          if (seen.has(v.card)) continue;
+          seen.add(v.card);
+          if (!collectViolations(school, card => card === v.card).some(issue => issue.severity === "hard")) continue;
           const t = suggestFix(school, v);
           if (t) { applyFix(v.card, t); fixed++; }
         }
-        (window._chrxNotify || console.log)(`Auto-fixed ${fixed} of ${violations.length} hard violations.`);
-        const newViolations = collectViolations(school);
-        render(newViolations, school, root, panel);
+        (window._chrxNotify || console.log)(`Moved ${fixed} ${fixed === 1 ? "card" : "cards"} to resolve conflicts.`);
+        render(scan(), school, panel, scan, showCard);
       } }, "Auto-fix hard violations"),
       el("button", { class: "chrx-vpro-rescan", onclick: () => {
-        const nv = collectViolations(school); render(nv, school, root, panel);
+        render(scan(), school, panel, scan, showCard);
       } }, "Re-scan"),
     ));
 
     root.appendChild(panel);
     document.body.appendChild(root);
     activeRoot = root;
-    render(violations, school, root, panel);
+    render(violations, school, panel, scan, showCard);
     panel.focus();
 
     function close() {
@@ -303,7 +350,7 @@ import "../ribbon/topbar.js";
 .chrx-vpro-row--hard{background:var(--chrx-red-bg)}
 .chrx-vpro-row--soft{background:var(--chrx-amber-bg)}
 .chrx-vpro-msg{flex:1}
-.chrx-vpro-fix{background:var(--chrx-bg-input);border:1px solid var(--chrx-line);color:var(--chrx-accent);padding:3px 8px;border-radius:var(--chrx-radius-xs);font-size:var(--chrx-font-cell-m);cursor:pointer;white-space:nowrap}
+.chrx-vpro-show,.chrx-vpro-fix{background:var(--chrx-bg-input);border:1px solid var(--chrx-line);color:var(--chrx-accent);padding:3px 8px;border-radius:var(--chrx-radius-xs);font-size:var(--chrx-font-cell-m);cursor:pointer;white-space:nowrap}
 .chrx-vpro-fix:hover{background:var(--chrx-accent-bg)}
 .chrx-vpro-fix:disabled{opacity:0.5;cursor:default}
 .chrx-vpro-more{padding:6px 10px;color:var(--chrx-fg-tertiary);font-size:var(--chrx-font-cell-m);font-style:italic}
@@ -318,7 +365,7 @@ import "../ribbon/topbar.js";
   }
 
   window.addEventListener("app:verification-pro", () => open());
-  window.addEventListener("app:verify", () => open());
+  window.addEventListener("app:verify", event => open(undefined, event.detail || {}));
 
   global.VerificationPro = { open, collectViolations, countHardConflicts, statusChipText, suggestFix };
 

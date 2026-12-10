@@ -3175,13 +3175,60 @@ window.Editor = (function () {
     },
   };
 
+  /* A phone renders one day, the Focus board one row, and "All classes"
+   * renders every class at once. A card on another day or another class board
+   * is simply not in the DOM, so `editor:focusCard` has to move the boards
+   * first (day, focused row) and only then look for the card. Verification's
+   * "Show card" relies on this: it names a card that is, by definition, in a
+   * conflict somewhere the user may not be looking. Returns the card element
+   * or null. */
+  function revealCard(detail) {
+    const A = window.APP && window.APP.editor;
+    const S = window.APP && window.APP.school;
+    if (!A || !S) return null;
+    const card = detail.card;
+    if (card) {
+      const persp = A.perspective || "class";
+      const lesson = S._idx && S._idx.lessonById[card.lessonId];
+      const rowId = persp === "room" ? card.classroomId
+        : persp === "teacher" ? (lesson?.teacherIds || [])[0]
+        : persp === "subject" ? lesson?.subjectId
+        : (lesson?.classIds || [])[0];
+      let dirty = false;
+      A.focusRowByPerspective = A.focusRowByPerspective || {};
+      if (rowId && A.focusRowByPerspective[persp] !== rowId) {
+        A.focusRowByPerspective[persp] = rowId;
+        if (persp === "class") A.selectedClassId = rowId;
+        dirty = true;
+      }
+      // Only a one-day-at-a-time board needs the day switched; the wide grid
+      // already renders every day.
+      if (Number.isFinite(card.day) && isMobileViewport() && window.APP.day !== card.day) {
+        window.APP.day = card.day;
+        dirty = true;
+      }
+      if (dirty) {
+        const root = document.getElementById("editor-root");
+        if (root) render(root);
+      }
+    }
+    const esc = (value) => (window.CSS && typeof window.CSS.escape === "function")
+      ? window.CSS.escape(String(value)) : String(value).replace(/"/g, '\\"');
+    const sel = `.chrx-vkarta[data-card-id="${esc(detail.cardId)}"]`;
+    return document.querySelector("#editor-root " + sel) || document.querySelector(sel);
+  }
+
   document.addEventListener("editor:focusCard", function(e) {
     const detail = e.detail;
     if (!detail || !detail.cardId) return;
     
-    const cardEl = document.querySelector(`.chrx-vkarta[data-card-id="${detail.cardId}"]`);
+    const cardEl = revealCard(detail);
     if (cardEl) {
+      // Verification only ever names a card it reported as a conflict, so the
+      // reveal marks it — the user lands on the cell the row was talking about.
+      cardEl.dataset.verificationConflict = "true";
       cardEl.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+      cardEl.focus({ preventScroll: true });
       
       const rowEl = cardEl.closest(".chrx-row");
       if (rowEl) {
