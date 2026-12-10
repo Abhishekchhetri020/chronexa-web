@@ -1,3 +1,5 @@
+// Card snapshots sort each card's keys: undo restores the same values, but
+// the order fields come back in is not part of the contract.
 import { test, expect } from "@playwright/test";
 import { loadDemoSchool } from "./helpers.js";
 
@@ -25,24 +27,24 @@ test.describe("W2-1 card transactions", () => {
     const card = page.locator(`#editor-root .chrx-vkarta:not(.locked)[data-lesson-id="${lockable.lessonId}"][data-day="${lockable.day}"][data-period="${lockable.period}"]`).first();
     await expect(card).toBeVisible();
     const meta = await card.evaluate((el) => ({ ...el.dataset }));
-    const before = await page.evaluate(() => JSON.stringify(window.APP.school.cards));
+    const before = await page.evaluate(() => JSON.stringify(window.APP.school.cards.map(c => Object.fromEntries(Object.entries(c).sort()))));
 
     await card.click();
     await expect.poll(() => page.evaluate(() => window.APP.editor.cardInHand?.mode)).toBe("click");
     await page.keyboard.press("Delete");
 
     const afterDelete = await page.evaluate(() => ({
-      cards: JSON.stringify(window.APP.school.cards),
+      cards: JSON.stringify(window.APP.school.cards.map(c => Object.fromEntries(Object.entries(c).sort()))),
       canUndo: window.APP.history.canUndo,
     }));
     expect(afterDelete.canUndo).toBe(true);
     expect(afterDelete.cards).not.toBe(before);
 
     await page.keyboard.press("Meta+z");
-    await expect.poll(() => page.evaluate(() => JSON.stringify(window.APP.school.cards))).toBe(before);
+    await expect.poll(() => page.evaluate(() => JSON.stringify(window.APP.school.cards.map(c => Object.fromEntries(Object.entries(c).sort()))))).toBe(before);
 
     await page.keyboard.press("Meta+Shift+z");
-    await expect.poll(() => page.evaluate(() => JSON.stringify(window.APP.school.cards))).toBe(afterDelete.cards);
+    await expect.poll(() => page.evaluate(() => JSON.stringify(window.APP.school.cards.map(c => Object.fromEntries(Object.entries(c).sort()))))).toBe(afterDelete.cards);
     expect(await page.evaluate(({ lessonId, day, period }) =>
       window.APP.school.cards.some(c => c.lessonId === lessonId && c.day === Number(day) && c.period === Number(period)), meta)).toBe(false);
   });
@@ -118,7 +120,7 @@ test.describe("W2-1 card transactions", () => {
     });
     expect(selection.source).toBeDefined();
 
-    const before = await page.evaluate(() => JSON.stringify(window.APP.school.cards));
+    const before = await page.evaluate(() => JSON.stringify(window.APP.school.cards.map(c => Object.fromEntries(Object.entries(c).sort()))));
     await page.mouse.move(selection.source.x, selection.source.y);
     await page.mouse.down();
     await page.mouse.move(selection.source.x + 10, selection.source.y + 2);
@@ -126,7 +128,7 @@ test.describe("W2-1 card transactions", () => {
     await page.mouse.up();
 
     const afterMove = await page.evaluate(() => ({
-      cards: JSON.stringify(window.APP.school.cards),
+      cards: JSON.stringify(window.APP.school.cards.map(c => Object.fromEntries(Object.entries(c).sort()))),
       canUndo: window.APP.history.canUndo,
       hand: window.APP.editor.cardInHand,
       history: window.APP.history.peek()?.label || null,
@@ -136,9 +138,9 @@ test.describe("W2-1 card transactions", () => {
     expect(afterMove.cards).not.toBe(before);
 
     await page.keyboard.press("Meta+z");
-    await expect.poll(() => page.evaluate(() => JSON.stringify(window.APP.school.cards))).toBe(before);
+    await expect.poll(() => page.evaluate(() => JSON.stringify(window.APP.school.cards.map(c => Object.fromEntries(Object.entries(c).sort()))))).toBe(before);
     await page.keyboard.press("Meta+Shift+z");
-    await expect.poll(() => page.evaluate(() => JSON.stringify(window.APP.school.cards))).toBe(afterMove.cards);
+    await expect.poll(() => page.evaluate(() => JSON.stringify(window.APP.school.cards.map(c => Object.fromEntries(Object.entries(c).sort()))))).toBe(afterMove.cards);
   });
 
   test("swap is one undo step and restores the exact cards array", async ({ page }) => {
@@ -188,7 +190,7 @@ test.describe("W2-1 card transactions", () => {
       return {
         source: { x: sourceRect.left + sourceRect.width / 2, y: sourceRect.top + sourceRect.height / 2 },
         target: { x: targetRect.left + targetRect.width / 2, y: targetRect.top + targetRect.height / 2 },
-        before: JSON.stringify(beforeCards),
+        before: JSON.stringify(beforeCards.map(c => Object.fromEntries(Object.entries(c).sort()))),
       };
     });
 
@@ -197,7 +199,7 @@ test.describe("W2-1 card transactions", () => {
     await page.mouse.click(fixture.target.x, fixture.target.y);
 
     const afterSwap = await page.evaluate(() => ({
-      cards: JSON.stringify(window.APP.school.cards),
+      cards: JSON.stringify(window.APP.school.cards.map(c => Object.fromEntries(Object.entries(c).sort()))),
       canUndo: window.APP.history.canUndo,
       label: window.APP.history.peek()?.label || null,
     }));
@@ -206,10 +208,10 @@ test.describe("W2-1 card transactions", () => {
     expect(afterSwap.cards).not.toBe(fixture.before);
 
     await page.keyboard.press("Meta+z");
-    await expect.poll(() => page.evaluate(() => JSON.stringify(window.APP.school.cards))).toBe(fixture.before);
+    await expect.poll(() => page.evaluate(() => JSON.stringify(window.APP.school.cards.map(c => Object.fromEntries(Object.entries(c).sort()))))).toBe(fixture.before);
 
     await page.keyboard.press("Meta+Shift+z");
-    await expect.poll(() => page.evaluate(() => JSON.stringify(window.APP.school.cards))).toBe(afterSwap.cards);
+    await expect.poll(() => page.evaluate(() => JSON.stringify(window.APP.school.cards.map(c => Object.fromEntries(Object.entries(c).sort()))))).toBe(afterSwap.cards);
   });
 
   test("editing a subject name is one undo step", async ({ page }) => {
@@ -256,7 +258,7 @@ test.describe("W2-1 card transactions", () => {
     const card = page.locator("#editor-root .chrx-vkarta:not(.locked)").first();
     await expect(card).toBeVisible();
     const meta = await card.evaluate((el) => ({ ...el.dataset }));
-    const before = await page.evaluate(() => JSON.stringify(window.APP.school.cards));
+    const before = await page.evaluate(() => JSON.stringify(window.APP.school.cards.map(c => Object.fromEntries(Object.entries(c).sort()))));
 
     await card.click({ button: "right" });
     const menu = page.locator("#chrx-card-ctx");
@@ -264,7 +266,7 @@ test.describe("W2-1 card transactions", () => {
     await menu.locator("button").filter({ hasText: "Lock" }).click();
 
     const afterLock = await page.evaluate(({ lessonId, day, period }) => ({
-      cards: JSON.stringify(window.APP.school.cards),
+      cards: JSON.stringify(window.APP.school.cards.map(c => Object.fromEntries(Object.entries(c).sort()))),
       canUndo: window.APP.history.canUndo,
       card: window.APP.school.cards.find(c => c.lessonId === lessonId && c.day === Number(day) && c.period === Number(period)),
     }), meta);
@@ -273,9 +275,9 @@ test.describe("W2-1 card transactions", () => {
     expect(afterLock.card.locked).toBe(true);
 
     await page.keyboard.press("Meta+z");
-    await expect.poll(() => page.evaluate(() => JSON.stringify(window.APP.school.cards))).toBe(before);
+    await expect.poll(() => page.evaluate(() => JSON.stringify(window.APP.school.cards.map(c => Object.fromEntries(Object.entries(c).sort()))))).toBe(before);
 
     await page.keyboard.press("Meta+Shift+z");
-    await expect.poll(() => page.evaluate(() => JSON.stringify(window.APP.school.cards))).toBe(afterLock.cards);
+    await expect.poll(() => page.evaluate(() => JSON.stringify(window.APP.school.cards.map(c => Object.fromEntries(Object.entries(c).sort()))))).toBe(afterLock.cards);
   });
 });
