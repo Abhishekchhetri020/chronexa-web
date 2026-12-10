@@ -59,6 +59,7 @@ export const FAIL = Object.freeze({
   SUBJECT_PARALLEL_CAP: 34,
   POSITION_BANNED: 35,
   DAY_PATTERN_BANNED: 36,
+  SUBJECT_UNAVAILABLE: 37,
 });
 
 /** Numeric ID → name string. */
@@ -100,6 +101,7 @@ export const FAIL_NAME = Object.freeze({
   34: "subject_parallel_cap",
   35: "position_banned",
   36: "day_pattern_banned",
+  37: "subject_unavailable",
 });
 
 /** Catalog rows (UI uses these for the violations list). */
@@ -160,8 +162,8 @@ export const DEFAULT_SOFT_WEIGHTS = Object.freeze({
   // CSIntegerCDNeededCards (sibling-subject deficit) — strong pull to
   // place behind-quota subjects ahead of already-saturated ones.
   sibling_subject_deficit: Weight.HIGH_SOFT,
-  // Per-teacher conditional time-off — placement allowed but penalised
-  // so the solver avoids it when there's an alternative.
+  // Conditional time off — placement allowed with a penalty.
+  // Keep the existing weight key for saved Solver Settings.
   teacher_conditional_placement: Weight.MED_SOFT,
   // classTeacherPos enforcement — at marked slots, the class's homeroom
   // teacher should be the one teaching. Anyone else → soft penalty.

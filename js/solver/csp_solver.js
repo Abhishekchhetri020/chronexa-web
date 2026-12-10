@@ -56,6 +56,7 @@ export const ADV_REL_TYPS = new Set([
   "a_14", "a_55", "a_59", "a_75", "a_77", "a_78", "a_79", "a_80", "a_81", "a_84",
 ]);
 import { popcount32 } from "./bitmask.js";
+import { conditionalPeriods, timeOffMasks, unavailableInBlock } from "./time_off.js";
 import { createLearningForSchool, SolverLearning } from "./solver_learning.js";
 // TYPS is the canonical relation-type registry (n_0..n_17).
 // Used by buildRelationPartnerSets -> all partner arrays derive from these definitions.
@@ -542,56 +543,12 @@ function buildModel(school) {
     }
   }
 
-  // Teacher availability + conditional masks. The UI's time-off matrix
-  // has three states (0 available, 1 conditional, 2 blocked) and ships
-  // in two on-disk shapes: 2D array (new) and "d_p" string-keyed map
-  // (legacy). The solver supports both.
-  //   - blocked  → bit cleared in teacherAvailabilityMask
-  //   - conditional → bit SET in teacherConditionalMask (still placeable
-  //     but soft-penalised at scoring time)
-  const teacherAvailabilityMask = new Uint32Array(teacherIds.length * days);
-  const teacherConditionalMask  = new Uint32Array(teacherIds.length * days);
-  for (let t = 0; t < teacherIds.length; t++) {
-    for (let d = 0; d < days; d++) {
-      teacherAvailabilityMask[t * days + d] = periodsPerDay === 32
-        ? 0xffffffff
-        : ((1 << periodsPerDay) - 1) >>> 0;
-    }
-  }
-  function applyTimeOffState(t, d, p, state) {
-    if (d < 0 || d >= days || p < 0 || p >= periodsPerDay) return;
-    if (state === 2) {
-      teacherAvailabilityMask[t * days + d] =
-        (teacherAvailabilityMask[t * days + d] & ~(1 << p)) >>> 0;
-    } else if (state === 1) {
-      teacherConditionalMask[t * days + d] =
-        (teacherConditionalMask[t * days + d] | (1 << p)) >>> 0;
-    }
-  }
-  for (let t = 0; t < school.teachers.length; t++) {
-    const off = school.teachers[t].timeOff;
-    if (!off) continue;
-    if (Array.isArray(off)) {
-      for (let d = 0; d < off.length; d++) {
-        const row = off[d];
-        if (!Array.isArray(row)) continue;
-        for (let p = 0; p < row.length; p++) applyTimeOffState(t, d, p, row[p] | 0);
-      }
-    } else if (typeof off === "object") {
-      for (const key of Object.keys(off)) {
-        const parts = String(key).split("_");
-        if (parts.length !== 2) continue;
-        const d = parts[0] | 0;
-        const p1 = parts[1] | 0;
-        const p = (p1 >= 1 && p1 <= periodsPerDay) ? (p1 - 1) : p1;
-        const v = off[key];
-        let state = 0;
-        if (v === "unavailable" || v === "blocked" || v === 2) state = 2;
-        else if (v === "conditional" || v === "preferred" || v === 1) state = 1;
-        applyTimeOffState(t, d, p, state);
-      }
-    }
-  }
+  const { available: teacherAvailabilityMask, conditional: teacherConditionalMask } =
+    timeOffMasks(school.teachers, days, periodsPerDay);
+  const classTimeOff = timeOffMasks(school.classes, days, periodsPerDay);
+  const subjectTimeOff = timeOffMasks(school.subjects, days, periodsPerDay);
+  const roomTimeOff = timeOffMasks(school.classrooms, days, periodsPerDay);
+  const hasNonTeacherTimeOff = classTimeOff.hasUnavailable || subjectTimeOff.hasUnavailable || roomTimeOff.hasUnavailable;
 
   // Top 30 #17 — globals.constraints Tier-1. School-wide defaults that
   // per-entity sentinels inherit when their own field is null/undefined/"*".
@@ -1574,7 +1531,8 @@ function buildModel(school) {
     blockPref: anyNonZero(classBlockMask) || anyNonZero(classDruheHodiny) ||
                anyNonZero(classKoncitNaraz) || anyNonZero(classManualnyBlok),
     teacherPos: anyNonZero(classTeacherPosMask),
-    conditional: anyNonZero(teacherConditionalMask),
+    conditional: anyNonZero(teacherConditionalMask) || anyNonZero(classTimeOff.conditional) ||
+      anyNonZero(subjectTimeOff.conditional) || anyNonZero(roomTimeOff.conditional),
     intervalMaxDays: teacherIntervalMaxDays.some(x => x != null),
     roomTags: classroomAllowedTags.some(a => a && a.length) && lessonTags.some(t => t && t.length),
     studentSets: lessonStudentSets.some(x => x != null),
@@ -1625,6 +1583,7 @@ function buildModel(school) {
     lessonCandidateStart, lessonCandidateCount,
     candidateSlot: candidateSlotArr, candidateRoom: candidateRoomArr,
     teacherAvailabilityMask, teacherConditionalMask, teacherMaxPerDay, teacherMaxConsec,
+    classTimeOff, subjectTimeOff, roomTimeOff, hasNonTeacherTimeOff,
     classMaxPerDay, classMaxConsec, classMinPerDay, subjectMinParallel,
     classValidPeriodMask,
     classLunchMask,
@@ -2069,7 +2028,38 @@ function wasmSyncState(model, state) {
 // but shaped (roomCount * days), which matches what wasm expects.
 function roomOccArr(model, state) { return state.roomOcc; }
 
+export function nonTeacherTimeOffFailure(model, lessonIdx, roomIdx, day, period, span) {
+  const days = model.days;
+  const subject = model.lessonSubject[lessonIdx];
+  if (unavailableInBlock(model.subjectTimeOff.available[subject * days + day], period, span)) {
+    return FAIL.SUBJECT_UNAVAILABLE;
+  }
+  const start = model.lessonClassStart[lessonIdx];
+  const end = start + model.lessonClassCount[lessonIdx];
+  for (let k = start; k < end; k++) {
+    const cls = model.lessonClassFlat[k];
+    const available = model.classTimeOff.available[cls * days + day];
+    if (unavailableInBlock(available, period, span)) {
+      return available & (1 << period) ? FAIL.LAB_DOUBLE_CLASS_UNAVAILABLE : FAIL.CLASS_UNAVAILABLE;
+    }
+  }
+  if (roomIdx >= 0) {
+    const available = model.roomTimeOff.available[roomIdx * days + day];
+    if (unavailableInBlock(available, period, span)) {
+      return available & (1 << period) ? FAIL.LAB_DOUBLE_ROOM_UNAVAILABLE : FAIL.ROOM_UNAVAILABLE;
+    }
+  }
+  return null;
+}
+
 function canPlace(model, state, lessonIdx, slot, roomIdx) {
+  if (model.hasNonTeacherTimeOff) {
+    const period = model.slotPeriod[slot];
+    const span = model.lessonSpan[lessonIdx];
+    if (period + span > model.periodsPerDay) return FAIL.LAB_DOUBLE_OOB;
+    const reason = nonTeacherTimeOffFailure(model, lessonIdx, roomIdx, model.slotDay[slot], period, span);
+    if (reason !== null) return reason;
+  }
   // WASM (Phase 3) dispatch: if wasm is bound, sync mutable state + call
   // wasm canPlace. wasm returns 0 = placeable, or integer FAIL code matching
   // FAIL enum. Falls through to JS canPlace body on wasm failure/load-miss.
@@ -2960,7 +2950,7 @@ function softScore(model, state) {
   s += advancedRelationPenalty(model, state) * w[8];
   s += state.totalTeacherConsecHeavy * w[9];
   s += state.totalSiblingDeficit * w[10];
-  s += teacherConditionalPlacementPenalty(model, state) * w[11];
+  s += conditionalPlacementPenalty(model, state) * w[11];
   s += classTeacherPosPenalty(model, state) * w[12];
   s += classLunchWindowPenalty(model, state) * (w[1] || 1);
   s += classTeachingWindowPenalty(model, state) * (w[1] || 1);
@@ -3597,30 +3587,38 @@ function classTeacherPosPenalty(model, state) {
   return penalty;
 }
 
-// Top 30 #27 — time-off `?` conditional state. UI saves it as 2D
-// timeOff[d][p] = 1 (conditional) but the solver historically treated it
-// the same as available. Now: placement IS allowed on conditional slots,
-// but each such placement is soft-penalised so the solver prefers
-// truly-available slots when both work.
-function teacherConditionalPlacementPenalty(model, state) {
+// Conditional slots remain valid. Count each affected entity for every period
+// of the card, including the room actually chosen and all joined classes.
+export function lessonConditionalPeriods(model, lessonIdx, roomIdx, day, period, span) {
+  const days = model.days;
+  const subject = model.lessonSubject[lessonIdx];
+  let penalty = conditionalPeriods(model.subjectTimeOff.conditional[subject * days + day], period, span);
+  const tStart = model.lessonTeacherStart[lessonIdx];
+  const tEnd = tStart + model.lessonTeacherCount[lessonIdx];
+  for (let k = tStart; k < tEnd; k++) {
+    const teacher = model.lessonTeacherFlat[k];
+    penalty += conditionalPeriods(model.teacherConditionalMask[teacher * days + day], period, span);
+  }
+  const cStart = model.lessonClassStart[lessonIdx];
+  const cEnd = cStart + model.lessonClassCount[lessonIdx];
+  for (let k = cStart; k < cEnd; k++) {
+    const cls = model.lessonClassFlat[k];
+    penalty += conditionalPeriods(model.classTimeOff.conditional[cls * days + day], period, span);
+  }
+  if (roomIdx >= 0) {
+    penalty += conditionalPeriods(model.roomTimeOff.conditional[roomIdx * days + day], period, span);
+  }
+  return penalty;
+}
+
+function conditionalPlacementPenalty(model, state) {
   if (model.scorerFlags && !model.scorerFlags.conditional) return 0;
-  const mask = model.teacherConditionalMask;
-  if (!mask) return 0;
-  const D = model.days;
   let penalty = 0;
   for (let i = 0; i < model.lessonCount; i++) {
     if (!state.lessonAssigned[i]) continue;
-    // Audit #13 span-aware: tail must also see the conditional mask.
-    for (const slot of _slotsOfLesson(model, state, i)) {
-      const d = model.slotDay[slot];
-      const p = model.slotPeriod[slot];
-      const tStart = model.lessonTeacherStart[i];
-      const tCount = model.lessonTeacherCount[i];
-      for (let k = 0; k < tCount; k++) {
-        const t = model.lessonTeacherFlat[tStart + k];
-        if (((mask[t * D + d] >>> p) & 1) === 1) penalty++;
-      }
-    }
+    const slot = state.lessonAssignedSlot[i];
+    penalty += lessonConditionalPeriods(model, i, state.lessonAssignedRoom[i],
+      model.slotDay[slot], model.slotPeriod[slot], model.lessonSpan[i]);
   }
   return penalty;
 }

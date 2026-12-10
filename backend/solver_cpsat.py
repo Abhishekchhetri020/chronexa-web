@@ -186,24 +186,30 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
     m = cp_model.CpModel()
 
     locked_days_set = set(school.get("lockedDays") or school.get("blockedDays") or [])
-    teacher_timeoff = {}
-    for t in (school.get("teachers") or []):
-        off = t.get("timeOff")
-        if off:
-            teacher_timeoff[t["id"]] = off
+    time_off = {
+        kind: {row["id"]: row["timeOff"] for row in school.get(kind, []) if row.get("timeOff")}
+        for kind in ("teachers", "classes", "subjects", "classrooms")
+    }
 
-    def teacher_unavailable(t_id, d, p):
-        off = teacher_timeoff.get(t_id)
-        if not off:
-            return False
+    def time_off_state(kind, entity, day, period):
+        off = time_off[kind].get(entity)
         if isinstance(off, dict):
-            val = off.get(f"{d}_{p}") or off.get(f"{d}_{pidx.get(p, p)}")
-            return val in ("unavailable", 2, "2")
-        elif isinstance(off, list):
-            pi = pidx.get(p, p)
-            if 0 <= d < len(off) and isinstance(off[d], list) and 0 <= pi < len(off[d]):
-                return off[d][pi] in ("unavailable", 2, "2")
-        return False
+            value = off.get(f"{day}_{period}")
+        elif isinstance(off, list) and day < len(off) and isinstance(off[day], list) and 0 < period <= len(off[day]):
+            value = off[day][period - 1]
+        else:
+            return 0
+        if value in ("unavailable", "blocked", 2, "2"):
+            return 2
+        if value in ("conditional", "preferred", 1, "1"):
+            return 1
+        return 0
+
+    def entity_states(card, day, period):
+        yield time_off_state("subjects", card["subject"], day, period)
+        for kind in ("teachers", "classes"):
+            for entity in card[kind]:
+                yield time_off_state(kind, entity, day, period)
 
     # aSc conditions the browser enforces as HARD rules. The cloud run must not
     # hand back a timetable the browser would refuse to place (R3-B4 parity):
@@ -261,11 +267,8 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                 if curr_p != p + offset:
                     invalid_block = True
                     break
-                for t in card["teachers"]:
-                    if teacher_unavailable(t, d, curr_p):
-                        invalid_block = True
-                        break
-                if invalid_block:
+                if 2 in entity_states(card, d, curr_p):
+                    invalid_block = True
                     break
             if invalid_block:
                 continue
@@ -288,6 +291,8 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                 rs = []
                 for r in card["rooms"]:
                     v = m.NewBoolVar(f"y_{ci}_{slot_index[s]}_{r}")
+                    if any(time_off_state("classrooms", r, d, p) == 2 for d, p in cover(card, s)):
+                        m.Add(v == 0)
                     yroom[(ci, s, r)] = v
                     rs.append(v)
                 a = m.NewBoolVar(f"a_{ci}_{slot_index[s]}")
@@ -507,6 +512,17 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
         # teacher-gaps. Gaps are the cheapest to sacrifice and the slowest to
         # optimize, so they act as a tiebreaker that never degrades spread.
         W_SPREAD, W_B2B, W_BAL, W_GAP = 1000, 200, 30, 1
+        if any(time_off.values()):
+            for ci, card in enumerate(cards):
+                for start, avar in assign[ci].items():
+                    covered = cover(card, start)
+                    penalty = sum(state == 1 for d, p in covered for state in entity_states(card, d, p))
+                    if penalty:
+                        soft_terms.append((W_BAL * penalty, avar))
+                    for room in card["rooms"]:
+                        penalty = sum(time_off_state("classrooms", room, d, p) == 1 for d, p in covered)
+                        if penalty:
+                            soft_terms.append((W_BAL * penalty, yroom[(ci, start, room)]))
 
         # subject even-spread: penalize each session under the ideal per-day min.
         for u in under_vars:
