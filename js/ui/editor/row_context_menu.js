@@ -54,7 +54,7 @@ import { rowMatcher, removeUnlockedCards, clearClassrooms, assignClassrooms } fr
       { sep: true },
       { id: "timetable", label: "Timetable",          icon: "📅", run: () => switchToPerspective(perspective, rowId) },
       { id: "preview",   label: "Print preview…",     icon: "🖨", run: () => doPrintPreview(perspective, rowId) },
-      { id: "verify",    label: "Verification",       icon: "✔",  run: () => doVerify(perspective, rowId) },
+      { id: "verify",    label: "Verification",       icon: "✔",  run: () => doVerify(perspective, rowId, rowLabel) },
       { id: "imputed",   label: "Imputed constraints", icon: "📜", run: () => doImputed(perspective, rowId, rowLabel) },
       { sep: true },
       { id: "delete", label: "Delete row",            icon: "🗑", danger: true, run: () => deleteRow(perspective, rowId, rowLabel) },
@@ -118,14 +118,13 @@ import { rowMatcher, removeUnlockedCards, clearClassrooms, assignClassrooms } fr
   function doPrintPreview(perspective, rowId) {
     window.dispatchEvent(new CustomEvent("app:print-preview", { detail: { perspective, rowId } }));
   }
-  function doVerify(perspective, rowId) {
-    // Use the constraint verification panel if it's loaded; otherwise hint.
-    if (window.SolverUI && window.SolverUI.Verification && window.SolverUI.Verification.show) {
-      const violations = (window.APP && window.APP.lastSolverResult && window.APP.lastSolverResult.violations) || [];
-      window.SolverUI.Verification.show(violations, window.APP.school);
-      return;
-    }
-    notify("Verification needs a solver run first — click Generate or Test.");
+  function doVerify(perspective, rowId, rowLabel) {
+    // Scoped scan: the panel lists only this row's conflicts, and "Show card"
+    // lands on the offending cell. Unscoped, it reported every other row's
+    // clashes too, which reads as "this row is broken" when it is not.
+    window.dispatchEvent(new CustomEvent("app:verify", {
+      detail: { perspective, rowId, label: rowLabel },
+    }));
   }
   function doImputed(perspective, rowId, rowLabel) {
     // Show every relation that touches this row entity.
