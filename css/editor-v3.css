@@ -1842,3 +1842,11 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
     box-sizing: border-box;
   }
 }
+
+/* "More grid tools" only means something when the narrow layout folds the
+   tools away (max-width 767px above). On wider screens every tool is already
+   showing, so the ⋯ button did nothing; an id-level rule elsewhere was
+   re-showing it. */
+@media (min-width: 768px) {
+  .chrx-shell #editor-quick-tools > #editor-tools-more { display: none !important; }
+}
