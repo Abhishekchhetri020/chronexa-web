@@ -2,20 +2,12 @@
 import "../../state.js";
 import "../topbar.js";
 
-/* AI — assist toggle + maintenance actions on the timetable */
+/* AI — maintenance actions on the timetable */
 (function () {
   "use strict";
   const APP = window.APP;
   const fire = (n, d) => window.dispatchEvent(new CustomEvent(n, { detail: d || {} }));
   const notify = (m, k) => (window._chrxNotify || console.log)(m, k);
-
-  function aiOn() { return localStorage.getItem("chronexa.ai") === "1"; }
-  function toggleAi() {
-    const next = !aiOn();
-    try { localStorage.setItem("chronexa.ai", next ? "1" : "0"); } catch {}
-    fire("app:ai-toggle", { on: next });
-    notify("AI assist: " + (next ? "on" : "off"));
-  }
 
   // Unlock every lesson currently pinned via fixedDay/fixedPeriod.
   // Counterpart to lockAllPlacedCells — recovers from an over-locked
@@ -106,10 +98,7 @@ import "../topbar.js";
   APP.ribbon.registerMenu({
     key: "ai", label: "AI",
     build() {
-      const on = aiOn();
       return [
-        { icon: on ? "✓" : " ", label: "AI assist", run: toggleAi },
-        { sep: true },
         { icon: "🧠", label: "Auto-fill empty cells",      disabled: !has(), run: () => fire("app:ai-auto-fill") },
         { icon: "🧹", label: "Cleanup last card move",     disabled: !has(), run: () => fire("app:ai-cleanup") },
         { icon: "🔒", label: "Lock all placed cells",      run: lockAllPlacedCells },

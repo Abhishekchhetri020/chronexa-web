@@ -158,9 +158,6 @@ import "../entities/dialog_shell.js";
       APP.editor.colorBy = target.colorBy;
       try { localStorage.setItem("chronexa.colorBy", target.colorBy); } catch (_) {}
       try { localStorage.setItem("chronexa.editor.colorBy", target.colorBy); } catch (_) {}
-      if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
-        window.dispatchEvent(new CustomEvent("app:color-by", { detail: { axis: target.colorBy } }));
-      }
     }
 
     if (target.focusRowByPerspective) {

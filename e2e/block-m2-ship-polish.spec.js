@@ -70,6 +70,10 @@ test.describe("Block M2 — Ship polish (items 2, 3, 4, 6)", () => {
     await expect(dlg).toBeVisible({ timeout: 5000 });
     await expect(dlg).toContainText("How to build your first timetable");
     await expect(dlg.locator("ol > li")).toHaveCount(6);
+    for (const label of ["Start with a school template", "Open timetable", "Bells", "Rooms",
+      "Lessons", "Generate", "Build timetable", "Reports", "Export…", "Publish timetable…", "Substitutions"]) {
+      await expect(dlg).toContainText(`“${label}”`);
+    }
 
     // Escape closes
     await page.keyboard.press("Escape");

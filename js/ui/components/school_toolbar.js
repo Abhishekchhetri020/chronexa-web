@@ -22,10 +22,10 @@ import "../state.js";
   ];
 
   const UTILITY_BUTTONS = [
-    { icon: "flask",  label: "Test",           event: "app:solver-test" },
-    { icon: "play",   label: "Generate",       event: "app:solver-generate" },
-    { icon: "cloud",  label: "Generate in\ncloud", event: "app:solver-cloud" },
-    { icon: "shield", label: "Verification",   event: "app:open-verification" },
+    { icon: "flask",  label: "Test",           event: "app:test" },
+    { icon: "play",   label: "Generate",       event: "app:generate" },
+    { icon: "cloud",  label: "Generate in\ncloud", event: "app:generate-cloud" },
+    { icon: "shield", label: "Verification",   event: "app:verify" },
     { icon: "print",  label: "Print\npreview", event: "app:print-preview" },
   ];
 
