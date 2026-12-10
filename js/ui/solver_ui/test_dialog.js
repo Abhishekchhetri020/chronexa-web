@@ -114,6 +114,17 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
         if (!result) { if (onClose) onClose(); return; }
         const v = result.violations || [];
         if (!v.length) {
+          // The solver replay can miss conflicts the Verification checks see
+          // (e.g. two classes booked into one room). Never say "passed" while
+          // the conflicts pill says otherwise: ask Verification too.
+          const VP = global.VerificationPro;
+          const hard = VP && typeof VP.countHardConflicts === "function" ? VP.countHardConflicts(school) : 0;
+          if (hard > 0) {
+            showToast(`Test found ${hard} hard conflict${hard === 1 ? "" : "s"} in your timetable. Opening Verification.`);
+            if (onClose) onClose();
+            if (typeof VP.open === "function") VP.open(school);
+            return;
+          }
           showToast("Test passed — no hard conflicts.");
           if (onClose) onClose();
           return;

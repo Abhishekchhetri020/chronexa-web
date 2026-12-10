@@ -49,7 +49,7 @@
     dlg.setAttribute("role", "dialog");
     dlg.setAttribute("aria-modal", "true");
     dlg.setAttribute("aria-labelledby", "chrx-help-guide-title");
-    dlg.style.cssText = "max-width:620px;width:calc(100vw - 32px);max-height:calc(100vh - 48px);overflow:auto;";
+    dlg.style.cssText = "max-width:620px;width:calc(100vw - 32px);max-height:calc(100vh - 140px);overflow:auto;";
 
     const stepsHtml = STEPS.map((s) => `
       <li style="display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border-radius:10px;border:1px solid var(--chrx-line,rgba(148,163,184,.28));background:var(--chrx-bg-soft,rgba(13,79,84,.04));">
