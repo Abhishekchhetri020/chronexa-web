@@ -745,14 +745,18 @@ import "./start_screen.js";
       window.APP.editor = window.APP.editor || {};
       window.APP.editor.colorBy = savedAxis;
       setToolLabel(colorBtn, LABEL[savedAxis]);
+      function setColorBy(axis) {
+        if (!AXIS.includes(axis)) return;
+        window.APP.editor.colorBy = axis;
+        setToolLabel(colorBtn, LABEL[axis]);
+        try { localStorage.setItem("chronexa.editor.colorBy", axis); } catch {}
+        if (window.APP.step === 6) window.EditorActivator?.activate();
+      }
       colorBtn.onclick = () => {
         const cur = window.APP.editor.colorBy || "subject";
-        const next = AXIS[(AXIS.indexOf(cur) + 1) % AXIS.length];
-        window.APP.editor.colorBy = next;
-        setToolLabel(colorBtn, LABEL[next]);
-        try { localStorage.setItem("chronexa.editor.colorBy", next); } catch {}
-        if (window.EditorActivator) window.EditorActivator.activate();
+        setColorBy(AXIS[(AXIS.indexOf(cur) + 1) % AXIS.length]);
       };
+      window.addEventListener("app:color-by", (e) => setColorBy(e.detail?.axis));
     }
 
     // ─── Lesson-grid matrix entry in editor header ──────────────

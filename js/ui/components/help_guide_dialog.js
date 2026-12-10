@@ -7,22 +7,22 @@
     {
       num: "1",
       title: "Start from a template, blank school, or existing file",
-      body: "On the home screen, choose Build a new timetable to pick a school template (Primary, Secondary, or Blank), or click Open file to import an existing aSc XML timetable.",
+      body: "On the home screen, choose “Start with a school template” to use a template or start blank. Choose “Open timetable” to import an existing aSc XML timetable.",
     },
     {
       num: "2",
       title: "Add your subjects, teachers, classes, and rooms",
-      body: "Use the sidebar under School to enter your bell schedule, days, subjects, teachers, classes, and classrooms. Mark any teacher or class time off directly in each editor.",
+      body: "In the sidebar, use “Bells” and “Days” to set up the school week. Enter your data under “Subjects”, “Teachers”, “Classes”, and “Rooms”. Mark time off in “Teachers” or “Classes”.",
     },
     {
       num: "3",
       title: "Define your weekly lessons",
-      body: "Open Lessons in the sidebar (or click the Lessons Grid matrix in the top bar) to set how many periods per week each class takes with each teacher.",
+      body: "Choose “Lessons” in the sidebar, or choose “Lessons” in the top bar to open the class × subject matrix. Set how many periods per week each class takes with each teacher.",
     },
     {
       num: "4",
       title: "Click Generate to build the timetable",
-      body: "Press Generate in the top bar. Chronexa runs right on your device (no upload required) and previews the result before changing your grid. You can undo with Ctrl+Z / Cmd+Z at any time.",
+      body: "Choose “Generate” in the top bar, then “Build timetable”. Chronexa previews the result before changing your grid. You can undo with Ctrl+Z / Cmd+Z.",
     },
     {
       num: "5",
@@ -32,7 +32,7 @@
     {
       num: "6",
       title: "Print, export, publish, or handle daily substitutions",
-      body: "Open Reports to print clean class or teacher timetables, Export for Excel/CSV/ICS/HTML/PNG/XML, Publish to share a read-only viewer, or Substitutions to cover absent teachers for any date.",
+      body: "Use “Reports” to preview and print, “Export…” to download a file, “Publish timetable…” to share a read-only viewer, or “Substitutions” to cover absent teachers.",
     },
   ];
 

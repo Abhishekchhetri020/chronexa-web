@@ -721,9 +721,6 @@ import "./master_solver_wizard.js";
               onclick: () => {
                 if (isExp) expandedLessons.delete(f.id);
                 else expandedLessons.add(f.id);
-                window.dispatchEvent(new CustomEvent("app:filter-lessons", {
-                  detail: { lessonIds: f.lessonIds, findingId: f.id },
-                }));
                 renderContent();
               },
             }, isExp ? "Hide lessons" : `Show lessons (${f.lessonIds.length})`));

@@ -443,6 +443,11 @@ import "./backend_client.js";
     const targetSchool = current.school || (global.APP && global.APP.school) || null;
     setSummary(targetSchool);
     applySuggestedComplexity(targetSchool);
+    const defaultAlgorithm = current.defaultAlgorithm || "browser";
+    dialog.querySelectorAll('input[name="algorithm"]').forEach(radio => {
+      radio.checked = radio.value === defaultAlgorithm;
+    });
+    dialog.querySelector("#csu-advanced").open = defaultAlgorithm === "cloud";
     host.classList.add("is-open");
     host.setAttribute("aria-hidden", "false");
     requestAnimationFrame(() => {

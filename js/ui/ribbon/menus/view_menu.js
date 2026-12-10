@@ -4,7 +4,7 @@ import "../../editor/grid_canvas.js";
 import "../../components/saved_views.js";
 import "../topbar.js";
 
-/* View — perspectives / zoom / density / theme toggle */
+/* View — perspectives / zoom / theme toggle */
 (function () {
   "use strict";
   const APP = window.APP;
@@ -18,30 +18,8 @@ import "../topbar.js";
     try { localStorage.setItem("chronexa.theme", t); } catch {}
     window._chrxNotify && window._chrxNotify("Theme: " + t);
   }
-  function setDensity(d) {
-    document.documentElement.setAttribute("data-density", d);
-    try { localStorage.setItem("chronexa.density", d); } catch {}
-    fire("app:density", { density: d });
-  }
-  // restore density
-  try { const d = localStorage.getItem("chronexa.density"); if (d) document.documentElement.setAttribute("data-density", d); } catch {}
-
-  // Color-by axis — which entity field drives the card hue on the grid.
-  // Persists across sessions; live re-renders the editor on change so the
-  // user sees the new colouring immediately. APP.editor.colorBy is read by
-  // grid_canvas.cardHue() and card_in_hand's pickup ghost.
-  APP.editor = APP.editor || {};
-  try { const cb = localStorage.getItem("chronexa.colorBy"); if (cb) APP.editor.colorBy = cb; } catch {}
-  if (!APP.editor.colorBy) APP.editor.colorBy = "subject";
   function setColorBy(axis) {
-    APP.editor.colorBy = axis;
-    try { localStorage.setItem("chronexa.colorBy", axis); } catch {}
     fire("app:color-by", { axis });
-    const editorRoot = document.querySelector(".chrx-editor");
-    if (editorRoot && window.Editor && typeof window.Editor.render === "function") {
-      try { window.Editor.render(editorRoot); } catch {}
-    }
-    (window._chrxNotify || function () {})("Color by: " + axis, "info");
   }
 
   // Custom saved views (Wave 3 Lane 2). Delegated to window.SavedViews
@@ -103,7 +81,6 @@ import "../topbar.js";
     build() {
       const p = APP.ribbon.getPerspective();
       const z = APP.ribbon.getZoom();
-      const dn = document.documentElement.getAttribute("data-density") || "comfortable";
       const th = curTheme();
       return [
         { section: "Perspective" },
@@ -116,11 +93,6 @@ import "../topbar.js";
         ...[50,75,100,125,150].map(v => ({
           icon: tick(v===z), label: v + "%", run: () => APP.ribbon.setZoom(v),
         })),
-        { sep: true },
-        { section: "Density" },
-        { icon: tick(dn==="compact"),     label: "Compact",     run: () => setDensity("compact") },
-        { icon: tick(dn==="comfortable"), label: "Comfortable", run: () => setDensity("comfortable") },
-        { icon: tick(dn==="spacious"),    label: "Spacious",    run: () => setDensity("spacious") },
         { sep: true },
         { section: "Color by" },
         { icon: tick(APP.editor.colorBy==="subject"), label: "Subject",  run: () => setColorBy("subject") },
