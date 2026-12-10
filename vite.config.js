@@ -79,6 +79,14 @@ function chronexaSwAndCopy() {
         fs.cpSync(from, path.join(root, outDir, src), { recursive: true });
       }
       console.log("[copy] verbatim assets → " + outDir);
+      // Vite hashes <link rel="manifest"> into assets/, which breaks the
+      // manifest's relative icon paths (assets/assets/icon-192.png → 404). The
+      // verbatim root copy above is the real one, so point the page at it.
+      const page = path.join(root, outDir, "index.html");
+      if (fs.existsSync(page)) {
+        const html = fs.readFileSync(page, "utf8");
+        fs.writeFileSync(page, html.replace(/<link rel="manifest" href="[^"]*manifest[^"]*\.json">/, '<link rel="manifest" href="./manifest.json">'));
+      }
     },
   };
 }

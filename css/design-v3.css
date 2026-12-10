@@ -10,10 +10,10 @@
  * and Google Fonts returns HTTP 400 for the whole request when any one family is
  * malformed — which silently took all three faces down to system fallbacks.
  * Fraunces must NOT request the SOFT/WONK custom axes here: they 400 the URL.
- * Verify after any edit: curl -o /dev/null -w '%{http_code}' '<url>' must be 200. */
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,800&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap');
+ * Verify after any edit: curl -o /dev/null -w '%{http_code}' '<url>' must be 200.
+ * The three requests now live in index.html <head> (preconnect + non-blocking
+ * load) instead of @import here: chained @imports blocked first paint (~4.8 s
+ * FCP on mobile Lighthouse, 2026-12-11). */
 
 html,body{
   margin:0; padding:0;

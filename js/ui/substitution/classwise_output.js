@@ -555,7 +555,7 @@ import "./planner_model.js";
       const name = chosen ? (APP.school._idx?.teacherById?.[chosen]?.name || chosen) : "—";
       wrap.appendChild(el("div", { style: "display:flex;gap:8px;align-items:center;padding:4px 0" },
         el("span", { style: "min-width:120px;font-weight:500" }, clsName),
-        el("b", { style: "color:#0369a1" }, name),
+        el("b", { class: "chrx-sub-acting-name" }, name),
         el("button", {
           class: "chrx-sub-btn",
           style: "font-size:11px;padding:2px 8px",

@@ -109,3 +109,35 @@ test("Back from Weights returns to the tab you came from", async ({ page }) => {
   await expect(page.locator('.chrx-sub-tab[data-tab="teacherwise"]')).toHaveClass(/is-active/);
   await expect(page.locator("#chrx-sub-weights-open")).not.toHaveClass(/is-active/);
 });
+
+test("print memo stays black-on-white in dark mode and fits a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await loadDemoSchool(page);
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+  await openPlanner(page);
+  // Mark one teacher absent on a teaching day and generate, as a user would.
+  const { date, name } = await page.evaluate(() => {
+    const S = window.APP.school;
+    const card = (S.cards || []).find((c) => c.day >= 0 && c.day <= 4);
+    const l = S._idx.lessonById[String(card.lessonId).replace(/#\d+$/, "")];
+    const d = new Date(); while (d.getDay() !== card.day + 1) d.setDate(d.getDate() + 1);
+    const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    return { date: ymd, name: S._idx.teacherById[l.teacherIds[0]].name };
+  });
+  await page.locator(".chrx-sub-date").fill(date);
+  await page.locator(".chrx-sub-date").dispatchEvent("change");
+  await page.locator("#chrx-sub-absent-search").click();
+  await page.locator("#chrx-sub-absent-search").fill(name);
+  await page.locator(".chrx-sub-opt").first().click();
+  await page.getByRole("button", { name: /Generate substitutions/i }).click();
+  await expect(page.locator(".chrx-sub-tab.is-active")).toHaveText(/Class-wise/i);
+  await page.locator('.chrx-sub-tab[data-tab="print"]').click();
+  const memo = page.locator(".chrx-sub-memo");
+  await expect(memo).toBeVisible();
+  {
+    const colors = await memo.evaluate((m) => [...m.querySelectorAll("h1,h2,th")].map((n) => getComputedStyle(n).color));
+    for (const c of colors) expect(c).toBe("rgb(0, 0, 0)");
+    const box = await memo.boundingBox();
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+  }
+});
