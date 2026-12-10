@@ -18,6 +18,7 @@ test.describe("Block M2 — Ship polish (items 2, 3, 4, 6)", () => {
       const src = window.SolverUI.run({
         school: window.APP.school,
         options: { timeLimitSec: 4, verbose: false, warmStart: true },
+        mode: "best", // An explicit cloud selection wins over the legacy Best flag.
         algorithm: "cloud",
         onFallback: (msg) => { fallbackMsg = msg; },
       });
