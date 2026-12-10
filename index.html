@@ -614,12 +614,13 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
           window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: "lessons" } }));
         };
       }
-      if (gen) gen.addEventListener("click", function () {
+      function openGenerate(defaultAlgorithm) {
         if (!window.APP || !window.APP.school) return;
         var lessons = (window.APP.school.lessons || []);
         if (lessons.length === 0) { showNoLessonsPrompt(); return; }
         window.SolverUI.PreLaunch.open({
-          defaultMode: "best",
+          defaultMode: defaultAlgorithm === "cloud" ? "generate" : "best",
+          defaultAlgorithm: defaultAlgorithm,
           school: window.APP.school,
           onConfirm: function (cfg) {
             if (cfg.mode === "test") return window.SolverUI._runTest(window.APP.school);
@@ -678,12 +679,14 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
             });
           },
         });
-      });
+      }
+      if (gen) gen.addEventListener("click", function () { openGenerate(); });
       if (tst) tst.addEventListener("click", function () {
         if (!window.APP || !window.APP.school) return;
         window.SolverUI.Test.open({ school: window.APP.school });
       });
-      window.addEventListener("app:generate", function () { if (gen) gen.click(); });
+      window.addEventListener("app:generate", function () { openGenerate(); });
+      window.addEventListener("app:generate-cloud", function () { openGenerate("cloud"); });
     }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
     else bind();

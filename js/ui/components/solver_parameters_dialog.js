@@ -69,7 +69,6 @@ import "../entities/dialog_shell.js";
         school.settings.maxBuildingChangesPerDay = APP.solverParams.maxBuildingChangesPerDay | 0;
       });
     }
-    window.dispatchEvent(new CustomEvent("app:solver-params-changed", { detail: APP.solverParams }));
     (window._chrxNotify || function () {})("Solver parameters saved", "info");
   }
 

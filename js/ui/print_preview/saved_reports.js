@@ -185,7 +185,7 @@ import "../state.js";
     }
     try { localStorage.setItem("chronexa.printSettings", JSON.stringify(APP.printSettings)); } catch {}
     global.dispatchEvent(new CustomEvent("app:print-settings-changed", { detail: APP.printSettings }));
-    global.dispatchEvent(new CustomEvent("app:print-template", { detail: { template: row.baseTemplate } }));
+    global.dispatchEvent(new CustomEvent("app:preview-template", { detail: { template: row.baseTemplate } }));
     notify(`Layout “${row.name}” applied`, "info");
     return true;
   }

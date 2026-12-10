@@ -57,6 +57,15 @@ window.Editor = (function () {
     try { localStorage.setItem("chronexa.editor.zoom", level); } catch (_e) {}
   }
 
+  window.addEventListener("app:zoom", (event) => {
+    const scale = Number(event.detail?.zoom) / 100;
+    if (!Number.isFinite(scale) || scale <= 0) return;
+    window.APP.editor = window.APP.editor || {};
+    window.APP.editor.gridZoom = scale;
+    const grid = document.querySelector("#editor-root .chrx-grid");
+    if (grid) grid.style.setProperty("--chrx-grid-zoom", String(scale));
+  });
+
   // The school decides how many weekdays to show (set in School settings at
   // setup). Clamp to the 6 we have labels for; default to a full week.
   function dayCount(S) {

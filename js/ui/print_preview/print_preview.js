@@ -1311,10 +1311,6 @@ import { checkPage } from "./fit_check.js";
       try { autofitMountedPage(p); } catch (e) {}
     }
 
-    window.dispatchEvent(new CustomEvent("app:print-triggered", {
-      detail: { pages: scopePages.length, scope }
-    }));
-
     document.addEventListener("keydown", onKey);
     const closeAfterPrint = () => closePreview();
     window.addEventListener("afterprint", closeAfterPrint, { once: true });
