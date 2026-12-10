@@ -42,8 +42,8 @@ globalThis.document = dom.window.document;
 globalThis.DOMParser = dom.window.DOMParser;
 
 // Use the live parser
-const { parseText } = await import(path.join("file://", repoRoot, "js/xml/parse_timetable_xml.js"));
-const school = parseText(original);
+const { parseTimetableXml } = await import(path.join("file://", repoRoot, "js/xml/parse_timetable_xml.js"));
+const school = parseTimetableXml.parseText(original);
 
 // Read the source XML attribute-set per element (so we can compare what came in
 // vs what survived parsing).

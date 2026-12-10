@@ -19,8 +19,6 @@
  * Day indexing matches DATA_SHAPES.md: 0=Mon..5=Sat (CLASSIC daysdef bit positions).
  * Period indexing is 1-based to mirror <card period="N">.
  *
- * Floor-duty supervision "classes" (e.g. "1st Floor") are skipped — same rule
- * as the sitting-planner parser. Cards whose only class is a Floor are dropped.
  */
 const _global = typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : global);
 _global.parseTimetableXml = (function () {
@@ -46,8 +44,6 @@ _global.parseTimetableXml = (function () {
     classteacherpos: "classTeacherPos",
     maxquestionmarked: "maxquestionmarked",
   };
-  const CONSTRAINT_BOOL_TRUE = new Set(["true", "1"]);
-
   function coerceConstraint(v) {
     const t = String(v).trim();
     if (t === "" || t === "*" || t === "i") return "*";
@@ -80,6 +76,29 @@ _global.parseTimetableXml = (function () {
     const [h, m] = t.split(":").map(Number);
     return (h || 0) * 60 + (m || 0);
   }
+
+  function readTimeOff(node) {
+    const value = node.getAttribute("timeoff") ??
+      Array.from(node.children).find((child) => child.tagName === "timeoff")?.textContent;
+    const mask = value?.trim();
+    if (!mask || !/^[01?.,]+$/.test(mask)) return undefined;
+    const slots = {};
+    // aSc starts at period 0 even when the first teaching period is 1.
+    mask.split(",").forEach((row, day) => {
+      for (let period = 0; period < row.length; period++) {
+        if (row[period] === "0") slots[`${day}_${period}`] = "unavailable";
+        if (row[period] === "?") slots[`${day}_${period}`] = "preferred";
+      }
+    });
+    return slots;
+  }
+
+  function readAvailability(node, entity) {
+    const constraints = readConstraints(node);
+    if (constraints) entity.constraints = constraints;
+    const timeOff = readTimeOff(node);
+    if (timeOff) entity.timeOff = timeOff;
+  }
   async function parseFile(file) {
     if (!file) throw new Error("No file provided.");
     const text = await file.text();
@@ -98,8 +117,9 @@ _global.parseTimetableXml = (function () {
     if (!root && !xml.querySelector("lessons") && !xml.querySelector("classes") && !xml.querySelector("teachers")) {
       throw new Error("Not a valid timetable XML file (missing <timetable> data).");
     }
-    const rawSchoolName = root ? (root.getAttribute("displayname") || "").trim() : "";
-    const schoolName = /^(classic timetable|asc timetables)/i.test(rawSchoolName) ? "" : rawSchoolName;
+    const displayName = root?.getAttribute("displayname")?.trim() ?? "";
+    const schoolName = xml.querySelector("globals > global")?.getAttribute("name")?.trim() ||
+      (/^(classic timetable|asc timetables|chronexa$)/i.test(displayName) ? "" : displayName);
 
     // --- Days per week (inferred from daysdefs, mirrors Swift port) ------------
     // CLASSIC's daysdefs has one entry per logical day (Mon, Tue, …) plus aggregate
@@ -143,6 +163,7 @@ _global.parseTimetableXml = (function () {
       breaks.push({
         name,
         printtext: (attr(b, "short") || name).trim(),
+        index: attr(b, "break") || undefined,
         starttime: attr(b, "starttime"),
         endtime:   attr(b, "endtime"),
       });
@@ -179,8 +200,7 @@ _global.parseTimetableXml = (function () {
         abbr: (s.getAttribute("short") || "").trim() || undefined,
       };
       if (!obj.id) return;
-      const sc = readConstraints(s);
-      if (sc) obj.constraints = sc;
+      readAvailability(s, obj);
       subjects.push(obj);
       subjectById[obj.id] = obj;
     });
@@ -203,8 +223,7 @@ _global.parseTimetableXml = (function () {
         lastName: attr(t, "lastname") || undefined,
       };
       if (!obj.id) return;
-      const tc = readConstraints(t);
-      if (tc) obj.constraints = tc;
+      readAvailability(t, obj);
       teachers.push(obj);
       teacherById[obj.id] = obj;
     });
@@ -217,12 +236,13 @@ _global.parseTimetableXml = (function () {
       const obj = {
         id: attr(r, "id"),
         name: pickName(r),
-        capacity: (cap && cap !== "*") ? parseInt(cap, 10) || undefined : undefined,
+        short: attr(r, "short") || undefined,
+        capacity: /^\d+$/.test(cap) ? Number(cap) : undefined,
+        buildingId: attr(r, "buildingid") || undefined,
         roomType: undefined,
       };
       if (!obj.id) return;
-      const rc = readConstraints(r);
-      if (rc) obj.constraints = rc;
+      readAvailability(r, obj);
       classrooms.push(obj);
       classroomById[obj.id] = obj;
     });
@@ -249,10 +269,10 @@ _global.parseTimetableXml = (function () {
         sections: undefined,
         _classroomIds: (attr(c, "classroomids") || "").split(",").filter(Boolean),
         _teacherId: attr(c, "teacherid") || undefined,
+        _grade: attr(c, "grade") || undefined,
       };
       if (!obj.id) return;
-      const cc = readConstraints(c);
-      if (cc) obj.constraints = cc;
+      readAvailability(c, obj);
       classes.push(obj);
       classById[obj.id] = obj;
     });
@@ -271,7 +291,7 @@ _global.parseTimetableXml = (function () {
         name: attr(g, "name") || "",
         classId: attr(g, "classid") || "",
         entireClass: attr(g, "entireclass") === "1",
-        divisionTag: parseInt(attr(g, "divisiontag"), 10) || 0,
+        divisionTag: parseInt(attr(g, "divisiontag") || attr(g, "ascttdivision"), 10) || 0,
         studentCount: attr(g, "studentcount") || undefined,
         studentIds: (attr(g, "studentids") || "").split(",").filter(Boolean),
       };
@@ -315,6 +335,8 @@ _global.parseTimetableXml = (function () {
         daysDefId: attr(l, "daysdefid") || undefined,
         weeksDefId: attr(l, "weeksdefid") || undefined,
         termsDefId: attr(l, "termsdefid") || undefined,
+        seminarGroup: attr(l, "seminargroup") || undefined,
+        _capacityRaw: attr(l, "capacity") || undefined,
       };
       if (!obj.id) return;
       lessons.push(obj);
@@ -323,7 +345,7 @@ _global.parseTimetableXml = (function () {
 
     // --- Cards (placed sessions) ---------------------------------------------
     const cards = [];
-    xml.querySelectorAll("cards > card").forEach(card => {
+    xml.querySelectorAll("cards > card").forEach((card, sourceRow) => {
       const lessonId = attr(card, "lessonid");
       const lesson = lessonById[lessonId];
       if (!lesson) return;
@@ -336,9 +358,13 @@ _global.parseTimetableXml = (function () {
       const classroomId = cardRoomIds[0] || lesson.preferredRoomId || undefined;
 
       const days = attr(card, "days") || "";
+      const weeks = attr(card, "weeks") || undefined;
+      const terms = attr(card, "terms") || undefined;
+      const locked = ["1", "true"].includes(attr(card, "locked")) || undefined;
       for (let di = 0; di < days.length && di < DAYS_EN.length; di++) {
         if (days[di] !== "1") continue;
-        cards.push({ lessonId, day: di, period, classroomId });
+        cards.push({ lessonId, day: di, period, classroomId, weeks, terms, locked, _xmlRow: sourceRow,
+          _cardRoomIds: cardRoomIds });
       }
     });
 
@@ -417,6 +443,8 @@ _global.parseTimetableXml = (function () {
       daysDefId: l.daysDefId,
       weeksDefId: l.weeksDefId,
       termsDefId: l.termsDefId,
+      seminarGroup: l.seminarGroup,
+      _capacityRaw: l._capacityRaw,
     }));
     const cleanClasses = classes.map(c => ({
       id: c.id, name: c.name, short: c.short, sections: c.sections,
@@ -425,9 +453,11 @@ _global.parseTimetableXml = (function () {
       // in the exported XML.
       _classroomIds: c._classroomIds,
       _teacherId: c._teacherId,
+      _grade: c._grade,
       // Per-class limits (aSc <constraints> child). Whitelisted here because
       // this map silently dropped every field it did not name.
       constraints: c.constraints,
+      timeOff: c.timeOff,
     }));
 
     return {
@@ -449,6 +479,7 @@ _global.parseTimetableXml = (function () {
       termsDefs,
       _meta: {
         sourceFilename: sourceName,
+        sourceText: text,
         generatedAt: new Date().toISOString(),
         days: DAYS_EN,
         counts: {

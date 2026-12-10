@@ -4,8 +4,7 @@ import "../../xml/parse_timetable_xml.js";
 import "../ribbon/topbar.js";
 
 /* Import wrapper around the existing js/xml/parse_timetable_xml.js.
- * Adds: source-text retention (so export can round-trip), demo loader,
- * and wires the "Open / Import / Demo" UI to APP.school.
+ * Adds the demo loader and wires the "Open / Import / Demo" UI to APP.school.
  */
 (function () {
   "use strict";
@@ -17,19 +16,12 @@ import "../ribbon/topbar.js";
     const t0 = performance.now();
     const text = await file.text();
     const school = window.parseTimetableXml.parseText(text, file.name || "sample.xml");
-    school._meta = school._meta || {};
-    school._meta.sourceText = text;             // preserve for round-trip
-    school._meta.sourceFilename = file.name;
     school._meta.parseMs = Math.round(performance.now() - t0);
     return school;
   }
 
   async function loadFromText(text, fname) {
-    const school = window.parseTimetableXml.parseText(text, fname || "sample.xml");
-    school._meta = school._meta || {};
-    school._meta.sourceText = text;
-    school._meta.sourceFilename = fname || "sample.xml";
-    return school;
+    return window.parseTimetableXml.parseText(text, fname || "sample.xml");
   }
 
   async function pickFile(accept) {
