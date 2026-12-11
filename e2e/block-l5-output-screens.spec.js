@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const SHOT_DIR = path.resolve("docs/neon/ui-shots/l5");
+const testInKolkata = test.extend({ timezoneId: "Asia/Kolkata" });
 
 async function clickSidebarLink(page, textOrRegex) {
   const nav = page.locator(".chrx-sidebar");
@@ -29,7 +30,7 @@ async function clickSidebarLink(page, textOrRegex) {
 }
 
 test.describe("Block L5/L6 — Output screens, local-date exports & strict substitutions E2E (real menu clicks)", () => {
-  test("L5-1: Export every file format uses LOCAL date after midnight IST (2026-11-23, never UTC 2026-11-22), bytes > 0, plain English", async ({ page }) => {
+  testInKolkata("L5-1: Export every file format uses LOCAL date after midnight IST (2026-11-23, never UTC 2026-11-22), bytes > 0, plain English", async ({ page }) => {
     test.setTimeout(90_000);
     fs.mkdirSync(SHOT_DIR, { recursive: true });
     const errors = [];
