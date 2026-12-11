@@ -22,6 +22,19 @@ test("the ⋯ grid tools button is hidden on wide screens", async ({ page }) => 
   await expect(page.locator("#editor-tools-more")).toBeHidden();
 });
 
+test("the grid toolbar keeps appearance and date controls visible at 834px", async ({ page }) => {
+  await page.setViewportSize({ width: 834, height: 1112 });
+  await loadDemoSchool(page);
+  const topbar = page.locator(".chrx-shell > .chrx-topbar");
+  if (await page.locator("#chrx-shell.is-fullscreen").count()) {
+    await topbar.getByRole("button", { name: "Toggle fullscreen editor" }).click();
+  }
+  const tools = topbar.locator("#editor-quick-tools");
+  await expect(tools.locator("#editor-toggle-dark")).toBeInViewport({ ratio: 1 });
+  await expect(tools.locator("#editor-toggle-skin")).toBeInViewport({ ratio: 1 });
+  await expect(tools.locator("#editor-date-input")).toBeInViewport({ ratio: 1 });
+});
+
 test("Help & guide clears the wrapped phone top bar and starts at the heading", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await loadDemoSchool(page);

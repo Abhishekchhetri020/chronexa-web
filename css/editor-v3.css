@@ -1424,12 +1424,19 @@ body.chrx-card-in-hand .chrx-shell .chrx-card-panel { display: none; }
 }
 
 /* ── 11.6 Actions stay reachable and on one line down to 1280×720 ──────── */
-@media (min-width: 768px) {
+@media (min-width: 1024px) {
   .chrx-shell .chrx-topbar { flex-wrap: nowrap; }
   .chrx-shell #editor-quick-tools { flex-wrap: nowrap !important; }
 }
+/* Tablet: put the quick tools below the main actions. The shell row grows
+   with the bar, including when a visible sidebar makes the tools wrap. */
 @media (min-width: 768px) and (max-width: 1023px) {
-  .chrx-shell .chrx-topbar-editor-tools { overflow-x: auto; }
+  .chrx-shell { grid-template-rows: auto 1fr 36px; }
+  .chrx-shell.is-fullscreen { grid-template-rows: auto 1fr 0; }
+  .chrx-shell .chrx-topbar,
+  .chrx-shell.is-fullscreen .chrx-topbar { flex-wrap: wrap; padding-block: 4px; row-gap: 4px; }
+  .chrx-shell .chrx-topbar-editor-tools { order: 1; flex: 1 0 100%; margin-left: 0; }
+  .chrx-shell #editor-quick-tools { flex-wrap: wrap; min-width: 0; }
 }
 .chrx-shell .chrx-crumbs { min-width: 0; overflow: hidden; }
 .chrx-shell .chrx-crumbs > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

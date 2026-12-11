@@ -117,7 +117,7 @@ import "./backend_client.js";
     const summary = el("div", { class: "csu-dialog__summary", id: "csu-prelaunch-summary" }, "");
 
     // --- Mode: Best first (default), Test demoted to a quiet secondary ----
-    const modeBtnBest = modeButton("best", icNode("sparkle", 16), "Best timetable", "Draft fast, then polish — one click, offline, toward 100%.");
+    const modeBtnBest = modeButton("best", icNode("sparkle", 16), "Best timetable", "Search for the best timetable within your selected time limit.");
     const modeBtnGen = modeButton("generate", icNode("play", 16), "Generate timetable", "Run the solver from scratch and place cards.");
     const modeBtnImp = modeButton("improve", icNode("refresh", 16), "Improve current schedule", "Keep placements and smooth out gaps and conflicts.");
     const modeBtnTest = modeButton("test", icNode("check", 16), "Test the timetable", "Validate constraints — does not move any card.");
@@ -185,6 +185,7 @@ import "./backend_client.js";
       { value: "wasm",    label: "CP-SAT in browser",    hint: "Full OR-Tools portfolio · offline · multi-threaded." },
       { value: "cloud",   label: "Run on cloud",          hint: cloudReady ? "OR-Tools CP-SAT via backend." : "Backend URL not set — will fall back to browser." },
     ], "browser");
+    algorithm.addEventListener("change", updateRunLocation);
     // --- Report toggle -------------------------------------------------------
     const reportTog = el("input", { type: "checkbox", id: "csu-show-report" });
     reportTog.checked = true;
@@ -208,7 +209,9 @@ import "./backend_client.js";
     // --- Actions -------------------------------------------------------------
     const cancelBtn = el("button", { type: "button", class: "chrx-btn csu-btn--ghost", onclick: doCancel }, "Cancel");
     const startBtn  = el("button", { type: "button", class: "chrx-btn chrx-btn--primary", id: "csu-prelaunch-start", onclick: doStart }, "Build timetable");
-    const footNote = el("p", { class: "csu-dialog__foot" }, "Stop any time to keep the best timetable found so far. Cancelling leaves your current timetable unchanged. Runs privately on your device.");
+    const footNote = el("p", { class: "csu-dialog__foot" },
+      "Stop any time to keep the best timetable found so far. Cancelling leaves your current timetable unchanged. ",
+      el("span", { id: "csu-run-location" }));
     const actions = el("div", { class: "csu-dialog__actions" }, cancelBtn, startBtn);
 
     dialog.append(titleEl, sub, summary, presetStrip, advanced, actions, footNote);
@@ -290,7 +293,7 @@ import "./backend_client.js";
     if (genStrip) genStrip.style.display = mode === "test" ? "none" : "";
     const strip = dialog.querySelector(".chrx-preset-strip");
     if (strip) strip.style.display = mode === "test" ? "none" : "";
-    // Algorithm/backend choice only applies to Generate and Improve.
+    // Best uses the browser pipeline unless the cloud solver is selected.
     const algoSec = dialog.querySelector("#csu-algo-section");
     if (algoSec) algoSec.style.display = (mode === "generate" || mode === "improve") ? "" : "none";
     dialog.dataset.mode = mode;
@@ -298,6 +301,14 @@ import "./backend_client.js";
       selectGeneratorMode("improve_only");
     }
     updateStartButton();
+    updateRunLocation();
+  }
+
+  function updateRunLocation() {
+    const cloud = dialog.dataset.mode !== "test" && selectedRadio(dialog, "algorithm") === "cloud";
+    dialog.querySelector("#csu-run-location").textContent = cloud
+      ? "Uses the cloud solver when available."
+      : "Runs privately on your device.";
   }
 
   function setSummary(school) {
@@ -372,7 +383,7 @@ import "./backend_client.js";
       || (preset && preset.timeLimitSec)
       || TIME_LIMIT_BY_COMPLEXITY[cfg.complexity]
       || 60;
-    if (mode === "best") cfg.algorithm = "auto";
+    if (mode === "best" && cfg.algorithm !== "cloud") cfg.algorithm = "auto";
     if (mode === "improve" || generatorMode === "improve_only") {
       cfg.improve = true;
       cfg.improveOnly = true;
@@ -437,16 +448,16 @@ import "./backend_client.js";
     const periodLoad = sch
       ? (sch.lessons || []).reduce((n, l) => n + (l.periodsPerWeek || 0), 0)
       : 0;
+    const defaultAlgorithm = current.defaultAlgorithm || "browser";
+    dialog.querySelectorAll('input[name="algorithm"]').forEach(radio => {
+      radio.checked = radio.value === defaultAlgorithm;
+    });
     const smallSchool = periodLoad > 0 && periodLoad <= 120;
     setMode(current.defaultMode || suggestDefaultMode(periodLoad));
     selectGeneratorMode(current.generatorMode || current.defaultGeneratorMode || (current.defaultMode === "improve" ? "improve_only" : "rebuild"));
     const targetSchool = current.school || (global.APP && global.APP.school) || null;
     setSummary(targetSchool);
     applySuggestedComplexity(targetSchool);
-    const defaultAlgorithm = current.defaultAlgorithm || "browser";
-    dialog.querySelectorAll('input[name="algorithm"]').forEach(radio => {
-      radio.checked = radio.value === defaultAlgorithm;
-    });
     dialog.querySelector("#csu-advanced").open = defaultAlgorithm === "cloud";
     host.classList.add("is-open");
     host.setAttribute("aria-hidden", "false");

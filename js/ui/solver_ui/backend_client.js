@@ -84,7 +84,10 @@ import { applyRunConditions } from "../../solver/run_conditions.js";
         sub.emit(m);
       }
     };
-    worker.onerror = (e) => sub.emit({ type: "error", message: (e && e.message) || "worker error" });
+    worker.onerror = (e) => {
+      if (cancelled) return;
+      sub.emit({ type: "error", message: (e && e.message) || "worker error" });
+    };
 
     worker.postMessage({ type: "solve", school, options });
 
@@ -421,8 +424,7 @@ import { applyRunConditions } from "../../solver/run_conditions.js";
     let pollFailures = 0;
     // Job-level watchdog: a saturated backend can accept the job and then
     // crawl. If neither done nor error arrives well past the solve budget,
-    // stop polling and surface it — a silent forever-spinner is the worst
-    // outcome for the user.
+    // stop polling, retire the cloud job and surface the timeout.
     const jobBudgetMs = Math.max(60_000, ((options && options.timeLimitSec) || 60) * 4000 + 60_000);
 
     function stopPolling() {
@@ -447,6 +449,7 @@ import { applyRunConditions } from "../../solver/run_conditions.js";
       if (pollRequest) return;
       if (performance.now() - t0 > jobBudgetMs) {
         stopPolling();
+        cancelJob();
         sub.emit({ type: "error", message: "cloud job exceeded " + Math.round(jobBudgetMs / 1000) + "s with no result — backend overloaded? Try the in-browser solver." });
         return;
       }
