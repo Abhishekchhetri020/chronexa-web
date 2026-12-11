@@ -99,13 +99,16 @@ _global.parseTimetableXml = (function () {
     const timeOff = readTimeOff(node);
     if (timeOff) entity.timeOff = timeOff;
   }
-  async function parseFile(file) {
+  async function parseFile(file, options) {
     if (!file) throw new Error("No file provided.");
     const text = await file.text();
-    return parseText(text, file.name || "sample.xml");
+    return parseText(text, file.name || "sample.xml", options);
   }
 
-  function parseText(text, sourceName) {
+  // options.builtinSample: the caller is a built-in demo/sample loader,
+  // not a user import. Built-in samples keep Chronexa genesis solver
+  // defaults (no asc-xml provenance); user-imported files get it.
+  function parseText(text, sourceName, options) {
     if (!text || !String(text).trim()) {
       throw new Error("The selected XML file is empty.");
     }
@@ -471,8 +474,9 @@ _global.parseTimetableXml = (function () {
       // Provenance for solver-side defaults: an aSc import states only
       // what the file states, so genesis defaults (e.g. an invented
       // subject daily cap) must not be applied to it. See
-      // csp_solver.js subjectDailyLimit handling.
-      importProvenance: "asc-xml",
+      // csp_solver.js subjectDailyLimit handling. Built-in demo/sample
+      // loaders pass { builtinSample: true } and keep genesis defaults.
+      importProvenance: (options && options.builtinSample) ? undefined : "asc-xml",
       schoolName,
       daysPerWeek,
       bell: { periods },

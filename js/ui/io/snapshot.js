@@ -110,6 +110,9 @@ import "../ribbon/topbar.js";
       // Re-derive _idx by re-parsing sourceText if available, else accept stripped form
       if (school._meta && school._meta.sourceText && window.parseTimetableXml) {
         const fresh = window.parseTimetableXml.parseText(school._meta.sourceText, school._meta.sourceFilename);
+        // Keep the decoded school's provenance: a restored demo snapshot
+        // must not acquire asc-xml (genesis defaults) by re-parse.
+        if (school.importProvenance !== "asc-xml") delete fresh.importProvenance;
         fresh._meta = school._meta;
         // Restore custom mutations (e.g. cards changed since import)
         if (school.cards) fresh.cards = school.cards;
@@ -258,6 +261,7 @@ import "../ribbon/topbar.js";
     let target = data;
     if (data._meta && data._meta.sourceText && window.parseTimetableXml) {
       target = window.parseTimetableXml.parseText(data._meta.sourceText, data._meta.sourceFilename);
+      if (data.importProvenance !== "asc-xml") delete target.importProvenance;
       target._meta = data._meta;
       if (data.cards) target.cards = data.cards;
       if (data.absences) target.absences = data.absences;
