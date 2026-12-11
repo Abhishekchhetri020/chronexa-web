@@ -425,6 +425,13 @@
 .chrx-dlg__row:hover { background: var(--chrx-bg-tile); }
 .chrx-dlg__empty { padding: 20px; text-align: center; color: var(--chrx-fg-tertiary); font-size: var(--chrx-font-small); }
 
+#chrx-help-guide-scrim {
+  padding: calc(var(--chrx-help-guide-top, 0px) + 12px) 16px 12px;
+}
+.chrx-dlg.chrx-help-guide {
+  width: 100%; min-width: 0; max-width: 620px; max-height: 100%;
+}
+
 /* Small util */
 .chrx-icon { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; }
 .chrx-kbd { font-family: var(--chrx-font-mono); font-size: 10px; background: var(--chrx-kbd-bg); padding: 1px 5px; border-radius: 3px; }

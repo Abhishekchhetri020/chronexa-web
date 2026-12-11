@@ -31,6 +31,8 @@
     info:     '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
     sparkle:  '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
     refresh:  '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/>',
+    undo:     '<path d="M9 14l-5-5 5-5M4 9h10a5 5 0 0 1 0 10h-3"/>',
+    redo:     '<path d="m15 14 5-5-5-5m5 5H10a5 5 0 0 0 0 10h3"/>',
     camera:   '<path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.5-2h5L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5v-8z"/><circle cx="12" cy="12.5" r="3.5"/>',
     export:   '<path d="M12 15V4m0 0 4 4m-4-4-4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
     print:    '<path d="M7 8V4h10v4"/><rect x="3" y="8" width="18" height="9" rx="2"/><path d="M7 14h10v6H7z"/>',

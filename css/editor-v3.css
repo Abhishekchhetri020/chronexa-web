@@ -218,8 +218,9 @@
   cursor: pointer;
   transition: background var(--e3-fast) var(--e3-ease), color var(--e3-fast) var(--e3-ease), transform 80ms var(--e3-ease);
 }
-.chrx-shell #editor-quick-tools button:hover { background: var(--chrx-bg-elev) !important; color: var(--chrx-fg) !important; box-shadow: var(--chrx-shadow-sm) !important; }
-.chrx-shell #editor-quick-tools button:active { transform: scale(0.97); }
+.chrx-shell #editor-quick-tools button:enabled:hover { background: var(--chrx-bg-elev) !important; color: var(--chrx-fg) !important; box-shadow: var(--chrx-shadow-sm) !important; }
+.chrx-shell #editor-quick-tools button:enabled:active { transform: scale(0.97); }
+.chrx-shell #editor-quick-tools .chrx-history-tool:disabled { opacity: 0.5; cursor: default; }
 .chrx-shell #editor-quick-tools button.is-on { background: var(--chrx-bg-elev) !important; color: var(--chrx-accent) !important; box-shadow: var(--chrx-shadow-sm) !important; }
 .chrx-shell #editor-quick-tools button .chrx-ic { color: inherit; opacity: 0.9; flex: 0 0 auto; }
 .chrx-shell #editor-quick-tools .chrx-tool__label { white-space: nowrap; }
@@ -1427,6 +1428,9 @@ body.chrx-card-in-hand .chrx-shell .chrx-card-panel { display: none; }
   .chrx-shell .chrx-topbar { flex-wrap: nowrap; }
   .chrx-shell #editor-quick-tools { flex-wrap: nowrap !important; }
 }
+@media (min-width: 768px) and (max-width: 1023px) {
+  .chrx-shell .chrx-topbar-editor-tools { overflow-x: auto; }
+}
 .chrx-shell .chrx-crumbs { min-width: 0; overflow: hidden; }
 .chrx-shell .chrx-crumbs > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chrx-shell .chrx-action-row { flex: 0 0 auto; }
@@ -1784,9 +1788,10 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
     font: 700 15px/1 var(--chrx-font-sans);
     cursor: pointer;
   }
-  .chrx-shell #editor-quick-tools:not(.is-tools-expanded) > *:not(#editor-unplaced-count):not(#editor-tools-more) {
+  .chrx-shell #editor-quick-tools:not(.is-tools-expanded) > :not(.chrx-history-tool, #editor-unplaced-count, #editor-tools-more) {
     display: none !important;
   }
+  .chrx-shell #editor-quick-tools .chrx-history-tool { min-width: 44px; justify-content: center; }
   .chrx-shell #editor-quick-tools.is-tools-expanded {
     padding-bottom: 4px;
   }
@@ -1801,8 +1806,10 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
   }
   .chrx-shell .chrx-wordmark { display: none !important; }
   .chrx-shell:not(.is-side-hidden) .chrx-sidebar {
-    position: fixed;
-    top: 52px;
+    display: block;
+    position: absolute;
+    grid-area: 2 / 1 / -1 / 2;
+    top: 0;
     left: 0;
     bottom: 0;
     width: 240px;

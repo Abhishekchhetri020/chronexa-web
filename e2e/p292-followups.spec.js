@@ -22,12 +22,24 @@ test("the ⋯ grid tools button is hidden on wide screens", async ({ page }) => 
   await expect(page.locator("#editor-tools-more")).toBeHidden();
 });
 
-test("Help & guide clears the top bar at phone width", async ({ page }) => {
+test("Help & guide clears the wrapped phone top bar and starts at the heading", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await loadDemoSchool(page);
-  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:open-help-guide")));
-  const dlg = page.locator(".chrx-help-guide");
-  await expect(dlg).toBeVisible();
-  const box = await dlg.boundingBox();
-  expect(box.y).toBeGreaterThanOrEqual(46);
+  const topbar = page.locator(".chrx-shell > .chrx-topbar");
+  await expect(topbar.getByRole("button", { name: "Undo", exact: true })).toBeInViewport();
+  await expect(topbar.getByRole("button", { name: "Redo", exact: true })).toBeInViewport();
+
+  const sidebar = page.getByRole("complementary", { name: "Navigation sidebar" });
+  if (!(await sidebar.isVisible())) await topbar.getByRole("button", { name: "Toggle sidebar" }).click();
+  await sidebar.getByRole("link", { name: "Help & guide" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "How to build your first timetable" });
+  const heading = dialog.getByRole("heading", { name: "How to build your first timetable" });
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole("listitem").first()).toBeInViewport({ ratio: 1 });
+  expect(await dialog.evaluate((element) => element.scrollTop)).toBe(0);
+  const barBox = await topbar.boundingBox();
+  const dialogBox = await dialog.boundingBox();
+  expect(dialogBox.y).toBeGreaterThanOrEqual(barBox.y + barBox.height);
 });

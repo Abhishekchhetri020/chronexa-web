@@ -671,6 +671,28 @@ import "./start_screen.js";
       btn.insertAdjacentHTML("afterbegin", window.ChrxIcons.svg(btn.dataset.icon, 15));
     });
 
+    const undoButton = document.getElementById("editor-undo");
+    const redoButton = document.getElementById("editor-redo");
+    if (undoButton && redoButton) {
+      const syncHistoryTools = () => {
+        const { school, history } = window.APP;
+        const undo = school && history.peek();
+        const redo = school && history.peekRedo();
+        undoButton.disabled = !undo;
+        redoButton.disabled = !redo;
+        undoButton.title = undo ? `Undo: ${undo.label}` : "Nothing to undo";
+        redoButton.title = redo ? `Redo: ${redo.label}` : "Nothing to redo";
+      };
+      undoButton.onclick = () => window.dispatchEvent(new CustomEvent("app:undo"));
+      redoButton.onclick = () => window.dispatchEvent(new CustomEvent("app:redo"));
+      document.addEventListener("app:school-changed", syncHistoryTools);
+      // A tab switch restores its saved stacks after school-loaded is dispatched.
+      const syncAfterLoad = () => queueMicrotask(syncHistoryTools);
+      window.addEventListener("app:school-loaded", syncAfterLoad);
+      document.addEventListener("app:school-loaded", syncAfterLoad);
+      syncHistoryTools();
+    }
+
     // ─── Classic skin toggle in editor header ──────────────────
     const skinBtn = document.getElementById("editor-toggle-skin");
     if (skinBtn) {
