@@ -325,6 +325,11 @@ _global.parseTimetableXml = (function () {
         lessonLength: parseInt(attr(l, "periodspercard"), 10) || 1,
         requiredRoomType: undefined,
         preferredRoomId: roomIds[0] || undefined,
+        // aSc pins a lesson to its classroomids list — that is a hard
+        // allowed-rooms restriction, unlike a user-chosen preference.
+        // Solvers treat requiredRoomIds as the only candidate rooms
+        // (never the no-room sentinel, never UI room expansion).
+        requiredRoomIds: roomIds.length ? roomIds.slice() : undefined,
         fixedDay: undefined,
         fixedPeriod: undefined,
         isLabDouble: parseInt(attr(l, "periodspercard"), 10) > 1 || undefined,
@@ -436,6 +441,7 @@ _global.parseTimetableXml = (function () {
       lessonLength: l.lessonLength,
       requiredRoomType: l.requiredRoomType,
       preferredRoomId: l.preferredRoomId,
+      requiredRoomIds: l.requiredRoomIds,
       fixedDay: l.fixedDay,
       fixedPeriod: l.fixedPeriod,
       isLabDouble: l.isLabDouble,
@@ -462,6 +468,11 @@ _global.parseTimetableXml = (function () {
 
     return {
       schemaVersion: 1,
+      // Provenance for solver-side defaults: an aSc import states only
+      // what the file states, so genesis defaults (e.g. an invented
+      // subject daily cap) must not be applied to it. See
+      // csp_solver.js subjectDailyLimit handling.
+      importProvenance: "asc-xml",
       schoolName,
       daysPerWeek,
       bell: { periods },

@@ -334,6 +334,9 @@ function buildModel(school) {
     const lockedCards = lockedCardsByLesson[l.id];
     for (let i = 0; i < reps; i++) {
       // Allowed-room set, in priority order:
+      //   0. requiredRoomIds — hard restriction carried by an aSc import's
+      //      pinned classroomids. Wins over every UI derivation below so a
+      //      dialog edit can never widen an imported pin into a choice.
       //   1. classroomIdsExpanded — user-curated via the Home/Shared/Teacher's/
       //      Subject's checkbox expansion (Top 30 #7). When set, this wins
       //      because it's the explicit user choice.
@@ -341,7 +344,9 @@ function buildModel(school) {
       //   3. preferredRoomId — single-room fallback.
       //   4. empty → no-room (homeroom) sentinel.
       let allowedRoomIds = [];
-      if (Array.isArray(l.classroomIdsExpanded) && l.classroomIdsExpanded.length) {
+      if (Array.isArray(l.requiredRoomIds) && l.requiredRoomIds.length) {
+        allowedRoomIds = l.requiredRoomIds.slice();
+      } else if (Array.isArray(l.classroomIdsExpanded) && l.classroomIdsExpanded.length) {
         allowedRoomIds = l.classroomIdsExpanded.slice();
       } else if (Array.isArray(l._lessonRoomIds) && l._lessonRoomIds.length) {
         allowedRoomIds = l._lessonRoomIds.slice();
@@ -374,6 +379,7 @@ function buildModel(school) {
         subjectId: l.subjectId,
         requiredRoomType: l.requiredRoomType || null,
         preferredRoomId: l.preferredRoomId || null,
+        requiredRoomIds: (Array.isArray(l.requiredRoomIds) && l.requiredRoomIds.length) ? l.requiredRoomIds.slice() : undefined,
         allowedRoomIds,
         fixedRoomId,
         fixedDay,
@@ -848,7 +854,18 @@ function buildModel(school) {
     // to cold-path search, not just warm-start replay).
     let roomCands;
     const allowed = Array.isArray(l.allowedRoomIds) ? l.allowedRoomIds : null;
-    if (allowed && allowed.length) {
+    if (Array.isArray(l.requiredRoomIds) && l.requiredRoomIds.length) {
+      // Hard pin from import: exactly these rooms, never the -1 homeroom
+      // sentinel. An unresolvable pin yields no candidates (surfaces as
+      // infeasible) rather than silently placing roomless — same stance
+      // as requiredRoomType below.
+      const ids = [];
+      for (const rid of l.requiredRoomIds) {
+        const rx = roomIdx.get(rid);
+        if (rx != null && !ids.includes(rx)) ids.push(rx);
+      }
+      roomCands = ids;
+    } else if (allowed && allowed.length) {
       const ids = [];
       for (const rid of allowed) {
         const rx = roomIdx.get(rid);
@@ -948,8 +965,12 @@ function buildModel(school) {
 
   // Subject daily limit — flat (class, subject, day) → cap. -1 = no cap.
   // Default to 2 so the generator cannot stack a whole week's subject load
-  // into one day. Imported schools can still override this globally, and
-  // "*" / "i" preserve the legacy unlimited behaviour for special cases.
+  // into one day — but only as a genesis default for schools created
+  // inside Chronexa. An aSc import (importProvenance "asc-xml") with no
+  // stated limit gets NO invented cap: its file stated none, and a
+  // school setting (settings.autoSubjectSpread === false/true) can force
+  // the choice either way. Imported schools can still override this
+  // globally, and "*" / "i" preserve the legacy unlimited behaviour.
   // Audit finding #7: the auto-tighten step below previously overwrote
   // explicit user values, INCLUDING the "i" (unlimited) sentinel.
   // We track provenance: -1 truly unset → auto-tighten; anything else →
@@ -959,7 +980,10 @@ function buildModel(school) {
   const sdlIsAutoGenesis = new Uint8Array(subjectDailyLimit.length).fill(1); // 1 = still unset
   // globals.constraints.subjectDailyLimit acts as the school-wide default
   // for any (class, subject, day) not overridden by a per-class-subject value.
-  const globalSDL = g.subjectDailyLimit == null ? 2 : gFallback(undefined, "subjectDailyLimit");
+  const _sdlGenesisEnabled = !(
+    (school && school.importProvenance === "asc-xml" && !(school.settings && school.settings.autoSubjectSpread === true)) ||
+    (school.settings && school.settings.autoSubjectSpread === false));
+  const globalSDL = g.subjectDailyLimit == null ? (_sdlGenesisEnabled ? 2 : -1) : gFallback(undefined, "subjectDailyLimit");
   if (globalSDL > 0) {
     for (let i = 0; i < subjectDailyLimit.length; i++) {
       if (subjectDailyLimit[i] < 0) subjectDailyLimit[i] = globalSDL;
@@ -1065,6 +1089,9 @@ function buildModel(school) {
         const key = ((c * subjectIds.length) + s) * days + d;
         // Never tighten over an explicit user choice.
         if (!sdlIsAutoGenesis[key]) continue;
+        // Genesis tightening is opt-out for imported schools: an aSc
+        // import that stated no limit gets no invented cap (see above).
+        if (!_sdlGenesisEnabled) continue;
         const current = subjectDailyLimit[key];
         if (current < 0 || idealMax < current || (narrowedWeek && idealMax > current)) {
           subjectDailyLimit[key] = idealMax;
@@ -1078,13 +1105,15 @@ function buildModel(school) {
   // least 1 session. Combined with idealMax=2 this guarantees the 5×1+1×2
   // distribution. Without this, the solver might bunch 2+2+1+1+1+0.
   // Only set when sessions >= days (otherwise some days must be empty).
+  // Genesis floor, gated with the cap above: an imported school that
+  // stated no spread rule gets no invented daily minimum either.
   const subjectDailyMin = new Int32Array(classIds.length * subjectIds.length);
   for (let c = 0; c < classIds.length; c++) {
     for (let s = 0; s < subjectIds.length; s++) {
       const pair = c * subjectIds.length + s;
       const sessions = _sessionsByClassSubject[pair];
       const usableDays = _usableDaysByClassSubject[pair] || days;
-      if (sessions >= usableDays) {
+      if (_sdlGenesisEnabled && sessions >= usableDays) {
         subjectDailyMin[pair] = Math.floor(sessions / usableDays);
       }
       // else: sessions < days → some days will be empty, min stays 0.

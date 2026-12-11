@@ -717,6 +717,37 @@ const overlapping = (school.cards || []).filter(c => {
     }
   }
 
+  // 7. Split double (hard). Imported doubles are stored one card per
+  // period; a single-row edit elsewhere can remove/move one half and
+  // leave the other orphaned. When this lesson is stored per-period
+  // (more placed rows than occurrences), every placed row must sit in a
+  // consecutive block of exactly `span` on its day. Solver-applied
+  // singles (one row per occurrence) never enter per-period mode, so
+  // they are not flagged. Only fires for an already-placed candidate row
+  // — a pending drag candidate has no rows yet and is handled by the
+  // editor's block placement logic.
+  if (span > 1) {
+    const dayRows = sameDayPeriods(lessonId, day);
+    if (dayRows.has(period)) {
+      let totalRows = 0;
+      for (const [k, set] of _byLessonDay) {
+        if (k.startsWith(lessonId + "|")) totalRows += set.size;
+      }
+      const ppw = Number(lesson.periodsPerWeek) || 0;
+      const occurrences = ppw > 0 ? Math.max(1, Math.round(ppw / span)) : 0;
+      if (occurrences > 0 && totalRows > occurrences) {
+        let lo = period, hi = period;
+        while (dayRows.has(lo - 1)) lo--;
+        while (dayRows.has(hi + 1)) hi++;
+        if (hi - lo + 1 !== span) {
+          result.hard.push(
+            `${subjName} double is split on ${dayLabel(day)} — periods ${lo}–${hi} placed, need a consecutive block of ${span}`
+          );
+        }
+      }
+    }
+  }
+
   return result;
 }
 

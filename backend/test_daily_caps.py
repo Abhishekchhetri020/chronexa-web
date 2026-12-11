@@ -206,5 +206,36 @@ ok &= check("two-day pattern stays inside Mon-Fri", all(d <= 4 for d in used_day
 out, used_days = solve_day_pattern(5, "missing-id")
 ok &= check("unknown day pattern fails open (any day)", len(used_days) >= 1, str(used_days))
 
+# --- M2: requiredRoomIds is a hard pin, preferredRoomId stays soft ----------
+sch = base_school()
+sch["classrooms"] = [{"id": "r1", "name": "MP Hall"}, {"id": "r2", "name": "Art Room"}]
+sch["lessons"] = [{"id": "la", "subjectId": "games", "teacherIds": ["t1"], "classIds": ["cA"],
+                   "periodsPerWeek": 3, "requiredRoomIds": ["r1"], "preferredRoomId": "r2",
+                   "_lessonRoomIds": ["r1", "r2"]}]
+out = solve_custom(sch)[0]
+ok &= check("M2 required room honoured over preference/expansion",
+            out["stats"]["placed"] == 3 and all(p["classroomId"] == "r1" for p in out["assignment"]),
+            str([(p["day"], p["period"], p["classroomId"]) for p in out["assignment"]]))
+
+# --- M4: unstated subject daily limit invents no hard cap --------------------
+def _m4_school(extra=None):
+    sch = base_school()
+    sch["teachers"][0]["timeOff"] = {f"{d}_{p}": "unavailable" for d in (1, 3) for p in range(1, 7)}
+    sch["lessons"] = [{"id": "la", "subjectId": "games", "teacherIds": ["t1"], "classIds": ["cA"],
+                       "periodsPerWeek": 10}]
+    if extra:
+        sch.update(extra)
+    return sch
+
+out = solve_custom(_m4_school())[0]
+ok &= check("M4 unstated cap places over the ideal spread (10 on 3 available days)",
+            out["stats"]["placed"] == 10, str(out["stats"]))
+
+out = solve_custom(_m4_school({"constraints": {"subjectDailyLimit": 2}}))[0]
+per_day = Counter(p["day"] for p in out["assignment"])
+ok &= check("M4 stated cap of 2 stays hard",
+            all(v <= 2 for v in per_day.values()) and out["stats"]["placed"] <= 6,
+            str(dict(per_day)))
+
 print("\n" + ("ALL BACKEND CHECKS PASSED" if ok else "BACKEND CHECKS FAILED"))
 sys.exit(0 if ok else 1)

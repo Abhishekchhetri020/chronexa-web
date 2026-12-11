@@ -65,9 +65,24 @@ import { mergeSinglesToDouble } from "./grid_actions.js";
       c.lessonId === lessonId && c.day === day && c.period === period);
     if (idx === -1) return;
     function remove(school) {
-      const i2 = school.cards.findIndex(c =>
-        c.lessonId === lessonId && c.day === day && c.period === period);
-      if (i2 !== -1) school.cards.splice(i2, 1);
+      // Remove the whole occurrence block: a double is stored one card
+      // per period on import, so splicing only the clicked row would
+      // split the pair. Walk back to the block start, then remove
+      // `span` consecutive rows (missing rows are simply skipped, which
+      // also covers the solver-applied single-row representation).
+      const lesson = school._idx && school._idx.lessonById
+        ? school._idx.lessonById[lessonId] : null;
+      const span = lesson ? Math.max(1, lesson.lessonLength || (lesson.isLabDouble ? 2 : 1)) : 1;
+      let start = period;
+      for (let k = 1; k < span; k++) {
+        if (school.cards.some(c => c.lessonId === lessonId && c.day === day && c.period === start - 1)) start--;
+        else break;
+      }
+      for (let k = 0; k < span; k++) {
+        const i2 = school.cards.findIndex(c =>
+          c.lessonId === lessonId && c.day === day && c.period === start + k);
+        if (i2 !== -1) school.cards.splice(i2, 1);
+      }
       document.dispatchEvent(new CustomEvent("editor:unplace",
         { detail: { lessonId, day, period } }));
       rerender();
