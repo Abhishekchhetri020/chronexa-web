@@ -432,6 +432,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
          doesn't cost the grid vertical space — see relocateEditorTools().
          It stays here as the fallback home if the topbar slot isn't present. -->
     <div id="editor-quick-tools" class="flex items-center gap-1.5 flex-wrap mb-1" style="gap:6px;">
+      <button id="editor-undo" class="chrx-history-tool" type="button" data-icon="undo" aria-label="Undo" title="Nothing to undo" disabled><span class="chrx-tool__label">Undo</span></button>
+      <button id="editor-redo" class="chrx-history-tool" type="button" data-icon="redo" aria-label="Redo" title="Nothing to redo" disabled><span class="chrx-tool__label">Redo</span></button>
       <span id="editor-unplaced-count" style="white-space:nowrap;">No lessons yet</span>
       <button id="editor-lesson-grid" type="button" data-icon="table" title="Open the class × subject lesson matrix"><span class="chrx-tool__label">Lessons</span></button>
       <button id="editor-perspective" type="button" data-icon="rows" title="Rows: class / teacher / room / subject / student / supervision"><span class="chrx-tool__label">By Class</span></button>

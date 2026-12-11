@@ -37,8 +37,7 @@
   ];
 
   function openHelpGuide() {
-    const existing = document.getElementById("chrx-help-guide-scrim");
-    if (existing) existing.remove();
+    if (document.getElementById("chrx-help-guide-scrim")) return;
 
     const scrim = document.createElement("div");
     scrim.id = "chrx-help-guide-scrim";
@@ -49,7 +48,6 @@
     dlg.setAttribute("role", "dialog");
     dlg.setAttribute("aria-modal", "true");
     dlg.setAttribute("aria-labelledby", "chrx-help-guide-title");
-    dlg.style.cssText = "max-width:620px;width:calc(100vw - 32px);max-height:calc(100vh - 140px);overflow:auto;";
 
     const stepsHtml = STEPS.map((s) => `
       <li style="display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border-radius:10px;border:1px solid var(--chrx-line,rgba(148,163,184,.28));background:var(--chrx-bg-soft,rgba(13,79,84,.04));">
@@ -62,7 +60,7 @@
 
     dlg.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px;">
-        <h2 id="chrx-help-guide-title" style="margin:0;font-size:19px;font-weight:700;letter-spacing:-0.01em;">How to build your first timetable</h2>
+        <h2 id="chrx-help-guide-title" tabindex="-1" style="margin:0;font-size:19px;font-weight:700;letter-spacing:-0.01em;">How to build your first timetable</h2>
         <button type="button" class="chrx-tb-btn" id="chrx-help-guide-x" aria-label="Close" style="min-width:32px;padding:4px 8px;">×</button>
       </div>
       <p style="margin:0 0 14px;font-size:13.5px;color:var(--chrx-fg-secondary,#475569);">
@@ -83,6 +81,17 @@
     scrim.appendChild(dlg);
     document.body.appendChild(scrim);
 
+    const topbar = document.querySelector(".chrx-shell > .chrx-topbar");
+    const clearTopbar = () => {
+      const bottom = Math.max(0, topbar.getBoundingClientRect().bottom);
+      scrim.style.setProperty("--chrx-help-guide-top", `${bottom}px`);
+    };
+    const topbarObserver = topbar ? new ResizeObserver(clearTopbar) : null;
+    if (topbarObserver) {
+      clearTopbar();
+      topbarObserver.observe(topbar, { box: "border-box" });
+    }
+
     const onKey = (e) => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -91,6 +100,7 @@
     };
     const close = () => {
       document.removeEventListener("keydown", onKey, true);
+      topbarObserver?.disconnect();
       scrim.remove();
     };
     document.addEventListener("keydown", onKey, true);
@@ -105,7 +115,8 @@
       close();
       window.dispatchEvent(new CustomEvent("app:open-demo"));
     };
-    dlg.querySelector("#chrx-help-guide-close").focus();
+    dlg.scrollTop = 0;
+    dlg.querySelector("#chrx-help-guide-title").focus({ preventScroll: true });
   }
 
   window.addEventListener("app:open-help-guide", openHelpGuide);

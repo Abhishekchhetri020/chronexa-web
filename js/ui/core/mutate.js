@@ -425,6 +425,7 @@
     canRedo: { configurable: true, enumerable: true, get: () => state.redo.length > 0 },
   });
   history.peek = () => state.undo[state.undo.length - 1] || null;
+  history.peekRedo = () => state.redo[state.redo.length - 1] || null;
   history.clear = clearHistory;
   history._state = state;
 
@@ -450,5 +451,6 @@
 
   if (typeof global.addEventListener === "function") {
     global.addEventListener("app:school-loaded", clearHistory);
+    global.document?.addEventListener("app:school-loaded", clearHistory);
   }
 })(typeof window !== "undefined" ? window : globalThis);
