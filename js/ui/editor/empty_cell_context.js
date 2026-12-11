@@ -53,7 +53,12 @@ import "./placement_validator.js";
      const len = l.lessonLength || (l.isLabDouble ? 2 : 1);
      const ppw = Math.ceil(l.periodsPerWeek || 0);
      const need = ppw > 0 ? Math.max(1, Math.round(ppw / len)) : 0;
-     const placed = placedByLesson[l.id] || 0;
+     // Count occurrences, not rows: imported doubles store one row per
+      // period, so raw rows run `len`× the occurrence count. The
+      // rows>need test mirrors the per-period representation detection
+      // in SolverConstraints.checkPlacement (split-double check).
+      const placedRows = placedByLesson[l.id] || 0;
+      const placed = (len > 1 && placedRows > need) ? Math.floor(placedRows / len) : placedRows;
      if (placed >= need) continue;
       // Hard-violation pre-check so we don't suggest illegal slots.
       let validity = "green";
@@ -84,16 +89,24 @@ import "./placement_validator.js";
     if (!S) return;
     const lesson = S._idx?.lessonById?.[lessonId];
     const cid = lesson ? lesson.preferredRoomId : undefined;
+    const span = lesson ? Math.max(1, lesson.lessonLength || (lesson.isLabDouble ? 2 : 1)) : 1;
     function doIt() {
-      if (!S.cards.some(c => c.lessonId === lessonId && c.day === day && c.period === period))
-        S.cards.push({ lessonId, day, period, classroomId: cid });
+      // Place the whole occurrence: a double needs `span` consecutive
+      // rows, not a lone first half (which verification flags split).
+      for (let k = 0; k < span; k++) {
+        const p = period + k;
+        if (!S.cards.some(c => c.lessonId === lessonId && c.day === day && c.period === p))
+          S.cards.push({ lessonId, day, period: p, classroomId: cid });
+      }
       document.dispatchEvent(new CustomEvent("editor:place",
         { detail: { lessonId, day, period } }));
       rerender();
     }
     function undoIt() {
-      const i = S.cards.findIndex(c => c.lessonId === lessonId && c.day === day && c.period === period);
-      if (i !== -1) S.cards.splice(i, 1);
+      for (let k = 0; k < span; k++) {
+        const i = S.cards.findIndex(c => c.lessonId === lessonId && c.day === day && c.period === period + k);
+        if (i !== -1) S.cards.splice(i, 1);
+      }
       document.dispatchEvent(new CustomEvent("editor:unplace",
         { detail: { lessonId, day, period } }));
       rerender();

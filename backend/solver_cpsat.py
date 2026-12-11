@@ -160,7 +160,10 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                 div = mine[0].get("divisionTag", 0)
                 gkey = tuple(sorted(g["id"] for g in mine if g.get("divisionTag", 0) == div))
                 cls_occ[c] = (("D", div), gkey)
-        rooms = list(L.get("_lessonRoomIds") or [])
+        # requiredRoomIds (aSc import pin) is a hard allowed-rooms list and
+        # wins over every softer derivation; _lessonRoomIds is the legacy
+        # fallback for schools serialized before the field existed.
+        rooms = list(L.get("requiredRoomIds") or L.get("_lessonRoomIds") or [])
         fixed_day = L.get("fixedDay")
         fixed_period = L.get("fixedPeriod")
         locked_list = locked_cards_by_lesson.get(L["id"], [])
@@ -446,11 +449,35 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
             for start, avar in assign[ci].items():
                 csd[(c, card["subject"], start[0])].append(avar)
 
+    # A subject daily cap is hard only when the school states one
+    # (school-wide constraints.subjectDailyLimit or a per-pair override).
+    # Unstated => the ideal spread stays a soft penalty, never an invented
+    # hard cap (M4 parity with the JS CSP genesis gate).
+    _sdl_global = (school.get("constraints") or {}).get("subjectDailyLimit")
+    _sdl_global = _sdl_global if isinstance(_sdl_global, (int, float)) and not isinstance(_sdl_global, bool) else None
+    _sdl_pairs = school.get("subjectDailyLimit") if isinstance(school.get("subjectDailyLimit"), dict) else {}
+
+    def _stated_daily_cap(c_, subj_):
+        per = (_sdl_pairs.get(c_) or {}).get(subj_)
+        if per in ("i", "*") or per == -1:
+            return float("inf")
+        if isinstance(per, (int, float)) and not isinstance(per, bool):
+            return max(0, int(per))
+        return _sdl_global
+
     under_vars = []
+    over_vars = []
     for (c, subj, d), vs in csd.items():
-        hard = cap_cs[(c, subj)]
-        if len(vs) > hard:
-            m.Add(sum(vs) <= hard)
+        stated = _stated_daily_cap(c, subj)
+        if stated is not None:
+            if stated != float("inf") and len(vs) > stated:
+                m.Add(sum(vs) <= int(stated))
+        else:
+            hard = cap_cs[(c, subj)]
+            if len(vs) > hard:
+                over = m.NewIntVar(0, len(vs) - hard, f"over_{c}_{subj}_{d}")
+                m.Add(sum(vs) - over <= hard)
+                over_vars.append(over)
         ideal_min = min_cs.get((c, subj), 0)
         if ideal_min > 0:
             under = m.NewIntVar(0, ideal_min, f"under_{c}_{subj}_{d}")
@@ -527,6 +554,9 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
         # subject even-spread: penalize each session under the ideal per-day min.
         for u in under_vars:
             soft_terms.append((W_SPREAD, u))
+        # unstated-cap overage (M4): penalize sessions over the ideal max.
+        for o in over_vars:
+            soft_terms.append((W_SPREAD, o))
 
         # teacher max consecutive periods (browser: soft, WASM: soft).
         # A window of cap+1 busy periods is charged 1 per extra busy period.
@@ -801,7 +831,8 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                 if report is None:
                     try:
                         all_placed = all(self.BooleanValue(p) for p in placed)
-                        all_spread = all(self.Value(u) == 0 for u in under_vars)
+                        all_spread = (all(self.Value(u) == 0 for u in under_vars)
+                                      and all(self.Value(o) == 0 for o in over_vars))
                         if all_placed and all_spread:
                             self.StopSearch()
                     except Exception:
@@ -819,7 +850,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
             m.AddHint(v, prev.Value(v))
 
     # PHASE 1 — maximize placement while rewarding even spread.
-    p1_terms = [100 * p for p in placed] + [-1 * u for u in under_vars]
+    p1_terms = [100 * p for p in placed] + [-1 * u for u in under_vars] + [-1 * o for o in over_vars]
     m.Maximize(sum(p1_terms))
     solver = _new_solver(float(time_limit_sec) * (0.6 if do_quality else 1.0))
     status = solver.Solve(m, _cb(None))

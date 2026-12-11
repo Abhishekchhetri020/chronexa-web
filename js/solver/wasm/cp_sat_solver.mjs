@@ -140,11 +140,13 @@ export async function buildAndSolve(school, options = {}) {
         clsOcc.set(c, ['D', div, gkey]);
       }
     }
-    const rooms = (Array.isArray(L.classroomIdsExpanded) && L.classroomIdsExpanded.length)
-      ? L.classroomIdsExpanded
-      : (Array.isArray(L._lessonRoomIds) && L._lessonRoomIds.length)
-        ? L._lessonRoomIds
-        : (L.preferredRoomId ? [L.preferredRoomId] : []);
+    const rooms = (Array.isArray(L.requiredRoomIds) && L.requiredRoomIds.length)
+      ? L.requiredRoomIds
+      : (Array.isArray(L.classroomIdsExpanded) && L.classroomIdsExpanded.length)
+        ? L.classroomIdsExpanded
+        : (Array.isArray(L._lessonRoomIds) && L._lessonRoomIds.length)
+          ? L._lessonRoomIds
+          : (L.preferredRoomId ? [L.preferredRoomId] : []);
     const lIdx = lessonIdxOf.get(L.id);
     const jmLesson = lIdx != null ? jm.lessons[lIdx] : null;
     const slices = [];
@@ -415,11 +417,35 @@ export async function buildAndSolve(school, options = {}) {
     }
   }
   const underDailySubjectVars = [];
+  const overDailySubjectVars = [];
+  // A subject daily cap is hard only when the school states one
+  // (school-wide constraints.subjectDailyLimit or a per-pair override).
+  // Unstated ⇒ the ideal spread stays a soft penalty, never an invented
+  // hard cap (M4 parity with the JS CSP genesis gate).
+  const _sdlGlobal = (school.constraints && typeof school.constraints.subjectDailyLimit === "number")
+    ? school.constraints.subjectDailyLimit : null;
+  const _sdlPairs = (school.subjectDailyLimit && typeof school.subjectDailyLimit === "object")
+    ? school.subjectDailyLimit : null;
+  const statedDailyCap = (c, subj) => {
+    const perPair = _sdlPairs && _sdlPairs[c] && _sdlPairs[c][subj];
+    if (perPair === "i" || perPair === "*" || perPair === -1) return Infinity;
+    if (typeof perPair === "number" && Number.isFinite(perPair)) return Math.max(0, perPair | 0);
+    return _sdlGlobal;
+  };
   for (const [k, vs] of csd) {
     const c = k.split('|')[0];
     const subj = k.split('|')[1];
-    const hard = capCs.get(`${c}|${subj}`);
-    if (vs.length > hard) atMost(m, sum(vs), hard);
+    const stated = statedDailyCap(c, subj);
+    if (stated != null) {
+      if (stated !== Infinity && vs.length > stated) atMost(m, sum(vs), stated);
+    } else {
+      const hard = capCs.get(`${c}|${subj}`);
+      if (vs.length > hard) {
+        const over = m.newIntVar(0, vs.length - hard, `over_${k}`);
+        atMost(m, LinearExpr.sum([...vs, LinearExpr.term(over, -1)]), hard);
+        overDailySubjectVars.push(over);
+      }
+    }
 
     const idealMin = minCs.get(`${c}|${subj}`) || 0;
     if (idealMin > 0) {
@@ -810,6 +836,9 @@ export async function buildAndSolve(school, options = {}) {
     if (softRelCount) console.error('SOFT RELATIONS: terms added=', softRelCount);
     for (const u of underDailySubjectVars) {
       softTerms.push([1000, u]);
+    }
+    for (const o of overDailySubjectVars) {
+      softTerms.push([1000, o]);
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -1385,6 +1414,9 @@ export async function buildAndSolve(school, options = {}) {
   for (const u of underDailySubjectVars) {
     p1Terms.push(LinearExpr.term(u, -1));
   }
+  for (const o of overDailySubjectVars) {
+    p1Terms.push(LinearExpr.term(o, -1));
+  }
   m.maximize(LinearExpr.sum(p1Terms));
   // Adaptive phase split (was a fixed 60/40). Phase 1 (placement) gets a
   // share that grows with problem size — small models prove placement
@@ -1417,6 +1449,11 @@ export async function buildAndSolve(school, options = {}) {
           let allUnderZero = true;
           for (const u of underDailySubjectVars) {
             if (this.value(u) > 0) { allUnderZero = false; break; }
+          }
+          if (allUnderZero) {
+            for (const o of overDailySubjectVars) {
+              if (this.value(o) > 0) { allUnderZero = false; break; }
+            }
           }
           if (allUnderZero) this.stopSearch();
         }
