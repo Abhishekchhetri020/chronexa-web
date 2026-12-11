@@ -17,7 +17,14 @@ async function installEffectProbes(page) {
       downloads: 0,
       lastToast: "",
       notifyCount: 0,
+      historyReplays: 0,
+      lastHistoryAction: "",
     };
+    document.addEventListener("app:school-changed", ({ detail }) => {
+      if (detail?.source !== "undo" && detail?.source !== "redo") return;
+      window.__m1Probes.historyReplays++;
+      window.__m1Probes.lastHistoryAction = `${detail.source}: ${detail.label}`;
+    });
     window.print = () => { window.__m1Probes.printCalls++; };
     window.open = () => { window.__m1Probes.openCalls++; return null; };
     const origClick = HTMLInputElement.prototype.click;
@@ -120,6 +127,7 @@ function describeEffect(before, after) {
   if (after.toolsExpanded !== before.toolsExpanded) diffs.push(`tools expanded=${after.toolsExpanded}`);
   if (after.cardsCount !== before.cardsCount) diffs.push(`cards ${before.cardsCount}→${after.cardsCount}`);
   if (after.lockedCount !== before.lockedCount) diffs.push(`locked ${before.lockedCount}→${after.lockedCount}`);
+  if (after.probes.historyReplays > before.probes.historyReplays) diffs.push(after.probes.lastHistoryAction);
   if (after.probes.fileClicks > before.probes.fileClicks) diffs.push("opened file picker");
   if (after.probes.downloads > before.probes.downloads) diffs.push("triggered download");
   if (after.probes.printCalls > before.probes.printCalls) diffs.push("triggered print");
@@ -234,7 +242,7 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
     expect(scoreFont.fontFamily).not.toMatch(/mono|Menlo|Consolas|Courier/i);
   });
 
-  test("M1-2a: Sidebar (all 27 links) + Escape focus return + Topbar + Boardbar strict effect check", async ({ page }) => {
+  test("M1-2a: Sidebar links, Escape focus return, and strict topbar and boardbar effect checks", async ({ page }) => {
     test.setTimeout(120000);
     const pageErrors = [];
     page.on("pageerror", (e) => pageErrors.push(e.message || String(e)));
