@@ -44,14 +44,14 @@ export const ADV_REL_TYPS = new Set([
   // day sequencing: A/B across days, streaks and week order
   "a_11", "a_20", "a_23", "a_37", "a_40", "a_41", "a_42", "a_48", "a_57", "a_73",
   // position family: same-slot counting, A-only-where-B, allowed windows
-  "a_7", "a_8", "a_30", "a_34", "a_60",
+  "a_7", "a_8", "a_30", "a_34", "a_60", "a_32", "a_33",
   // room / building family
   "a_24", "a_25", "a_39", "a_43", "a_58",
   // periods spent in the selected classrooms
   "a_50", "a_51",
   // remaining counted families: day/week minimum variants, batch minimums,
   // gap filling, distinct-subject runs, unordered adjacency, building changes
-  "a_29", "a_31", "a_38", "a_36", "a_49", "a_56", "a_76", "a_85",
+  "a_29", "a_31", "a_38", "a_36", "a_49", "a_56", "a_76", "a_85", "a_15", "a_16",
   // last buildable group: symmetry, block shapes, simultaneity, distances
   "a_14", "a_55", "a_59", "a_75", "a_77", "a_78", "a_79", "a_80", "a_81", "a_84",
 ]);
@@ -1379,6 +1379,15 @@ function buildModel(school, { relationTest = false } = {}) {
     const aSet = new Set((rel.subjectids || []).filter(Boolean));
     let bSet = new Set((rel.subject2ids || []).filter(Boolean));
     if (!bSet.size && aSet.size > 1) bSet = new Set(Array.from(aSet).slice(1, 2));
+    // In aSc an empty subject selection means ALL subjects — the normal
+    // default for teacher/classroom/gap rules. Pair types (those scored
+    // from separate A/B masks) keep the empty-means-absent behaviour:
+    // with no A set there is no A side to relate against.
+    const ADV_PAIR_TYPS = new Set([
+      "a_1", "a_11", "a_14", "a_21", "a_22", "a_30", "a_34",
+      "a_40", "a_41", "a_42", "a_49", "a_76", "a_82", "a_83",
+    ]);
+    const aIsAllSubjects = !aSet.size && !ADV_PAIR_TYPS.has(typ);
     const classSet = new Set((rel.classids || []).filter(Boolean));
     const lessonIdxs = [];
     const flags = [];
@@ -1386,7 +1395,7 @@ function buildModel(school, { relationTest = false } = {}) {
       const L = expanded[i];
       const cls = L.classIds || [];
       if (classSet.size && !cls.some((c) => classSet.has(c))) continue;
-      const isA = aSet.has(L.subjectId);
+      const isA = aIsAllSubjects || aSet.has(L.subjectId);
       const isB = bSet.has(L.subjectId);
       if (!isA && !isB) continue;
       lessonIdxs.push(i);
@@ -3912,7 +3921,7 @@ function advancedRelationPenalty(model, state) {
       continue;
     }
 
-    if (typ === "a_24" || typ === "a_25" || typ === "a_80" || typ === "a_58" || typ === "a_79" ||
+    if (typ === "a_24" || typ === "a_25" || typ === "a_58" || typ === "a_79" ||
         typ === "a_39" || typ === "a_43") {
       // Room / building shape. a_24/a_58 count per DAY, a_25 per WEEK, and
       // a_39/a_43 count simultaneous users of one period.
@@ -3945,7 +3954,7 @@ function advancedRelationPenalty(model, state) {
         if (room < 0) continue;
         for (const slot of slotsOf) {
           const d = model.slotDay[slot];
-          if (typ === "a_24" || typ === "a_25" || typ === "a_80") {
+          if (typ === "a_24" || typ === "a_25") {
             let set = dayRooms.get(d);
             if (!set) dayRooms.set(d, set = new Set());
             set.add(room);
@@ -3962,7 +3971,7 @@ function advancedRelationPenalty(model, state) {
       }
       if (typ === "a_24") {
         for (const [, set] of dayRooms) if (set.size > p1) penalty += set.size - p1;
-      } else if (typ === "a_25" || typ === "a_80") {
+      } else if (typ === "a_25") {
         if (weekRooms.size > p1) penalty += weekRooms.size - p1;
       } else if (typ === "a_58") {
         for (const [, set] of dayBuildings) if (set.size > p1) penalty += set.size - p1;
@@ -3977,9 +3986,32 @@ function advancedRelationPenalty(model, state) {
       continue;
     }
 
-    if (typ === "a_7" || typ === "a_8") {
-      // "Max days with lesson on the same period": the same slot may be used on
-      // at most `param1` days (a_8 is the multi-week spelling; identical here).
+    if (typ === "a_80") {
+      // "Max different rooms per all weeks/terms": distinct classrooms
+      // used by each class across ALL weeks/terms combined (the multi-week
+      // analogue of a_25, which counts one week). Per class, not global.
+      const roomsByClass = new Map();
+      for (let k = 0; k < rel.lessonIdxs.length; k++) {
+        const i = rel.lessonIdxs[k];
+        if (!state.lessonAssigned[i]) continue;
+        const room = state.lessonAssignedRoom ? state.lessonAssignedRoom[i] : -1;
+        if (room < 0) continue;
+        const cs = model.lessonClassStart[i], cc = model.lessonClassCount[i];
+        for (let j = 0; j < cc; j++) {
+          const c = model.lessonClassFlat[cs + j];
+          if (c < 0) continue;
+          let set = roomsByClass.get(c);
+          if (!set) roomsByClass.set(c, set = new Set());
+          set.add(room);
+        }
+      }
+      for (const [, set] of roomsByClass) if (set.size > p1) penalty += set.size - p1;
+      continue;
+    }
+
+    if (typ === "a_7") {
+      // "Max days with lesson on the same period": the same period may be
+      // used on at most `param1` days of the (single) week.
       const perClass = new Map(); // class -> Map(period -> dayMask)
       for (const [key, e] of masks) {
         if (!e.all) continue;
@@ -3998,6 +4030,33 @@ function advancedRelationPenalty(model, state) {
           if (used > p1) penalty += used - p1;
         }
       }
+      continue;
+    }
+
+    if (typ === "a_8") {
+      // "Max days with lesson on the same period (per all weeks)": per
+      // (class, period), count distinct (week, day) pairs across ALL
+      // weeks the lesson runs in — the multi-week extension of a_7.
+      const byClassPeriod = new Map();   // class*ppd+period -> Set(week*days+day)
+      const wkCount8 = model.weekCount || 1;
+      for (let k = 0; k < rel.lessonIdxs.length; k++) {
+        const i = rel.lessonIdxs[k];
+        if (!state.lessonAssigned[i]) continue;
+        const wm = model.lessonWeekMask ? model.lessonWeekMask[i] : 1;
+        const cs = model.lessonClassStart[i], cc = model.lessonClassCount[i];
+        for (const slot of _slotsOfLesson(model, state, i)) {
+          const d = model.slotDay[slot], p = model.slotPeriod[slot];
+          for (let j = 0; j < cc; j++) {
+            const c = model.lessonClassFlat[cs + j];
+            if (c < 0) continue;
+            const key = c * ppd + p;
+            let set = byClassPeriod.get(key);
+            if (!set) byClassPeriod.set(key, set = new Set());
+            for (let w = 0; w < wkCount8; w++) if ((wm >>> w) & 1) set.add(w * days + d);
+          }
+        }
+      }
+      for (const [, set] of byClassPeriod) if (set.size > p1) penalty += set.size - p1;
       continue;
     }
 
@@ -4035,7 +4094,7 @@ function advancedRelationPenalty(model, state) {
     }
 
     // Frequency family — counting only, on the same per (class, day) masks.
-    if (typ === "a_0" || typ === "a_74" || typ === "a_78" || typ === "a_9" || typ === "a_3" ||
+    if (typ === "a_0" || typ === "a_9" || typ === "a_3" ||
         typ === "a_10" || typ === "a_12" || typ === "a_13") {
       const perClass = new Map(); // c -> { dayMask, periods }
       for (const [key, e] of masks) {
@@ -4051,15 +4110,46 @@ function advancedRelationPenalty(model, state) {
           if (typ === "a_10" && n > p1) penalty += n - p1;
         }
       }
-      if (typ === "a_0" || typ === "a_74" || typ === "a_78" || typ === "a_9" || typ === "a_12" || typ === "a_13") {
+      if (typ === "a_0" || typ === "a_9" || typ === "a_12" || typ === "a_13") {
         for (const [, acc] of perClass) {
           const usedDays = popcount32(acc.dayMask >>> 0);
-          if ((typ === "a_0" || typ === "a_74" || typ === "a_78") && usedDays > p1) penalty += usedDays - p1;
+          if (typ === "a_0" && usedDays > p1) penalty += usedDays - p1;
           if (typ === "a_9" && usedDays < p1) penalty += p1 - usedDays;
           if (typ === "a_12" && acc.periods < p1) penalty += p1 - acc.periods;
           if (typ === "a_13" && acc.periods > p1) penalty += acc.periods - p1;
         }
       }
+      continue;
+    }
+
+    if (typ === "a_74" || typ === "a_78") {
+      // Multi-week day counts. a_74 caps total distinct (week, day) pairs
+      // across ALL weeks; a_78 caps distinct weekday names (Mon..Fri = 5
+      // max) used across all weeks, so part-time staff keep consistent
+      // weekdays even in a 2-week cycle. Both walk placements with each
+      // lesson's week mask (a_73 pattern), per class.
+      const distinctByClass = new Map();
+      const wkCount74 = model.weekCount || 1;
+      for (let k = 0; k < rel.lessonIdxs.length; k++) {
+        const i = rel.lessonIdxs[k];
+        if (!state.lessonAssigned[i]) continue;
+        const wm = model.lessonWeekMask ? model.lessonWeekMask[i] : 1;
+        const cs = model.lessonClassStart[i], cc = model.lessonClassCount[i];
+        for (const slot of _slotsOfLesson(model, state, i)) {
+          const d = model.slotDay[slot];
+          for (let j = 0; j < cc; j++) {
+            const c = model.lessonClassFlat[cs + j];
+            if (c < 0) continue;
+            let set = distinctByClass.get(c);
+            if (!set) distinctByClass.set(c, set = new Set());
+            for (let w = 0; w < wkCount74; w++) {
+              if (!((wm >>> w) & 1)) continue;
+              set.add(typ === "a_74" ? w * days + d : d);
+            }
+          }
+        }
+      }
+      for (const [, set] of distinctByClass) if (set.size > p1) penalty += set.size - p1;
       continue;
     }
 
@@ -4160,13 +4250,31 @@ function advancedRelationPenalty(model, state) {
     }
 
     if (typ === "a_84") {
-      // Max consecutive periods, optionally only on days that already carry at
-      // least `param2` periods (aSc's "extended" variant).
-      for (const [, e] of masks) {
-        if (!e.all) continue;
-        const n = popcount32(e.all >>> 0);
+      // Max consecutive periods (extended): a TEACHER fatigue rule — on
+      // days carrying at least `param2` periods the teacher's longest
+      // consecutive run may not exceed `param1`; lighter days are exempt.
+      // Scored per (teacher, day) by walking placements (the class masks
+      // above cannot see a teacher's run across classes).
+      const perTeacherDay = new Map();   // teacher*days+day -> period mask
+      for (let k = 0; k < rel.lessonIdxs.length; k++) {
+        const i = rel.lessonIdxs[k];
+        if (!state.lessonAssigned[i]) continue;
+        const ts = model.lessonTeacherStart[i], tc = model.lessonTeacherCount[i];
+        for (const slot of _slotsOfLesson(model, state, i)) {
+          const d = model.slotDay[slot];
+          const bit = (1 << model.slotPeriod[slot]) >>> 0;
+          for (let j = 0; j < tc; j++) {
+            const t = model.lessonTeacherFlat[ts + j];
+            if (t < 0) continue;
+            const key = t * days + d;
+            perTeacherDay.set(key, ((perTeacherDay.get(key) || 0) | bit) >>> 0);
+          }
+        }
+      }
+      for (const [, mask] of perTeacherDay) {
+        const n = popcount32(mask >>> 0);
         if (rel.p2 != null && n < rel.p2) continue;
-        const run = longestRun(e.all, ppd);
+        const run = longestRun(mask, ppd);
         if (run > p1) penalty += run - p1;
       }
       continue;
@@ -4203,6 +4311,70 @@ function advancedRelationPenalty(model, state) {
           if (typ === "a_31" && acc.periods > p1) penalty += acc.periods - p1;
           if (typ === "a_38" && acc.periods < p1) penalty += p1 - acc.periods;
         }
+      }
+      continue;
+    }
+
+    if (typ === "a_15" || typ === "a_16") {
+      // a_15 "Max cards on one period": no (day, period) slot may carry
+      // more than param1 watched cards. a_16 "Min cards on one period":
+      // at least param1 watched cards must share some one period
+      // (relation-wide twin of a_36, kept distinct per aSc numbering).
+      const perSlot = new Map();    // slot -> cards
+      for (let k = 0; k < rel.lessonIdxs.length; k++) {
+        const i = rel.lessonIdxs[k];
+        if (!state.lessonAssigned[i]) continue;
+        for (const slot of _slotsOfLesson(model, state, i)) {
+          perSlot.set(slot, (perSlot.get(slot) || 0) + 1);
+        }
+      }
+      if (typ === "a_15") {
+        for (const [, n] of perSlot) if (n > p1) penalty += n - p1;
+      } else if (perSlot.size) {
+        let top = 0;
+        for (const [, n] of perSlot) if (n > top) top = n;
+        if (top < p1) penalty += (p1 - top) * 3;
+      }
+      continue;
+    }
+
+    if (typ === "a_32" || typ === "a_33") {
+      // a_32 "Card can not start on selected positions" / a_33 "...can not
+      // end on selected positions": positions lists banned 1-based
+      // periods; param1 counts exceptions allowed before penalty accrues.
+      const banned = new Set();
+      const pos = rel.positions;
+      const addRange = (a, b) => { for (let p = a; p <= b; p++) banned.add(p); };
+      if (Array.isArray(pos)) {
+        for (const v of pos) { const n = parseInt(v, 10); if (Number.isFinite(n)) banned.add(n); }
+      } else if (typeof pos === "string") {
+        for (const tokRaw of pos.split(",")) {
+          const tok = tokRaw.trim();
+          if (!tok) continue;
+          const range = tok.match(/^(\d+)\s*-\s*(\d+)$/);
+          if (range) addRange(parseInt(range[1], 10), parseInt(range[2], 10));
+          else { const n = parseInt(tok, 10); if (Number.isFinite(n)) banned.add(n); }
+        }
+      } else if (pos && typeof pos === "object") {
+        const from = parseInt(pos.from, 10), to = parseInt(pos.to, 10);
+        if (Number.isFinite(from) && Number.isFinite(to)) addRange(from, to);
+      }
+      if (banned.size) {
+        let violations = 0;
+        for (let k = 0; k < rel.lessonIdxs.length; k++) {
+          const i = rel.lessonIdxs[k];
+          if (!state.lessonAssigned[i]) continue;
+          const span = model.lessonSpan ? (model.lessonSpan[i] | 0) || 1 : 1;
+          let startP = Infinity;
+          for (const slot of _slotsOfLesson(model, state, i)) {
+            const p = model.slotPeriod[slot];
+            if (p < startP) startP = p;
+          }
+          if (!Number.isFinite(startP)) continue;
+          const probe = typ === "a_32" ? startP + 1 : startP + span;
+          if (banned.has(probe)) violations++;
+        }
+        if (violations > p1) penalty += violations - p1;
       }
       continue;
     }
@@ -4275,9 +4447,9 @@ function advancedRelationPenalty(model, state) {
     if (typ === "a_85" || typ === "a_81") {
       // a_85 = building transitions between consecutive periods;
       // a_81 = classroom transitions (a room swap inside one building counts).
-      // Classroom changes per day: consecutive occupied periods in different
-      // buildings. Needs the room of each card, so it walks placements.
-      const perDay = new Map();     // day -> Map(period -> building)
+      // Changes are counted per CLASS per day (the students' day): keying
+      // the counter by day alone mixed every class's rooms into one row.
+      const perDay = new Map();     // class*days+day -> Map(period -> room/building)
       for (let k = 0; k < rel.lessonIdxs.length; k++) {
         const i = rel.lessonIdxs[k];
         if (!state.lessonAssigned[i]) continue;
@@ -4286,11 +4458,17 @@ function advancedRelationPenalty(model, state) {
         const b = model.classroomBuilding ? model.classroomBuilding[room] : -1;
         const value = typ === "a_81" ? room : b;
         if (value < 0) continue;
+        const cs = model.lessonClassStart[i], cc = model.lessonClassCount[i];
         for (const slot of _slotsOfLesson(model, state, i)) {
           const d = model.slotDay[slot];
-          let row = perDay.get(d);
-          if (!row) perDay.set(d, row = new Map());
-          row.set(model.slotPeriod[slot], value);
+          for (let j = 0; j < cc; j++) {
+            const c = model.lessonClassFlat[cs + j];
+            if (c < 0) continue;
+            const key = c * days + d;
+            let row = perDay.get(key);
+            if (!row) perDay.set(key, row = new Map());
+            row.set(model.slotPeriod[slot], value);
+          }
         }
       }
       for (const [, row] of perDay) {
@@ -4499,13 +4677,15 @@ function advancedRelationPenalty(model, state) {
       const firstB = 31 - Math.clz32(daysB & -daysB);
       const lastB = 31 - Math.clz32(daysB);
       if (typ === "a_22") {
-        // "Cards can not follow (in specified order)": the gap between A and B
-        // has to be GREATER than param1, so consecutive (gap 1) is a violation
-        // when param1 = 1.
+        // "Cards can not follow (in specified order)": B may not start
+        // within param1 empty periods after A ends. aSc param1 = gap - 1,
+        // so param1 = 0 forbids an immediate follow (B at A's next period)
+        // and param1 = 1 requires at least 2 periods between them:
+        // forbidden iff pb - pa <= p1 + 1 (pa/pb are 0-based period bits).
         for (let pa = firstA; pa <= lastA; pa++) {
           if (!(daysA & (1 << pa))) continue;
           for (let pb = nextSetBit(daysB, pa + 1); pb >= 0 && pb < ppd; pb = nextSetBit(daysB, pb + 1)) {
-            if (pb - pa <= p1) penalty += 1;
+            if (pb - pa <= p1 + 1) penalty += 1;
           }
         }
       } else if (typ === "a_82") {
