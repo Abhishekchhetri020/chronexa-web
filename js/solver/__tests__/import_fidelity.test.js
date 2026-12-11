@@ -7,6 +7,7 @@
 //       a hard verification violation.
 import { describe, it, expect } from "vitest";
 import { parseTimetableXml } from "../../xml/parse_timetable_xml.js";
+import "../../ui/wizard/create_new.js";
 import { solve } from "../csp_solver.js";
 import { checkPlacement } from "../constraints.js";
 
@@ -97,6 +98,18 @@ describe("M2/M4 — parser provenance and room pin", () => {
     expect(l1.preferredRoomId).toBe("R1");
     expect(l2.requiredRoomIds).toBeUndefined();
     expect(school.importProvenance).toBe("asc-xml");
+  });
+
+  it("built-in sample loads keep genesis defaults (no asc-xml provenance)", () => {
+    const school = parseTimetableXml.parseText(XML_FIXTURE, "demo.xml", { builtinSample: true });
+    expect(school.importProvenance).toBeUndefined();
+  });
+
+  it("demo seed carries no asc-xml provenance", () => {
+    // undo_redo.js normally creates APP.audit._log before createBlank runs.
+    window.APP.audit = { _log: [] };
+    window.CreateNew.createDemoSeed();
+    expect(window.APP.school.importProvenance).not.toBe("asc-xml");
   });
 });
 

@@ -98,7 +98,7 @@ import "./start_screen.js";
       const xmlText = await r.text();
       const blob = new Blob([xmlText], { type: "application/xml" });
       const file = new File([blob], "sample-school.xml", { type: "application/xml" });
-      const school = await parseTimetableXml.parseFile(file);
+      const school = await parseTimetableXml.parseFile(file, { builtinSample: true });
       school._isDemo = true;
       if (!school.schoolName) school.schoolName = "Sample school";
       window.APP.school = school;

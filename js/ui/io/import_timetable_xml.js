@@ -20,8 +20,8 @@ import "../ribbon/topbar.js";
     return school;
   }
 
-  async function loadFromText(text, fname) {
-    return window.parseTimetableXml.parseText(text, fname || "sample.xml");
+  async function loadFromText(text, fname, options) {
+    return window.parseTimetableXml.parseText(text, fname || "sample.xml", options);
   }
 
   async function pickFile(accept) {
@@ -57,7 +57,7 @@ import "../ribbon/topbar.js";
       const r = await fetch("docs/demo_sample-school.xml?v=" + (window.APP_VER || "dev"));
       if (!r.ok) throw new Error("HTTP " + r.status);
       const text = await r.text();
-      const s = await loadFromText(text, "demo_sample-school.xml"); s._isDemo = true; if (!s.schoolName) s.schoolName = "Sample school";
+      const s = await loadFromText(text, "demo_sample-school.xml", { builtinSample: true }); s._isDemo = true; if (!s.schoolName) s.schoolName = "Sample school";
       await applySchool(s);
     } catch (e) { notify("Demo file failed: " + e.message, "error"); console.error(e); }
   }
