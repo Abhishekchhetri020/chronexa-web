@@ -123,6 +123,7 @@ import "./backend_client.js";
     }
 
     function onWorkerError(branchIdx, message) {
+      if (cancelled) return;
       console.error(`[multi-branch] Branch ${branchIdx + 1}/${N} error: ${message}`);
       doneCount++;
       if (doneCount >= N) {

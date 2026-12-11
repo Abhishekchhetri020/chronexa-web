@@ -55,6 +55,29 @@ test("M3: toolbar cloud generation shows the browser fallback after a 503", asyn
   await expect(progress.getByText("The cloud solver is temporarily unavailable — running on your device instead.")).toBeVisible();
 });
 
+test("M3: toolbar cloud generation keeps Best timetable in the cloud", async ({ page }) => {
+  await loadDemoSchool(page);
+  const cloudUrl = "https://mock-cloud-best.example";
+  const startUrl = `${cloudUrl}/solve/start`;
+  await page.route(startUrl, route => route.fulfill({ json: { jobId: "best" } }));
+  await page.route(`${cloudUrl}/solve/status/best`, route => route.fulfill({ json: { state: "queued" } }));
+  await page.evaluate(url => { window.CHRONEXA_BACKEND_URL = url; }, cloudUrl);
+
+  if (await page.locator("#chrx-shell.is-fullscreen").count()) {
+    await page.getByRole("button", { name: "Toggle fullscreen editor" }).click();
+  }
+  await page.getByRole("toolbar", { name: "Entity toolbar" })
+    .getByTitle("Generate in cloud", { exact: true }).click();
+  const generate = page.getByRole("dialog", { name: "Generate timetable", exact: true });
+  await generate.getByRole("button", { name: /Best timetable/ }).click();
+  await expect(generate.getByText("Uses the cloud solver when available.")).toBeVisible();
+  const [request] = await Promise.all([
+    page.waitForRequest(request => request.url() === startUrl && request.method() === "POST", { timeout: 5000 }),
+    generate.getByRole("button", { name: "Build timetable", exact: true }).click(),
+  ]);
+  expect(request.postDataJSON()).toMatchObject({ options: { mode: "best" } });
+});
+
 test("M3: browser generation finishes after repeated cloud polling failures", async ({ page }) => {
   await loadDemoSchool(page);
   const cloudUrl = "https://mock-cloud-poll.example";
