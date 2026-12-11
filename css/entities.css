@@ -610,6 +610,7 @@ th.chrx-ent-selection { z-index: 2; }
   }
   .chrx-ent-btn { height: 34px; padding: 0 10px; }
   .chrx-ent-sheet { width: calc(100vw - 16px); max-width: calc(100vw - 16px); }
+  [data-entity="relations"] .chrx-ent-table :is(th, td):nth-child(2) { display: none; }
   [data-entity="relations"] .chrx-ent-td:nth-child(4) {
     min-width: 145px;
     max-width: 220px;
@@ -617,5 +618,16 @@ th.chrx-ent-selection { z-index: 2; }
   }
   [data-entity="relations"] .chrx-ent-selection { min-width: 48px; }
   [data-entity="relations"] .chrx-ent-btn { min-height: 40px; }
-  [data-entity="relations"] .chrx-ent-hint { display: none; }
+  [data-entity="relations"] .chrx-ent-foot {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-inline: 10px;
+  }
+  [data-entity="relations"] .chrx-ent-foot button {
+    padding-inline: 8px;
+    white-space: nowrap;
+  }
+  [data-entity="relations"] .chrx-ent-foot .chrx-btn--primary { margin-inline-start: auto; }
+  [data-entity="relations"] .chrx-ent-sel-count { white-space: nowrap; }
+  [data-entity="relations"] :is(.chrx-ent-hint, .chrx-ent-foot-spacer) { display: none; }
 }
