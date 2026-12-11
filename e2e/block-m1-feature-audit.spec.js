@@ -6,6 +6,8 @@ import { loadDemoSchool } from "./helpers.js";
 import fs from "node:fs";
 import path from "node:path";
 
+const testInKolkata = test.extend({ timezoneId: "Asia/Kolkata" });
+
 async function installEffectProbes(page) {
   await page.evaluate(() => {
     window.__m1Probes = {
@@ -191,7 +193,7 @@ async function assertNoComingSoon(page, label) {
 }
 
 test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on every visible control", () => {
-  test("M1-1: M(00) leftovers — NYC Excel local date after midnight IST + substitution Match uses app sans font", async ({ page }) => {
+  testInKolkata("M1-1: M(00) leftovers — NYC Excel local date after midnight IST + substitution Match uses app sans font", async ({ page }) => {
     await page.clock.install({ time: new Date("2026-11-23T00:30:00+05:30") });
     await loadDemoSchool(page);
 
