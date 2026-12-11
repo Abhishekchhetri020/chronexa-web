@@ -122,16 +122,19 @@ import "../components/help_tooltip.js";
   }
   let standaloneHost = null;
   let sheetOpener = null;
+  let sheetOnClose = null;
   let standaloneKeyHandler = null;
   function openSheet(node, opts) {
     closeSubSheet();
     closeSheet();
     sheetOpener = document.activeElement;
+    sheetOnClose = opts?.onClose;
+    const titleId = opts?.title ? uid("chrx-sheet-title") : null;
     sheet = el("div", { class:"chrx-ent-sheet-scrim",
       onclick:(e)=>{ if (e.target === sheet) closeSheet(); } },
-      el("div", { class:"chrx-ent-sheet", role:"dialog", "aria-modal":"true", tabindex:"-1" },
+      el("div", { class:"chrx-ent-sheet", role:"dialog", "aria-modal":"true", "aria-labelledby":titleId, tabindex:"-1" },
         opts && opts.title ? el("header", { class:"chrx-ent-sheet__head" },
-          el("h3", null, opts.title),
+          el("h3", { id:titleId }, opts.title),
           opts.headerExtras || null,
           el("button", { class:"chrx-ent-sheet__x", "aria-label":"Close", onclick:closeSheet }, "×"),
         ) : null,
@@ -159,6 +162,8 @@ import "../components/help_tooltip.js";
     }
   }
   function closeSheet() {
+    const onClose = sheetOnClose;
+    sheetOnClose = null;
     if (standaloneKeyHandler) {
       document.removeEventListener("keydown", standaloneKeyHandler, true);
       standaloneKeyHandler = null;
@@ -172,6 +177,7 @@ import "../components/help_tooltip.js";
       try { sheetOpener.focus(); } catch (_) {}
     }
     sheetOpener = null;
+    onClose?.();
   }
 
   // openSubSheet — overlay an additional sheet ON TOP of the existing sheet
@@ -196,7 +202,11 @@ import "../components/help_tooltip.js";
 
   // ---- shell --------------------------------------------------------------
   function buildShell() {
-    const root = el("div", { class:"chrx-ent-dialog", role:"dialog", "aria-modal":"true",
+    const root = el("div", { class:"chrx-ent-dialog", role:"dialog", "aria-modal":"true", "data-entity":cfg.entity,
+      onpointerdown:cfg.contextAction ? e => {
+        const menu = root.querySelector(".chrx-ent-context:popover-open");
+        if (menu && !menu.contains(e.target)) menu.hidePopover();
+      } : null,
       onclick:(e)=>{ if (e.target === root) close(); } });
     const panel = el("div", { class:"chrx-ent-panel" });
 
@@ -244,6 +254,7 @@ import "../components/help_tooltip.js";
 
   function headerRow() {
     const tr = el("tr");
+    if (cfg.rowCheckboxes) tr.appendChild(el("th", { class:"chrx-ent-th chrx-ent-selection", scope:"col" }, "Select"));
     cfg.columns.forEach(col => {
       const isSorted = sortKey === col.key;
       const sortable = col.sortable !== false;
@@ -302,6 +313,11 @@ import "../components/help_tooltip.js";
     if (!tbody) return;
 
     const all = cfg.rows || [];
+    if (cfg.rowCheckboxes) {
+      const rowIds = new Set(all.map(r => r.id));
+      selectedIds = new Set([...selectedIds].filter(id => rowIds.has(id)));
+      if (!selectedIds.has(selectedId)) selectedId = selectedIds.values().next().value ?? null;
+    }
     const rows = filterSort(all);
     host.querySelector(".chrx-ent-counts").textContent = `${rows.length} of ${all.length}`;
     const thead = host.querySelector(".chrx-ent-table thead");
@@ -315,12 +331,27 @@ import "../components/help_tooltip.js";
         "data-id": r.id, "data-idx": String(idx), tabindex: "0",
         onclick: (e) => selectRow(r.id, idx, e),
         ondblclick: () => { selectRow(r.id); fireAction("edit"); },
+        oncontextmenu: cfg.contextAction ? e => openRowContext(e, r, idx) : null,
         onkeydown: (e) => {
+          if (cfg.contextAction && (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) {
+            openRowContext(e, r, idx);
+          }
           if (e.key === "Enter") { e.preventDefault(); selectRow(r.id); fireAction("edit"); }
           if (e.key === "ArrowDown" && e.shiftKey) { e.preventDefault(); selectNextRow(idx, 1); }
           if (e.key === "ArrowUp" && e.shiftKey) { e.preventDefault(); selectNextRow(idx, -1); }
         },
       });
+      if (cfg.rowCheckboxes) {
+        const box = el("input", { type:"checkbox", checked:selectedIds.has(r.id) ? "" : null,
+          "aria-label":`Select ${cfg.rowCheckboxes(r)}`,
+          onchange:() => selectRow(r.id, idx, { ctrlKey:true }),
+          onkeydown:e => e.stopPropagation(),
+        });
+        tr.appendChild(el("td", { class:"chrx-ent-td chrx-ent-selection",
+          onclick:e => { e.stopPropagation(); if (e.target !== box) box.click(); },
+          ondblclick:e => e.stopPropagation(),
+        }, box));
+      }
       cfg.columns.forEach(col => {
         const v = col.render ? col.render(r) : r[col.key];
         const td = el("td", { class:"chrx-ent-td" });
@@ -331,6 +362,30 @@ import "../components/help_tooltip.js";
       tbody.appendChild(tr);
     });
     updateSidebarState();
+  }
+
+  function openRowContext(e, row, idx) {
+    e.preventDefault();
+    e.stopPropagation();
+    const opener = e.currentTarget;
+    opener.focus();
+    if (!selectedIds.has(row.id)) selectRow(row.id, idx);
+    host.querySelector(".chrx-ent-context")?.remove();
+    const { id, label } = cfg.contextAction;
+    const button = el("button", { type:"button", class:"chrx-ent-btn",
+      onclick:() => { menu.hidePopover(); opener.focus(); fireAction(id); },
+    }, label);
+    // Chromium can light-dismiss an auto popover on the mouse-up that ends
+    // the context click. Close this one via the list's pointerdown and Escape.
+    const menu = el("div", { class:"chrx-ent-context", popover:"manual" }, button);
+    host.appendChild(menu);
+    menu.showPopover();
+    const anchor = opener.getBoundingClientRect();
+    const x = e.clientX ?? anchor.left;
+    const y = e.clientY ?? anchor.bottom;
+    menu.style.left = `${Math.max(0, Math.min(x, window.innerWidth - menu.offsetWidth - 8))}px`;
+    menu.style.top = `${Math.max(0, Math.min(y, window.innerHeight - menu.offsetHeight - 8))}px`;
+    button.focus();
   }
 
   function filterSort(rows) {
@@ -377,11 +432,8 @@ import "../components/help_tooltip.js";
       selectedIds.add(id);
     }
     if (idx != null) lastClickedIdx = idx;
-    selectedId = id;  // backward compat
-    host.querySelectorAll(".chrx-ent-tr").forEach(tr => {
-      tr.classList.toggle("is-selected", selectedIds.has(tr.dataset.id));
-    });
-    updateSidebarState();
+    selectedId = cfg.rowCheckboxes && !selectedIds.has(id) ? selectedIds.values().next().value ?? null : id;
+    syncSelection();
     if (cfg.onSelect) cfg.onSelect(currentRow());
   }
   function selectNextRow(currentIdx, dir) {
@@ -392,14 +444,22 @@ import "../components/help_tooltip.js";
       selectedIds.add(nextRow.id);
       selectedId = nextRow.id;
       lastClickedIdx = nextIdx;
-      host.querySelectorAll(".chrx-ent-tr").forEach(tr => {
-        tr.classList.toggle("is-selected", selectedIds.has(tr.dataset.id));
-      });
+      syncSelection();
       // Focus and scroll into view
       const nextTr = host.querySelector(`.chrx-ent-tr[data-idx="${nextIdx}"]`);
       if (nextTr) { nextTr.focus(); nextTr.scrollIntoView({ block: "nearest" }); }
-      updateSidebarState();
     }
+  }
+
+  function syncSelection() {
+    const keys = new Set([...selectedIds].map(String));
+    host.querySelectorAll(".chrx-ent-tr").forEach(tr => {
+      const selected = keys.has(tr.dataset.id);
+      tr.classList.toggle("is-selected", selected);
+      const box = tr.querySelector(".chrx-ent-selection input");
+      if (box) box.checked = selected;
+    });
+    updateSidebarState();
   }
   function currentRow() { return (cfg.rows || []).find(r => r.id === selectedId) || null; }
   function currentRows() {
@@ -442,6 +502,8 @@ import "../components/help_tooltip.js";
   function onKey(e) {
     if (!host) return;
     if (e.key === "Escape") {
+      const context = cfg.contextAction && host.querySelector(".chrx-ent-context:popover-open");
+      if (context) { e.preventDefault(); context.hidePopover(); return; }
       if (subSheet) { e.preventDefault(); closeSubSheet(); return; }
       if (sheet) { e.preventDefault(); closeSheet(); return; }
       e.preventDefault(); close(); return;

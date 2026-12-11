@@ -58,9 +58,7 @@ export const ADV_REL_TYPS = new Set([
 import { popcount32 } from "./bitmask.js";
 import { conditionalPeriods, timeOffMasks, unavailableInBlock } from "./time_off.js";
 import { createLearningForSchool, SolverLearning } from "./solver_learning.js";
-// TYPS is the canonical relation-type registry (n_0..n_17).
-// Used by buildRelationPartnerSets -> all partner arrays derive from these definitions.
-import { TYPS, orderedSubjects, positionStartMask } from "./relation_enforcer.js";
+import { orderedSubjects, positionStartMask, relationLessonMatcher } from "./relation_enforcer.js";
 
 
 export const VERSION = "js-csp-1.0.0";
@@ -109,9 +107,9 @@ function deterministicStep(hash, size) {
  *   used by the search; `lessonInputs` keeps the originals so we can
  *   round-trip ids in the response.
  */
-function buildModel(school) {
+function buildModel(school, { relationTest = false } = {}) {
   const days = inferDays(school);
-  const periodsPerDay = inferPeriodsPerDay(school);
+  const periodsPerDay = inferPeriodsPerDay(school, relationTest);
   if (periodsPerDay > 30) {
     // We store occupancy in a uint32; bit 31 is signed-trap. Cap at 30.
     throw new Error(`periodsPerDay must be <= 30 for uint32 occupancy (got ${periodsPerDay})`);
@@ -362,7 +360,9 @@ function buildModel(school) {
         const lockedCard = lockedCards[i];
         fixedDay    = lockedCard.day | 0;
         fixedPeriod = lockedCard.period | 0; // 1-based, same as fixedPeriod
-        if (lockedCard._mppLockRoom) fixedRoomId = placementRoomId(lockedCard) || null;
+        if (lockedCard._mppLockRoom || (relationTest && placementRoomId(lockedCard))) {
+          fixedRoomId = placementRoomId(lockedCard) || null;
+        }
         hardLocked = !!lockedCard._mppHardLock;
       }
       expanded.push({
@@ -1203,7 +1203,7 @@ function buildModel(school) {
   // position. Legacy fixtures where bell.periods is dense (index = position
   // +1) see no change; sparse bells now resolve breaks at the right period.
   const breakPeriods = [];
-  const bellPeriods = (school.bell && school.bell.periods) || [];
+  const bellPeriods = relationTest ? _defaultBellPeriods : (school.bell && school.bell.periods) || [];
   for (let pi = 0; pi < bellPeriods.length; pi++) {
     if (bellPeriods[pi] && bellPeriods[pi].isTeaching === false) {
       const gridPos = (bellPeriods[pi].index | 0) - 1;
@@ -1221,30 +1221,19 @@ function buildModel(school) {
     lessonN2Partners[i]  = null;
   }
   function gatherMatched(rel) {
-    // Two-subject relations (e.g. n_5 must-follow, n_8 must-same-day,
-    // n_1 cannot-same-day) store the B-side subjects in `subject2ids`.
-    // Without this union, B-side subjects were invisible to the solver
-    // even when the UI saved them — relations silently became one-sided.
-    const subjSet = new Set([
-      ...(rel.subjectids  || []),
-      ...(rel.subject2ids || []),
-    ]);
-    const classSet = new Set(rel.classids || []);
+    const matches = relationLessonMatcher(rel);
     const out = [];
     for (let i = 0; i < lessonCount; i++) {
-      const l = expanded[i];
-      if (subjSet.size && !subjSet.has(l.subjectId)) continue;
-      if (classSet.size && !(l.classIds || []).some(cid => classSet.has(cid))) continue;
-      out.push(i);
+      if (matches(expanded[i])) out.push(i);
     }
     return out;
   }
-  function pairCrossSubject(matched, sinkArr) {
+  function pairMatched(matched, sinkArr, crossSubject = false) {
     for (let a = 0; a < matched.length; a++) {
       for (let b = a + 1; b < matched.length; b++) {
         const la = expanded[matched[a]];
         const lb = expanded[matched[b]];
-        if (la.subjectId === lb.subjectId) continue;
+        if (crossSubject && la.subjectId === lb.subjectId) continue;
         (sinkArr[matched[a]] = sinkArr[matched[a]] || new Set()).add(matched[b]);
         (sinkArr[matched[b]] = sinkArr[matched[b]] || new Set()).add(matched[a]);
       }
@@ -1257,26 +1246,22 @@ function buildModel(school) {
     if (matched.length < (rel.typ === "n_16" ? 1 : 2)) continue;
     switch (rel.typ) {
       case "n_1":
-        pairCrossSubject(matched, lessonN1Partners);
+        pairMatched(matched, lessonN1Partners, true);
         break;
       case "n_0":
-        pairCrossSubject(matched, lessonN0Partners);
+        pairMatched(matched, lessonN0Partners, true);
         break;
       case "n_2":
-        // n_2: no two matched lessons at the same (day, period).
-        for (let a = 0; a < matched.length; a++) {
-          for (let b = a + 1; b < matched.length; b++) {
-            (lessonN2Partners[matched[a]] = lessonN2Partners[matched[a]] || new Set()).add(matched[b]);
-            (lessonN2Partners[matched[b]] = lessonN2Partners[matched[b]] || new Set()).add(matched[a]);
-          }
-        }
+        pairMatched(matched, lessonN2Partners);
         break;
       case "n_8":
+        pairMatched(matched, lessonSamedayPart, true);
+        break;
       case "n_10":
-        pairCrossSubject(matched, lessonSamedayPart);
+        pairMatched(matched, lessonSamedayPart, !relationTest);
         break;
       case "n_5":
-        pairCrossSubject(matched, lessonMustFollowAny);
+        pairMatched(matched, lessonMustFollowAny, true);
         break;
       case "n_6": {
         // Ordered must-follow: every lesson of subjectA must be followed
@@ -1316,13 +1301,10 @@ function buildModel(school) {
       }
       case "n_12":
       case "n_13":
-        // Same-period requirement across same-subject lessons in different classes
-        for (let a = 0; a < matched.length; a++) {
-          for (let b = a + 1; b < matched.length; b++) {
-            (lessonSimultaneous[matched[a]] = lessonSimultaneous[matched[a]] || new Set()).add(matched[b]);
-            (lessonSimultaneous[matched[b]] = lessonSimultaneous[matched[b]] || new Set()).add(matched[a]);
-          }
-        }
+        pairMatched(matched, lessonSimultaneous);
+        // The isolation test accepts a single occurrence per matched lesson.
+        // Those cards must share the day as well as the period.
+        if (relationTest) pairMatched(matched, lessonSamedayPart);
         break;
       case "n_16":
         for (const i of matched) {
@@ -1341,7 +1323,7 @@ function buildModel(school) {
       case "n_7":
         // Break-cannot-be-between: matched lessons cannot have a break period
         // strictly between two of them on the same day.
-        pairCrossSubject(matched, lessonN7Partners);
+        pairMatched(matched, lessonN7Partners, !relationTest);
         break;
       // n_6 (ordered must-follow) and soft typs n_4/n_11/n_14/n_17
       // queued for a follow-up.
@@ -1674,7 +1656,7 @@ function inferDays(school) {
   return Math.max(maxDay, 5);
 }
 
-function inferPeriodsPerDay(school) {
+function inferPeriodsPerDay(school, includeClassBells = false) {
   // Return the largest 1-based bell index (capped at 32 for the bitmask),
   // not the count of teaching periods. Counting compresses the grid: a
   // school with periods [1, 2, BREAK(3), 4, 5] (4 teaching periods) used
@@ -1684,9 +1666,13 @@ function inferPeriodsPerDay(school) {
   // grid aligned with bell.period.index; break periods are still gated
   // out via classValidPeriodMask, so the solver won't place lessons in
   // them.
-  const periods = school.bell?.periods || [];
+  const periods = school.bell?.periods || (includeClassBells && school.bells?.[0]?.periods) || [];
+  const classBellIds = new Set(includeClassBells ? school.classes.map(c => c.bellId).filter(Boolean) : []);
+  const classPeriods = classBellIds.size
+    ? (school.bells || []).filter(b => classBellIds.has(b.id)).flatMap(b => b.periods || [])
+    : [];
   let max = 0;
-  for (const p of periods) {
+  for (const p of [...periods, ...classPeriods]) {
     const i = (p && p.index | 0) || 0;
     if (i > max) max = i;
   }
@@ -4685,6 +4671,81 @@ function fillFeasibleCandidates(model, state, lessonIdx, out) {
     for (let m = 0; m < k; m++) out[m] = scored[m].idx;
   }
   return k;
+}
+
+// The generator may skip a card, restart, or return a partial timetable.
+// For a relationship test, share its model and placement checks, but exhaust
+// every branch (or return null when the candidate-check budget runs out).
+export function searchRelationPlacements(school, budget) {
+  const model = buildModel(school, { relationTest: true });
+  if (model.weekCount > 1 || model.termCount > 1) {
+    return { ok: null, reason: "Relationship testing for multiple weeks or terms is not supported yet." };
+  }
+  // The test uses resource conflicts and availability, not the generator's
+  // distribution, daily load, or subject-period preferences.
+  model.teacherMaxPerDay.fill(-1);
+  model.classMaxPerDay.fill(-1);
+  model.subjectDailyLimit.fill(-1);
+  model.subjectDailyMin.fill(0);
+  model.subjectMaxParallel.fill(-1);
+  model.subjectStartBan.fill(0);
+  model.subjectEndBan.fill(0);
+
+  const state = makeState(model);
+  const domains = [];
+  const bell = school.bell?.periods || school.bells?.[0]?.periods || [];
+  const teachingPeriods = new Set(bell.filter(p => p.isTeaching !== false).map(p => p.index));
+  for (let i = 0; i < model.lessonCount; i++) {
+    const { fixedDay, fixedPeriod } = model.lessons[i];
+    const start = model.lessonCandidateStart[i];
+    const end = start + model.lessonCandidateCount[i];
+    const candidates = [];
+    for (let j = start; j < end; j++) {
+      if (--budget.remaining < 0) return { ok: null };
+      const slot = model.candidateSlot[j];
+      const day = model.slotDay[slot];
+      const period = model.slotPeriod[slot] + 1;
+      if ((fixedDay != null && fixedDay !== day) || (fixedPeriod != null && fixedPeriod !== period)) continue;
+      if (model.lessonClassCount[i] === 0 && bell.length &&
+          Array.from({ length: model.lessonSpan[i] }, (_, offset) => period + offset)
+            .some(p => !teachingPeriods.has(p))) continue;
+      if (canPlace(model, state, i, slot, model.candidateRoom[j]) === null) candidates.push(j);
+    }
+    if (!candidates.length) return { ok: false };
+    domains.push(candidates);
+  }
+
+  function search() {
+    let next = -1;
+    let choices = null;
+    for (let i = 0; i < domains.length; i++) {
+      if (state.lessonAssigned[i]) continue;
+      const feasible = [];
+      for (const j of domains[i]) {
+        if (--budget.remaining < 0) return null;
+        if (canPlace(model, state, i, model.candidateSlot[j], model.candidateRoom[j]) === null) {
+          feasible.push(j);
+          if (choices && feasible.length >= choices.length) break;
+        }
+      }
+      if (!feasible.length) return false;
+      if (!choices || feasible.length < choices.length) {
+        next = i;
+        choices = feasible;
+      }
+    }
+    if (next === -1) return true;
+    for (const j of choices) {
+      const slot = model.candidateSlot[j];
+      const room = model.candidateRoom[j];
+      applyPlacement(model, state, next, slot, room);
+      const ok = search();
+      undoPlacement(model, state, { lessonIdx: next, slot, roomIdx: room });
+      if (ok !== false) return ok;
+    }
+    return false;
+  }
+  return { ok: search() };
 }
 
 // ---------------------------------------------------------------------------

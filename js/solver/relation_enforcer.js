@@ -76,6 +76,20 @@ export function lessonBells(school, lesson) {
   });
 }
 
+// Older XML exports have no relationship ID. Use the row's position as a
+// fallback within this snapshot without mutating or renumbering the school.
+export function relationKey(relation, index) {
+  return relation.id ?? `legacy-relation-${index + 1}`;
+}
+
+/** The CSP scope used for classic relationships. */
+export function relationLessonMatcher(relation) {
+  const subjects = new Set([...(relation.subjectids || []), ...(relation.subject2ids || [])]);
+  const classes = new Set(relation.classids || []);
+  return lesson => (!subjects.size || subjects.has(lesson.subjectId)) &&
+    (!classes.size || (lesson.classIds || []).some(id => classes.has(id)));
+}
+
   function namesOf(school, kind, ids) {
     if (!school || !ids) return [];
     const list = (kind === "subjects") ? school.subjects
