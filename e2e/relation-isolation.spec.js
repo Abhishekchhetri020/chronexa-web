@@ -63,24 +63,28 @@ test("right-click Test uses the selected demo relationships, and one-by-one find
 test.describe("phone", () => {
   test.use({ hasTouch:true, reducedMotion:"reduce" });
 
-  test("checkboxes select multiple demo relationships and their result fits the viewport", async ({ page }) => {
-    await page.setViewportSize({ width:390, height:844 });
-    const { list } = await openRelations(page);
-    const first = list.getByRole("checkbox", { name:/First edge/ });
-    const last = list.getByRole("checkbox", { name:/Last edge/ });
-    await first.tap();
-    await last.tap();
-    await expect(first).toBeChecked();
-    await expect(last).toBeChecked();
-    await expect(list.getByText("2 selected", { exact:true })).toBeVisible();
-    await list.getByRole("button", { name:"Test", exact:true }).tap();
-    const result = page.getByRole("dialog", { name:"Test selected relationships", exact:true });
-    await expect(result.getByRole("status")).toHaveText("The selected relationships cannot be satisfied together.");
-    for (const locator of [result, result.getByRole("button", { name:"Done" })]) {
-      await expect(locator).toBeInViewport();
-      const bounds = await locator.boundingBox();
-      expect(bounds.x).toBeGreaterThanOrEqual(0);
-      expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
-    }
-  });
+  for (const [width, height] of [[320, 700], [390, 844]]) {
+    test(`touch selection and test results fit a ${width}px viewport`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      const { list } = await openRelations(page);
+      const first = list.getByRole("checkbox", { name:/First edge/ });
+      const last = list.getByRole("checkbox", { name:/Last edge/ });
+      await first.tap();
+      await last.tap();
+      await expect(first).toBeChecked();
+      await expect(last).toBeChecked();
+      await expect(list.getByText("2 selected", { exact:true })).toBeVisible();
+      const listClose = list.getByRole("button", { name:"Close", exact:true });
+      await expect(listClose).toBeInViewport({ ratio:1 });
+      await list.getByRole("button", { name:"Test", exact:true }).tap();
+      const result = page.getByRole("dialog", { name:"Test selected relationships", exact:true });
+      await expect(result.getByRole("status")).toHaveText("The selected relationships cannot be satisfied together.");
+      for (const locator of [result, result.getByRole("button", { name:"Done" })]) {
+        await expect(locator).toBeInViewport();
+        const bounds = await locator.boundingBox();
+        expect(bounds.x).toBeGreaterThanOrEqual(0);
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+      }
+    });
+  }
 });
