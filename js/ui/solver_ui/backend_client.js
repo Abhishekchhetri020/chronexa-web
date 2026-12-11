@@ -36,6 +36,7 @@ import { applyRunConditions } from "../../solver/run_conditions.js";
 
   const HEARTBEAT_MS = 750;
   const POLL_MS = 1000;
+  const POLL_FAILURE_LIMIT = 5;
   const DEFAULT_TIMEOUT_MS = 90_000;
 
   // Worker path is hardcoded relative to the page root (not the script/bundle).
@@ -409,14 +410,14 @@ import { applyRunConditions } from "../../solver/run_conditions.js";
   }
 
   /** Async /solve/start + /solve/status polling. */
-  function runCloudAsync(baseUrl, school, options, sub, t0) {
-    let cancelled = false;
+  function runCloudAsync(baseUrl, school, options, sub, t0, onPollFailure) {
+    let stopped = false;
     let paused = false;
     let pausedSnap = null;
     let jobId = null;
     let pollTimer = null;
     let cancelInFlight = false;
-    let pollInFlight = false;
+    let pollRequest = null;
     let pollFailures = 0;
     // Job-level watchdog: a saturated backend can accept the job and then
     // crawl. If neither done nor error arrives well past the solve budget,
@@ -424,26 +425,36 @@ import { applyRunConditions } from "../../solver/run_conditions.js";
     // outcome for the user.
     const jobBudgetMs = Math.max(60_000, ((options && options.timeLimitSec) || 60) * 4000 + 60_000);
 
-    function clearPoll() {
-      if (pollTimer != null) { clearInterval(pollTimer); pollTimer = null; }
+    function stopPolling() {
+      stopped = true;
+      clearInterval(pollTimer);
+      pollRequest?.abort();
+    }
+
+    function cancelJob() {
+      if (!jobId || cancelInFlight) return;
+      cancelInFlight = true;
+      fetch(`${baseUrl}/solve/cancel/${encodeURIComponent(jobId)}`, { method: "POST" })
+        .catch(() => {});
     }
 
     function poll() {
-      if (!jobId || cancelled) return;
+      if (stopped) return;
       // Never stack requests: a slow backend answering in >1s otherwise
       // accumulates hung fetches until the per-origin connection pool is
       // exhausted and NO poll ever resolves again (observed on HF Spaces
       // under concurrent solves — progress froze with no error).
-      if (pollInFlight) return;
+      if (pollRequest) return;
       if (performance.now() - t0 > jobBudgetMs) {
-        clearPoll();
+        stopPolling();
         sub.emit({ type: "error", message: "cloud job exceeded " + Math.round(jobBudgetMs / 1000) + "s with no result — backend overloaded? Try the in-browser solver." });
         return;
       }
-      pollInFlight = true;
+      const ctl = pollRequest = new AbortController();
+      const timeout = setTimeout(() => ctl.abort(), 8000);
       fetch(`${baseUrl}/solve/status/${encodeURIComponent(jobId)}`, {
         method: "GET",
-        signal: (typeof AbortSignal !== "undefined" && AbortSignal.timeout) ? AbortSignal.timeout(8000) : undefined,
+        signal: ctl.signal,
       })
         .then(r => {
           if (r.status === 404) throw new Error("status-404");
@@ -451,9 +462,9 @@ import { applyRunConditions } from "../../solver/run_conditions.js";
           return r.json();
         })
         .then(snap => {
-          pollFailures = 0;
-          if (cancelled) return;
+          if (stopped) return;
           const p = snap.progress || {};
+          pollFailures = 0;
           const ev = {
             type: "progress",
             iter: p.iter | 0,
@@ -464,29 +475,31 @@ import { applyRunConditions } from "../../solver/run_conditions.js";
           };
           if (paused) { pausedSnap = ev; }
           else { sub.emit(ev); }
+          if (stopped) return;
           if (snap.state === "done") {
-            clearPoll();
+            stopPolling();
             sub.emit({ type: "done", result: snap.result });
           } else if (snap.state === "error") {
-            clearPoll();
+            stopPolling();
             sub.emit({ type: "error", message: snap.error || "backend error" });
           } else if (snap.state === "cancelled") {
-            clearPoll();
-            // Surface it — a server-side cancel with no client event left
-            // the progress modal spinning forever.
-            if (!cancelInFlight) sub.emit({ type: "error", message: "job was cancelled on the backend" });
+            stopPolling();
+            sub.emit({ type: "error", message: "job was cancelled on the backend" });
           }
         })
         .catch(err => {
-          if (cancelled) return;
-          // Tolerate transient faults (timeouts, 5xx blips under load);
-          // surface only after several consecutive failures.
+          if (stopped) return;
+          // A successful poll resets the retry budget. A missing job cannot recover.
           pollFailures++;
-          if (pollFailures < 5 && String(err && err.message).indexOf("status-404") === -1) return;
-          clearPoll();
-          sub.emit({ type: "error", message: (err && err.message) || String(err) });
+          if (pollFailures < POLL_FAILURE_LIMIT && err?.message !== "status-404") return;
+          stopPolling();
+          cancelJob();
+          onPollFailure(err);
         })
-        .finally(() => { pollInFlight = false; });
+        .finally(() => {
+          clearTimeout(timeout);
+          pollRequest = null;
+        });
     }
 
     return {
@@ -511,23 +524,21 @@ import { applyRunConditions } from "../../solver/run_conditions.js";
         .then(j => {
           jobId = j && j.jobId;
           if (!jobId) throw new Error("missing jobId in /solve/start response");
+          if (stopped) {
+            // Cancelled while /solve/start was still returning the job ID.
+            cancelJob();
+            return;
+          }
           pollTimer = setInterval(poll, POLL_MS);
           // Kick off an immediate poll so first progress arrives fast.
           poll();
         }),
       cancel() {
-        cancelled = true;
-        clearPoll();
-        if (jobId && !cancelInFlight) {
-          cancelInFlight = true;
-          fetch(`${baseUrl}/solve/cancel/${encodeURIComponent(jobId)}`, { method: "POST" })
-            .catch(() => {});
-        }
-        sub.emit({ type: "cancelled" });
+        stopPolling();
+        cancelJob();
       },
       pause()  { paused = true; },
       resume() { paused = false; if (pausedSnap) { sub.emit(pausedSnap); pausedSnap = null; } },
-      get jobId() { return jobId; },
     };
   }
 
@@ -540,52 +551,69 @@ import { applyRunConditions } from "../../solver/run_conditions.js";
     }
 
     const t0 = performance.now();
-    const src = {
-      mode: "cloud",
-      subscribe: sub.subscribe,
-      cancel() {}, pause() {}, resume() {},
-    };
+    let active;
+    let paused = false;
+    let finished = false;
+
+    function emit(ev) {
+      if (finished) return;
+      if (ev.type === "done" || ev.type === "error" || ev.type === "cancelled") finished = true;
+      sub.emit(ev);
+    }
+    const events = { emit };
+
+    function fallbackToBrowser(err) {
+      if (finished) return;
+      const rawMsg = (err && err.message) || String(err);
+      const isServiceDown = /503|502|504|Service Unavailable|Failed to fetch|NetworkError|Timeout|Abort/i.test(rawMsg);
+      const plainMsg = isServiceDown
+        ? "The cloud solver is temporarily unavailable — running on your device instead."
+        : "Could not reach the cloud solver — running on your device instead.";
+      try {
+        active = runBrowser(school, options);
+      } catch (workerErr) {
+        emit({ type: "error", message: workerErr.message || String(workerErr) });
+        return;
+      }
+      active.subscribe(emit);
+      if (paused) active.pause();
+      try { console.debug("[solver] cloud fallback:", rawMsg); } catch {}
+      if (onFallback) try { onFallback(plainMsg); } catch {}
+      if (finished) return;
+      if (typeof global._chrxNotify === "function") {
+        try { global._chrxNotify(plainMsg, "info"); } catch {}
+      }
+      emit({ type: "fallback", message: plainMsg });
+    }
 
     // Prefer the async /solve/start path; on 404 → legacy /solve fallback.
-    const asyncImpl = runCloudAsync(baseUrl, school, options, sub, t0);
-    asyncImpl._started
-      .then(() => {
-        Object.assign(src, {
-          cancel: asyncImpl.cancel,
-          pause:  asyncImpl.pause,
-          resume: asyncImpl.resume,
-        });
-      })
-      .catch(err => {
-        if (err && err.fallback) {
-          // Backend doesn't have /solve/start — gracefully fall back to legacy.
-          if (onFallback) try { onFallback("backend has no /solve/start, using sync /solve"); } catch {}
-          const sync = runCloudSyncFallback(baseUrl, school, options, sub, t0);
-          Object.assign(src, {
-            cancel: sync.cancel,
-            pause:  sync.pause,
-            resume: sync.resume,
-          });
-          return;
-        }
-        // Soft fallback to browser worker on cloud failure (503, timeout, offline).
-        const rawMsg = (err && err.message) || String(err);
-        const isServiceDown = /503|502|504|Service Unavailable|Failed to fetch|NetworkError|Timeout|Abort/i.test(rawMsg);
-        const plainMsg = isServiceDown
-          ? "The cloud solver is temporarily unavailable — running on your device instead."
-          : "Could not reach the cloud solver — running on your device instead.";
-        try { console.debug("[solver] cloud fallback:", rawMsg); } catch {}
-        if (onFallback) try { onFallback(plainMsg); } catch {}
-        if (typeof global._chrxNotify === "function") {
-          try { global._chrxNotify(plainMsg, "info"); } catch {}
-        }
-        sub.emit({ type: "fallback", message: plainMsg });
-        const local = runBrowser(school, options);
-        local.subscribe(sub.emit);
-        Object.assign(src, local);
-      });
+    active = runCloudAsync(baseUrl, school, options, events, t0, fallbackToBrowser);
+    active._started.catch(err => {
+      if (finished) return;
+      if (!err?.fallback) {
+        fallbackToBrowser(err);
+        return;
+      }
+      if (onFallback) try { onFallback("backend has no /solve/start, using sync /solve"); } catch {}
+      if (finished) return;
+      active = runCloudSyncFallback(baseUrl, school, options, events, t0);
+      if (paused) active.pause();
+    });
 
-    return src;
+    return {
+      get mode() { return active.mode || "cloud"; },
+      get branches() { return active.branches; },
+      subscribe: sub.subscribe,
+      getPartial() { return active.getPartial?.() || null; },
+      cancel() {
+        if (finished) return;
+        finished = true;
+        active.cancel();
+        sub.emit({ type: "cancelled" });
+      },
+      pause() { paused = true; active.pause(); },
+      resume() { paused = false; active.resume(); },
+    };
   }
 
   function prepareSchoolForMode(school, options) {

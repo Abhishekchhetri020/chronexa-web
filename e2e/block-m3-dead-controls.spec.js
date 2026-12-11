@@ -55,6 +55,94 @@ test("M3: toolbar cloud generation shows the browser fallback after a 503", asyn
   await expect(progress.getByText("The cloud solver is temporarily unavailable — running on your device instead.")).toBeVisible();
 });
 
+test("M3: browser generation finishes after repeated cloud polling failures", async ({ page }) => {
+  await loadDemoSchool(page);
+  const cloudUrl = "https://mock-cloud-poll.example";
+  const jobId = "poll-failure";
+  const statusUrl = `${cloudUrl}/solve/status/${jobId}`;
+  const cancelUrl = `${cloudUrl}/solve/cancel/${jobId}`;
+  const progressByPoll = [123, null, 246, 369];
+  let polls = 0;
+  const cancellations = [];
+  await page.route(`${cloudUrl}/solve/start`, route => route.fulfill({ json: { jobId } }));
+  await page.route(statusUrl, route => {
+    const iter = progressByPoll[polls];
+    polls++;
+    if (iter == null) return route.abort("failed");
+    return route.fulfill({
+      json: { state: "running", progress: { iter, durationMs: iter * 4 } },
+    });
+  });
+  await page.route(cancelUrl, route => {
+    cancellations.push(route.request().method());
+    return route.fulfill({ status: 204 });
+  });
+  await page.evaluate(url => { window.CHRONEXA_BACKEND_URL = url; }, cloudUrl);
+
+  if (await page.locator("#chrx-shell.is-fullscreen").count()) {
+    await page.getByRole("button", { name: "Toggle fullscreen editor" }).click();
+  }
+  await page.getByRole("toolbar", { name: "Entity toolbar" })
+    .getByTitle("Generate in cloud", { exact: true }).click();
+  const generate = page.locator(".csu-dialog").filter({
+    has: page.getByRole("heading", { name: "Generate timetable", exact: true }),
+  });
+  await generate.evaluate(dialog => { dialog.dataset.timeLimitSec = "4"; });
+  await generate.getByLabel("Show summary report after run").uncheck();
+  await generate.getByRole("button", { name: "Build timetable", exact: true }).click();
+
+  const progress = page.getByRole("dialog", { name: "Building your timetable…" });
+  await expect(progress.locator("#csu-stat-iter")).toHaveText("369");
+  await expect(progress.getByRole("button", { name: "Use what we have so far" })).toBeDisabled();
+  await expect(progress.getByText("The cloud solver is temporarily unavailable — running on your device instead."))
+    .toBeVisible({ timeout: 10_000 });
+
+  const result = page.locator(".csu-result");
+  await expect(result).toBeVisible({ timeout: 20_000 });
+  await expect(result.locator(".csu-result__tile").first()).toContainText(/[1-9]\d* \/ 946/);
+  await expect(result.getByRole("button", { name: "Use this timetable" })).toBeEnabled();
+  expect(polls).toBe(progressByPoll.length + 5);
+  expect(cancellations).toEqual(["POST"]);
+});
+
+test("M3: cancelling cloud generation before start returns retires the late job", async ({ page }) => {
+  await loadDemoSchool(page);
+  const cloudUrl = "https://mock-cloud-cancel.example";
+  const startUrl = `${cloudUrl}/solve/start`;
+  const jobId = "late-start";
+  const cancelUrl = `${cloudUrl}/solve/cancel/${jobId}`;
+  const start = Promise.withResolvers();
+  let polls = 0;
+  await page.route(startUrl, async route => {
+    await start.promise;
+    await route.fulfill({ json: { jobId } });
+  });
+  await page.route(`${cloudUrl}/solve/status/${jobId}`, route => {
+    polls++;
+    return route.fulfill({ json: { state: "done", result: {} } });
+  });
+  await page.route(cancelUrl, route => route.fulfill({ status: 204 }));
+  await page.evaluate(url => { window.CHRONEXA_BACKEND_URL = url; }, cloudUrl);
+
+  if (await page.locator("#chrx-shell.is-fullscreen").count()) {
+    await page.getByRole("button", { name: "Toggle fullscreen editor" }).click();
+  }
+  await page.getByRole("toolbar", { name: "Entity toolbar" })
+    .getByTitle("Generate in cloud", { exact: true }).click();
+  const started = page.waitForRequest(startUrl);
+  await page.getByRole("button", { name: "Build timetable", exact: true }).click();
+  await started;
+  const progress = page.getByRole("dialog", { name: "Building your timetable…" });
+  await progress.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(progress).toBeHidden();
+
+  const cancelled = page.waitForResponse(cancelUrl);
+  start.resolve();
+  expect((await cancelled).request().method()).toBe("POST");
+  expect(polls).toBe(0);
+  await expect(page.locator(".csu-result")).toBeHidden();
+});
+
 test("M3-2: ribbon applies view changes and offers working cloud generation", async ({ page }) => {
   await loadDemoSchool(page, { view: "overview" });
   // The modern shell hides the classic ribbon. Reveal its real buttons to
