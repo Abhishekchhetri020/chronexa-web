@@ -3,6 +3,7 @@ import "../state.js";
 import "../components/verification.js";
 import "./backend_client.js";
 import "./progress_modal.js";  // provides SolverUI.expectedCardCount
+import { EntityDialog } from "../entities/dialog_shell.js";
 
 /* Chronexa Solver — Test dialog.
  *
@@ -173,3 +174,87 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
   global.SolverUI._runTest = runTest;
   global.SolverUI._toast = showToast;
 })(typeof window !== "undefined" ? window : globalThis);
+
+export function openRelationTest(school, rows, { individually }) {
+  const { el, openSheet, closeSheet } = EntityDialog;
+  const status = el("p", { role:"status" }, rows.length ? "Testing card relationships…" : "There are no relationships to test.");
+  const results = el("div", { class:"chrx-relation-test__results" });
+  const close = el("button", { type:"button", class:"chrx-btn chrx-btn--primary", onclick:closeSheet },
+    rows.length ? "Cancel test" : "Done");
+  const content = el("div", { class:"chrx-relation-test" },
+    el("p", { class:"chrx-ent-help" }, "The test checks affected lessons for clashes and time-off, using the current bell and any fixed cards."),
+    status, results, el("div", { class:"chrx-ent-form__foot" }, close));
+  let worker;
+  const stop = () => { worker?.terminate(); worker = null; };
+  openSheet(content, { title: individually ? "Test relations one by one" : "Test selected relationships", onClose:stop });
+  close.focus();
+  if (!rows.length) return;
+
+  const rowsById = new Map(rows.map(row => [row.id, row]));
+  const lessons = new Map(school.lessons.map(l => [l.id, l]));
+  const subjects = new Map(school.subjects.map(s => [s.id, s.name || s.short || s.id]));
+  const classes = new Map(school.classes.map(c => [c.id, c.name || c.short || c.id]));
+  const teachers = new Map(school.teachers.map(t => [t.id, t.name || t.short || t.id]));
+  const names = (map, ids) => (ids || []).map(id => map.get(id) || id).join(", ");
+  function lessonLabel(id) {
+    const lesson = lessons.get(id);
+    if (!lesson) return id;
+    return [subjects.get(lesson.subjectId) || lesson.subjectId,
+      names(classes, lesson.classIds), names(teachers, lesson.teacherIds)].filter(Boolean).join(" · ");
+  }
+  function appendIssue(list, issue, fallbackId) {
+    const row = rowsById.get(issue.relationId ?? fallbackId);
+    const label = row
+      ? [row.label, row.subjects, row.classes, row._ref.note].filter(Boolean).join(" · ")
+      : "Affected lessons";
+    list.appendChild(el("li", null, el("strong", null, label), el("p", null, issue.reason),
+      issue.lessonIds.length ? el("details", { open:issue.lessonIds.length <= 6 ? "" : null },
+        el("summary", null, `${issue.lessonIds.length} affected lesson${issue.lessonIds.length === 1 ? "" : "s"}`),
+        el("ul", null, ...issue.lessonIds.map(id => el("li", null, lessonLabel(id))))) : null));
+  }
+  const failures = el("ul", { class:"chrx-relation-test__issues" });
+  const unresolved = el("ul", { class:"chrx-relation-test__issues" });
+  const failedGroup = el("section", { hidden:"" }, el("h4", null, "Conflicts"), failures);
+  const unresolvedGroup = el("section", { hidden:"" }, el("h4", null, "Inconclusive"), unresolved);
+  results.append(failedGroup, unresolvedGroup);
+  let failed = 0;
+  let unknown = 0;
+  function finish(message) {
+    stop();
+    status.textContent = message;
+    close.textContent = "Done";
+  }
+
+  try {
+    worker = new Worker(new URL("../../solver/relation_test_worker.js", import.meta.url), { type:"module" });
+    worker.onmessage = ({ data: { relationIds, result, checked, total } }) => {
+      if (result.ok === false) {
+        failed++;
+        failedGroup.hidden = false;
+      } else if (result.ok === null) {
+        unknown++;
+        unresolvedGroup.hidden = false;
+      }
+      for (const issue of result.conflicts) {
+        appendIssue(result.ok === false ? failures : unresolved, issue, individually ? relationIds[0] : null);
+      }
+      if (checked < total) {
+        status.textContent = `Tested ${checked} of ${total} relationships…`;
+      } else if (individually) {
+        finish(`${total - failed - unknown} passed · ${failed} cannot be satisfied alone · ${unknown} inconclusive`);
+      } else {
+        const selection = rows.length === 1 ? "the selected relationship" : "the selected relationships";
+        const together = rows.length === 1 ? "" : " together";
+        if (result.ok === null) {
+          finish(`The test could not determine whether ${selection} can be satisfied${together}.`);
+        } else {
+          finish(`The selected ${rows.length === 1 ? "relationship" : "relationships"} ${result.ok ? "can" : "cannot"} be satisfied${together}.`);
+        }
+      }
+    };
+    worker.onerror = () => finish("The relationship test could not finish. Try again.");
+    worker.postMessage({ school, relationIds: rows.map(row => row.id), individually });
+  } catch {
+    finish("The relationship test could not start. Try again.");
+  }
+}
