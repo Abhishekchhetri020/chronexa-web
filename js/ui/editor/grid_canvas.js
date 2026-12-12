@@ -7,6 +7,7 @@ import { buildStudentCardLookup, rowsFor as studentRowsFor } from "./student_vie
 import { buildSupervisionLookup, rowsFor as supervisionRowsFor, supervisionChipHtml, supervisionSummary } from "./supervision_view.js";
 import "./card_selection.js";
 import { classGroupConflict, classGroupMask } from "../../solver/constraints.js";
+import * as BulkOps from "./bulk_ops.js";
 
 /**
  * Editor.render(rootEl) — writable timetable grid.
@@ -244,6 +245,12 @@ window.Editor = (function () {
           <button type="button" data-selection-action="delete">Delete</button>
           <button type="button" data-selection-action="move-day" data-selection-delta="-1" aria-label="Move selected cards one day earlier">← day</button>
           <button type="button" data-selection-action="move-day" data-selection-delta="1" aria-label="Move selected cards one day later">day →</button>
+          <button type="button" data-selection-action="move-period" data-selection-delta="-1" aria-label="Move selected cards one period earlier">← period</button>
+          <button type="button" data-selection-action="move-period" data-selection-delta="1" aria-label="Move selected cards one period later">period →</button>
+          <button type="button" data-selection-action="swap-days" aria-label="Swap the two days covered by the selection">Swap days</button>
+          <button type="button" data-selection-action="swap-periods" aria-label="Swap the two periods covered by the selection">Swap periods</button>
+          <button type="button" data-selection-action="shift-day" data-selection-delta="-1" aria-label="Shift all periods on the anchor day one period earlier">Shift day −1</button>
+          <button type="button" data-selection-action="shift-day" data-selection-delta="1" aria-label="Shift all periods on the anchor day one period later">Shift day +1</button>
           <button type="button" data-selection-action="clear">Clear</button>
         </div>
       </div>
@@ -448,6 +455,55 @@ window.Editor = (function () {
     if (action === "clear") return clearSelection(editorHost());
     if (action === "move-day") return bulkMoveByDay(Number(arguments[1]) || 0);
 
+    if (["move-period", "swap-days", "swap-periods", "shift-day"].includes(action)) {
+      // Editor selection ids are CardSelection keys (placed_<lesson>_<d>_<p>);
+      // BulkOps keys are <lesson>|<day>|<period> — convert at the boundary.
+      const keys = (window.APP.editor.selectedCardIds || []).map(id => {
+        const m = String(id).match(/^placed_(.+)_(\d+)_(\d+)$/);
+        return m ? `${m[1]}|${m[2]}|${m[3]}` : id;
+      });
+      const selRows = selectedCardsWithBlocks(S);
+      if (!keys.length || !selRows.length) return;
+      const delta = Number(arguments[1]) || 0;
+      const ndays = Math.max(1, Math.min(NUM_DAYS, Number(S.daysPerWeek) || NUM_DAYS));
+      const anchor = selRows.find(c => CardSelection.cardKey(c) === window.APP.editor.selectionAnchorCardId) || selRows[0];
+      let res, label, verb;
+      if (action === "move-period") {
+        res = BulkOps.moveBlocksByOffset(S, S.cards, keys, { dPeriod: delta });
+        label = "Move selected cards by period"; verb = "Moved";
+      } else if (action === "swap-days") {
+        const daysPresent = [...new Set(selRows.map(c => Number(c.day)))].sort((a, b) => a - b);
+        const aDay = daysPresent.length >= 2 ? daysPresent[0] : Number(anchor.day);
+        const bDay = daysPresent.length >= 2 ? daysPresent[1] : (aDay + 1) % ndays;
+        res = BulkOps.swapDays(S, S.cards, keys, aDay, bDay);
+        label = "Swap days for selected cards"; verb = "Swapped days for";
+      } else if (action === "swap-periods") {
+        const periodsPresent = [...new Set(selRows.map(c => Number(c.period)))].sort((a, b) => a - b);
+        const pA = periodsPresent.length >= 2 ? periodsPresent[0] : Number(anchor.period);
+        const pB = periodsPresent.length >= 2 ? periodsPresent[1] : pA + 1;
+        res = BulkOps.swapPeriods(S, S.cards, keys, pA, pB);
+        label = "Swap periods for selected cards"; verb = "Swapped periods for";
+      } else {
+        res = BulkOps.shiftDayPeriods(S, S.cards, keys, Number(anchor.day), delta);
+        label = "Shift periods on selected day"; verb = "Shifted";
+      }
+      const skipCounts = {};
+      for (const sk of res.skipped) skipCounts[sk.reason] = (skipCounts[sk.reason] || 0) + 1;
+      const skipSummary = Object.entries(skipCounts).map(([r, n]) => `${n} ${r}`).join(", ");
+      if (!res.planned.length) {
+        notifySelection(`Nothing changed: ${skipSummary || "no movable cards"}.`, "warn");
+        return;
+      }
+      window.APP.mutate(label, () => { S.cards = res.cards; });
+      const newKeys = [];
+      for (const m of res.planned) for (let o = 0; o < m.block.span; o++) newKeys.push(`placed_${m.block.lessonId}_${m.day}_${m.start + o}`);
+      window.APP.editor.selectedCardIds = newKeys;
+      window.APP.editor.selectionAnchorCardId = newKeys[0] || null;
+      rerenderEditorAndPending();
+      notifySelection(`${verb} ${res.planned.length} card${res.planned.length === 1 ? "" : "s"}${res.skipped.length ? `; ${res.skipped.length} skipped (${skipSummary})` : ""}.`);
+      return;
+    }
+
     const selectedSet = new Set(selected);
     const label = action === "lock" ? "Lock selected cards"
       : action === "unlock" ? "Unlock selected cards"
@@ -622,6 +678,7 @@ window.Editor = (function () {
     ensureEditorState();
     window.APP.editor.selectedCardIds = [];
     window.APP.editor.selectionAnchorCardId = null;
+    window.APP.editor.selectionMode = false;
     syncSelectionUi(rootEl || document.querySelector(".chrx-editor"));
   }
 
@@ -2114,7 +2171,7 @@ window.Editor = (function () {
       ev.preventDefault();
       ev.stopPropagation();
       const action = selectionAction.dataset.selectionAction;
-      if (action === "move-day") {
+      if (action === "move-day" || action === "move-period" || action === "shift-day") {
         bulkSelectionAction(action, Number(selectionAction.dataset.selectionDelta) || 0);
       } else {
         bulkSelectionAction(action);
@@ -2526,15 +2583,16 @@ window.Editor = (function () {
     }
   }
 
-  // Plan C: touch drag. A long-press (≈320ms held still) on a card picks it up
-  // for dragging; a quick tap selects it; a finger that moves first is a scroll
-  // and is left alone. Once picked up, CardInHand's touchmove/touchend handlers
-  // take over (see card_in_hand.js).
+  // Plan C: touch. A quick tap picks the card up (click-to-place); a
+  // long-press (≈600ms held still) starts multi-selection instead — then
+  // taps toggle cards in/out (selectionMode) until the selection is cleared.
+  // Dragging a card on touch still works via tap-to-pickup + tap-to-place.
+  // A finger that moves first is a scroll and is left alone.
   function onTouchStart(ev) {
     // Click-to-place mode: a tap on a highlighted slot commits, like a click.
     if (window.APP.editor.cardInHand && window.APP.editor.cardInHand.mode === "click") return;
     const vk = ev.target.closest(".chrx-vkarta");
-    if (!vk || window.APP?.editor?.perspective === "student" || vk.classList.contains("locked")) return;
+    if (!vk || window.APP?.editor?.perspective === "student") return;
     const t = ev.touches[0]; if (!t) return;
     const sx = t.clientX, sy = t.clientY;
     let moved = false, fired = false;
@@ -2543,13 +2601,20 @@ window.Editor = (function () {
       fired = true;
       cleanupTS();
       if (navigator.vibrate) { try { navigator.vibrate(15); } catch (_) {} }   // haptic
-      startDragPickup(vk, sx, sy);
-    }, 320);
+      window.APP.editor.selectionMode = true;
+      selectCardElement(vk, { toggle: true });
+      notifySelection("Selection mode on — tap cards to add or remove them.");
+    }, 600);
     function tm(e) {
       const tt = e.touches[0]; if (!tt) return;
       if (Math.hypot(tt.clientX - sx, tt.clientY - sy) > 10) { moved = true; clearTimeout(lp); cleanupTS(); }
     }
-    function te() { clearTimeout(lp); cleanupTS(); if (!fired && !moved) handleCardClick(vk); }
+    function te() {
+      clearTimeout(lp); cleanupTS();
+      if (fired || moved) return;
+      if (window.APP.editor.selectionMode) selectCardElement(vk, { toggle: true });
+      else if (!vk.classList.contains("locked")) handleCardClick(vk);
+    }
     function cleanupTS() {
       document.removeEventListener("touchmove", tm, true);
       document.removeEventListener("touchend", te, true);
@@ -3223,6 +3288,13 @@ window.Editor = (function () {
     const sel = `.chrx-vkarta[data-card-id="${esc(detail.cardId)}"]`;
     return document.querySelector("#editor-root " + sel) || document.querySelector(sel);
   }
+
+  // Bulk-action bridge for the card context menu (selection section).
+  document.addEventListener("editor:bulk-action", function(e) {
+    const detail = e.detail || {};
+    if (!detail.action) return;
+    bulkSelectionAction(detail.action, Number(detail.delta) || 0);
+  });
 
   document.addEventListener("editor:focusCard", function(e) {
     const detail = e.detail;

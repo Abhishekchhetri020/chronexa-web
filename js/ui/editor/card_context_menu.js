@@ -267,7 +267,28 @@ import { mergeSinglesToDouble } from "./grid_actions.js";
     const lesson = S._idx && S._idx.lessonById && S._idx.lessonById[lessonId];
     const isLocked = (card && card.locked) || (lesson && (lesson.fixedDay != null || lesson.fixedPeriod != null));
 
+   const selCount = (window.APP?.editor?.selectedCardIds || []).length;
+   const bulk = (action, delta) => () => {
+     document.dispatchEvent(new CustomEvent("editor:bulk-action", { detail: { action, delta: delta || 0 } }));
+   };
+   const selectionItems = selCount >= 2 ? [
+     { icon: "▦", label: `Selection (${selCount} cards)`, run: () => {} },
+     { icon: "🔒", label: `Lock ${selCount} selected`, run: bulk("lock") },
+     { icon: "🔓", label: `Unlock ${selCount} selected`, run: bulk("unlock") },
+     { icon: "🗑", label: `Unplace ${selCount} selected`, run: bulk("unplace") },
+     { icon: "←", label: "Move selected one day earlier", run: bulk("move-day", -1) },
+     { icon: "→", label: "Move selected one day later", run: bulk("move-day", 1) },
+     { icon: "←", label: "Move selected one period earlier", run: bulk("move-period", -1) },
+     { icon: "→", label: "Move selected one period later", run: bulk("move-period", 1) },
+     { icon: "⇄", label: "Swap days for selected", run: bulk("swap-days") },
+     { icon: "⇄", label: "Swap periods for selected", run: bulk("swap-periods") },
+     { icon: "↑", label: "Shift anchor day periods −1", run: bulk("shift-day", -1) },
+     { icon: "↓", label: "Shift anchor day periods +1", run: bulk("shift-day", 1) },
+     { sep: true },
+   ] : [];
+
    const items = [
+     ...selectionItems,
      { icon: "🗑", label: "Remove",       run: () => removeCard(lessonId, day, period) },
      { sep: true },
      isLocked
