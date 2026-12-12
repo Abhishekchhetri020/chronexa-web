@@ -1925,3 +1925,24 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
 /* aSc keeps the class/teacher name column narrow so the grid gets the width;
    autoFitRowLabels sizes it to the longest name with this tighter padding. */
 .chrx-shell .chrx-overview-body .chrx-rowlabel { padding: 0 5px; justify-content: center; text-align: center; }
+
+/* aSc header: day names in full, period numbers, a blank corner cell, a grey
+   name column, and no tint down today's column (the running period is the
+   only highlight). */
+.chrx-shell .chrx-h-day__short { display: none; }
+@media (max-width: 1279px) { .chrx-shell .chrx-h-day__full { display: none; } .chrx-shell .chrx-h-day__short { display: inline; } }
+.chrx-shell .chrx-overview-body .chrx-rowlabel { background: color-mix(in srgb, var(--chrx-fg, #111) 7%, var(--chrx-bg-canvas)); }
+.chrx-shell .chrx-overview-body .chrx-slot.is-today { background: transparent; }
+.chrx-shell .chrx-overview-body .chrx-h-day.is-today { color: var(--chrx-fg); }
+.chrx-shell .chrx-overview-body .chrx-h-day.is-today::after { display: none; }
+.chrx-shell .chrx-overview-body .chrx-day-head-group.is-today .chrx-h-period:not(.is-now) { color: var(--chrx-fg-tertiary); opacity: 1; }
+/* aSc wraps a card's main text onto two lines instead of cutting it with
+   "…"; in the densest view the card shows only that main text. */
+.chrx-shell .chrx-overview-body .chrx-vkarta .chrx-vk-line1 {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  white-space: normal; overflow: hidden; text-overflow: clip; line-height: 1.05; overflow-wrap: normal; word-break: normal;
+}
+.chrx-shell .chrx-editor--zoom-far .chrx-overview-body .chrx-vkarta .chrx-vk-line2,
+.chrx-shell .chrx-editor--zoom-far .chrx-overview-body .chrx-vkarta .chrx-vk-line3 { display: none; }
+.chrx-shell .chrx-editor--zoom-far .chrx-overview-body .chrx-vkarta:has(.chrx-vk-line2) { justify-content: center; }
+.chrx-shell .chrx-editor--zoom-far .chrx-overview-body .chrx-vkarta:has(.chrx-vk-line2) .chrx-vk-line1 { margin-bottom: 0; }

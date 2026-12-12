@@ -21,6 +21,8 @@ window.Editor = (function () {
 
   const NUM_DAYS = 6; // hard maximum; the school's daysPerWeek drives the real count
   const DAY_LABELS_EN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  // aSc writes the day out in full over the overview columns.
+  const DAY_NAMES_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
   // Semantic zoom levels, coarsest first. The cycle order matches the row
   // heights, so stepping through it reads as zooming rather than reshuffling.
@@ -1387,18 +1389,18 @@ window.Editor = (function () {
     const dayBlocks = [];
     for (let d = 0; d < numDays; d++) {
       const cells = periods.map(p =>
-        `<div class="chrx-h chrx-h-period${p.synthetic ? " is-synthetic" : ""}" data-day="${d}" data-period="${p.index}">${esc(p.label || ("P" + p.index))}</div>`
+        `<div class="chrx-h chrx-h-period${p.synthetic ? " is-synthetic" : ""}" data-day="${d}" data-period="${p.index}" title="${esc(p.label || ("Period " + p.index))}">${p.synthetic ? esc(p.label || ("P" + p.index)) : p.index}</div>`
       ).join("");
       dayBlocks.push(`
         <div class="chrx-day-head-group ${d !== mobileDay ? "mobile-hidden" : ""}" data-day="${d}">
-          <div class="chrx-h-day" data-day="${d}">${esc(DAY_LABELS_EN[d])}</div>
+          <div class="chrx-h-day" data-day="${d}" title="${esc(DAY_NAMES_FULL[d])}"><span class="chrx-h-day__full">${esc(DAY_NAMES_FULL[d])}</span><span class="chrx-h-day__short" aria-hidden="true">${esc(DAY_LABELS_EN[d])}</span></div>
           <div class="chrx-period-head-row">${cells}</div>
         </div>
       `);
     }
     return `
       <div class="chrx-row chrx-row-head" data-row="head">
-        <div class="chrx-rowlabel chrx-h">${esc(PERSPECTIVE_LABEL[(window.APP.editor && window.APP.editor.perspective) || "class"].replace("By ", ""))}</div>
+        <div class="chrx-rowlabel chrx-h chrx-corner"><span class="chrx-sr-only">${esc(PERSPECTIVE_LABEL[(window.APP.editor && window.APP.editor.perspective) || "class"].replace("By ", ""))}</span></div>
         ${dayBlocks.join("")}
       </div>
     `;
