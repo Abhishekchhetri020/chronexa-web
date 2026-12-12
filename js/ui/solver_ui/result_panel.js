@@ -228,12 +228,19 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     if (refs.reasons) {
       const topReasons = collectTopSoftReasons(state && state.school, result);
       refs.reasons.innerHTML = "";
-      if (topReasons.length) {
+      const unenforced = Array.isArray(s.unenforcedRelations) ? s.unenforcedRelations : [];
+      if (topReasons.length || unenforced.length) {
         refs.reasons.hidden = false;
-        refs.reasons.appendChild(el("strong", {}, "What could be improved:"));
-        const ul = el("ul", {});
-        for (const r of topReasons) ul.appendChild(el("li", {}, r));
-        refs.reasons.appendChild(ul);
+        if (topReasons.length) {
+          refs.reasons.appendChild(el("strong", {}, "What could be improved:"));
+          const ul = el("ul", {});
+          for (const r of topReasons) ul.appendChild(el("li", {}, r));
+          refs.reasons.appendChild(ul);
+        }
+        if (unenforced.length) {
+          refs.reasons.appendChild(el("div", { class: "csu-result__unenforced" },
+            s.unenforcedNote || `Not enforced by Best/Cloud: ${unenforced.join(", ")}`));
+        }
       } else {
         refs.reasons.hidden = true;
       }
