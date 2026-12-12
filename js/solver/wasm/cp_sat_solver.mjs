@@ -21,6 +21,7 @@ import { __test_internals as __jsInternals, lessonConditionalPeriods, nonTeacher
 import { conditionalPeriods, unavailableInBlock } from '../time_off.js';
 import { orderedSubjects, relationSideMatchers, compileTimeMap, normalizeApplyTo } from '../relation_enforcer.js';
 import { crossesParallelBreak, parallelMembers, subgroupDivision, validParallelShape } from '../parallel_subgroups.js';
+import { assignSupervisions } from '../supervision_assign.js';
 const jsBuildModel = __jsInternals.buildModel;
 
 function teachingPeriods(school) {
@@ -2804,6 +2805,81 @@ export async function buildAndSolve(school, options = {}) {
         }
       }
 
+      // ---- 11b. education block (manual gapless) + stranded-after-lunch + koncit
+      if (jm.classManualnyBlok || jm.classKoncitNaraz) {
+        for (const c of classIdsInUse) {
+          const cx = cIdxOf.get(c);
+          if (cx == null) continue;
+          const manual = jm.classManualnyBlok ? jm.classManualnyBlok[cx] : 0;
+          const koncit = jm.classKoncitNaraz ? jm.classKoncitNaraz[cx] : 0;
+          const lunchMask = jm.classLunchMask ? jm.classLunchMask[cx] : 0;
+          if (!manual && !koncit && !lunchMask) continue;
+          const esc = manual === 2 ? 4 : 2;
+          const lastVars = [];
+          for (const d of days) {
+            const pbools = new Map();
+            for (const P of periods) {
+              const b = cBusy(c, d, P);
+              if (b) pbools.set(bellPosOf.get(P), b);
+            }
+            if (!pbools.size) { lastVars.push(null); continue; }
+            if (manual) {
+              const poss = [...pbools.keys()].sort((a, b) => a - b);
+              for (let pos = poss[0] + 1; pos < poss[poss.length - 1]; pos++) {
+                if (pbools.has(pos)) continue;
+                const before = poss.filter((q) => q < pos).map((q) => pbools.get(q));
+                const after = poss.filter((q) => q > pos).map((q) => pbools.get(q));
+                const gb = m.newBoolVar(`blk_gap_${c}_${d}_${pos}`);
+                const bB = boolOrR3(before, `advb_blk_b_${c}_${d}_${pos}`);
+                const aB = boolOrR3(after, `advb_blk_a_${c}_${d}_${pos}`);
+                atLeast(m, gb, LinearExpr.sum([bB, aB]).minus(1));
+                softTerms.push([W.window * esc, gb]);
+              }
+            }
+            if (lunchMask) {
+              let lunchEnd = -1;
+              for (let pos = ppdJS - 1; pos >= 0; pos--) if ((lunchMask >>> pos) & 1) { lunchEnd = pos; break; }
+              if (lunchEnd >= 0) {
+                const post = [...pbools.keys()].filter((q) => q > lunchEnd);
+                for (const pos of post) {
+                  if (pos - lunchEnd <= 1) continue;
+                  const others = post.filter((q) => q !== pos).map((q) => pbools.get(q));
+                  const between = post.filter((q) => q > lunchEnd && q < pos).map((q) => pbools.get(q));
+                  const sb = m.newBoolVar(`blk_strand_${c}_${d}_${pos}`);
+                  atLeast(m, sb, LinearExpr.sum([pbools.get(pos), ...neg(others), ...neg(between)]).minus(0));
+                  softTerms.push([W.window * 2, sb]);
+                }
+              }
+            }
+            if (koncit) {
+              const poss = [...pbools.keys()].sort((a, b) => a - b);
+              const lbTerms = [];
+              for (const pos of poss) {
+                const nexts = poss.filter((q) => q > pos).map((q) => pbools.get(q));
+                const nextAny = nexts.length ? boolOrR3(nexts, `advb_blk_nx_${c}_${d}_${pos}`) : null;
+                const lb = m.newBoolVar(`blk_lb_${c}_${d}_${pos}`);
+                atLeast(m, lb, LinearExpr.sum([pbools.get(pos), ...(nextAny ? neg([nextAny]) : [])]).minus(0));
+                atMost(m, LinearExpr.sum([lb, ...neg([pbools.get(pos)])]), 0);
+                if (nextAny) atMost(m, LinearExpr.sum([lb, nextAny]), 1);
+                lbTerms.push(term(lb, pos));
+              }
+              const lastV = m.newIntVar(0, ppdJS, `blk_last_${c}_${d}`);
+              m.addEquality(lastV, LinearExpr.sum(lbTerms));
+              lastVars.push(lastV);
+            } else lastVars.push(null);
+          }
+          if (koncit) {
+            const lvs = lastVars.filter((v) => v != null);
+            for (let i = 0; i < lvs.length; i++) for (let j = i + 1; j < lvs.length; j++) {
+              const dv = m.newIntVar(0, ppdJS, `blk_kdiff_${c}_${i}_${j}`);
+              atLeast(m, dv, LinearExpr.sum([lvs[i], term(lvs[j], -1)]));
+              atLeast(m, dv, LinearExpr.sum([lvs[j], term(lvs[i], -1)]));
+              softTerms.push([W.window, dv]);
+            }
+          }
+        }
+      }
+
       // ---- 12. classTeacherPos (homeroom teacher at marked slots) ---------
       if (jm.classTeacherPosMask && jm.classHomeroomTeacher) {
         for (let ci = 0; ci < cards.length; ci++) {
@@ -3194,9 +3270,21 @@ export async function buildAndSolve(school, options = {}) {
     softPenalty = softTerms.reduce((acc, [w, v]) => acc + w * val(v), 0);
   }
 
+  // Supervision duties (Group D): assign break duties from the final placement.
+  let supervisions = [];
+  let supervisionUnfilled = 0;
+  try {
+    if (hasSolution) {
+      const sup = assignSupervisions(school, assignment);
+      supervisions = sup.rows;
+      supervisionUnfilled = sup.unfilled.length;
+    }
+  } catch (_) { /* duties are best-effort post-processing */ }
+
   return {
     status: 'OK',
     assignment,
+    supervisions,
     stats: {
       placed: nPlaced,
       unplaced: totalCards - nPlaced,
@@ -3206,6 +3294,10 @@ export async function buildAndSolve(school, options = {}) {
       objective: nPlaced,
       wallSec: Math.round(elapsed * 100) / 100,
       ...(phase2Note ? { phase2Note } : {}),
+      ...(supervisions.length || supervisionUnfilled ? {
+        supervisionAssigned: supervisions.length,
+        supervisionUnfilled,
+      } : {}),
       ...(unenforcedRelations.length ? {
         unenforcedRelations,
         unenforcedNote: `Not enforced by Best mode: ${unenforcedRelations.join(', ')}`,

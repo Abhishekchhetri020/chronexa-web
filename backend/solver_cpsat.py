@@ -429,6 +429,179 @@ def _room_tier_py(school, lesson, room_id):
     return 1
 
 
+def _assign_supervisions_py(school, assignment):
+    """Port of js/solver/supervision_assign.js (see that module for the model).
+    Returns (rows, unfilled) — rows are classroomsupervisions-shaped dicts."""
+    bell = school.get("bell") if isinstance(school.get("bell"), dict) else {}
+    if not bell.get("periods"):
+        bells = school.get("bells") or []
+        bell = bells[0] if bells else {}
+    bell_periods = bell.get("periods") or []
+    bell_breaks = [p for p in bell_periods if p.get("isTeaching") is False]
+    rooms = [r for r in (school.get("classrooms") or []) if r.get("needsSupervision")]
+    # Demand slots: bell break periods, else school.breaks entries
+    # (period = break index, duty during the break after that period).
+    break_defs = []  # (period, start, end, from_breaks_entity)
+    for bp in bell_breaks:
+        break_defs.append((bp["index"], bp.get("start"), bp.get("end"), False))
+    if not break_defs:
+        for br in school.get("breaks") or []:
+            try:
+                idx = int(br.get("break", br.get("index", br.get("period"))))
+            except (TypeError, ValueError):
+                continue
+            break_defs.append((idx, br.get("starttime", br.get("start")),
+                               br.get("endtime", br.get("end")), True))
+    if not break_defs or not rooms:
+        return [], []
+    crit = (school.get("settings") or {}).get("supervisionCriteria") or {}
+    ndays = int(school.get("daysPerWeek") or len(school.get("days") or []) or 6)
+
+    def _minutes(p):
+        def parse(s):
+            if isinstance(s, str):
+                mm = re.match(r"^(\d{1,2}):(\d{2})", s)
+                if mm:
+                    return int(mm.group(1)) * 60 + int(mm.group(2))
+            return None
+        a, b = parse(p.get("start")), parse(p.get("end"))
+        if a is not None and b is not None and b > a:
+            return b - a
+        return int((school.get("settings") or {}).get("supervisionMinutesPerDuty") or 15)
+
+    def _num(v):
+        if v is None or v in ("", "*", "i"):
+            return None
+        try:
+            n = int(v)
+        except (TypeError, ValueError):
+            return None
+        return n if n > 0 else None
+
+    def _mark(t, day, period):
+        off = t.get("timeOff")
+        if isinstance(off, list):
+            row = off[day] if day < len(off) else None
+            return row[period - 1] if isinstance(row, list) and 0 < period <= len(row) else None
+        if isinstance(off, dict):
+            return off.get(f"{day}_{period}")
+        return None
+
+    lesson_by_id = {L["id"]: L for L in school.get("lessons") or []}
+    same_day = {}
+    for c in assignment or []:
+        k = (c.get("lessonId"), c.get("day"))
+        same_day[k] = same_day.get(k, 0) + 1
+    teaching = set()
+    for c in assignment or []:
+        L = lesson_by_id.get(c.get("lessonId"))
+        if not L:
+            continue
+        span = max(1, int(L.get("lessonLength") or L.get("periodsPerCard")
+                         or (2 if L.get("isLabDouble") else 1)))
+        rows_p = list(range(c["period"], c["period"] + span)) \
+            if span > 1 and same_day.get((c["lessonId"], c["day"])) == 1 else [c["period"]]
+        for tid in L.get("teacherIds") or []:
+            for p in rows_p:
+                teaching.add((tid, c["day"], p))
+
+    prev_teach, next_teach = {}, {}
+    for i, p in enumerate(bell_periods):
+        prev = next((bell_periods[j]["index"] for j in range(i - 1, -1, -1)
+                     if bell_periods[j].get("isTeaching") is not False), None)
+        nxt = next((bell_periods[j]["index"] for j in range(i + 1, len(bell_periods))
+                    if bell_periods[j].get("isTeaching") is not False), None)
+        prev_teach[p["index"]], next_teach[p["index"]] = prev, nxt
+    first_idx = bell_periods[0]["index"] if bell_periods else None
+    last_idx = bell_periods[-1]["index"] if bell_periods else None
+
+    class T:
+        pass
+
+    teachers = []
+    for t in school.get("teachers") or []:
+        cons = t.get("constraints") or {}
+        o = T()
+        o.id = t["id"]
+        o.raw = t
+        o.min_count = _num(t.get("supervisionMinCount", cons.get("supervisionMinCount")))
+        o.max_count = _num(t.get("supervisionMaxCount", cons.get("supervisionMaxCount")))
+        o.min_minutes = _num(t.get("supervisionMinMinutes", cons.get("supervisionMinMinutes")))
+        o.max_minutes = _num(t.get("supervisionMaxMinutes", cons.get("supervisionMaxMinutes")))
+        o.count, o.minutes, o.per_day = 0, 0, {}
+        teachers.append(o)
+    by_id = {t.id: t for t in teachers}
+    booked = set()
+    minutes_by_period = {p["index"]: _minutes(p) for p in bell_periods}
+    for s in school.get("classroomsupervisions") or []:
+        t = by_id.get(s.get("teacherid"))
+        if t is None or s.get("day") is None or s.get("period") is None:
+            continue
+        t.count += 1
+        t.minutes += minutes_by_period.get(s["period"], 15)
+        t.per_day[s["day"]] = t.per_day.get(s["day"], 0) + 1
+        booked.add((t.id, s["day"], s["period"]))
+
+    def eligible(t, day, period, from_breaks=False):
+        if (t.id, day, period) in booked:
+            return False
+        if not from_breaks and (t.id, day, period) in teaching:
+            return False
+        if crit.get("noSupervisionOnTimeOff") is not False and _mark(t.raw, day, period) == "unavailable":
+            return False
+        if crit.get("avoidFirstPeriod") and period == first_idx:
+            return False
+        if crit.get("avoidLastPeriod") and period == last_idx:
+            return False
+        if crit.get("avoidAdjacentLessons"):
+            if from_breaks:
+                pv = period
+                nx = next((tp for tp in sorted({p["index"] for p in bell_periods
+                                                  if p.get("isTeaching") is not False})
+                           if tp > period), None)
+            else:
+                pv, nx = prev_teach.get(period), next_teach.get(period)
+            if pv is not None and (t.id, day, pv) in teaching:
+                return False
+            if nx is not None and (t.id, day, nx) in teaching:
+                return False
+        if t.max_count is not None and t.count >= t.max_count:
+            return False
+        if t.max_minutes is not None and t.minutes >= t.max_minutes:
+            return False
+        if crit.get("maxPerTeacherPerDay", 0) and t.per_day.get(day, 0) >= crit["maxPerTeacherPerDay"]:
+            return False
+        if crit.get("maxPerTeacherWeek", 0) and t.count >= crit["maxPerTeacherWeek"]:
+            return False
+        return True
+
+    slots = []
+    for d in range(ndays):
+        for (bidx, bstart, bend, from_breaks) in break_defs:
+            for r in rooms:
+                slots.append((d, bidx, r["id"], _minutes({"start": bstart, "end": bend}), from_breaks))
+    slots.sort(key=lambda s: (s[0], s[1], str(s[2])))
+    rows, unfilled = [], []
+    for (d, period, rid, mins, from_breaks) in slots:
+        cands = [t for t in teachers if eligible(t, d, period, from_breaks)]
+        if not cands:
+            unfilled.append({"classroomid": rid, "day": d, "period": period})
+            continue
+
+        def deficit(t):
+            return max(0, (t.min_count or 0) - t.count) * 1000 + max(0, (t.min_minutes or 0) - t.minutes)
+
+        cands.sort(key=lambda t: (-deficit(t), t.count, t.minutes, str(t.id)))
+        pick = cands[0]
+        pick.count += 1
+        pick.minutes += mins
+        pick.per_day[d] = pick.per_day.get(d, 0) + 1
+        booked.add((pick.id, d, period))
+        rows.append({"id": f"sup-gen-{len(rows) + 1}", "classroomid": rid,
+                     "teacherid": pick.id, "day": d, "period": period, "source": "generated"})
+    return rows, unfilled
+
+
 def _lesson_ids_matching(school, rel):
     """Lesson ids in a relation's scope: subject sets A/B intersected with classes."""
     a_set = {x for x in (rel.get("subjectids") or []) if x}
@@ -2851,6 +3024,94 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                     vs = cls_at.get((c["id"], (d, p)))
                     if vs:
                         soft_terms.append((W_BAL, sum(v for _dk, _gk, v in vs)))
+            # required block window + second-hours + gapless manual block +
+            # stranded-after-lunch + finish-together (Group D row 60 parity
+            # with the JS/WASM scorers).
+            try:
+                _manual = int(cons.get("m_nManualnyBlok") or 0)
+            except (TypeError, ValueError):
+                _manual = 0
+            _esc = 4 if _manual == 2 else 2
+            _block_win = _win(cons.get("m_nMinBlokOd"), cons.get("m_nMinBlokDo"))
+            _druhe = bool(cons.get("m_bDruheHodiny"))
+            _koncit = bool(cons.get("m_bKoncitNaraz"))
+            _lunch_pos = [_pos_of(p) for p in lunch]
+            _lunch_end = max(_lunch_pos) if _lunch_pos else -1
+            _last_vars = []
+            for d in days:
+                _pbools = {}
+                for p in periods:
+                    vs = cls_at.get((c["id"], (d, p)))
+                    if vs:
+                        _pbools[_pos_of(p)] = bool_or(
+                            [v for _dk, _gk, v in vs], f"blk_{c['id']}_{d}_{p}")
+                if not _pbools:
+                    _last_vars.append(None)
+                    continue
+                if _block_win:
+                    _winpos = {_pos_of(p) for p in _block_win}
+                    _act = bool_or(list(_pbools.values()), f"blk_act_{c['id']}_{d}")
+                    _has = bool_or([b for pos, b in _pbools.items() if pos in _winpos],
+                                   f"blk_has_{c['id']}_{d}")
+                    if _act is not None:
+                        _seq[0] += 1
+                        _miss = m.NewBoolVar(f"blk_miss_{c['id']}_{d}_{_seq[0]}")
+                        m.Add(_miss >= _act - (_has if _has is not None else 0))
+                        soft_terms.append((W_BAL * _esc, _miss))
+                if _druhe and 0 in _pbools:
+                    soft_terms.append((W_BAL, _pbools[0]))
+                if _manual:
+                    _poss = sorted(_pbools)
+                    for _pos in range(_poss[0] + 1, _poss[-1]):
+                        if _pos in _pbools:
+                            continue
+                        _before = [_pbools[q] for q in _poss if q < _pos]
+                        _after = [_pbools[q] for q in _poss if q > _pos]
+                        _seq[0] += 1
+                        _gb = m.NewBoolVar(f"blk_gap_{c['id']}_{d}_{_pos}_{_seq[0]}")
+                        _bb = bool_or(_before, f"blk_gb_{c['id']}_{d}_{_pos}")
+                        _ab = bool_or(_after, f"blk_ga_{c['id']}_{d}_{_pos}")
+                        m.Add(_gb >= _bb + _ab - 1)
+                        soft_terms.append((W_BAL * _esc, _gb))
+                if _lunch_end >= 0:
+                    _post = sorted(q for q in _pbools if q > _lunch_end)
+                    for _pos in _post:
+                        if _pos - _lunch_end <= 1:
+                            continue
+                        _others = [_pbools[q] for q in _post if q != _pos]
+                        _between = [_pbools[q] for q in _post if _lunch_end < q < _pos]
+                        _seq[0] += 1
+                        _sb = m.NewBoolVar(f"blk_strand_{c['id']}_{d}_{_pos}_{_seq[0]}")
+                        m.Add(_sb >= _pbools[_pos] - sum(_others) - sum(_between))
+                        soft_terms.append((W_BAL * 2, _sb))
+                if _koncit:
+                    _poss = sorted(_pbools)
+                    _lb_terms = []
+                    for _pos in _poss:
+                        _nexts = [_pbools[q] for q in _poss if q > _pos]
+                        _next_any = bool_or(_nexts, f"blk_nx_{c['id']}_{d}_{_pos}") if _nexts else None
+                        _seq[0] += 1
+                        _lb = m.NewBoolVar(f"blk_lb_{c['id']}_{d}_{_pos}_{_seq[0]}")
+                        m.Add(_lb >= _pbools[_pos] - (_next_any if _next_any is not None else 0))
+                        m.Add(_lb <= _pbools[_pos])
+                        if _next_any is not None:
+                            m.Add(_lb + _next_any <= 1)
+                        _lb_terms.append(_pos * _lb)
+                    _seq[0] += 1
+                    _last_v = m.NewIntVar(0, ppd_bell, f"blk_last_{c['id']}_{d}_{_seq[0]}")
+                    m.Add(_last_v == sum(_lb_terms))
+                    _last_vars.append(_last_v)
+                else:
+                    _last_vars.append(None)
+            if _koncit:
+                _lvs = [v for v in _last_vars if v is not None]
+                for _i in range(len(_lvs)):
+                    for _j in range(_i + 1, len(_lvs)):
+                        _seq[0] += 1
+                        _dv = m.NewIntVar(0, ppd_bell, f"blk_kdiff_{c['id']}_{_i}_{_j}_{_seq[0]}")
+                        m.Add(_dv >= _lvs[_i] - _lvs[_j])
+                        m.Add(_dv >= _lvs[_j] - _lvs[_i])
+                        soft_terms.append((W_BAL, _dv))
 
         # class-teacher slot (aSc classteacherpos) — soft, like the browser: a
         # marked slot should be taught by the class's own teacher.
@@ -3128,9 +3389,17 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
     if soft_terms and status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         soft_penalty = int(sum(w * solver.Value(v) for (w, v) in soft_terms))
 
+    # Supervision duties (Group D): assign break duties from the final placement.
+    sup_rows, sup_unfilled = [], []
+    try:
+        sup_rows, sup_unfilled = _assign_supervisions_py(school, assignment)
+    except Exception:
+        sup_rows, sup_unfilled = [], []
+
     return {
         "status": "OK",
         "assignment": assignment,
+        "supervisions": sup_rows,
         "stats": {
             "placed": n_placed,
             "unplaced": total_cards - n_placed,
@@ -3139,6 +3408,8 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
             "cpStatus": solver.StatusName(status),
             "objective": n_placed,
             "wallSec": round(elapsed, 2),
+            **({"supervisionAssigned": len(sup_rows), "supervisionUnfilled": len(sup_unfilled)}
+               if sup_rows or sup_unfilled else {}),
             **({"unenforcedRelations": unenforced_relations,
                 "unenforcedNote": "Not enforced by Cloud mode: " + ", ".join(unenforced_relations)}
                if unenforced_relations else {}),

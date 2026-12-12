@@ -69,6 +69,7 @@ import {
   orderedSubjects, positionStartMask, relationLessonMatcher,
   normalizeApplyTo, compileTimeMap, relationSideMatchers,
 } from "./relation_enforcer.js";
+import { assignSupervisions } from "./supervision_assign.js";
 import { crossesParallelBreak, parallelBreakBoundaries, parallelMembers, validParallelShape } from "./parallel_subgroups.js";
 
 
@@ -1845,7 +1846,7 @@ function buildModel(school, { relationTest = false } = {}) {
   const scorerFlags = {
     lunch: anyNonZero(classLunchMask),
     teachingWindow: anyNonZero(classTeachingMask),
-    blockPref: anyNonZero(classBlockMask) || anyNonZero(classDruheHodiny) ||
+    blockPref: anyNonZero(classBlockMask) || anyNonZero(classLunchMask) || anyNonZero(classDruheHodiny) ||
                anyNonZero(classKoncitNaraz) || anyNonZero(classManualnyBlok),
     teacherPos: anyNonZero(classTeacherPosMask),
     conditional: anyNonZero(teacherConditionalMask) || anyNonZero(classTimeOff.conditional) ||
@@ -4050,7 +4051,8 @@ function classBlockPreferencePenalty(model, state) {
   const druhe  = model.classDruheHodiny;
   const koncit = model.classKoncitNaraz;
   const manual = model.classManualnyBlok;
-  if (!block && !druhe && !koncit && !manual) return 0;
+  const lunchM = model.classLunchMask;
+  if (!block && !druhe && !koncit && !manual && !lunchM) return 0;
   let penalty = 0;
   const days = model.days;
   const ppd  = model.periodsPerDay;
@@ -4079,6 +4081,44 @@ function classBlockPreferencePenalty(model, state) {
       const escalate = manual && manual[c] === 2 ? 4 : (manual && manual[c] === 1 ? 2 : 1);
       for (let d = 0; d < days; d++) {
         if ((occByCD[c * days + d] & w) === 0) penalty += escalate;
+      }
+    }
+  }
+  // Education block (manual mode >= 1): the class day must be a gapless
+  // block — internal empty periods are penalised at the mode escalation.
+  // Manual mode 0 = discontinuous allowed (generic class-gap scoring only).
+  if (manual) {
+    for (let c = 0; c < model.classCount; c++) {
+      if (!manual[c]) continue;
+      const esc = manual[c] === 2 ? 4 : 2;
+      for (let d = 0; d < days; d++) {
+        const m = occByCD[c * days + d];
+        if (!m) continue;
+        let first = -1, last = -1, n = 0;
+        for (let p = 0; p < ppd; p++) {
+          if (m & ((1 << p) >>> 0)) { if (first < 0) first = p; last = p; n++; }
+        }
+        if (first < 0) continue;
+        const gaps = (last - first + 1) - n;
+        if (gaps > 0) penalty += gaps * esc;
+      }
+    }
+  }
+  // Stranded lesson after lunch: exactly one occupied period after the
+  // lunch window, separated from it by at least one empty period.
+  if (lunchM) {
+    for (let c = 0; c < model.classCount; c++) {
+      const lm = lunchM[c];
+      if (!lm) continue;
+      let lunchEnd = -1;
+      for (let p = ppd - 1; p >= 0; p--) if (lm & ((1 << p) >>> 0)) { lunchEnd = p; break; }
+      if (lunchEnd < 0) continue;
+      for (let d = 0; d < days; d++) {
+        const m = occByCD[c * days + d];
+        if (!m) continue;
+        const post = [];
+        for (let p = lunchEnd + 1; p < ppd; p++) if (m & ((1 << p) >>> 0)) post.push(p);
+        if (post.length === 1 && post[0] - lunchEnd > 1) penalty += 2;
       }
     }
   }
@@ -8551,6 +8591,19 @@ export function solve(school, options = {}) {
     }
   }
 
+  // Supervision duties (Group D): generate break-duty rows for supervised
+  // rooms from the final placement; attached as result.supervisions for the
+  // apply step to merge into school.classroomsupervisions (print source).
+  try {
+    const sup = assignSupervisions(school, result.assignment || []);
+    if (sup.rows.length || sup.unfilled.length) {
+      result.supervisions = sup.rows;
+      if (result.stats) {
+        result.stats.supervisionAssigned = sup.rows.length;
+        result.stats.supervisionUnfilled = sup.unfilled.length;
+      }
+    }
+  } catch (_) { /* duties are best-effort post-processing */ }
   if (mppContext) attachMppStatsAndWarnings(result, school, mppContext);
   return result;
 }

@@ -336,6 +336,46 @@ def main():
     assert all(len(v) <= 1 for v in subj_by_day.values()), subj_by_day
     print("PASS R3b a_54")
 
+    # Group D: education block gapless (manual) + lunch window avoided.
+    s = base_school()
+    s["daysPerWeek"] = 5
+    s["classes"][0]["constraints"] = {"m_nManualnyBlok": 2, "lunch_periodfrom": 4, "lunch_periodto": 4}
+    s["lessons"][1]["classIds"] = ["ca"]
+    s["lessons"][1]["periodsPerWeek"] = 2
+    out = solve(s, soft=True, tl=30)
+    by_day = {}
+    for c in out["assignment"]:
+        if c["lessonId"] in ("A", "B"):
+            by_day.setdefault(c["day"], set()).add(c["period"])
+    for ps in by_day.values():
+        gaps = (max(ps) - min(ps) + 1) - len(ps) if len(ps) >= 2 else 0
+        assert gaps == 0, ps
+        assert 4 not in ps, ps
+    print("PASS GroupD education block + lunch")
+
+    # Group D: supervision duties generated (rooms x breaks x days demand).
+    s = base_school()
+    s["bell"]["periods"] = [
+        {"index": 1}, {"index": 2},
+        {"index": 3, "isTeaching": False, "start": "9:30", "end": "9:45"},
+        {"index": 4}, {"index": 5},
+    ]
+    s["classrooms"] = [
+        {"id": "floor1", "name": "Floor 1 Corridor", "needsSupervision": True},
+        {"id": "yard", "name": "Yard", "needsSupervision": True},
+        {"id": "r1", "name": "Room 1"},
+    ]
+    s["teachers"][0]["supervisionMaxCount"] = 4
+    out = solve(s)
+    sups = out.get("supervisions") or []
+    demand = 2 * 3  # 2 rooms x 1 break x 3 days
+    assert len(sups) + out["stats"].get("supervisionUnfilled", 0) >= demand - 2, out["stats"]
+    assert len(sups) > 0
+    counts = Counter(r["teacherid"] for r in sups)
+    assert counts.get("ta", 0) <= 4
+    assert all(r["period"] == 3 for r in sups)
+    print("PASS GroupD supervision generation")
+
     # Unsupported (seminar-only, unscored) type is reported, not silently ignored.
     s = base_school()
     s["relations"] = [{"typ": "a_2", "subjectids": ["a"], "classids": ["ca"], "param1": 2}]
