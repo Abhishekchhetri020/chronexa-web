@@ -33,6 +33,7 @@ export function getStudentEnrollments(school, studentId) {
 export function doesLessonApplyToStudent(school, student, lesson) {
   if (!school || !student || !lesson) return false;
 
+  if (lesson.seminarGroup) return !!lesson.seminarStudentIds?.includes(student.id);
   const studentClassId = student.classId;
   const lessonClassIds = lesson.classIds || [];
   const inStudentClass = studentClassId ? lessonClassIds.includes(studentClassId) : false;

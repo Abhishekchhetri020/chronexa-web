@@ -875,7 +875,8 @@ function buildModel(school, { relationTest = false } = {}) {
   const lessonStudentSets = new Array(lessonCount);
   for (let i = 0; i < lessonCount; i++) {
     const subjId = expanded[i].subjectId;
-    const enrolled = enrollBySubject[subjId];
+    const source = _srcLessonById.get(expanded[i].srcId);
+    const enrolled = source?.seminarGroup ? studentIndexesForLesson(school, source) : enrollBySubject[subjId];
     lessonStudentSets[i] = enrolled && enrolled.length ? enrolled.slice() : null;
   }
   // Option-block hard student clashes (gap #16): when school.optionBlocks is
@@ -884,7 +885,7 @@ function buildModel(school, { relationTest = false } = {}) {
   // the canPlace scan proportional to shared-student lessons only.
   const studentHardEnabled = Array.isArray(school.optionBlocks) && school.optionBlocks.length > 0;
   const lessonStudentHard = studentHardEnabled
-    ? expanded.map((l) => { const idxs = studentIndexesForLesson(school, l); return idxs.length ? new Set(idxs) : null; })
+    ? expanded.map((l) => { const idxs = studentIndexesForLesson(school, _srcLessonById.get(l.srcId)?.seminarGroup ? _srcLessonById.get(l.srcId) : l); return idxs.length ? new Set(idxs) : null; })
     : new Array(lessonCount).fill(null);
   const studentHardPartners = studentHardEnabled
     ? lessonStudentHard.map(() => [])

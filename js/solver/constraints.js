@@ -1587,7 +1587,7 @@ export function studentScheduleConflicts(school) {
       // Filter cards whose lesson is group-scoped and this student isn't in it —
       // silences the phantom double-booking case split classes caused (audit #15).
       const lesson = lessonById[c.lessonId];
-      if (!inCardStudentGroup(lesson, st.id)) return;
+      if (lesson?.seminarGroup ? !lesson.seminarStudentIds?.includes(st.id) : !inCardStudentGroup(lesson, st.id)) return;
       const id = c.lessonId + "|" + c.day + "|" + c.period;
       if (seen.has(id)) return;
       seen.add(id);

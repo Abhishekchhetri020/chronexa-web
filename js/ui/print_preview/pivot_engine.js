@@ -97,7 +97,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
         }));
       case "subject":
         return (school.subjects || []).map(s => ({
-          id: s.id, name: s.name || s.id, abbr: entityLabel(s, "abbreviation") || s.id, _dim: "subject", _color: s.color,
+          id: s.id, name: s.name || [s.firstName, s.lastName].filter(Boolean).join(" ") || s.id, abbr: entityLabel(s, "abbreviation") || s.id, _dim: "subject", _color: s.color,
         }));
       case "classroom":
         return (school.classrooms || []).map(r => ({
@@ -1028,6 +1028,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
   // whole-class lessons for their classes. Without this the per-student
   // preset matched nothing and printed blank grids.
   function studentIdsForLesson(school, lesson, cache) {
+    if (lesson.seminarGroup) return lesson.seminarStudentIds || [];
     if (Array.isArray(lesson.studentIds) && lesson.studentIds.length) return lesson.studentIds;
     if (cache.byLesson.has(lesson.id)) return cache.byLesson.get(lesson.id);
     const out = new Set();
