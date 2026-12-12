@@ -38,7 +38,7 @@ import "./backend_client.js";
   function runMultiBranch(school, options, numBranches) {
     const sub = makeSubscribable();
     const N = numBranches || DEFAULT_BRANCHES;
-    const patterned = school.lessons.some(lesson => lesson.cardPatterns?.length);
+    const patterned = (school.lessons || []).some(lesson => lesson.cardPatterns?.length);
     let cancelled = false;
     let paused = false;
     let buf = [];
