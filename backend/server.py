@@ -62,7 +62,11 @@ def _run_job(job_id, school, options):
         default_workers = int(os.environ.get("CHRONEXA_WORKERS", os.cpu_count() or 4))
         workers = int(options.get("numWorkers") or default_workers)
         # Slow hosts need longer to reach all-placed; allow a higher floor via env.
-        floor = float(os.environ.get("CHRONEXA_MIN_SECONDS", 120))
+        # The browser already spent part of this job's budget constructing
+        # a draft. Respect the remainder it sent for the CP-SAT stage.
+        floor = 0 if isinstance(school.get("solverDraft"), list) else float(
+            os.environ.get("CHRONEXA_MIN_SECONDS", 120)
+        )
         time_limit = max(req_time, floor)
 
     try:

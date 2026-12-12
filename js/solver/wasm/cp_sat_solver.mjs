@@ -67,6 +67,7 @@ const atLeast = (m, expr, lb) => m.addLinearConstraint(expr.minus(lb), 0, 1e18);
 const lt = (m, a, b) => m.addLinearConstraint(a.minus(b), -1e18, -1);
 
 export async function buildAndSolve(school, options = {}) {
+  const started = performance.now();
   const timeLimitSec = options.timeLimitSec ?? 90;
   const numWorkers = options.numWorkers ?? 8;
   const seed = options.seed ?? 1;
@@ -2339,17 +2340,28 @@ export async function buildAndSolve(school, options = {}) {
   const _hintedVars = new Set();
   const hintOnce = (v, val) => { if (!v || _hintedVars.has(v)) return; _hintedVars.add(v); m.addHint(v, val); };
 
+  const draft = new Map();
+  const useDraft = Array.isArray(school.solverDraft);
+  if (useDraft) {
+    for (const c of school.solverDraft) {
+      if (!c || !lessonCards.has(c.lessonId) || !Number.isInteger(c.day) || !Number.isInteger(c.period)) continue;
+      if (!draft.has(c.lessonId)) draft.set(c.lessonId, []);
+      draft.get(c.lessonId).push(c);
+    }
+    for (const rows of draft.values()) rows.sort((a, b) => a.day - b.day || a.period - b.period);
+  }
+
+  let draftHints = 0;
   let hintedCards = 0, lockedCards = 0;
   for (const [lid, cis] of lessonCards) {
     const sc = (saved.get(lid) || []).sort((a, b) => a.day - b.day || a.period - b.period);
-    if (!sc.length) continue;
     const length = cards[cis[0]].length;
     const starts = sc.filter((_, i) => i % length === 0);
     const lock = relationLockedLessons.has(lid);
     for (let i = 0; i < cis.length && i < starts.length; i++) {
       const s = `${starts[i].day},${starts[i].period}`;
       if (assign[cis[i]].has(s)) {
-        hintOnce(assign[cis[i]].get(s), 1);
+        if (!useDraft) hintOnce(assign[cis[i]].get(s), 1);
         hintedCards++;
         const card = cards[cis[i]];
         const shouldPin = (card && card.is_locked) || starts[i].locked || lock;
@@ -2361,7 +2373,7 @@ export async function buildAndSolve(school, options = {}) {
             const yv = yroom.get(`${cis[i]}|${s}|${rm}`);
             if (yv) m.addEquality(yv, 1);
           }
-        } else {
+        } else if (!useDraft) {
           const rm = starts[i].classroomId;
           if (rm) {
             const yv = yroom.get(`${cis[i]}|${s}|${rm}`);
@@ -2369,6 +2381,19 @@ export async function buildAndSolve(school, options = {}) {
           }
         }
       }
+    }
+    // The JS builder emits one start per occurrence, including doubles.
+    // Draft hints do not create user locks or an unverified placement floor.
+    const draftStarts = draft.get(lid) || [];
+    for (let i = 0; i < cis.length && i < draftStarts.length; i++) {
+      const ci = cis[i];
+      const c = draftStarts[i];
+      const s = `${c.day},${c.period}`;
+      const v = assign[ci].get(s);
+      if (!v) continue;
+      hintOnce(v, 1);
+      hintOnce(yroom.get(`${ci}|${s}|${c.classroomId}`), 1);
+      draftHints++;
     }
   }
   if (improve && lockedCards) console.error('IMPROVE mode: relation-locked cards =', lockedCards);
@@ -2383,7 +2408,7 @@ export async function buildAndSolve(school, options = {}) {
   // cover rows can inflate the hint count) — a floor above the model optimum
   // makes the WHOLE model INFEASIBLE (placed=0). Drafts get a slack floor:
   // still anchors phase 1 near the draft, provably below the optimum.
-  if (improve && hintedCards > 0) {
+  if (improve && !useDraft && hintedCards > 0) {
     const slack = options.mode === "generate" ? 10 : 0;
     const floorN = Math.min(hintedCards, cards.length) - slack;
     if (floorN > 0) atLeast(m, sum(placed), floorN);
@@ -3139,6 +3164,7 @@ export async function buildAndSolve(school, options = {}) {
   console.error('MODEL BUILD: cards=', cards.length, 'placed_vars=', placed.length, 'slot_vars=', assign.reduce((acc, m) => acc + m.size, 0), 'soft_terms=', softTerms.length);
   const doQuality = soft;
   let elapsed = 0;
+  const remainingTime = () => timeLimitSec - (useDraft ? (performance.now() - started) / 1000 : elapsed);
   const cancelled = () => cancelCheck && cancelCheck();
 
   class ProgressCb extends CpSolverSolutionCallback {
@@ -3164,7 +3190,6 @@ export async function buildAndSolve(school, options = {}) {
   const p1Terms = placed.map((p) => LinearExpr.term(p, 100));
   for (const u of underDailySubjectVars) p1Terms.push(LinearExpr.term(u, -1));
   for (const o of overDailySubjectVars) p1Terms.push(LinearExpr.term(o, -1));
-  m.maximize(LinearExpr.sum(p1Terms));
   // Adaptive phase split (was a fixed 60/40). Phase 1 (placement) gets a
   // share that grows with problem size — small models prove placement
   // optimality in seconds and the quality phase deserves the remainder;
@@ -3180,10 +3205,13 @@ export async function buildAndSolve(school, options = {}) {
   const p1Share = improve
     ? 0.60
     : Math.min(0.62, Math.max(0.40, 0.35 + cards.length / 4000));
-  const solver1 = new CpSolver();
-  solver1.parameters.maxTimeInSeconds = Math.max(5, timeLimitSec * (doQuality ? p1Share : 1.0));
-  solver1.parameters.numSearchWorkers = numWorkers;
-  solver1.parameters.randomSeed = seed;
+  const placementSolver = seconds => {
+    const next = new CpSolver();
+    next.parameters.maxTimeInSeconds = Math.max(1, seconds);
+    next.parameters.numSearchWorkers = numWorkers;
+    next.parameters.randomSeed = seed;
+    return next;
+  };
   class Phase1Cb extends ProgressCb {
     onSolutionCallback() {
       super.onSolutionCallback();
@@ -3207,7 +3235,22 @@ export async function buildAndSolve(school, options = {}) {
       } catch {}
     }
   }
-  const status1 = await solver1.solve(m, new Phase1Cb(null));
+  // Verify a full draft against the entire model before using it as the
+  // incumbent. The probe fixes hints for this solve only. An incompatible
+  // draft goes through the usual placement search with movable hints.
+  let solver1, status1;
+  if (draftHints === totalCards && totalCards > 0 && remainingTime() > 10 && !cancelled()) {
+    solver1 = placementSolver(Math.min(8, remainingTime() * 0.15));
+    solver1.parameters.fixVariablesToTheirHintedValue = true;
+    status1 = await solver1.solve(m, new Phase1Cb(null));
+    elapsed += solver1.wallTime;
+  }
+  if (status1 !== 'OPTIMAL' && status1 !== 'FEASIBLE') {
+    m.maximize(LinearExpr.sum(p1Terms));
+    solver1 = placementSolver(Math.max(useDraft ? 1 : 5, remainingTime() * (doQuality ? p1Share : 1.0)));
+    status1 = await solver1.solve(m, new Phase1Cb(null));
+    elapsed += solver1.wallTime;
+  }
   console.error('PHASE 1 status:', status1);
   let pstar = 0;
   if (status1 === 'OPTIMAL' || status1 === 'FEASIBLE') {
@@ -3216,7 +3259,6 @@ export async function buildAndSolve(school, options = {}) {
     }
   }
   console.error('PHASE 1 pstar:', pstar, 'wall:', solver1.wallTime);
-  elapsed += solver1.wallTime;
 
   let solver = solver1, status = status1;
 
@@ -3225,10 +3267,12 @@ export async function buildAndSolve(school, options = {}) {
   // hinted, floored restart before locking the quality floor — the polish
   // phase can only protect placements phase 1 actually found.
   if (doQuality && status1 === 'FEASIBLE' && pstar > 0 && pstar < totalCards && !cancelled()) {
-    const remaining1b = timeLimitSec - elapsed;
+    const remaining1b = remainingTime();
     if (remaining1b > 30) {
       atLeast(m, sum(placed), pstar);
       try {
+        delete m.proto().solutionHint;
+        _hintedVars.clear();
         for (let ci = 0; ci < cards.length; ci++) {
           for (const avar of assign[ci].values()) {
             let v = 0;
@@ -3264,15 +3308,16 @@ export async function buildAndSolve(school, options = {}) {
   // the worker and loses phase 1's placements entirely (observed: 1441-
   // card school, phase 1 FEASIBLE 1323, watchdog fired mid-build → the
   // caller fell back to a 924-card draft). Only polish with real room.
-  const remainingAfterP1 = timeLimitSec - elapsed;
-  const roomForPolish = remainingAfterP1 > 20;
+  const remainingAfterP1 = remainingTime();
+  const roomForPolish = remainingAfterP1 > (useDraft ? 30 : 20);
   if (doQuality && pstar > 0 && !cancelled() && roomForPolish) buildSoftModel();
-  if (doQuality && pstar > 0 && !cancelled() && roomForPolish && softTerms.length) {
+  if (doQuality && pstar > 0 && !cancelled() && roomForPolish && softTerms.length && (!useDraft || remainingTime() > 7)) {
     atLeast(m, sum(placed), pstar);
     // Seed phase 2 with phase 1's solution so it starts from an incumbent
     // instead of re-discovering placement from scratch. (Improve mode already
     // carries its own hints — don't double-hint.)
     if (!improve && options.phase2Hints !== false) {
+      delete m.proto().solutionHint;
       _hintedVars.clear();
       const val1 = (x) => { try { return solver.value(x); } catch { return 0; } };
       let nh = 0, nhr = 0;
@@ -3303,7 +3348,7 @@ export async function buildAndSolve(school, options = {}) {
     // remaining wall budget and more workers within WASM RAM.
     const budgetedLarge = cards.length > 1000 && options.extSoft !== true;
     const p2Factor = budgetedLarge ? 0.85 : 0.6;
-    solver2.parameters.maxTimeInSeconds = Math.min(p2Cap, Math.max(5, (timeLimitSec - elapsed) * p2Factor));
+    solver2.parameters.maxTimeInSeconds = Math.min(p2Cap, Math.max(5, remainingTime() * p2Factor));
     // Cap Phase 2 workers on large models so parallel model clones stay within WASM RAM
     solver2.parameters.numSearchWorkers = cards.length > 1000 ? Math.min(numWorkers, budgetedLarge ? 4 : 2) : numWorkers;
     solver2.parameters.randomSeed = seed;
@@ -3314,12 +3359,14 @@ export async function buildAndSolve(school, options = {}) {
       console.error('PHASE 2 solve threw:', (e && e.message) || String(e));
     }
     console.error('PHASE 2 status:', st2, 'wall:', st2 ? solver2.wallTime : 'n/a', 'terms:', softTerms.length);
+    if (st2) elapsed += solver2.wallTime;
     if (st2 === 'MODEL_INVALID') {
       try { console.error('PHASE 2 validator:', solver2.solutionInfo()); } catch (e) { console.error('PHASE 2 validator read failed:', String(e).slice(0, 120)); }
     }
     if (st2 === 'OPTIMAL' || st2 === 'FEASIBLE') {
       solver = solver2; status = st2;
-      elapsed += solver2.wallTime;
+    } else if (useDraft) {
+      phase2Note = [phase2Note, "Polish returned no solution. Keeping the CP-SAT placement."].filter(Boolean).join(" ");
     }
   }
 

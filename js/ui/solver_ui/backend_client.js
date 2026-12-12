@@ -89,7 +89,7 @@ import { applyRunConditions } from "../../solver/run_conditions.js";
       sub.emit({ type: "error", message: (e && e.message) || "worker error" });
     };
 
-    worker.postMessage({ type: "solve", school, options });
+    worker.postMessage({ type: "solve", school, options, seed: options.seed });
 
     return {
       mode: "browser",
@@ -215,10 +215,33 @@ import { applyRunConditions } from "../../solver/run_conditions.js";
     };
   }
 
-  // -------- two-stage "Best" source (JS draft -> WASM-CP-SAT improve) ------
-  // Stage 1: the fast JS CSP Solver produces a draft timetable. Stage 2: feed
-  // that draft to WASM-CP-SAT in Improve mode to polish it toward 100%. One
-  // call, fully offline. Falls back to the draft if stage 2 can't run.
+  // -------- occurrence drafts for large CP-SAT searches -----------------
+  function usePlacementDraft(school, options) {
+    if (options.warmStart || options.improve || options.improveOnly || options.addUnplacedOnly ||
+        options.mode === "improve" || options.generatorMode === "add_unplaced" ||
+        options.generatorMode === "improve_only" || options.deterministic ||
+        (options.timeLimitSec || 60) < 30) return false;
+    const occurrences = (school.lessons || []).reduce((count, lesson) => {
+      const periods = Number(lesson.periodsPerWeek) || 0;
+      const span = Number(lesson.periodsPerCard) || (lesson.isLabDouble ? 2 : 1);
+      return count + (periods > 0 ? Math.max(1, Math.round(periods / span)) : 0);
+    }, 0);
+    return occurrences > 1000;
+  }
+
+  function lockedCardInput(school) {
+    return { ...school, cards: (school.cards || []).filter(card => card && card.locked) };
+  }
+
+  function startPlacementDraft(school, options) {
+    const timeLimitSec = Math.min(8, (options.timeLimitSec || 60) * 0.12);
+    return runBrowserSingle(
+      lockedCardInput(school),
+      { seed: 7, ...options, timeLimitSec, useIterativeRepair: true },
+    );
+  }
+
+  // -------- two-stage "Best" source (JS draft -> WASM-CP-SAT) -------------
   //
   // Phase markers (consumed by SolverUI.Progress.setPhase in progress_modal.js):
   //   { type: "phase", phase: "validating" }   -- emitted before stage 1 starts
@@ -230,6 +253,8 @@ import { applyRunConditions } from "../../solver/run_conditions.js";
     let cancelled = false;
     let stage2 = null;
     const budget = Math.max(15, options.timeLimitSec || 60);
+    const useDraft = usePlacementDraft(school, options);
+    const started = performance.now();
     const isColdGenerate = options.mode === "generate" && !options.warmStart && !options.improve && options.generatorMode !== "add_unplaced";
     const hasWarmCards = !isColdGenerate && Array.isArray(school.cards) && school.cards.some((c) => c && c.day != null && c.period != null);
     // Adaptive draft budget: the JS solver reaches a good draft in seconds,
@@ -258,7 +283,7 @@ import { applyRunConditions } from "../../solver/run_conditions.js";
       }, 80);
     });
 
-    const stage1 = runBrowser(school, {
+    const stage1 = useDraft ? startPlacementDraft(school, options) : runBrowser(school, {
       ...options,
       timeLimitSec: t1,
       warmStart: hasWarmCards || options.warmStart,
@@ -267,53 +292,47 @@ import { applyRunConditions } from "../../solver/run_conditions.js";
     stage1.subscribe((ev) => {
       if (cancelled) return;
       if (ev.type === "progress") { sub.emit({ ...ev, stage: 1 }); return; }
-      if (ev.type === "error") { sub.emit({ type: "error", message: "draft failed: " + ev.message }); return; }
-      if (ev.type !== "done") return;
+      if (ev.type === "error" && !useDraft) { sub.emit({ type: "error", message: "draft failed: " + ev.message }); return; }
+      if (ev.type !== "done" && ev.type !== "error") return;
       draft = ev.result;
       const ds = (draft && draft.stats) || {};
       const draftComplete = (ds.unplaced || 0) === 0 && (ds.hardConflicts || 0) === 0;
-      if (draftComplete) {
+      if (draftComplete && !useDraft) {
         sub.emit({ type: "phase", phase: "applying" });
         sub.emit({ type: "done", result: draft });
         return;
       }
-      const origLocked = new Set(
-        (school.cards || [])
-          .filter((c) => c && c.locked)
-          .map((c) => `${String(c.lessonId).replace(/#\d+$/, "")}|${c.day}|${c.period}`)
-      );
-      const isAddUnplaced = options.generatorMode === "add_unplaced" || options.addUnplacedOnly;
-      const cards = (draft && draft.assignment)
-        ? draft.assignment.map((a) => {
-            const baseId = String(a.lessonId).replace(/#\d+$/, "");
-            const isLocked = isAddUnplaced || !!a.locked || origLocked.has(`${baseId}|${a.day}|${a.period}`) || origLocked.has(`${a.lessonId}|${a.day}|${a.period}`);
-            return {
-              lessonId: a.lessonId,
-              day: a.day,
-              period: a.period,
-              classroomId: a.classroomId,
-              locked: isLocked,
-            };
-          })
-        // Cold generate must NOT fall back to the school's existing cards —
-        // that would silently replay the old timetable (the "fake
-        // generation" bug). Polish from scratch instead, but preserve user-locked cards.
-        : (options.mode === "generate"
-            ? (school.cards || []).filter((c) => c && c.locked)
-            : (school.cards || []));
-      const seeded = { ...school, cards };
+      // Machine drafts are occurrence starts and are only hints. Keep actual
+      // user locks separate and let CP-SAT validate even a full JS draft.
+      let seeded = { ...lockedCardInput(school), solverDraft: draft?.assignment || [] };
+      if (!useDraft) {
+        const origLocked = new Set(seeded.cards.map(c => `${String(c.lessonId).replace(/#\d+$/, "")}|${c.day}|${c.period}`));
+        const isAddUnplaced = options.generatorMode === "add_unplaced" || options.addUnplacedOnly;
+        const cards = draft?.assignment
+          ? draft.assignment.map(a => {
+              const baseId = String(a.lessonId).replace(/#\d+$/, "");
+              const locked = isAddUnplaced || !!a.locked || origLocked.has(`${baseId}|${a.day}|${a.period}`) || origLocked.has(`${a.lessonId}|${a.day}|${a.period}`);
+              return { lessonId: a.lessonId, day: a.day, period: a.period, classroomId: a.classroomId, locked };
+            })
+          : (options.mode === "generate" ? seeded.cards : school.cards || []);
+        seeded = { ...school, cards };
+      }
       // Stage 1 finished → transition to "polishing" before kicking off stage 2.
       sub.emit({ type: "phase", phase: "polishing" });
-      stage2 = runWasm(seeded, { ...options, improve: true, timeLimitSec: t2 });
+      stage2 = runWasm(seeded, useDraft
+        ? { ...options, timeLimitSec: Math.max(1, budget - (performance.now() - started) / 1000 - 3) }
+        : { ...options, improve: true, timeLimitSec: t2 });
       stage2.subscribe((ev2) => {
         if (cancelled) return;
         if (ev2.type === "progress") { sub.emit({ ...ev2, stage: 2 }); }
         else if (ev2.type === "done") {
           sub.emit({ type: "phase", phase: "applying" });
-          // Never return a polish that places fewer cards than the draft it
-          // started from (possible when the draft was infeasible in the
-          // CP-SAT model and its hints could not all be honoured).
           const polished = ev2.result;
+          if (useDraft) {
+            sub.emit({ type: "done", result: polished });
+            return;
+          }
+          // The legacy Improve pipeline protects the user's placement count.
           const dp = (draft && draft.stats && draft.stats.placed) || 0;
           const pp = (polished && polished.stats && polished.stats.placed) || 0;
           const ds = (draft && draft.stats && draft.stats.softScore) || 0;
@@ -328,7 +347,8 @@ import { applyRunConditions } from "../../solver/run_conditions.js";
           }
         }
         else if (ev2.type === "error") {
-          // Stage 2 unavailable (e.g. no JSPI) — the draft is still a valid timetable.
+          // An unverified machine draft cannot be returned as a CP-SAT result.
+          if (useDraft) { sub.emit(ev2); return; }
           sub.emit({ type: "phase", phase: "applying" });
           sub.emit({ type: "done", result: draft });
         }
@@ -589,25 +609,45 @@ import { applyRunConditions } from "../../solver/run_conditions.js";
       emit({ type: "fallback", message: plainMsg });
     }
 
-    // Prefer the async /solve/start path; on 404 → legacy /solve fallback.
-    active = runCloudAsync(baseUrl, school, options, events, t0, fallbackToBrowser);
-    active._started.catch(err => {
-      if (finished) return;
-      if (!err?.fallback) {
-        fallbackToBrowser(err);
-        return;
-      }
-      if (onFallback) try { onFallback("backend has no /solve/start, using sync /solve"); } catch {}
-      if (finished) return;
-      active = runCloudSyncFallback(baseUrl, school, options, events, t0);
+    function launch(payload, solveOptions) {
+      // Prefer the async /solve/start path; on 404 → legacy /solve fallback.
+      active = runCloudAsync(baseUrl, payload, solveOptions, events, t0, fallbackToBrowser);
       if (paused) active.pause();
-    });
+      active._started.catch(err => {
+        if (finished) return;
+        if (!err?.fallback) {
+          fallbackToBrowser(err);
+          return;
+        }
+        if (onFallback) try { onFallback("backend has no /solve/start, using sync /solve"); } catch {}
+        if (finished) return;
+        active = runCloudSyncFallback(baseUrl, payload, solveOptions, events, t0);
+        if (paused) active.pause();
+      });
+    }
+
+    let drafting = usePlacementDraft(school, options);
+    if (drafting) {
+      active = startPlacementDraft(school, options);
+      active.subscribe(ev => {
+        if (finished || (ev.type !== "done" && ev.type !== "error")) return;
+        drafting = false;
+        const payload = {
+          ...lockedCardInput(school),
+          solverDraft: ev.result?.assignment || [],
+        };
+        const remaining = (options.timeLimitSec || 60) - (performance.now() - t0) / 1000 - 3;
+        launch(payload, { ...options, timeLimitSec: Math.max(1, remaining) });
+      });
+    } else {
+      launch(school, options);
+    }
 
     return {
-      get mode() { return active.mode || "cloud"; },
+      get mode() { return drafting ? "cloud" : active.mode || "cloud"; },
       get branches() { return active.branches; },
       subscribe: sub.subscribe,
-      getPartial() { return active.getPartial?.() || null; },
+      getPartial() { return drafting ? null : active.getPartial?.() || null; },
       cancel() {
         if (finished) return;
         finished = true;
