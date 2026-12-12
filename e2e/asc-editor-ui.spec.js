@@ -97,3 +97,23 @@ test("the teacher timetable is coloured by teacher until the user picks a colour
   });
   expect(rowColours).toHaveLength(1);
 });
+
+test("the rail opens the lesson grid inline beside the view tabs, with the cell inspector on the right", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loadDemoSchool(page, { view: null });
+  await page.getByRole("button", { name: "Lesson grid", exact: true }).click();
+  const root = page.locator(".chrx-matrix-root.is-inline");
+  await expect(root).toBeVisible();
+  // The rail stays usable; the grid sits where the timetable was.
+  const rail = await page.locator(".chrx-pers-rail").boundingBox();
+  const box = await root.boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(rail.x + rail.width - 1);
+  await page.locator(".chrx-matrix-cell input").first().click();
+  const table = await page.locator(".chrx-matrix-table").boundingBox();
+  const insp = await page.locator(".chrx-matrix-inspector").boundingBox();
+  expect(insp.x).toBeGreaterThanOrEqual(table.x);
+  expect(insp.y).toBeLessThan(table.y + table.height);
+  // Switching to another view leaves the grid.
+  await page.getByRole("tablist", { name: "Show timetable for" }).getByRole("tab", { name: "Teachers" }).click();
+  await expect(root).toHaveCount(0);
+});

@@ -958,7 +958,7 @@ window.Editor = (function () {
     const cur = window.APP.editor.perspective || "class";
     return `<div class="chrx-pers-rail"><div class="chrx-pers-tabs" role="tablist" aria-orientation="vertical" aria-label="Show timetable for">${PERSPECTIVE_TABS.map(([p, label]) =>
       `<button type="button" role="tab" class="chrx-pers-tab" data-pers-tab="${p}" aria-selected="${p === cur}"><span>${label}</span></button>`
-    ).join("")}</div><button type="button" class="chrx-pers-tab chrx-pers-tab--grid" data-entbar-action="app:lessons-matrix" title="Lesson grid: classes by subjects"><span>Lesson grid</span></button></div>`;
+    ).join("")}</div><button type="button" class="chrx-pers-tab chrx-pers-tab--grid" data-entbar-action="app:lessons-matrix" data-inline="1" title="Lesson grid: classes by subjects"><span>Lesson grid</span></button></div>`;
   }
 
   /* The supervision plan can legitimately be empty — the bundled demo ships no
@@ -2279,7 +2279,7 @@ window.Editor = (function () {
     const entAction = ev.target.closest("[data-entbar-action]");
     if (entAction) {
       ev.preventDefault();
-      window.dispatchEvent(new CustomEvent(entAction.dataset.entbarAction, { detail: {} }));
+      window.dispatchEvent(new CustomEvent(entAction.dataset.entbarAction, { detail: entAction.dataset.inline ? { inline: true } : {} }));
       return;
     }
     const entBtn = ev.target.closest("[data-open-entity]");
