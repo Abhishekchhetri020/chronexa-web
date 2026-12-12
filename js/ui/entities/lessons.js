@@ -1070,7 +1070,14 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
     if (!document.getElementById("chrx-contract-sidebar-style")) {
       const st = document.createElement("style");
       st.id = "chrx-contract-sidebar-style";
-      st.textContent = ".chrx-contract-sidebar{position:absolute;top:0;right:0;bottom:0;width:238px;overflow-y:auto;background:var(--chrx-bg-elev,#fff);border-left:1px solid var(--chrx-line,#e2e8f0);padding:10px 12px;font-size:12px;z-index:5}"
+      st.textContent = ".chrx-contract-rowwrap{display:flex;min-height:0;flex:1}"
+        + ".chrx-contract-rowwrap>.chrx-ent-body{flex:1;min-width:0}"
+        + ".chrx-contract-sidebar{flex:0 0 238px;width:238px;overflow-y:auto;background:var(--chrx-bg-elev,#fff);border-left:1px solid var(--chrx-line,#e2e8f0);padding:10px 12px;font-size:12px}"
+        + ".chrx-contract-toggle{display:none;margin-left:8px}"
+        + "@media (max-width:767px){"
+        + ".chrx-contract-sidebar{position:absolute;top:0;right:0;bottom:0;z-index:6;transform:translateX(105%);transition:transform .18s ease;box-shadow:-8px 0 24px rgba(0,0,0,.18)}"
+        + ".chrx-contract-sidebar.is-open{transform:none}"
+        + ".chrx-contract-toggle{display:inline-flex;align-items:center}}"
         + ".chrx-contract-row{padding:6px 0;border-bottom:1px solid var(--chrx-line-soft,#eef2f7)}"
         + ".chrx-contract-bar{height:6px;background:#e5e7eb;border-radius:3px;overflow:hidden;margin:3px 0}"
         + ".chrx-contract-bar>i{display:block;height:100%;background:#059669}"
@@ -1079,15 +1086,28 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
         + ".chrx-contract-status{color:var(--chrx-fg-secondary,#64748b);font-size:11px}";
       document.head.appendChild(st);
     }
+    if (getComputedStyle(panel).position === "static") panel.style.position = "relative";
     const aside = document.createElement("div");
     aside.className = "chrx-contract-sidebar";
     aside.setAttribute("data-contract-sidebar", "");
     aside.setAttribute("aria-label", "Teacher contract totals");
     aside.setAttribute("role", "region");
     aside.tabIndex = 0;
-    panel.appendChild(aside);
     const body = panel.querySelector(".chrx-ent-body");
-    if (body) body.style.marginRight = "238px";
+    const row = document.createElement("div");
+    row.className = "chrx-contract-rowwrap";
+    if (body) {
+      panel.insertBefore(row, body);
+      row.appendChild(body);
+    }
+    row.appendChild(aside);
+    const head = panel.querySelector(".chrx-ent-head");
+    if (head) {
+      const toggle = D.el("button", { type: "button", class: "chrx-contract-toggle chrx-btn",
+        "aria-label": "Toggle teacher contracts panel",
+        onclick: () => aside.classList.toggle("is-open") }, "Contracts");
+      head.appendChild(toggle);
+    }
     const refresh = () => {
       if (!document.contains(aside)) {
         window.removeEventListener("entity:changed", refresh);

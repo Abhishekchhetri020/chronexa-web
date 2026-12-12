@@ -74,7 +74,7 @@ function need(name) {
   // (not teaching, not on duty, not time-off). Sheet 2 "Grid": the classic
   // teacher × day matrix (free/booked/duty/off). Optional subject filter via
   // opts.subjectId (or event detail.subjectId).
-  function exportAvailable(opts = {}) {
+  function exportAvailableInner(opts = {}) {
     if (!need("Available teachers")) return;
     const s = APP.school;
     const subjectId = (opts && opts.subjectId) || null;
@@ -83,6 +83,12 @@ function need(name) {
     window.XLSX.utils.book_append_sheet(wb, sheet(freeTeacherSlotRows(data)), "Available");
     window.XLSX.utils.book_append_sheet(wb, sheet(freeTeacherGridRows(data)), "Grid");
     save(wb, fileName(s, "available_teachers"));
+  }
+
+  // Fresh loads have no XLSX yet: await the lazy CDN load through the shared
+  // wrapper (silent failure otherwise — p309 walk bug 2).
+  function exportAvailable(opts = {}) {
+    return __chrxEnsureXlsx(exportAvailableInner, [opts || {}]);
   }
 
   // ─── Room supervision — room × day × period (teacher present?) ───────────

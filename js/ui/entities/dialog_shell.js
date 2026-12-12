@@ -333,6 +333,7 @@ import "../components/help_tooltip.js";
         ondblclick: () => { selectRow(r.id); fireAction("edit"); },
         oncontextmenu: cfg.contextAction ? e => openRowContext(e, r, idx) : null,
         onkeydown: (e) => {
+          if (!cfg) return; // dialog closed mid-teardown: stale row handler
           if (cfg.contextAction && (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) {
             openRowContext(e, r, idx);
           }
@@ -365,6 +366,7 @@ import "../components/help_tooltip.js";
   }
 
   function openRowContext(e, row, idx) {
+    if (!cfg || !cfg.contextAction) return;
     e.preventDefault();
     e.stopPropagation();
     const opener = e.currentTarget;
@@ -414,6 +416,7 @@ import "../components/help_tooltip.js";
   }
 
   function selectRow(id, idx, e) {
+    if (!cfg) return;
     const visibleRows = filterSort(cfg.rows || []);
     if (e && e.shiftKey && lastClickedIdx >= 0) {
       // Range select
@@ -437,6 +440,7 @@ import "../components/help_tooltip.js";
     if (cfg.onSelect) cfg.onSelect(currentRow());
   }
   function selectNextRow(currentIdx, dir) {
+    if (!cfg) return;
     const visibleRows = filterSort(cfg.rows || []);
     const nextIdx = currentIdx + dir;
     if (nextIdx >= 0 && nextIdx < visibleRows.length) {
@@ -461,9 +465,9 @@ import "../components/help_tooltip.js";
     });
     updateSidebarState();
   }
-  function currentRow() { return (cfg.rows || []).find(r => r.id === selectedId) || null; }
+  function currentRow() { return cfg ? ((cfg.rows || []).find(r => r.id === selectedId) || null) : null; }
   function currentRows() {
-    if (!selectedIds.size) return [];
+    if (!cfg || !selectedIds.size) return [];
     return (cfg.rows || []).filter(r => selectedIds.has(r.id));
   }
 

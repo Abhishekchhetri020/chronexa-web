@@ -46,6 +46,8 @@ import "../editor/focus_mode.js";
     { kind: "coursegroups",label: "Course groups",icon:"📦" },
     { kind: "ttreports",   label: "Reports",     icon: "📊" },
     { kind: "ttviews",     label: "Views",       icon: "🔭" },
+    { kind: "studentsubjects", label: "Elective enrollment", icon: "📑" },
+    { kind: "optionblocks",    label: "Option blocks",       icon: "🧩" },
   ];
 
   /** Pull every menu item (recursively into submenus) into a flat command list. */
@@ -146,6 +148,22 @@ import "../editor/focus_mode.js";
         subtitle: "Restore full opacity",
         run: () => window.FocusMode && window.FocusMode.exit(),
         weight: 0.4,
+      },
+      {
+        group: "Export",
+        icon: "📤",
+        title: "Available teachers (.xlsx)",
+        subtitle: "Daily cover sheet: teachers free per period",
+        run: () => window.dispatchEvent(new CustomEvent("app:export-excel", { detail: { kind: "available" } })),
+        weight: 0.8,
+      },
+      {
+        group: "Import",
+        icon: "🎓",
+        title: "Import students CSV",
+        subtitle: "Students with elective choices (id, class, subjects)",
+        run: () => { if (window.APP?.io?.importStudentsCsv) window.APP.io.importStudentsCsv(); },
+        weight: 0.8,
       },
     ];
   }
