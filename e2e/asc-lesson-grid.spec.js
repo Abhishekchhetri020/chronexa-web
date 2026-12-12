@@ -61,3 +61,79 @@ test("a cell can be divided into groups, shows one bar per group, and the divisi
   await page.getByRole("button", { name: "Cancel division", exact: true }).click();
   await expect(cell).not.toHaveClass(/is-split/);
 });
+
+test("edits in the grid can be undone and redone, by button and by Ctrl+Z / Ctrl+Y", async ({ page }) => {
+  await openInlineGrid(page);
+  const input = page.locator(".chrx-matrix-cell input:not([readonly])").first();
+  const before = await input.inputValue();
+  const next = before === "7" ? "6" : "7";
+  await input.fill(next);
+  await expect(input).toHaveValue(next);
+  const undo = page.getByRole("button", { name: "Undo grid edit", exact: true });
+  const redo = page.getByRole("button", { name: "Redo grid edit", exact: true });
+  await expect(undo).toBeEnabled();
+  await undo.click();
+  await expect(input).toHaveValue(before);
+  await expect(redo).toBeEnabled();
+  await redo.click();
+  await expect(input).toHaveValue(next);
+  await input.focus();
+  await page.keyboard.press("Control+z");
+  await expect(input).toHaveValue(before);
+  await page.keyboard.press("Control+y");
+  await expect(input).toHaveValue(next);
+});
+
+test("cells and the summary show how many cards are not yet placed", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loadDemoSchool(page, { view: null });
+  const cell = await page.evaluate(() => {
+    const S = window.APP.school;
+    const card = S.cards.find((c) => c.day != null && c.period != null &&
+      S.lessons.some((l) => l.id === c.lessonId && l.classIds.length === 1));
+    const lesson = S.lessons.find((l) => l.id === card.lessonId);
+    card.day = null; card.period = null;
+    return { classId: lesson.classIds[0], subjectId: lesson.subjectId };
+  });
+  await page.getByRole("button", { name: "Lesson grid", exact: true }).click();
+  const target = page.locator(`.chrx-matrix-cell[data-class="${cell.classId}"][data-subject="${cell.subjectId}"]`);
+  await expect(target).toHaveClass(/is-unplaced/);
+  await expect(target.locator(".chrx-matrix-unplaced")).toHaveText(/^[1-9]\d*$/);
+  await expect(page.locator(".chrx-matrix-unplaced-total")).toHaveText(/^\d+ cards? not placed$/);
+});
+
+test("right-click menus on cells, classes and subjects, and double-click opens the class's lessons", async ({ page }) => {
+  await openInlineGrid(page);
+  const cell = page.locator(".chrx-matrix-cell").first();
+  await cell.click({ button: "right" });
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem", { name: "Lessons…" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Home classroom" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Delete" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(page.locator(".chrx-matrix-root.is-inline")).toBeVisible();
+
+  await page.locator(".chrx-matrix-subhead").first().click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Time off…" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Set count for every class…" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.locator(".chrx-matrix-classhead").first().click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Divisions…" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Edit class…" }).click();
+  await expect(page.locator('[data-entity="classes"]')).toBeVisible();
+  // The grid stays open underneath a dialog opened from its menu.
+  await expect(page.locator(".chrx-matrix-root.is-inline")).toHaveCount(1);
+  // Escape closes the edit sheet, then the Classes dialog, never the grid.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(page.locator('[data-entity="classes"]')).toHaveCount(0);
+  await expect(page.locator(".chrx-matrix-root.is-inline")).toBeVisible();
+
+  const classId = await cell.getAttribute("data-class");
+  await cell.dblclick();
+  await expect(page.locator(".chrx-matrix-root")).toHaveCount(0);
+  await expect(page.locator('[data-entity="lessons"]')).toBeVisible();
+  expect(classId).toBeTruthy();
+});
