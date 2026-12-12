@@ -48,6 +48,21 @@ function lessonPatternKey(model, lessonIdx) {
   return key;
 }
 
+// Pattern keys are static per model; memoize per (model, lessonIdx). The
+// MRV selector asks for every lesson's priority at every node, so the
+// uncached string building was ~4% of total solve time.
+const _patternKeyCache = new WeakMap();
+function lessonPatternKeyCached(model, lessonIdx) {
+  let perModel = _patternKeyCache.get(model);
+  if (!perModel) { perModel = new Map(); _patternKeyCache.set(model, perModel); }
+  let key = perModel.get(lessonIdx);
+  if (key === undefined) {
+    key = lessonPatternKey(model, lessonIdx);
+    perModel.set(lessonIdx, key);
+  }
+  return key;
+}
+
 /**
  * Compute slot pattern hash (day + period + subject + class grade level)
  */
@@ -161,7 +176,7 @@ export class SolverLearning {
    */
   onSuccess(model, lessonIdx, slot, room) {
     // Update variable difficulty
-    const pattern = lessonPatternKey(model, lessonIdx);
+    const pattern = lessonPatternKeyCached(model, lessonIdx);
     const diff = this.variableDifficulty.get(pattern) || { backtracks: 0, successes: 0 };
     diff.backtracks += this.backtrackCounts[lessonIdx];
     diff.successes += 1;
@@ -203,7 +218,7 @@ export class SolverLearning {
    * Higher score = harder lesson = should be tried first
    */
   getVariablePriority(model, lessonIdx) {
-    const pattern = lessonPatternKey(model, lessonIdx);
+    const pattern = lessonPatternKeyCached(model, lessonIdx);
     const diff = this.variableDifficulty.get(pattern);
     if (!diff) return 0;
     
