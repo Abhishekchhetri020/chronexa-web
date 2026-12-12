@@ -50,8 +50,23 @@ import { coverDates, dateToDay } from "./lifecycle_model.js";
       dateInput, dayBadge,
     ));
 
-    // ---- chips ----
+    // ---- chips (per-teacher Reason + absent periods) ----
+    const ABSENCE_TYPES = ["Sick", "Leave", "Training", "Personal", "Other"];
     const chips = el("div", { class: "chrx-sub-chips" });
+    function absenceRowFor(tid) {
+      return (school.absences || []).find((a) => a.date === state.date && a.teacherId === tid) || null;
+    }
+    function parsePeriodsValue(v) {
+      const m = /^(\d+)\s*-\s*(\d+)$/.exec(v || "");
+      return m ? { from: m[1], to: m[2] } : { from: "", to: "" };
+    }
+    function persistTeacherAbsence(tid, type, periods) {
+      S.mutateCompat("Set absence details", (sc) => {
+        const row = (sc.absences || []).find((a) => a.date === state.date && a.teacherId === tid);
+        if (row) { row.type = type; row.periods = periods; }
+      });
+      S.loadPlan(APP.school, state.date);
+    }
     function renderChips() {
       chips.innerHTML = "";
       if (!state.absent.length) {
@@ -61,18 +76,46 @@ import { coverDates, dateToDay } from "./lifecycle_model.js";
       }
       state.absent.forEach(tid => {
         const t = (school._idx?.teacherById?.[tid]) || { id: tid, name: "?", abbr: "" };
-        chips.appendChild(el("span", { class: "chrx-sub-chip" },
-          el("span", { class: "chrx-sub-chip__nm" }, t.name || tid),
-          (t.abbr && t.abbr.trim().toLowerCase() !== (t.name || "").trim().toLowerCase()) ? el("span", { class: "chrx-sub-chip__abbr" }, t.abbr) : null,
-          el("button", { class: "chrx-sub-chip__x", "aria-label": "Remove",
-            onclick: () => {
-              state.absent = state.absent.filter(x => x !== tid);
-              if (S.removeAbsence) S.removeAbsence(school, { date: state.date, teacherId: tid });
-              renderChips();
-              updateGenerate();
-            }, type: "button" }, "×"),
+        const rowData = absenceRowFor(tid);
+        const cur = parsePeriodsValue(rowData && rowData.periods);
+        const typeSel = el("select", { class: "chrx-sub-type",
+          "aria-label": `Reason for ${t.name || tid}`,
+          onchange: () => persistTeacherAbsence(tid, typeSel.value, periodsFromSelects(fromSelT, toSelT)) },
+          ...ABSENCE_TYPES.map((ty) => el("option", { value: ty,
+            selected: (rowData && rowData.type) === ty ? "selected" : null }, ty)));
+        const fromSelT = el("select", { class: "chrx-sub-type",
+          "aria-label": `Absent from period for ${t.name || tid}`,
+          onchange: () => persistTeacherAbsence(tid, typeSel.value, periodsFromSelects(fromSelT, toSelT)) },
+          ...periodOptions.map((p) => el("option", { value: p, selected: p === cur.from ? "selected" : null }, p ? `P${p}` : "all day")));
+        const toSelT = el("select", { class: "chrx-sub-type",
+          "aria-label": `Absent to period for ${t.name || tid}`,
+          onchange: () => persistTeacherAbsence(tid, typeSel.value, periodsFromSelects(fromSelT, toSelT)) },
+          ...periodOptions.map((p) => el("option", { value: p, selected: p === cur.to ? "selected" : null }, p ? `P${p}` : "end")));
+        chips.appendChild(el("div", { style: "display:flex;flex-wrap:wrap;gap:6px;align-items:center;width:100%" },
+          el("span", { class: "chrx-sub-chip" },
+            el("span", { class: "chrx-sub-chip__nm" }, t.name || tid),
+            (t.abbr && t.abbr.trim().toLowerCase() !== (t.name || "").trim().toLowerCase()) ? el("span", { class: "chrx-sub-chip__abbr" }, t.abbr) : null,
+            el("button", { class: "chrx-sub-chip__x", "aria-label": "Remove",
+              onclick: () => {
+                state.absent = state.absent.filter(x => x !== tid);
+                if (S.removeAbsence) S.removeAbsence(school, { date: state.date, teacherId: tid });
+                renderChips();
+                updateGenerate();
+              }, type: "button" }, "×"),
+          ),
+          el("label", { class: "chrx-sub-hint" }, "Reason"),
+          typeSel,
+          el("label", { class: "chrx-sub-hint" }, "Periods"),
+          fromSelT, el("span", { class: "chrx-sub-hint" }, "to"), toSelT,
         ));
       });
+    }
+    function periodsFromSelects(fromSel, toSel) {
+      const from = fromSel.value, to = toSel.value;
+      if (!from && !to) return "all";
+      const lo = Math.min(Number(from || 1), Number(to || periodsPerDay));
+      const hi = Math.max(Number(from || 1), Number(to || periodsPerDay));
+      return `${lo}-${hi}`;
     }
 
     // ---- autocomplete ----
@@ -105,14 +148,14 @@ import { coverDates, dateToDay } from "./lifecycle_model.js";
             if (!state.absent.includes(t.id)) {
               state.absent.push(t.id);
               if (S.recordAbsence) {
-                // Carry the reason AND the absent-periods selection made before
-                // the teacher was added; otherwise the day is covered in full.
-                const spec = periodsValue();
+                // New absences start Sick / all-day; each teacher's own
+                // Reason + periods controls on their chip row edit only
+                // their row afterwards.
                 S.recordAbsence(school, {
                   date: state.date,
                   teacherId: t.id,
-                  type: state.absentType || "Sick",
-                  periods: spec,
+                  type: "Sick",
+                  periods: "all",
                 });
               }
             }
@@ -159,30 +202,7 @@ import { coverDates, dateToDay } from "./lifecycle_model.js";
     // day is the default. The selection is stored on the absence row and honoured
     // by the plan, so a teacher out for two periods is not replaced all day.
     const periodsPerDay = (school.bell?.periods || []).length || school.periodsPerDay || 8;
-    state.absentFrom = state.absentFrom || "";
-    state.absentTo = state.absentTo || "";
     const periodOptions = [""].concat(Array.from({ length: periodsPerDay }, (_, i) => String(i + 1)));
-    const fromSel = el("select", { class: "chrx-sub-type", id: "chrx-sub-absent-from", "aria-label": "Absent from period",
-      onchange: (e) => { state.absentFrom = e.target.value; applyPeriods(); } },
-      ...periodOptions.map((p) => el("option", { value: p, selected: p === state.absentFrom ? "selected" : null }, p ? `P${p}` : "all day")));
-    const toSel = el("select", { class: "chrx-sub-type", id: "chrx-sub-absent-to", "aria-label": "Absent to period",
-      onchange: (e) => { state.absentTo = e.target.value; applyPeriods(); } },
-      ...periodOptions.map((p) => el("option", { value: p, selected: p === state.absentTo ? "selected" : null }, p ? `P${p}` : "end")));
-
-    function periodsValue() {
-      const from = Number(state.absentFrom || 1);
-      const to = Number(state.absentTo || periodsPerDay);
-      return !state.absentFrom && !state.absentTo ? "all" : `${Math.min(from, to)}-${Math.max(from, to)}`;
-    }
-
-    function applyPeriods() {
-      S.mutateCompat("Set absence periods", (school) => {
-        for (const row of school.absences || []) {
-          if (row.date === state.date && state.absent.includes(row.teacherId)) row.periods = periodsValue();
-        }
-      });
-      S.loadPlan(APP.school, state.date);
-    }
 
     const copyPrev = el("button", { type: "button", class: "chrx-sub-btn", id: "chrx-sub-copy-prev",
       title: "Mark everyone absent on the previous school day as absent today",
@@ -241,13 +261,27 @@ import { coverDates, dateToDay } from "./lifecycle_model.js";
           rangeMessage.textContent = "Choose an end date after the selected date.";
           return;
         }
-        const dates = S.generateCoverRange(APP.school, {
-          start: state.date, end: untilInput.value, teacherIds: state.absent,
-          type: state.absentType, periods: periodsValue(),
-        });
-        rangeMessage.textContent = dates
-          ? `Cover planned for ${dates.length} school days. Select a date below to edit its assignments.`
+        // Each teacher carries their own reason/periods into the range:
+        // group absent teachers by their current row values.
+        const groups = new Map();
+        for (const tid of state.absent) {
+          const row = absenceRowFor(tid);
+          const key = `${(row && row.type) || "Sick"}|${(row && row.periods) || "all"}`;
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(tid);
+        }
+        const allDates = new Set();
+        for (const [key, ids] of groups) {
+          const [type, periods] = key.split("|");
+          const ds = S.generateCoverRange(APP.school, {
+            start: state.date, end: untilInput.value, teacherIds: ids, type, periods,
+          });
+          if (ds) for (const d of ds) allDates.add(d);
+        }
+        rangeMessage.textContent = allDates.size
+          ? `Cover planned for ${allDates.size} school days. Select a date below to edit its assignments.`
           : "Choose a range of up to 366 days that includes a scheduled school day.";
+        const dates = allDates.size ? [...allDates] : null;
         renderRanges();
       },
     }, "Generate long-term cover");
@@ -267,27 +301,9 @@ import { coverDates, dateToDay } from "./lifecycle_model.js";
     ));
     renderRanges();
 
-    // ---- absence type (the standalone planner records why someone is out;
-    // it is what the memo and the log show, and it drives nothing else) ----
-    const ABSENCE_TYPES = ["Sick", "Leave", "Training", "Personal", "Other"];
-    state.absentType = state.absentType || "Sick";
-    const typeSelect = el("select", { class: "chrx-sub-type", "aria-label": "Absence type",
-      onchange: (e) => { state.absentType = e.target.value; persistTypes(); } },
-      ...ABSENCE_TYPES.map((t) => el("option", { value: t, selected: t === state.absentType ? "selected" : null }, t)));
-    host.appendChild(el("div", { class: "chrx-sub-row" },
-      el("label", { class: "chrx-sub-lbl" }, "Reason"),
-      typeSelect,
-      el("label", { class: "chrx-sub-lbl", for: "chrx-sub-absent-from" }, "Absent periods"),
-      fromSel, el("span", { class: "chrx-sub-hint" }, "to"), toSel,
-    ));
-
-    function persistTypes() {
-      S.mutateCompat("Set absence reason", (school) => {
-        for (const row of school.absences || []) {
-          if (row.date === state.date && state.absent.includes(row.teacherId)) row.type = state.absentType;
-        }
-      });
-    }
+    // Reason + absent periods are per-teacher controls on each absent
+    // teacher's chip row (renderChips above) — editing one teacher never
+    // rewrites another's row.
 
     // ---- on-duty pool: teachers already on duty that day are the cheapest,
     // best substitutes (the standalone planner pays them +200) ----
