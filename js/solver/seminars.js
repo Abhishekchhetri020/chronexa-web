@@ -138,23 +138,30 @@ const labels = { ...seminarRules, clash: "Timetable clash", gaps: "Daily gap lim
 
 function plansFor(m, p) {
   const options = p.subjects.map(id => m.sections.filter(x =>
-    x.l.subjectId === id && x.ready && eligible(x.l, p.s))).sort((a, b) => a.length - b.length);
+    x.l.subjectId === id && x.ready && eligible(x.l, p.s) && !problems(m, p, [x], true).length))
+    .filter(rows => rows.length).sort((a, b) => a.length - b.length);
   const plans = [];
   let budget = 4096;
-  function visit(i, plan) {
+  // Enumerate complete plans before partial ones. If every seat is
+  // unlimited, smaller plans cannot help another student.
+  function visit(i, plan, skips) {
     if (--budget < 0) return;
-    if (i === options.length) {
+    if (i + skips === options.length) {
       if (!problems(m, p, plan).length) plans.push(plan);
       return;
     }
     for (const x of options[i]) {
       const next = [...plan, x];
-      if (!problems(m, p, next, true).length) visit(i + 1, next);
+      if (!problems(m, p, next, true).length) visit(i + 1, next, skips);
       if (budget < 0) return;
     }
-    visit(i + 1, plan);
+    if (skips) visit(i + 1, plan, skips - 1);
   }
-  visit(0, []);
+  const unlimited = options.every(rows => rows.every(x => x.capacity === Infinity));
+  for (let skips = 0; skips <= options.length && budget > 0; skips++) {
+    visit(0, [], skips);
+    if (unlimited && plans.length) break;
+  }
   return { ...p, plans, limited: budget < 0, plan: [] };
 }
 
@@ -194,12 +201,15 @@ export function assignSeminars(school) {
   // Repair capacity bottlenecks by moving an earlier student to another
   // equally complete plan. Never give up an existing student's seat count.
   for (const p of people) {
-    if (p.plan.length === p.subjects.length) continue;
+    if (!p.plans.some(plan => plan.length > p.plan.length)) continue;
     const old = p.plan;
     setPlan(p, []);
     let best = ranked(p)[0] || old;
+    let attempts = 0;
+    const wanted = new Set(p.plans.filter(plan => plan.length > best.length).flat());
     for (const q of people) {
-      if (q === p || best.length === p.subjects.length) continue;
+      if (q === p || !q.plan.some(x => wanted.has(x))) continue;
+      if (++attempts > 128) { p.limited = true; break; }
       const prev = q.plan;
       setPlan(q, []);
       const candidate = ranked(p).find(plan => plan.length > best.length);

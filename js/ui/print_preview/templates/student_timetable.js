@@ -13,11 +13,10 @@ import { studentIndexesForLesson } from "../../../solver/student_blocks.js";
   const { el, page, header, footer, emptyPage } = U;
 
   const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-  const MAX_STUDENTS = 120;
 
   function render(school) {
     if (!school) return [emptyPage("No school")];
-    const students = (school.students || []).slice(0, MAX_STUDENTS);
+    const students = school.students || [];
     if (!students.length) return [emptyPage("No students in this file.")];
     const periods = (school.bell?.periods || []).filter((p) => p && p.isTeaching !== false).map((p) => p.index);
     const periodList = periods.length ? periods : [1, 2, 3, 4, 5, 6, 7, 8];
@@ -32,10 +31,7 @@ import { studentIndexesForLesson } from "../../../solver/student_blocks.js";
     (school.cards || []).forEach((card) => {
       const lesson = lessonById.get(card.lessonId);
       if (!lesson) return;
-      // sis indexes the FULL students array; this render is sliced to
-      // MAX_STUDENTS (a prefix), so indexes align below the slice and must
-      // be filtered above it (unguarded, they crashed cellsByStudent).
-      const sis = studentIndexesForLesson(school, lesson).filter((si) => si < students.length);
+      const sis = studentIndexesForLesson(school, lesson);
       // No class-matched enrollments → whole-class lesson for its classes.
       const applies = new Set(sis);
       if (!lesson.seminarGroup && !applies.size) {

@@ -37,8 +37,12 @@ test("assign seminar choices and print only each student's section", async ({ pa
   const pages = page.locator(".chrx-preview-page");
   await expect(pages.first()).toContainText("PHY · 1");
   await expect(pages.first()).not.toContainText("PHY · 2");
-  await expect(pages.nth(1)).toContainText("PHY · 2");
-  await expect(pages.nth(2)).not.toContainText("PHY");
+  const next = page.getByRole("button", { name: "Next ▶", exact: true });
+  await next.click();
+  await expect(pages).toContainText("PHY · 2");
+  await next.click();
+  await expect(pages).toContainText("Student3");
+  await expect(pages).not.toContainText("PHY");
 });
 
 test("seminar conditions hide time maps and persist the per-student limit", async ({ page }) => {

@@ -885,7 +885,11 @@ function buildModel(school, { relationTest = false } = {}) {
   // the canPlace scan proportional to shared-student lessons only.
   const studentHardEnabled = Array.isArray(school.optionBlocks) && school.optionBlocks.length > 0;
   const lessonStudentHard = studentHardEnabled
-    ? expanded.map((l) => { const idxs = studentIndexesForLesson(school, _srcLessonById.get(l.srcId)?.seminarGroup ? _srcLessonById.get(l.srcId) : l); return idxs.length ? new Set(idxs) : null; })
+    ? expanded.map(l => {
+      const source = _srcLessonById.get(l.srcId);
+      const idxs = studentIndexesForLesson(school, source?.seminarGroup ? source : l);
+      return idxs.length ? new Set(idxs) : null;
+    })
     : new Array(lessonCount).fill(null);
   const studentHardPartners = studentHardEnabled
     ? lessonStudentHard.map(() => [])
