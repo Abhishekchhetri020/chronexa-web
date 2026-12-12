@@ -68,7 +68,14 @@ export async function runAndApply(school, cfg, onProgress) {
     ...(a.weeks ? { weeks: a.weeks } : {}),
     ...(a.terms ? { terms: a.terms } : {}),
   }));
-  window.APP.mutate("Apply generated timetable", (s) => { s.cards = cards; });
+  const supervisions = (result && (result.supervisions || (result.result && result.result.supervisions))) || [];
+  window.APP.mutate("Apply generated timetable", (s) => {
+    s.cards = cards;
+    if (supervisions.length) {
+      const kept = (s.classroomsupervisions || []).filter((r) => !String(r.id || "").startsWith("sup-gen-"));
+      s.classroomsupervisions = [...kept, ...supervisions];
+    }
+  });
   if (window.CreateNew && typeof window.CreateNew.refreshIndex === "function") window.CreateNew.refreshIndex();
   log("applied", `${cards.length}/${total}`);
   return { placed: cards.length, total, status: "ok" };

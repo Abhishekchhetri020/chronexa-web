@@ -115,6 +115,10 @@ describe("constraint registry — does not drift from the solvers", () => {
       "teacher.teachers_maxconsecutiveperiods", // teacher consecutive run (soft)
       "teacher.teachers_maxgapsday",   // teacher gap cap per day (soft)
       "teacher.teachers_maxgapsweek",  // teacher gap cap per week (soft)
+      "teacher.supervisionMaxCount",   // supervision duty assignment (Group D)
+      "teacher.supervisionMaxMinutes",
+      "teacher.supervisionMinCount",
+      "teacher.supervisionMinMinutes",
     ];
     const claimed = CONSTRAINT_KEYS
       .filter((r) => r.solvers.cloud)
@@ -166,14 +170,14 @@ describe("constraint registry — helpers", () => {
 
   it("splits enforced vs inert for teachers", () => {
     expect(isEnforced("teacher", "teachers_maxgapsday")).toBe(true);
-    expect(isEnforced("teacher", "supervisionMinCount")).toBe(false);
+    expect(isEnforced("teacher", "supervisionMinCount")).toBe(true); // Group D: duties now assigned
     expect(enforcedBy(findRow("teacher", "teachers_maxconsecutiveperiods"))).toEqual(["js", "wasm", "cloud"]);
     expect(enforcedBy(findRow("teacher", "teachers_maxgapsweek"))).toEqual(["js", "cloud"]);
   });
 
   it("groups dead keys per entity", () => {
     const dead = deadKeysByEntity();
-    expect(dead.teacher).toContain("supervisionMinMinutes");
+    expect(dead.teacher).toContain("maxquestionmarked");
     expect(dead.class).toContain("maxneedspreparation");
     // maxCardsPos/maxStudentsPos are enforced by the JS CSP now (Tier-1
     // shared-room capacity), so they are no longer dead keys.
@@ -184,8 +188,9 @@ describe("constraint registry — helpers", () => {
 
   it("enforcementHelp is silent for live keys and explains dead ones", () => {
     expect(enforcementHelp("teacher", "teachers_maxgapsday")).toBeNull();
-    const h = enforcementHelp("teacher", "supervisionMinCount");
-    expect(h).toMatch(/Supervision duty is not scheduled/);
+    expect(enforcementHelp("teacher", "supervisionMinCount")).toBeNull();
+    const h = enforcementHelp("teacher", "maxquestionmarked");
+    expect(h).toMatch(/conditional-card concept is not implemented/);
     expect(h).toMatch(/enforced by: no solver/);
   });
 
@@ -195,8 +200,9 @@ describe("constraint registry — helpers", () => {
       classes: [{ id: "c1", name: "C1", constraints: { maxneedspreparation: 3, lunch_periodfrom: 4 } }],
       classrooms: [{ id: "r1", name: "R1", constraints: { maxCardsPos: 2 } }],
     });
-    // maxCardsPos is enforced now, so the dead-key audit no longer reports it.
-    expect(hit.map((h) => h.key).sort()).toEqual(["maxneedspreparation", "supervisionMinCount"]);
+    // maxCardsPos and supervisionMinCount are enforced now, so the dead-key
+    // audit no longer reports them.
+    expect(hit.map((h) => h.key).sort()).toEqual(["maxneedspreparation"]);
     expect(auditSchool({ teachers: [{ id: "t1", constraints: { teachers_maxgapsday: 1 } }] })).toEqual([]);
   });
 });
