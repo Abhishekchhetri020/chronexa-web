@@ -186,7 +186,8 @@ function reason(m, p, id) {
     if (x.count >= x.capacity) reasons.add("Section full");
     for (const key of problems(m, p, [...p.plan, x])) reasons.add(labels[key]);
   }
-  if (p.limited || !reasons.size) reasons.add("Search limit reached");
+  if (p.limited) reasons.add("Search limit reached");
+  if (!reasons.size) reasons.add("Available now, run assignment again");
   return [...reasons].join(" / ");
 }
 
@@ -242,7 +243,9 @@ export function assignSeminars(school) {
   return { rosters, unassigned, limited: people.some(p => p.limited) };
 }
 
-export function seminarViolations(school) {
+// A balance suggestion is advisory: the main Verification panel treats
+// every advanced violation as hard, so only the roster review requests it.
+export function seminarViolations(school, { reviewBalance = false } = {}) {
   if (!school?.lessons?.some(l => l.seminarGroup) || !school.students?.length) return [];
   const m = model(school), out = [];
   function add(typ, sections, who) {
@@ -252,6 +255,7 @@ export function seminarViolations(school) {
   const students = new Map(m.people.map(p => [p.s.id, p]));
   for (const x of m.sections) {
     const ids = x.l.seminarStudentIds || [];
+    x.count = ids.length;
     if (ids.length > x.capacity) add("full", [x], x.l.id);
     for (const id of ids) {
       if (!students.get(id)?.subjects.includes(x.l.subjectId)) add("stale", [x], id);
@@ -264,10 +268,21 @@ export function seminarViolations(school) {
     for (const id of p.subjects) {
       const all = m.sections.filter(x => x.l.subjectId === id);
       const chosen = plan.filter(x => x.l.subjectId === id);
-      if (chosen.length !== 1) add(chosen.length ? "duplicate" : "missing", all, name + " · " + id);
+      if (chosen.length !== 1) {
+        add(chosen.length ? "duplicate" : "missing", all, name + " · " + id);
+        if (!chosen.length) out.at(-1).message += " (" + reason(m, { ...p, plan }, id) + ")";
+      }
     }
     for (const x of plan) if (!eligible(x.l, p.s) || !x.ready) add("invalid", [x], name);
     for (const key of problems(m, p, plan)) add(key, plan.length ? plan : m.sections, name);
+    if (reviewBalance) {
+      for (const x of plan) {
+        const target = m.sections.find(y => y.l.subjectId === x.l.subjectId && y.ready &&
+          y.count < y.capacity && x.count > y.count + 1 && eligible(y.l, p.s) &&
+          !problems(m, p, plan.map(row => row === x ? y : row)).length);
+        if (target) out.push({ typ: "balance", message: name + " could move from " + x.l.id + " to " + target.l.id + " to balance sizes." });
+      }
+    }
   }
   return out;
 }

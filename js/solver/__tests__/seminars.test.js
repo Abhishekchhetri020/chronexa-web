@@ -72,6 +72,16 @@ describe("seminar rosters", () => {
     expect(advancedViolations(s)).toEqual([]);
   });
 
+  it("only suggests feasible balance moves on review and never counts them as hard conflicts", () => {
+    const s = fixture(3, ["a"]);
+    s.lessons[0].seminarStudentIds = ["s0", "s1", "s2"];
+    const review = () => seminarViolations(s, { reviewBalance: true });
+    expect(review()[0].typ).toBe("balance");
+    expect(advancedViolations(s)).toEqual([]);
+    s.lessons[1].classIds = ["other"];
+    expect(review()).toEqual([]);
+  });
+
   it("reserves scarce seats for constrained students", () => {
     const s = fixture(2, ["a"]);
     s.students[1].classId = "other";

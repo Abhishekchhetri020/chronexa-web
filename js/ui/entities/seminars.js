@@ -49,7 +49,7 @@ export function openSeminars(D) {
       list("Unassigned choices (" + result.unassigned.length + ")", result.unassigned.map(u =>
         [students.get(u.studentId), subjects.get(u.subjectId) || u.subjectId, u.reason].join(" · ")));
     }
-    const errors = seminarViolations(school).filter(v => !result || v.typ !== "missing");
+    const errors = seminarViolations(school, { reviewBalance: true }).filter(v => !result || v.typ !== "missing");
     if (errors.length) list("Verification", errors.map(v => v.message));
     list("By section", sections.map(l => {
       const ids = l.seminarStudentIds || [];
