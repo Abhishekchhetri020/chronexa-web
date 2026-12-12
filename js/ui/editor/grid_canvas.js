@@ -224,6 +224,10 @@ window.Editor = (function () {
       // A phone keeps the single-entity board: 48 periods do not fit 390px.
       const phone = typeof matchMedia === "function" && matchMedia("(max-width: 767px)").matches;
       A.editor.viewMode = saved === "focus" || saved === "overview" ? saved : phone ? "focus" : "overview";
+      // Chrome syncs (density visibility/enabled state) listen for this
+      // event; without it a first-load desktop Overview kept the density
+      // control hidden+disabled until the user toggled views once.
+      document.dispatchEvent(new CustomEvent("editor:view-mode", { detail: { viewMode: A.editor.viewMode } }));
     }
     if (!A.editor.focusRowByPerspective) A.editor.focusRowByPerspective = {};
     if (A.editor.cardInHand === undefined) A.editor.cardInHand = null;

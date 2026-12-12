@@ -71,6 +71,19 @@ for (const width of [1440, 390]) {
   });
 }
 
+test("density is enabled on a fresh desktop load (overview default, no stale sync)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loadDemoSchool(page, { view: null });
+  await expect.poll(() => page.evaluate(() => window.APP?.editor?.viewMode)).toBe("overview");
+  const density = page.locator("#editor-density");
+  if (!(await density.isVisible().catch(() => false))) {
+    const more = page.locator("#editor-tools-more");
+    if (await more.isVisible().catch(() => false)) await more.click();
+  }
+  await expect(density).toBeVisible({ timeout: 10_000 });
+  await expect(density).toBeEnabled({ timeout: 10_000 });
+});
+
 test("substitution selects are readable in dark mode", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await loadDemoSchool(page);
