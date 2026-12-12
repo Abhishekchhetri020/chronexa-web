@@ -22,7 +22,7 @@
 import {
   DEFAULT_SOFT_WEIGHTS, FAIL, FAIL_NAME, Weight,
   lessonStudentCount, roomMaxConcurrentLessons, roomMaxStudents as roomMaxStudentsCap, expandRoomTiers,
-  buildingsAffectSolver, transferRequiredPeriods, transferBreakPrefixFor,
+  buildingsAffectSolver, transferRequiredPeriods, transferBreakPrefixFor, classesNoGapsOn,
 } from "./constraints.js";
 
 // aSc advanced conditions (a_*) that Chronexa now enforces, scored because they
@@ -712,7 +712,15 @@ function buildModel(school, { relationTest = false } = {}) {
     classBlockMask[c]    = parseWindow(cons.m_nMinBlokOd,     cons.m_nMinBlokDo);
     classDruheHodiny[c]  = cons.m_bDruheHodiny ? 1 : 0;
     classKoncitNaraz[c]  = cons.m_bKoncitNaraz ? 1 : 0;
-    classManualnyBlok[c] = parseInt(cons.m_nManualnyBlok, 10) || 0;
+    // Gapless class days are the school-wide default for imported and
+    // new schools (classesNoGapsOn: explicit setting wins; unset defaults
+    // on for asc-xml imports / wizard-stamped schools). An explicit
+    // per-class m_nManualnyBlok (present and non-empty, including "0")
+    // always wins. Default mode 2 = gapless scorer at escalation 4.
+    const _manualRaw = cons.m_nManualnyBlok;
+    classManualnyBlok[c] = (_manualRaw != null && _manualRaw !== "")
+      ? (parseInt(_manualRaw, 10) || 0)
+      : (classesNoGapsOn(school) ? 2 : 0);
   }
 
 
@@ -1084,6 +1092,17 @@ function buildModel(school, { relationTest = false } = {}) {
   // We track provenance: -1 truly unset → auto-tighten; anything else →
   // preserve that user's choice exactly.
   const subjectDailyLimit = new Int32Array(classIds.length * subjectIds.length * days).fill(-1);
+  // Soft even-spread target for imports with no stated caps (M4-safe): the
+  // hard genesis cap stays OFF for asc-xml imports, but the soft scorer
+  // penalises per-day counts over ceil(ppw/usableDays) instead of placing
+  // subjects in bunches. Only the scorer (refreshSubjectCell) reads this;
+  // canPlace never rejects on it. -1 = no soft target (explicit caps,
+  // stated globals, and users who set autoSubjectSpread === false).
+  const subjectSpreadTarget = new Int32Array(subjectDailyLimit.length).fill(-1);
+  const _softSpreadForImports = !!(
+    school && school.importProvenance === "asc-xml" &&
+    !(school.settings && school.settings.autoSubjectSpread === false) &&
+    !(school.settings && school.settings.autoSubjectSpread === true));
   // Build a mask of "auto-tighten-eligible" (i.e. TRULY unset) entries.
   const sdlIsAutoGenesis = new Uint8Array(subjectDailyLimit.length).fill(1); // 1 = still unset
   // globals.constraints.subjectDailyLimit acts as the school-wide default
@@ -1199,7 +1218,13 @@ function buildModel(school, { relationTest = false } = {}) {
         if (!sdlIsAutoGenesis[key]) continue;
         // Genesis tightening is opt-out for imported schools: an aSc
         // import that stated no limit gets no invented cap (see above).
-        if (!_sdlGenesisEnabled) continue;
+        // It DOES get the soft spread target (scorer-only, never a cap).
+        if (!_sdlGenesisEnabled) {
+          if (_softSpreadForImports && subjectDailyLimit[key] < 0) {
+            subjectSpreadTarget[key] = idealMax;
+          }
+          continue;
+        }
         const current = subjectDailyLimit[key];
         if (current < 0 || idealMax < current || (narrowedWeek && idealMax > current)) {
           subjectDailyLimit[key] = idealMax;
@@ -1238,6 +1263,14 @@ function buildModel(school, { relationTest = false } = {}) {
   w.teacher_gaps = Math.round((w.teacher_gaps || 1) * scale(sp.teacherGapWeight));
   w.class_gaps   = Math.round((w.class_gaps   || 1) * scale(sp.classGapWeight));
   w.subject_distribution      = Math.round((w.subject_distribution      || 1) * scale(sp.distributionWeight));
+  // Imports get only the SOFT spread target (no hard genesis cap), so the
+  // distribution term carries the whole spread steering — weight it up
+  // when soft targets are active. Explicit solverParams still scale it.
+  if (_softSpreadForImports) w.subject_distribution *= 4;
+  // Gapless-by-default schools: class gaps carry the same weight as teacher
+  // gaps (aSc packs class days gapless; LOW_SOFT alone was not enough to
+  // steer either the candidate order or LNS acceptance).
+  if (classesNoGapsOn(school)) w.class_gaps = Math.round((w.class_gaps || 1) * 5);
   w.teacher_room_stability    = Math.round((w.teacher_room_stability    || 1) * scale(sp.roomStabilityWeight));
   w.teacher_consecutive_overload = Math.round((w.teacher_consecutive_overload || 1) * scale(sp.consecutiveOverloadWeight));
   w.teacher_last_period_overflow = Math.round((w.teacher_last_period_overflow || 1) * scale(sp.lastPeriodOverflowWeight));
@@ -1871,7 +1904,14 @@ function buildModel(school, { relationTest = false } = {}) {
   // out nothing is configured (profiling: ~35% of a large solve). Detect
   // "feature entirely unused" once here; each scorer early-returns on it.
   const anyNonZero = (arr) => { for (let i = 0; i < arr.length; i++) if (arr[i]) return true; return false; };
+  const anySpreadTarget = (() => { for (let i = 0; i < subjectSpreadTarget.length; i++) if (subjectSpreadTarget[i] >= 0) return true; return false; })();
   const scorerFlags = {
+    // Candidate-ordering preference (fillFeasibleCandidates): steer placing
+    // lessons into slots that keep class days gapless / subjects spread.
+    // The full-scan scorers only judge finished solutions; without this the
+    // greedy order ignores day shape entirely.
+    gaplessPref: anyNonZero(classManualnyBlok) || anySpreadTarget,
+    spreadPref: anySpreadTarget,
     lunch: anyNonZero(classLunchMask),
     teachingWindow: anyNonZero(classTeachingMask),
     blockPref: anyNonZero(classBlockMask) || anyNonZero(classLunchMask) || anyNonZero(classDruheHodiny) ||
@@ -1974,6 +2014,7 @@ function buildModel(school, { relationTest = false } = {}) {
     studentElectiveSets, lessonStudentSets, lessonStudentHard, studentHardPartners, studentHardEnabled,
     subjectDailyLimit,
     subjectDailyMin,
+    subjectSpreadTarget,
     _sessionsByClassSubject,
     classSubjectTarget,
     siblingTargetSum,
@@ -2331,6 +2372,7 @@ function wasmBind(model, state) {
       classMinPerDay:       copyI32(model.classMinPerDay),
       classValidPeriodMask: copyU32(model.classValidPeriodMask || new Uint32Array(model.classCount).map((_, c) => ~0)),
       subjectDailyLimit:    copyI32(model.subjectDailyLimit),
+      subjectSpreadTarget:  copyI32(model.subjectSpreadTarget || new Int32Array(model.subjectDailyLimit.length).fill(-1)),
       subjectDailyMin:      copyI32(model.subjectDailyMin || new Int32Array(model.classCount * model.subjectCount)),
       sessionsByCS:         copyI32(model._sessionsByClassSubject),
     };
@@ -3151,7 +3193,11 @@ function refreshSubjectCell(model, state, classId, subjectId, day) {
   state.totalSubjectDistribution -= state.subjectDayOverflow[key];
   const c = state.classSubjectDayCount[key];
   const limit = model.subjectDailyLimit[key];
-  const v = c > limit ? c - limit : 0;
+  // Soft spread target (imports): penalise over the ideal per-day count
+  // when no hard cap applies. Uncapped pairs score 0 (previously c+1).
+  const effLimit = limit >= 0 ? limit
+    : (model.subjectSpreadTarget ? model.subjectSpreadTarget[key] : -1);
+  const v = effLimit >= 0 && c > effLimit ? c - effLimit : 0;
   state.subjectDayOverflow[key] = v;
   state.totalSubjectDistribution += v;
 }
@@ -5741,6 +5787,45 @@ function softRelationPref(model, state, lessonIdx, slot) {
   return penalty;
 }
 
+// Day-shape candidate preference: incremental class-gap creation for the
+// lesson's classes (gapless manual-block classes) plus subject per-day
+// overage over the hard cap / soft spread target. Cheap delta over the
+// already-maintained occupancy masks and counts; mirrors the full-scan
+// scorers' terms so the greedy order steers toward them.
+function gaplessCandidatePref(model, state, lessonIdx, slot) {
+  const day = model.slotDay[slot];
+  const p0 = model.slotPeriod[slot];
+  const span = model.lessonSpan ? model.lessonSpan[lessonIdx] : 1;
+  let addMask = 0;
+  for (let off = 0; off < span; off++) addMask |= (1 << (p0 + off)) >>> 0;
+  const w = model.weights;
+  const classW = w[1] || 10;
+  const subjW = w[2] || 20;
+  const subj = model.lessonSubject[lessonIdx];
+  let pen = 0;
+  const cStart = model.lessonClassStart[lessonIdx];
+  const cCount = model.lessonClassCount[lessonIdx];
+  for (let k = 0; k < cCount; k++) {
+    const c = model.lessonClassFlat[cStart + k];
+    const manual = model.classManualnyBlok ? model.classManualnyBlok[c] : 0;
+    if (manual) {
+      const mask = state.classOcc[c * model.days + day];
+      const delta = gapPenalty32((mask | addMask) >>> 0) - gapPenalty32(mask);
+      if (delta > 0) pen += delta * classW * (manual === 2 ? 8 : 4);
+    }
+    const skey = ((c * model.subjectCount) + subj) * model.days + day;
+    let limit = model.subjectDailyLimit ? model.subjectDailyLimit[skey] : -1;
+    if (limit < 0 && model.subjectSpreadTarget) limit = model.subjectSpreadTarget[skey];
+    if (limit >= 0) {
+      const cnt = state.classSubjectDayCount[skey];
+      const before = cnt > limit ? cnt - limit : 0;
+      const after = cnt + span > limit ? cnt + span - limit : 0;
+      if (after > before) pen += (after - before) * subjW * ((model.scorerFlags && model.scorerFlags.spreadPref) ? 2 : 1);
+    }
+  }
+  return pen;
+}
+
 function fillFeasibleCandidates(model, state, lessonIdx, out) {
   const start = model.lessonCandidateStart[lessonIdx];
   const count = model.lessonCandidateCount[lessonIdx];
@@ -5753,11 +5838,16 @@ function fillFeasibleCandidates(model, state, lessonIdx, out) {
   // Phase 4: Sort feasible candidates by soft-relation preference so
   // the search tries relation-friendly placements first. Candidates with
   // no soft-relation involvement stay at the top (penalty=0).
-  if (k > 1 && model.lessonSoftRelIdx && model.lessonSoftRelIdx[lessonIdx]) {
+  const hasSoftRel = model.lessonSoftRelIdx && model.lessonSoftRelIdx[lessonIdx];
+  const useGaplessPref = model.scorerFlags && model.scorerFlags.gaplessPref;
+  if (k > 1 && (hasSoftRel || useGaplessPref)) {
     // Build (candidateIdx, penalty) pairs, sort, reorder
     const scored = new Array(k);
     for (let m = 0; m < k; m++) {
-      scored[m] = { idx: out[m], penalty: softRelationPref(model, state, lessonIdx, model.candidateSlot[out[m]]) };
+      const slot = model.candidateSlot[out[m]];
+      let penalty = hasSoftRel ? softRelationPref(model, state, lessonIdx, slot) : 0;
+      if (useGaplessPref) penalty += gaplessCandidatePref(model, state, lessonIdx, slot);
+      scored[m] = { idx: out[m], penalty };
     }
     scored.sort((a, b) => a.penalty - b.penalty);
     for (let m = 0; m < k; m++) out[m] = scored[m].idx;
@@ -5805,6 +5895,7 @@ export function searchRelationPlacements(school, budget) {
   model.teacherMaxPerDay.fill(-1);
   model.classMaxPerDay.fill(-1);
   model.subjectDailyLimit.fill(-1);
+  if (model.subjectSpreadTarget) model.subjectSpreadTarget.fill(-1);
   model.subjectDailyMin.fill(0);
   model.subjectMaxParallel.fill(-1);
   model.subjectStartBan.fill(0);
@@ -6165,7 +6256,10 @@ function backtrack(model, state, unassigned, unassignedCount, ctx) {
 
   // ML: sort candidates by learned slot success rate (best slots first)
   // Phase 2b symmetry: tie-break by room canonical preference (lower = better)
-  if (ctx.learning && feasibleCount > 1) {
+  // Gapless day-shape preference (fillFeasibleCandidates) outranks both
+  // sorts when active — re-sorting by slot here would silently discard it.
+  const useGaplessPref = model.scorerFlags && model.scorerFlags.gaplessPref;
+  if (ctx.learning && feasibleCount > 1 && !useGaplessPref) {
     const rates = new Float32Array(feasibleCount);
     for (let i = 0; i < feasibleCount; i++) {
       const slot = model.candidateSlot[candidates[i]];
@@ -6190,25 +6284,41 @@ function backtrack(model, state, unassigned, unassignedCount, ctx) {
     // Phase 2b: Without ML, sort by room canonical preference (symmetry breaking).
     // For same-slot candidates, prefer the canonical room (lowest in eq. class).
     // This prunes symmetric branches where room A↔B↔C are interchangeable.
+    // With gapless preference active the key is (prefPenalty, slot, canon, room).
+    const _pens = useGaplessPref ? new Int32Array(feasibleCount) : null;
+    if (_pens) {
+      const _hasSoftRel = model.lessonSoftRelIdx && model.lessonSoftRelIdx[selected];
+      for (let i = 0; i < feasibleCount; i++) {
+        const slot = model.candidateSlot[candidates[i]];
+        _pens[i] = gaplessCandidatePref(model, state, selected, slot)
+          + (_hasSoftRel ? softRelationPref(model, state, selected, slot) : 0);
+      }
+    }
     for (let i = 1; i < feasibleCount; i++) {
       const c = candidates[i];
       const cSlot = model.candidateSlot[c];
       const cRoom = model.candidateRoom[c];
       const cCanon = cRoom >= 0 ? model.roomEquivalenceClass[cRoom] : -1;
+      const cPen = _pens ? _pens[i] : 0;
       let j = i;
       while (j > 0) {
         const pSlot = model.candidateSlot[candidates[j - 1]];
         const pRoom = model.candidateRoom[candidates[j - 1]];
         const pCanon = pRoom >= 0 ? model.roomEquivalenceClass[pRoom] : -1;
-        // Sort by: slot ascending, then canonical room ascending, then room ascending
-        if (cSlot < pSlot ||
+        const pPen = _pens ? _pens[j - 1] : 0;
+        // Sort by: preference penalty, then slot ascending, then canonical
+        // room ascending, then room ascending
+        if (cPen < pPen ||
+            (cPen === pPen && (cSlot < pSlot ||
             (cSlot === pSlot && cCanon < pCanon) ||
-            (cSlot === pSlot && cCanon === pCanon && cRoom < pRoom)) {
+            (cSlot === pSlot && cCanon === pCanon && cRoom < pRoom)))) {
           candidates[j] = candidates[j - 1];
+          if (_pens) _pens[j] = _pens[j - 1];
           j--;
         } else break;
       }
       candidates[j] = c;
+      if (_pens) _pens[j] = cPen;
     }
     var iterStep = 1;
   } else {
@@ -7022,6 +7132,220 @@ function restoreFromSnapshot(model, state, assignedSnap, slotSnap, roomSnap) {
     state.lessonAssignedRoom[i] = room;
     state.assignedLessonCount += 1;
   }
+}
+
+// ── Day-shape polish (gapless schools) ────────────────────────────────────
+// Targeted destroy-and-repair on the worst class-day (internal gaps) or
+// subject-day (over the spread target / >2 periods), with strict
+// lexicographic acceptance: placed desc, class gaps asc, repeat-days asc,
+// subject excess asc, softScore desc. Runs only when gaplessPref is on
+// (classesNoGaps default or soft spread targets), so legacy schools and
+// the builtin sample are untouched.
+function dayShapeMeasure(model, state) {
+  let classGaps = 0;
+  for (let c = 0; c < model.classCount; c++) {
+    for (let d = 0; d < model.days; d++) {
+      classGaps += gapPenalty32(state.classOcc[c * model.days + d]);
+    }
+  }
+  let excess = 0, repeats = 0;
+  const cells = state.classSubjectDayCount.length;
+  for (let key = 0; key < cells; key++) {
+    const cnt = state.classSubjectDayCount[key];
+    if (!cnt) continue;
+    if (cnt > 2) repeats += 1;
+    let limit = model.subjectDailyLimit ? model.subjectDailyLimit[key] : -1;
+    if (limit < 0 && model.subjectSpreadTarget) limit = model.subjectSpreadTarget[key];
+    if (limit >= 0 && limit < 365 && cnt > limit) excess += cnt - limit;
+  }
+  return {
+    placed: state.assignedLessonCount, classGaps, repeats, excess,
+    soft: -softScore(model, state),
+  };
+}
+
+function dayShapeBetter(a, b) {
+  if (a.placed !== b.placed) return a.placed > b.placed;
+  if (a.classGaps !== b.classGaps) return a.classGaps < b.classGaps;
+  if (a.repeats !== b.repeats) return a.repeats < b.repeats;
+  if (a.excess !== b.excess) return a.excess < b.excess;
+  return a.soft > b.soft;
+}
+
+function polishUnassign(model, state, i) {
+  if (!state.lessonAssigned[i]) return;
+  const slot = state.lessonAssignedSlot[i];
+  const room = state.lessonAssignedRoom[i];
+  const span = model.lessonSpan ? model.lessonSpan[i] : (model.lessonLabDouble[i] === 1 ? 2 : 1);
+  for (let off = 0; off < span; off++) removeSingle(model, state, i, slot + off, room);
+  state.lessonAssigned[i] = 0;
+  state.lessonAssignedSlot[i] = -1;
+  state.lessonAssignedRoom[i] = -1;
+  state.assignedLessonCount -= 1;
+}
+
+function dayShapePolish(model, state, deadlineMs, ctx) {
+  if (performance.now() >= deadlineMs) return 0;
+  materializeBestIntoState(model, state);
+  const before = state.assignedLessonCount;
+  let rngState = (ctx.seed | 0) ^ 0x9E3779B9;
+  const rand = () => {
+    rngState = (rngState + 0x6d2b79f5) | 0;
+    let t = rngState;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  let best = dayShapeMeasure(model, state);
+  let bestAssigned = new Uint8Array(state.lessonAssigned);
+  let bestSlot = new Int32Array(state.lessonAssignedSlot);
+  let bestRoom = new Int32Array(state.lessonAssignedRoom);
+  let noImprove = 0;
+  let round = 0;
+
+  const feasibleSorted = (i) => {
+    const s = model.lessonCandidateStart[i], n = model.lessonCandidateCount[i];
+    const feas = [];
+    for (let j = s; j < s + n; j++) {
+      const slot = model.candidateSlot[j], room = model.candidateRoom[j];
+      if (canPlace(model, state, i, slot, room) === null) {
+        feas.push({ slot, room, pen: gaplessCandidatePref(model, state, i, slot) });
+      }
+    }
+    feas.sort((a, b) => a.pen - b.pen || a.slot - b.slot);
+    return feas;
+  };
+
+  while (performance.now() < deadlineMs) {
+    if (best.classGaps === 0 && best.repeats === 0 && best.excess === 0) break;
+    if (noImprove >= 150) break;
+    round += 1;
+
+    // Pick the destroy target: whole worst class (all days — single-day
+    // evictions rarely repack because fixing a day needs cross-day swaps)
+    // or the worst subject-day cell.
+    let evict = null;
+    const useSubject = best.classGaps === 0 || (round % 3 === 0 && best.excess > 0);
+    if (!useSubject) {
+      let worst = -1; const tied = [];
+      for (let c = 0; c < model.classCount; c++) {
+        let g = 0;
+        for (let d = 0; d < model.days; d++) g += gapPenalty32(state.classOcc[c * model.days + d]);
+        if (g > worst) { worst = g; tied.length = 0; tied.push(c); }
+        else if (g === worst && g > 0) tied.push(c);
+      }
+      if (worst > 0 && tied.length) {
+        const c = tied[Math.floor(rand() * tied.length)];
+        evict = [];
+        for (let i = 0; i < model.lessonCount; i++) {
+          if (!state.lessonAssigned[i] || model.lessonFixedSlot[i] >= 0) continue;
+          const cs = model.lessonClassStart[i], cn = model.lessonClassCount[i];
+          for (let k = 0; k < cn; k++) if (model.lessonClassFlat[cs + k] === c) { evict.push(i); break; }
+        }
+      }
+    }
+    if (!evict || !evict.length) {
+      // Worst subject-day cell (over >2 or over the spread/hard limit).
+      let worstScore = 0; const tied = [];
+      const cells = state.classSubjectDayCount.length;
+      for (let key = 0; key < cells; key++) {
+        const cnt = state.classSubjectDayCount[key];
+        if (!cnt) continue;
+        let limit = model.subjectDailyLimit ? model.subjectDailyLimit[key] : -1;
+        if (limit < 0 && model.subjectSpreadTarget) limit = model.subjectSpreadTarget[key];
+        const score = Math.max(0, cnt - 2) + (limit >= 0 && limit < 365 ? Math.max(0, cnt - limit) : 0);
+        if (score > worstScore) { worstScore = score; tied.length = 0; tied.push(key); }
+        else if (score === worstScore && score > 0) tied.push(key);
+      }
+      if (worstScore <= 0 || !tied.length) break;
+      const key = tied[Math.floor(rand() * tied.length)];
+      const subj = Math.floor(key / model.days) % model.subjectCount;
+      const c = Math.floor(key / (model.days * model.subjectCount));
+      // Evict the whole (class, subject) week, not just the bunched day:
+      // reinsertion with the excess-aware preference can then re-spread
+      // the subject across days instead of recreating the bunch.
+      evict = [];
+      for (let i = 0; i < model.lessonCount; i++) {
+        if (!state.lessonAssigned[i] || model.lessonFixedSlot[i] >= 0) continue;
+        if (model.lessonSubject[i] !== subj) continue;
+        const cs = model.lessonClassStart[i], cn = model.lessonClassCount[i];
+        for (let k = 0; k < cn; k++) if (model.lessonClassFlat[cs + k] === c) { evict.push(i); break; }
+      }
+      if (!evict.length) break;
+    }
+
+    for (const i of evict) polishUnassign(model, state, i);
+    const queue = [...evict];
+    let guard = 0;
+    let failed = false;
+    while (queue.length && guard++ < 300) {
+      // Reinsert the most-constrained queued lesson first (fewest feasible).
+      let pickPos = -1, pickFeas = null;
+      for (let qi = 0; qi < queue.length; qi++) {
+        const feas = feasibleSorted(queue[qi]);
+        if (pickFeas === null || feas.length < pickFeas.length) {
+          pickPos = qi; pickFeas = feas;
+          if (feas.length <= 1) break;
+        }
+      }
+      const lesson = queue[pickPos];
+      if (pickFeas.length) {
+        const { slot, room } = pickFeas[0];
+        applyPlacement(model, state, lesson, slot, room, null);
+        queue.splice(pickPos, 1);
+        continue;
+      }
+      // Displacement: evict 1-3 blockers at its best-pref candidate.
+      const s = model.lessonCandidateStart[lesson], n = model.lessonCandidateCount[lesson];
+      const cands = [];
+      for (let j = s; j < s + n; j++) {
+        const slot = model.candidateSlot[j], room = model.candidateRoom[j];
+        cands.push({ slot, room, pen: gaplessCandidatePref(model, state, lesson, slot) });
+      }
+      cands.sort((a, b) => a.pen - b.pen || a.slot - b.slot);
+      let placed = false;
+      for (const cand of cands) {
+        const blockers = listBlockers(model, state, lesson, cand.slot, cand.room);
+        if (!blockers || !blockers.length || blockers.length > 3) continue;
+        if (blockers.some(b => model.lessonFixedSlot[b] >= 0)) continue;
+        for (const b of blockers) { polishUnassign(model, state, b); queue.push(b); }
+        applyPlacement(model, state, lesson, cand.slot, cand.room, null);
+        queue.splice(pickPos, 1);
+        placed = true;
+        break;
+      }
+      if (!placed) { failed = true; break; }
+    }
+    if (failed || queue.length) {
+      restoreFromSnapshot(model, state, bestAssigned, bestSlot, bestRoom);
+      noImprove += 1;
+      continue;
+    }
+    const now = dayShapeMeasure(model, state);
+    if (dayShapeBetter(now, best)) {
+      best = now;
+      bestAssigned = new Uint8Array(state.lessonAssigned);
+      bestSlot = new Int32Array(state.lessonAssignedSlot);
+      bestRoom = new Int32Array(state.lessonAssignedRoom);
+      noImprove = 0;
+    } else {
+      restoreFromSnapshot(model, state, bestAssigned, bestSlot, bestRoom);
+      noImprove += 1;
+    }
+  }
+
+  // Final write: state.best* reflect the polished best (mirrors LNS).
+  state.lessonAssigned.set(bestAssigned);
+  state.lessonAssignedSlot.set(bestSlot);
+  state.lessonAssignedRoom.set(bestRoom);
+  state.assignedLessonCount = best.placed;
+  state.bestLessonAssigned.set(bestAssigned);
+  state.bestLessonAssignedSlot.set(bestSlot);
+  state.bestLessonAssignedRoom.set(bestRoom);
+  state.bestAssignedEntries = best.placed;
+  state.bestSoftScore = best.soft;
+  state.bestHardCount = model.lessonCount - best.placed;
+  return best.placed - before;
 }
 
 function evictByClass(model, state, K, rngState, rand) {
@@ -8099,6 +8423,20 @@ export function solve(school, options = {}) {
       } catch {}
     }
 
+    // Day-shape polish (gapless schools only): targeted destroy-and-repair
+    // on the worst gapped class-days / over-target subject-days with
+    // lexicographic acceptance. Skipped entirely unless gaplessPref is on,
+    // so legacy schools keep their exact previous behaviour.
+    if (model.scorerFlags && model.scorerFlags.gaplessPref && performance.now() < totalDeadlineMs) {
+      const polishRemaining = Math.max(0, totalDeadlineMs - performance.now());
+      const polishDeadline = performance.now() + polishRemaining * (options.useLNS === true ? 0.5 : 0.9);
+      const polishCtx = { onProgress: null, nodesVisited: totalNodes, backtracks: totalBacktracks, t0, seed };
+      dayShapePolish(model, globalBest.state, polishDeadline, polishCtx);
+      globalBest.assignedEntries = globalBest.state.bestAssignedEntries;
+      globalBest.softScore = globalBest.state.bestSoftScore === -Number.MAX_SAFE_INTEGER
+        ? 0 : globalBest.state.bestSoftScore;
+    }
+
     // ──────────────────────────────────────────────────────────────────────
     // Phase 3 — Large-Neighborhood Search (LNS).
     //
@@ -8735,7 +9073,7 @@ function maxCandidatesPerLesson(model) {
 // production code. Keeps `tools/test_*.mjs` from having to vm-load the
 // whole module to reach private functions.
 export const __test_internals = {
-  buildModel, makeState, applySingle, removeSingle, canPlace, wasmSyncState, softScore, applyPlacement, scorePlacement,
+  buildModel, makeState, applySingle, removeSingle, canPlace, wasmSyncState, softScore, applyPlacement, scorePlacement, gaplessCandidatePref, fillFeasibleCandidates,
   subjectParallelPenalty, classMinPerDayPenalty, advancedRelationPenalty,
 };
 

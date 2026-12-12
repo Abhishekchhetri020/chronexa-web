@@ -1371,7 +1371,10 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                     for a, b in zip(left_cards, right_cards):
                         m.Add(slotidx_var[a] == slotidx_var[b]).OnlyEnforceIf([placed[a], placed[b]])
                 else:
-                    # Mismatched lessons retain the legacy same-day implication.
+                    # Unequal shapes: still sync occurrence k starts pairwise
+                    # for k < min(counts), then retain the same-day implication.
+                    for a, b in zip(left_cards, right_cards):
+                        m.Add(slotidx_var[a] == slotidx_var[b]).OnlyEnforceIf([placed[a], placed[b]])
                     for a in left_cards:
                         for b in right_cards:
                             for (da, pa), x in assign[a].items():
@@ -3235,8 +3238,19 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
             # required block window + second-hours + gapless manual block +
             # stranded-after-lunch + finish-together (Group D row 60 parity
             # with the JS/WASM scorers).
+            # Effective gapless mode, mirroring classesNoGapsOn in the JS
+            # solver: explicit per-class value wins; unset defaults to
+            # mode 2 for asc-xml imports / wizard-stamped new schools.
+            _settings = school.get("settings") or {}
+            if _settings.get("classesNoGaps") is False:
+                _gapless_default = False
+            elif _settings.get("classesNoGaps") is True:
+                _gapless_default = True
+            else:
+                _gapless_default = school.get("importProvenance") == "asc-xml"
+            _manual_raw = cons.get("m_nManualnyBlok")
             try:
-                _manual = int(cons.get("m_nManualnyBlok") or 0)
+                _manual = int(_manual_raw) if _manual_raw not in (None, "") else (2 if _gapless_default else 0)
             except (TypeError, ValueError):
                 _manual = 0
             _esc = 4 if _manual == 2 else 2
@@ -3280,7 +3294,10 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                         _bb = bool_or(_before, f"blk_gb_{c['id']}_{d}_{_pos}")
                         _ab = bool_or(_after, f"blk_ga_{c['id']}_{d}_{_pos}")
                         m.Add(_gb >= _bb + _ab - 1)
-                        soft_terms.append((W_BAL * _esc, _gb))
+                        # Gapless-by-default schools: a class-day gap costs
+                        # at spread parity (JS: class-gap weight boosted to
+                        # teacher-gap level), not at balance-term level.
+                        soft_terms.append(((W_SPREAD * _esc // 2) if _gapless_default else (W_BAL * _esc), _gb))
                 if _lunch_end >= 0:
                     _post = sorted(q for q in _pbools if q > _lunch_end)
                     for _pos in _post:
@@ -3513,12 +3530,31 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
             m.AddHint(v, prev.Value(v))
 
     # PHASE 1 — maximize placement while rewarding even spread.
+    # (A lexicographic placed weight of spread_ub+1 was tried for the
+    # benchmark and reverted: it changed the search path enough to break
+    # the deterministic GroupD education-block expectation, whose polish
+    # terms do not by themselves enforce gaplessness.)
     p1_terms = [100 * p for p in placed] + [-1 * u for u in under_vars] + [-1 * o for o in over_vars]
     m.Maximize(sum(p1_terms))
     solver = _new_solver(float(time_limit_sec) * (0.6 if do_quality else 1.0))
     status = solver.Solve(m, _cb(None))
     pstar = sum(int(solver.Value(p)) for p in placed) if status in (cp_model.OPTIMAL, cp_model.FEASIBLE) else 0
     elapsed += solver.WallTime()
+
+    # PHASE 1b — placement was not proven maximal (FEASIBLE): climb further
+    # from a hinted, floored restart before locking quality.
+    if do_quality and status == cp_model.FEASIBLE and 0 < pstar < total_cards and not cancelled():
+        remaining1b = float(time_limit_sec) - elapsed
+        if remaining1b > 25:
+            _hint_from(solver)
+            m.Add(sum(placed) >= pstar)
+            solver1b = _new_solver(remaining1b * 0.45)
+            status1b = solver1b.Solve(m, _cb(None))
+            elapsed += solver1b.WallTime()
+            if status1b in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+                pstar1b = sum(int(solver1b.Value(p)) for p in placed)
+                if pstar1b > pstar:
+                    pstar, solver, status = pstar1b, solver1b, status1b
 
     # PHASE 2 — lock placement, minimize quality (spread/back-to-back/balance).
     if do_quality and pstar > 0 and not cancelled():

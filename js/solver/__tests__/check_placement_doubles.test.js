@@ -34,6 +34,26 @@ describe("checkPlacement with doubles stored one card per period", () => {
     expect(checkPlacement(s, "D", 0, 4).hard.join()).toMatch(/no period 5/);
   });
 
+  it("two adjacent doubles on one day are not a split (per-period emitters)", () => {
+    // Python CP-SAT emits one row per occupied period; two doubles placed
+    // adjacently (P1-P2, P3-P4) form a run of 4 = 2 blocks of span 2.
+    const s = school([
+      { lessonId: "D", day: 0, period: 1 }, { lessonId: "D", day: 0, period: 2 },
+      { lessonId: "D", day: 0, period: 3 }, { lessonId: "D", day: 0, period: 4 },
+    ]);
+    s.lessons[0].periodsPerWeek = 4;
+    expect(checkPlacement(s, "D", 0, 1).hard.join()).not.toMatch(/double is split/);
+    expect(checkPlacement(s, "D", 0, 3).hard.join()).not.toMatch(/double is split/);
+  });
+
+  it("a genuinely split double (orphan half) is still flagged", () => {
+    const s = school([
+      { lessonId: "D", day: 0, period: 1 }, { lessonId: "D", day: 0, period: 3 },
+    ]);
+    s.lessons[0].periodsPerWeek = 2;
+    expect(checkPlacement(s, "D", 0, 1).hard.join()).toMatch(/double is split/);
+  });
+
   it("a legacy single-card double still covers its second period", () => {
     const s = school([{ lessonId: "D", day: 0, period: 1 }]);
     expect(checkPlacement(s, "M", 0, 2).hard.length).toBeGreaterThan(0);

@@ -6,6 +6,7 @@ import "../entities/bells.js";
 import "../entities/days.js";
 import "../entities/terms.js";
 import "../entities/weeks.js";
+import { classesNoGapsOn } from "../../solver/constraints.js";
 
 /* School settings dialog — window.SchoolSettings.open().
  *
@@ -58,6 +59,7 @@ import "../entities/weeks.js";
       defaultLessonDuration: s.defaultLessonDuration || 40,
       transferTimePeriods: s.transferTimePeriods || 0,
       classInOneBuildingPerDay: !!s.classInOneBuildingPerDay,
+      classesNoGaps: classesNoGapsOn(school),
       printShowBellTimes:  s.printShowBellTimes !== false,
       printShowTeacherNames: s.printShowTeacherNames !== false,
       printShowClassroomNames: s.printShowClassroomNames !== false,
@@ -176,6 +178,7 @@ import "../entities/weeks.js";
         field("Max cards per slot", num(draft.maxCardsPerCell, 1, 10, 1, v => draft.maxCardsPerCell = v)),
         field("Building transfer periods", num(draft.transferTimePeriods, 0, 5, 1, v => draft.transferTimePeriods = v)),
         field("Class in one building per day", bool(draft.classInOneBuildingPerDay, v => draft.classInOneBuildingPerDay = v)),
+        field("Classes have no gaps", bool(draft.classesNoGaps, v => draft.classesNoGaps = v)),
 
         field("Section: Print defaults"),
         field("Show bell times", bool(draft.printShowBellTimes, v => draft.printShowBellTimes = v)),

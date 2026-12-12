@@ -2,6 +2,7 @@
 import "../state.js";
 import "../entities/dialog_shell.js";
 import { enforcementHelp } from "../../solver/constraint_keys.js";
+import { classesNoGapsOn } from "../../solver/constraints.js";
 
 /** Tooltip for a field no solver reads; undefined for live ones. */
 const help = (key) => enforcementHelp("class", key) || undefined;
@@ -35,10 +36,13 @@ const help = (key) => enforcementHelp("class", key) || undefined;
   const CTPOS_PERIODS = 9;
 
   function defaultConstraints() {
+    const _school = window.APP && window.APP.school;
     return {
       classTeacherPos: emptyCtposMatrix(),
       maxquestionmarked: "*",
-      m_nManualnyBlok: "0",
+      // Gapless class days default ON school-wide (classesNoGapsOn);
+      // a class only gets "0" here when the school default is off.
+      m_nManualnyBlok: classesNoGapsOn(_school) ? "2" : "0",
       m_nMinBlokOd: "*",
       m_nMinBlokDo: "*",
       m_nMaxVyucOd: "*",
@@ -228,7 +232,8 @@ const help = (key) => enforcementHelp("class", key) || undefined;
       el("option", { value: "1" }, "Manual"),
       el("option", { value: "2" }, "Auto"),
     );
-    fManual.value = c.m_nManualnyBlok != null ? String(c.m_nManualnyBlok) : "0";
+    fManual.value = c.m_nManualnyBlok != null ? String(c.m_nManualnyBlok)
+      : (classesNoGapsOn(window.APP && window.APP.school) ? "2" : "0");
     fManual.addEventListener("change", e => c.m_nManualnyBlok = e.target.value);
 
     const fMinFrom = intOrEnum(c.m_nMinBlokOd, v => c.m_nMinBlokOd = v);

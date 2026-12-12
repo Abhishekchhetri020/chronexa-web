@@ -93,6 +93,9 @@ import "../state.js";
     const APP = global.APP || (global.APP = {});
     APP.school = {
       schoolName: opts.schoolName || "My School",
+      // New schools start gapless-by-default (visible in School settings;
+      // turn off there to honour plain discontinuous days).
+      settings: { classesNoGaps: true },
       bell: JSON.parse(JSON.stringify(DEFAULT_BELL)),
       teachers: [],
       classes: [],
