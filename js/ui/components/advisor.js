@@ -5,6 +5,10 @@ import "../ribbon/topbar.js";
 import "./approbation_matrix.js";
 import "./color_taxonomy.js";
 import "./master_solver_wizard.js";
+import { testRelations } from "../../solver/relation_test.js";
+import { relationKey } from "../../solver/relation_enforcer.js";
+import { contractLimitOf } from "../entities/contract_totals.js";
+import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
 
 /* Advisor — analyses the timetable model & surfaces improvement opportunities.
  *
@@ -65,16 +69,9 @@ import "./master_solver_wizard.js";
   function countBlockedSlots(timeOff, days, periods) {
     if (!timeOff) return 0;
     let count = 0;
-    const is2D = Array.isArray(timeOff);
     for (let d = 0; d < days; d++) {
-      for (let p = 0; p < periods; p++) {
-        if (is2D) {
-          const v = timeOff[d] && timeOff[d][p];
-          if (v === 2 || v === "unavailable" || v === "blocked" || v === false) count++;
-        } else if (typeof timeOff === "object") {
-          const v = timeOff[`${d}_${p + 1}`] ?? timeOff[`${d}_${p}`];
-          if (v === "unavailable" || v === "blocked" || v === 2) count++;
-        }
+      for (let p = 1; p <= periods; p++) {
+        if (timeOffState(timeOff, d, p) === UNAVAILABLE) count++;
       }
     }
     return count;
@@ -96,6 +93,16 @@ import "./master_solver_wizard.js";
 
     let wholeClassPeriods = 0;
     const divisionGroupPeriods = new Map(); // divKey -> Map(groupId, totalPeriods)
+    // n_18 parallel sets run at the same time. Division accounting already
+    // runs parallel groups concurrently (max per division), so only dedupe
+    // sets whose members in this class are ALL whole-class lessons (counted
+    // summed above): those contribute the set max instead of the sum.
+    const n18SetOf = new Map();
+    (school.relations || []).forEach((rel, idx) => {
+      if (!rel || rel.disabled || rel.typ !== "n_18") return;
+      for (const lid of rel.lessonids || []) if (!n18SetOf.has(lid)) n18SetOf.set(lid, idx);
+    });
+    const n18WholeSum = new Map(), n18WholeMax = new Map(), n18HasDivisionMember = new Set();
 
     for (const l of cLessons) {
       const p = lessonPeriods(l);
@@ -112,7 +119,13 @@ import "./master_solver_wizard.js";
 
       if (isEntire) {
         wholeClassPeriods += p;
+        if (n18SetOf.has(l.id)) {
+          const k = n18SetOf.get(l.id);
+          n18WholeSum.set(k, (n18WholeSum.get(k) || 0) + p);
+          n18WholeMax.set(k, Math.max(n18WholeMax.get(k) || 0, p));
+        }
       } else {
+        if (n18SetOf.has(l.id)) n18HasDivisionMember.add(n18SetOf.get(l.id));
         for (const gid of gids) {
           const g = groupById[gid];
           if (!g || g.entireClass) continue;
@@ -124,6 +137,11 @@ import "./master_solver_wizard.js";
           groupMap.set(gid, (groupMap.get(gid) || 0) + p);
         }
       }
+    }
+
+    for (const [k, sum] of n18WholeSum) {
+      if (n18HasDivisionMember.has(k)) continue;
+      wholeClassPeriods -= (sum - (n18WholeMax.get(k) || 0));
     }
 
     let divisionPeriods = 0;
@@ -200,14 +218,27 @@ import "./master_solver_wizard.js";
     // SECTION 1: MODEL CHECKS (pre-generation structural validation)
     // ═════════════════════════════════════════════════════════════════
 
-    // 1. Teacher weekly load > available periods (after time-off)
+    // 1. Teacher weekly load > available periods (after time-off and duties),
+    //    plus contract max/min violations (gap #2/#15).
+    const dutySlotSets = new Map();
+    const teachingPeriodSet = new Set((school.bell?.periods || [])
+      .filter(p => p && p.isTeaching !== false).map(p => Number(p.index)));
+    for (const s of school.classroomsupervisions || []) {
+      if (s.teacherid == null || s.day == null || s.period == null) continue;
+      // Only duties during teaching periods consume teaching capacity;
+      // break-time duties don't reduce a teacher's teachable slots.
+      if (teachingPeriodSet.size && !teachingPeriodSet.has(Number(s.period))) continue;
+      if (!dutySlotSets.has(s.teacherid)) dutySlotSets.set(s.teacherid, new Set());
+      dutySlotSets.get(s.teacherid).add(`${s.day}|${s.period}`);
+    }
     for (const t of teachers) {
       const tLessons = lessons.filter(l => (l.teacherIds || []).includes(t.id));
       const load = tLessons.reduce((sum, l) => sum + lessonPeriods(l), 0);
       const blocked = countBlockedSlots(t.timeOff, days, periods);
-      const available = Math.max(0, totalSlots - blocked);
+      const dutySlots = dutySlotSets.get(t.id) ? dutySlotSets.get(t.id).size : 0;
+      const available = Math.max(0, totalSlots - blocked - dutySlots);
+      const tName = displayName(t, "Teacher");
       if (load > available) {
-        const tName = displayName(t, "Teacher");
         modelFindings.push({
           id: `teacher-overload-${t.id}`,
           section: "model",
@@ -215,8 +246,33 @@ import "./master_solver_wizard.js";
           kind: "teacher-overload",
           teacherId: t.id,
           lessonIds: tLessons.map(l => l.id),
-          text: `Teacher ${tName}: weekly load of ${load} periods exceeds ${available} available periods (${totalSlots} slots − ${blocked} time-off)`,
-          details: { load, available, totalSlots, blocked },
+          text: `Teacher ${tName}: weekly load of ${load} periods exceeds ${available} available periods (${totalSlots} slots − ${blocked} time-off${dutySlots ? ` − ${dutySlots} duty slots` : ""})`,
+          details: { load, available, totalSlots, blocked, dutySlots },
+        });
+      }
+      const contractMax = contractLimitOf(t, "max");
+      const contractMin = contractLimitOf(t, "min");
+      if (contractMax != null && load > contractMax) {
+        modelFindings.push({
+          id: `teacher-contract-max-${t.id}`,
+          section: "model",
+          severity: "high",
+          kind: "teacher-contract",
+          teacherId: t.id,
+          lessonIds: tLessons.map(l => l.id),
+          text: `Teacher ${tName}: ${load} periods/week is over the contract maximum of ${contractMax}`,
+          details: { load, contractMax },
+        });
+      } else if (contractMin != null && load > 0 && load < contractMin) {
+        modelFindings.push({
+          id: `teacher-contract-min-${t.id}`,
+          section: "model",
+          severity: "med",
+          kind: "teacher-contract",
+          teacherId: t.id,
+          lessonIds: tLessons.map(l => l.id),
+          text: `Teacher ${tName}: ${load} periods/week is below the contract minimum of ${contractMin}`,
+          details: { load, contractMin },
         });
       }
     }
@@ -465,6 +521,153 @@ import "./master_solver_wizard.js";
           });
         }
       }
+    }
+
+    // 7. Unequal division counts (gap #2): groups of one division should
+    //    carry equal periods per subject.
+    {
+      const groupsById = new Map((school.groups || []).map(g => [g.id, g]));
+      const byDivisionSubject = new Map(); // `${classId}|${divTag}|${subjectId}` -> Map(groupId -> periods)
+      for (const l of lessons) {
+        for (const gid of l.groupIds || []) {
+          const g = groupsById.get(gid);
+          if (!g || g.entireClass) continue;
+          const divKey = `${g.classId}|${g.divisionTag}`;
+          const key = `${divKey}|${l.subjectId}`;
+          if (!byDivisionSubject.has(key)) byDivisionSubject.set(key, new Map());
+          const m = byDivisionSubject.get(key);
+          m.set(gid, (m.get(gid) || 0) + lessonPeriods(l));
+        }
+      }
+      for (const [key, groupMap] of byDivisionSubject) {
+        if (groupMap.size < 2) continue;
+        const vals = [...groupMap.values()];
+        const lo = Math.min(...vals), hi = Math.max(...vals);
+        if (hi === lo) continue;
+        const [cid, divTag, sid] = key.split("|");
+        const cName = displayName(classById[cid], "Class");
+        const sName = displayName(subjectById[sid], "Subject");
+        const relIds = lessons.filter(l => l.subjectId === sid && (l.classIds || []).includes(cid)
+          && (l.groupIds || []).some(gid => groupMap.has(gid))).map(l => l.id);
+        modelFindings.push({
+          id: `division-unequal-${key}`,
+          section: "model",
+          severity: "med",
+          kind: "division-unequal",
+          classId: cid, subjectId: sid,
+          lessonIds: relIds,
+          text: `Class ${cName} division ${divTag}: ${sName} groups are unequal (${[...groupMap.entries()]
+            .map(([gid, v]) => `${displayName(groupsById.get(gid), gid)}: ${v}`).join(", ")})`,
+          details: { lo, hi },
+        });
+      }
+    }
+
+    // 8. Mixed single/double card lengths within one subject (gap #2).
+    {
+      const spansBySubject = new Map();
+      for (const l of lessons) {
+        const span = Math.max(1, l.lessonLength || l.periodsPerCard || (l.isLabDouble ? 2 : 1));
+        if (!spansBySubject.has(l.subjectId)) spansBySubject.set(l.subjectId, new Map());
+        const m = spansBySubject.get(l.subjectId);
+        if (!m.has(span)) m.set(span, []);
+        m.get(span).push(l.id);
+      }
+      for (const [sid, spanMap] of spansBySubject) {
+        if (spanMap.size < 2) continue;
+        const sName = displayName(subjectById[sid], "Subject");
+        modelFindings.push({
+          id: `mixed-lengths-${sid}`,
+          section: "model",
+          severity: "med",
+          kind: "mixed-lengths",
+          subjectId: sid,
+          lessonIds: [...spanMap.values()].flat(),
+          text: `Subject "${sName}" mixes card lengths (${[...spanMap.keys()].sort((a, b) => a - b).map(n => n === 1 ? "single" : `×${n}`).join(" and ")}) across classes`,
+          details: { spans: [...spanMap.keys()] },
+        });
+      }
+    }
+
+    // 9. Tagged-room pools: concurrent demand vs pool supply (gap #2).
+    {
+      const pools = new Map(); // tag -> rooms[]
+      for (const rm of classrooms) {
+        for (const tag of rm.tags || []) {
+          if (!pools.has(tag)) pools.set(tag, []);
+          pools.get(tag).push(rm);
+        }
+      }
+      const allowedRoomsOf = (l) => {
+        const rooms = l.requiredRoomIds || l.classroomIdsExpanded || l._lessonRoomIds
+          || (l.preferredRoomId ? [l.preferredRoomId] : []);
+        return rooms.filter(Boolean);
+      };
+      for (const [tag, poolRooms] of pools) {
+        const poolIds = new Set(poolRooms.map(r => r.id));
+        const poolLessons = lessons.filter(l => {
+          const allowed = allowedRoomsOf(l);
+          return allowed.length && allowed.every(id => poolIds.has(id));
+        });
+        const demand = poolLessons.reduce((sum, l) => sum + lessonPeriods(l), 0);
+        const supply = poolRooms.length * totalSlots;
+        if (demand > supply) {
+          modelFindings.push({
+            id: `room-pool-${tag}`,
+            section: "model",
+            severity: "high",
+            kind: "room-pool",
+            lessonIds: poolLessons.map(l => l.id),
+            text: `Rooms tagged "${tag}": demand of ${demand} periods/week exceeds pool supply of ${supply} (${poolRooms.length} rooms × ${totalSlots} slots)`,
+            details: { demand, supply, tag },
+          });
+        }
+      }
+    }
+
+    // 10. Relations that cannot be satisfied alone (isolation test, gap #2).
+    try {
+      const tested = (school.relations || []).filter(r => r && !r.disabled && r.importance !== "optimize").slice(0, 40);
+      const relLessonsMap = new Map(lessons.map(l => [l.id, l]));
+      tested.forEach((rel, idx) => {
+        const key = relationKey(rel, idx);
+        let res = null;
+        try { res = testRelations(school, [key]); } catch (_) { res = null; }
+        if (res && res.ok === false) {
+          const conflict = (res.conflicts || [])[0] || {};
+          modelFindings.push({
+            id: `relation-unsatisfiable-${key}`,
+            section: "model",
+            severity: "high",
+            kind: "relation-unsatisfiable",
+            relationIds: [key],
+            lessonIds: conflict.lessonIds || [],
+            text: `Relation cannot be satisfied: ${conflict.reason || "these lessons cannot meet this relationship as written"}`,
+            details: { reason: conflict.reason },
+          });
+        }
+        void relLessonsMap;
+      });
+    } catch (_) { /* isolation test is best-effort */ }
+
+    // Plain-English fix + one-click jump per finding kind (gap #2).
+    const FIX_JUMP = {
+      "teacher-overload": { fix: "Reduce this teacher's lessons or time-off, or split a lesson with another teacher.", jump: { kind: "teachers" } },
+      "teacher-contract": { fix: "Bring this teacher's weekly periods inside the contract (or raise the contract in Teachers).", jump: { kind: "teachers" } },
+      "class-overload": { fix: "Remove lessons, move some into a parallel group, or extend the class day.", jump: { kind: "classes" } },
+      "daily-cap": { fix: "Raise the subject's daily cap or reduce its periods/week for this class.", jump: { kind: "subjects" } },
+      "room-demand": { fix: "Allow more rooms for these lessons, or move some lessons to other rooms.", jump: { kind: "classrooms" } },
+      "missing-teacher": { fix: "Assign a teacher to each listed lesson.", jump: { kind: "lessons" } },
+      "missing-room": { fix: "Assign a suitable room to each listed lesson.", jump: { kind: "lessons" } },
+      "relation-contradiction": { fix: "Delete or change one of the two contradicting relations.", jump: { kind: "relations" } },
+      "division-unequal": { fix: "Equalise periods across the division groups for this subject.", jump: { kind: "lessons" } },
+      "mixed-lengths": { fix: "Use the same card length (single or double) for this subject everywhere.", jump: { kind: "lessons" } },
+      "room-pool": { fix: "Add rooms with this tag, or allow these lessons to use other rooms.", jump: { kind: "classrooms" } },
+      "relation-unsatisfiable": { fix: "Change or delete this relation — the lessons cannot meet it as written.", jump: { kind: "relations" } },
+    };
+    for (const f of modelFindings) {
+      const fj = FIX_JUMP[f.kind];
+      if (fj) { f.fix = fj.fix; f.jump = fj.jump; }
     }
 
     // Mark ignored on model findings
@@ -734,8 +937,25 @@ import "./master_solver_wizard.js";
             },
           }, f.ignored ? "Unignore" : "Ignore"));
 
+          if (f.jump) {
+            actions.appendChild(el("button", {
+              class: "chrx-adv-btn chrx-adv-btn--subtle",
+              onclick: () => {
+                window.dispatchEvent(new CustomEvent("app:open-entity", {
+                  detail: { kind: f.jump.kind, ...(f.lessonIds && f.lessonIds.length ? { filterLessonIds: f.lessonIds } : {}) },
+                }));
+                close();
+              },
+            }, "Open →"));
+          }
+
           mainRow.appendChild(actions);
           card.appendChild(mainRow);
+
+          if (f.fix) {
+            card.appendChild(el("div", { class: "chrx-adv-fix", style: "margin:2px 0 4px 44px;font-size:12px;color:var(--chrx-fg-secondary,#64748b)" },
+              "Fix: " + f.fix));
+          }
 
           if (isExp && f.lessonIds && f.lessonIds.length > 0) {
             const drawer = el("div", { class: "chrx-adv-lesson-drawer" });
