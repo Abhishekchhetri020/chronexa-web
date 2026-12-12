@@ -215,7 +215,8 @@ import "../ribbon/topbar.js";
     return cleaned;
   }
 
-  function open(school) {
+  function open(school, opts) {
+    opts = opts || {};
     school = school || (window.APP && window.APP.school);
     if (!school) { notify("Open a timetable first.", "error"); return; }
     ensureStyles();
@@ -237,8 +238,19 @@ import "../ribbon/topbar.js";
     let rowClipboard = null;
     let dirty = false;
 
-    const root = el("div", { class: "chrx-matrix-root",
-      onclick: e => { if (e.target === root) tryClose(); } });
+    // Inline (aSc): the grid takes the place of the timetable inside the
+    // editor, with the toolbar and the view rail still live around it.
+    const host = opts.inline ? document.querySelector("#editor-root .chrx-grid-scroll") : null;
+    const inline = !!host;
+    const root = el("div", { class: "chrx-matrix-root" + (inline ? " is-inline" : ""),
+      onclick: e => { if (!inline && e.target === root) tryClose(); } });
+    const placeInline = () => {
+      if (!inline) return;
+      const target = document.querySelector("#editor-root .chrx-grid-scroll") || host;
+      const r = target.getBoundingClientRect();
+      Object.assign(root.style, { top: r.top + "px", left: r.left + "px",
+        width: r.width + "px", height: Math.max(240, window.innerHeight - r.top - 8) + "px" });
+    };
     const panel = el("div", { class: "chrx-matrix-panel" });
     const title = el("h2", null, "Lessons Grid");
     const summary = el("div", { class: "chrx-matrix-summary" });
@@ -258,8 +270,8 @@ import "../ribbon/topbar.js";
     panel.appendChild(el("div", { class: "chrx-matrix-hint" },
       "Red badge = periods without a teacher. ★ = formal parallel group stream, counted once per division. Click a subject heading for bulk counts."));
     panel.appendChild(summary);
-    panel.appendChild(inspector);
 
+    const body = el("div", { class: "chrx-matrix-body" });
     const wrap = el("div", { class: "chrx-matrix-wrap" });
     const tbl = el("table", { class: "chrx-matrix-table" });
     const headRow = el("tr");
@@ -277,7 +289,9 @@ import "../ribbon/topbar.js";
     tbl.appendChild(el("thead", null, headRow));
     tbl.appendChild(tbody);
     wrap.appendChild(tbl);
-    panel.appendChild(wrap);
+    body.appendChild(wrap);
+    body.appendChild(inspector);
+    panel.appendChild(body);
 
     panel.appendChild(el("footer", null,
       el("button", { class: "chrx-matrix-cancel", onclick: tryClose }, "Cancel"),
@@ -285,6 +299,11 @@ import "../ribbon/topbar.js";
 
     root.appendChild(panel);
     document.body.appendChild(root);
+    placeInline();
+    if (inline) {
+      document.body.classList.add("chrx-lesson-grid-inline");
+      window.addEventListener("resize", placeInline);
+    }
     renderTable();
     refreshAll();
 
@@ -303,8 +322,14 @@ import "../ribbon/topbar.js";
       }
     };
     document.addEventListener("keydown", onKeyDown, true);
+    // Switching to another view from the rail leaves the inline grid.
+    const onPerspective = () => tryClose();
+    if (inline) window.addEventListener("app:editor-perspective", onPerspective);
     const cleanupAndRemove = () => {
       document.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("resize", placeInline);
+      window.removeEventListener("app:editor-perspective", onPerspective);
+      document.body.classList.remove("chrx-lesson-grid-inline");
       root.remove();
     };
 
@@ -863,18 +888,22 @@ import "../ribbon/topbar.js";
 .chrx-matrix-close{background:none;border:0;font-size:22px;cursor:pointer;color:#64748b;padding:0 4px}
 .chrx-matrix-hint{padding:6px 16px;background:#fef9c3;color:#854d0e;font-size:11px;border-bottom:1px solid #fde68a}
 .chrx-matrix-summary{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:7px 16px;border-bottom:1px solid #e2e8f0;background:#f8fafc;font-size:11px;color:#475569}.chrx-summary-danger{color:#b91c1c;font-weight:700}.chrx-summary-ok{color:#15803d;font-weight:700}
-.chrx-matrix-inspector{border-bottom:1px solid #cbd5e1;background:#f8fafc;max-height:260px;overflow:auto}.chrx-matrix-empty-inspector{padding:12px 16px;font-size:12px;color:#64748b}.chrx-matrix-inspector-top{position:sticky;top:0;z-index:2;background:#f8fafc;display:flex;align-items:center;justify-content:space-between;padding:8px 16px;border-bottom:1px solid #e2e8f0;gap:12px}.chrx-matrix-inspector-top>div:first-child{display:flex;flex-direction:column;gap:2px}.chrx-matrix-inspector-top span{font-size:11px;color:#64748b}
+.chrx-matrix-body{flex:1;min-height:0;display:flex}.chrx-matrix-inspector .chrx-matrix-stream-fields{grid-template-columns:1fr 1fr}.chrx-matrix-inspector{flex:0 0 400px;border-left:1px solid #cbd5e1;background:#f8fafc;overflow:auto}.chrx-matrix-empty-inspector{padding:12px 16px;font-size:12px;color:#64748b}.chrx-matrix-inspector-top{position:sticky;top:0;z-index:2;background:#f8fafc;display:flex;align-items:center;justify-content:space-between;padding:8px 16px;border-bottom:1px solid #e2e8f0;gap:12px}.chrx-matrix-inspector-top>div:first-child{display:flex;flex-direction:column;gap:2px}.chrx-matrix-inspector-top span{font-size:11px;color:#64748b}
 .chrx-matrix-stream-list{padding:8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(410px,1fr));gap:8px}.chrx-matrix-stream{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:8px;box-shadow:0 1px 2px rgba(15,23,42,.05)}.chrx-matrix-stream-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px;font-size:12px}.chrx-matrix-stream-fields{display:grid;grid-template-columns:90px minmax(130px,1fr) minmax(180px,1.6fr) minmax(150px,1fr);gap:7px}.chrx-matrix-field{display:flex;flex-direction:column;gap:3px;font-size:10px;color:#64748b}.chrx-matrix-field input,.chrx-matrix-field select{min-width:0;border:1px solid #cbd5e1;border-radius:6px;padding:4px;background:#fff;font:inherit;color:#0f172a}.chrx-matrix-stream-note{margin-top:5px;font-size:10px;color:#7c3aed}
-.chrx-matrix-wrap{flex:1;overflow:auto;padding:0 12px 12px}.chrx-matrix-table{border-collapse:separate;border-spacing:0;font-size:11px}.chrx-matrix-table th,.chrx-matrix-table td{border-right:1px solid #cbd5e1;border-bottom:1px solid #cbd5e1;padding:0;text-align:center}.chrx-matrix-corner{position:sticky;left:0;top:0;z-index:5;background:#1e3a8a;color:#fff;font-weight:600;font-size:11px;padding:7px 9px;white-space:nowrap;min-width:120px;text-align:left}.chrx-matrix-subhead{position:sticky;top:0;z-index:3;background:#f1f5f9;color:#1e3a8a;font-weight:600;padding:6px 4px;writing-mode:vertical-rl;text-orientation:mixed;min-width:30px;height:82px;cursor:pointer}.chrx-matrix-subhead:hover{background:#dbeafe}.chrx-matrix-classhead{position:sticky;left:0;z-index:2;background:#f8fafc;font-weight:600;padding:4px 8px;text-align:left;white-space:nowrap;min-width:120px;cursor:pointer}.chrx-matrix-classhead:hover{background:#dbeafe}
-.chrx-matrix-cell{background:#fff;position:relative;box-shadow:inset 4px 0 0 transparent}.chrx-matrix-cell:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--teacher-strip,transparent)}.chrx-matrix-cell input{width:38px;height:27px;border:0;text-align:center;font-size:12px;font-family:inherit;background:transparent;outline:none}.chrx-matrix-cell input:focus{background:#dbeafe}.chrx-matrix-cell input[readonly]{cursor:pointer;color:#4338ca;font-weight:700}.chrx-matrix-cell.is-selected{outline:2px solid var(--chrx-accent,#0d4f54);outline-offset:-2px;z-index:1}.chrx-matrix-cell.is-short input{color:#dc2626;font-weight:700}.chrx-matrix-star{position:absolute;top:1px;right:2px;font-size:8px;line-height:1;color:#b45309;pointer-events:none}.chrx-matrix-multi{position:absolute;bottom:1px;right:2px;font-size:7px;line-height:1;color:#4338ca;pointer-events:none}.chrx-matrix-rowtotal{background:#f1f5f9;font-weight:600;color:#475569;padding:3px 7px;font-size:10px;min-width:72px;white-space:nowrap}.chrx-matrix-rowtotal span{display:block}.chrx-matrix-rowtotal .is-balanced{color:#15803d}.chrx-matrix-rowtotal .is-capacity-bad{color:#b45309}.chrx-matrix-shortage{color:#dc2626;font-size:8px}
+.chrx-matrix-wrap{flex:1;min-width:0;overflow:auto;padding:0 12px 12px}.chrx-matrix-table{border-collapse:separate;border-spacing:0;font-size:11px}.chrx-matrix-table th,.chrx-matrix-table td{border-right:1px solid #cbd5e1;border-bottom:1px solid #cbd5e1;padding:0;text-align:center}.chrx-matrix-corner{position:sticky;left:0;top:0;z-index:5;background:#1e3a8a;color:#fff;font-weight:600;font-size:11px;padding:7px 9px;white-space:nowrap;min-width:120px;text-align:left}.chrx-matrix-subhead{position:sticky;top:0;z-index:3;background:#f1f5f9;color:#1e3a8a;font-weight:600;padding:6px 4px;writing-mode:vertical-rl;text-orientation:mixed;min-width:30px;height:82px;cursor:pointer}.chrx-matrix-subhead:hover{background:#dbeafe}.chrx-matrix-classhead{position:sticky;left:0;z-index:2;background:#f8fafc;font-weight:600;padding:4px 8px;text-align:left;white-space:nowrap;min-width:120px;cursor:pointer}.chrx-matrix-classhead:hover{background:#dbeafe}
+.chrx-matrix-cell{background:#fff;position:relative;box-shadow:inset 4px 0 0 transparent}.chrx-matrix-cell:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--teacher-strip,transparent)}.chrx-matrix-cell input{width:38px;height:27px;border:0;text-align:center;font-size:12px;font-family:inherit;background:transparent;outline:none}.chrx-matrix-cell input:focus{background:#dbeafe}.chrx-matrix-cell input[readonly]{cursor:pointer;color:#4338ca;font-weight:700}.chrx-matrix-cell.is-selected{outline:2px solid var(--chrx-accent,#0d4f54);outline-offset:-2px;z-index:1}.chrx-matrix-cell.is-short input{color:#dc2626;font-weight:700}.chrx-matrix-star{position:absolute;top:1px;right:2px;font-size:8px;line-height:1;color:#b45309;pointer-events:none}.chrx-matrix-multi{position:absolute;bottom:1px;right:2px;font-size:7px;line-height:1;color:#4338ca;pointer-events:none}.chrx-matrix-rowtotal{position:sticky;right:0;z-index:2;background:#f1f5f9;font-weight:600;color:#475569;padding:3px 7px;font-size:10px;min-width:72px;white-space:nowrap}.chrx-matrix-rowtotal span{display:block}.chrx-matrix-rowtotal .is-balanced{color:#15803d}.chrx-matrix-rowtotal .is-capacity-bad{color:#b45309}.chrx-matrix-shortage{color:#dc2626;font-size:8px}
 .chrx-matrix-panel footer{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid #e2e8f0}.chrx-matrix-save{background:#10b981;color:#fff;border:0;padding:7px 17px;border-radius:7px;font-weight:600;cursor:pointer}.chrx-matrix-cancel{background:#fff;color:#0f172a;border:1px solid #cbd5e1;padding:7px 17px;border-radius:7px;cursor:pointer}
 .chrx-matrix-pivot-root{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;justify-content:center;align-items:flex-start;padding:48px;z-index:1010}.chrx-matrix-pivot{background:#fff;border-radius:14px;width:min(1200px,94vw);max-height:84vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.3)}.chrx-matrix-pivot-wrap{overflow:auto;padding:10px}.chrx-matrix-pivot-table{border-collapse:collapse;font-size:10px}.chrx-matrix-pivot-table th,.chrx-matrix-pivot-table td{border:1px solid #cbd5e1;padding:4px 7px;text-align:right;white-space:nowrap}.chrx-matrix-pivot-table th{background:#f1f5f9;color:#1e3a8a;text-align:left;position:sticky;left:0}.chrx-matrix-pivot-table thead th{top:0;z-index:2}.chrx-matrix-pivot-table .is-total{font-weight:700;background:#ecfdf5}
-@media(max-width:900px){.chrx-matrix-stream-fields{grid-template-columns:1fr 1fr}.chrx-matrix-inspector-top{align-items:flex-start;flex-direction:column}.chrx-matrix-heading{flex-direction:column;gap:2px}.chrx-matrix-header-actions button:not(.chrx-matrix-close){display:none}}
+.chrx-matrix-root.is-inline{position:fixed;inset:auto;background:none;padding:0;display:block;overflow:visible;z-index:60}.chrx-matrix-root.is-inline .chrx-matrix-panel{width:100%;height:100%;max-height:none;border-radius:14px;box-shadow:none;border:1px solid #cbd5e1}
+@media(max-width:900px){.chrx-matrix-body{flex-direction:column}.chrx-matrix-inspector{flex:0 0 auto;max-height:45%;border-left:0;border-top:1px solid #cbd5e1}.chrx-matrix-stream-fields{grid-template-columns:1fr 1fr}.chrx-matrix-inspector-top{align-items:flex-start;flex-direction:column}.chrx-matrix-heading{flex-direction:column;gap:2px}.chrx-matrix-header-actions button:not(.chrx-matrix-close){display:none}}
     `;
     document.head.appendChild(s);
   }
 
-  window.addEventListener("app:lessons-matrix", () => open());
+  window.addEventListener("app:lessons-matrix", (e) => {
+    if (document.querySelector(".chrx-matrix-root")) return;
+    open(undefined, { inline: !!(e && e.detail && e.detail.inline) });
+  });
 
   global.LessonsGridMatrix = {
     open,
