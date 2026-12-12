@@ -273,8 +273,8 @@ export function entitySummary(before, after, cardDiff) {
   }
   const c = (cardDiff && cardDiff.counts) || {};
   if (c.moved) parts.push(`${c.moved} cards moved`);
-  if (c.added) parts.push(`+${c.added} cards placed`);
-  if (c.removed) parts.push(`-${c.removed} cards removed`);
+  if (c.added) parts.push(`${c.added} cards placed`);
+  if (c.removed) parts.push(`${c.removed} cards removed`);
   return parts.length ? parts.join(", ") : "No changes";
 }
 
@@ -808,8 +808,7 @@ async function showDiff(body, rec) {
         <label>From <select data-vh-from>${optionsHtml(state.fromId)}</select></label>
         <label>To <select data-vh-to>${optionsHtml(state.toId)}</select></label>
       </div>
-      <p class="chrx-vh-note"><span class="chrx-vh-diff-summary" data-vh-diff-summary>${esc(summary)}</span>
-        <span> · placements: ${esc(described.summary)}</span></p>
+      <p class="chrx-vh-note"><span class="chrx-vh-diff-summary" data-vh-diff-summary>${esc(described.summary)}${summary && summary !== "No changes" ? " · " + esc(summary) : ""}</span></p>
       ${entityDetails}
       ${described.lines.length
         ? `<ul class="chrx-vh-diff-list">${described.lines.map((l) =>
