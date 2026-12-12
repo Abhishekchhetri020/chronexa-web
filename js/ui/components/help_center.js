@@ -82,11 +82,139 @@ import "./verification.js";
     },
     {
       id: "substitution",
-      title: "Mark a teacher absent and find substitutes",
-      keywords: ["substitute", "absent", "cover", "relief"],
+      title: "Cover absent teachers: substitutes, cancellations, shifts, publishing",
+      keywords: ["substitute", "absent", "cover", "relief", "lifecycle", "publish", "memo", "offline", "decline", "long-term", "reason", "periods"],
       content: `
-        <h3>Substitution planner</h3>
-        <p>Open <em>Timetable → Substitutions…</em> Pick a date, mark absent teachers, see ranked free substitutes (+100 for same subject, +30 for already teaches the class, -5 for already covered today). Drag to assign.</p>`,
+        <h3>Substitution lifecycle</h3>
+        <p>Open <em>Substitutions</em> from the sidebar, pick a date, and mark absent teachers in <strong>1. Absent teachers</strong>. Each absent teacher has their own <strong>Reason</strong> and <strong>Absent periods</strong> (part-day absences only replace the lessons in those periods). Use <strong>Long-term cover</strong> to plan a range of school days in one click — Sundays and dated holidays are skipped and existing assignments stay.</p>
+        <p>In <strong>2. Class-wise</strong>, auto-fill or pick a substitute per row, <strong>cancel</strong> a lesson with a recorded reason, or <strong>move</strong> a lesson to another period (clashing moves warn and are refused). Merging two uncovered classes keeps them on one substitute.</p>
+        <p>In <strong>5. Publish</strong>, publish the day, then record each cover teacher's <strong>Confirmed</strong> or <strong>Declined</strong> reply offline — replies survive reloads and are invalidated automatically if the plan changes. <strong>4. Print memo</strong> prints a one-page A4 staff memo.</p>`,
+    },
+    {
+      id: "relation-testing",
+      title: "Test card rules before you generate",
+      keywords: ["test", "relations", "conflicting rules", "check rules", "contradiction"],
+      content: `
+        <h3>Test rules in isolation</h3>
+        <p>Checks whether one rule — or a combination of selected rules — can work alongside your current lessons, bell schedule, time-off blocks and locked cards, and names the exact lessons involved when rules contradict each other.</p>
+        <p><strong>Where:</strong> <em>Relations</em> in the sidebar (or editor bar). <strong>How:</strong> select one or more rows in <em>Card relationships</em>, then click <strong>Test</strong> (or <strong>Test all relations one by one</strong>, or right-click a row → <strong>Test</strong>).</p>`,
+    },
+    {
+      id: "advanced-controls",
+      title: "Advanced rule controls: Apply to, Time map, Options, Importance",
+      keywords: ["apply to", "time map", "importance", "strict", "scope", "options", "advanced relations"],
+      content: `
+        <h3>Shared controls for every rule</h3>
+        <p>Every card rule can state <strong>who it applies to</strong> (whole class, per teacher, per subject, per room, or subgroup), restrict itself to specific days and periods on a clickable <strong>Time map</strong> grid, offer <strong>Options</strong> such as targeting double periods, and carry one of five priority levels: <strong>Low, Normal, High, Strict, Optimize</strong>. Strict rules are treated as hard constraints by every solver.</p>
+        <p><strong>Where:</strong> <em>Relations → New</em> or <em>Edit</em> (Step 2 Scope, Step 3 Importance). <strong>How:</strong> pick in <em>Apply to</em>, click cells in <em>Time map A</em> to restrict days/periods, choose importance, save.</p>`,
+    },
+    {
+      id: "parallel-subgroups",
+      title: "Keep parallel subgroup lessons together",
+      keywords: ["parallel", "subgroups", "simultaneous", "concurrent", "split group", "n_18"],
+      content: `
+        <h3>Parallel subgroups</h3>
+        <p>Split-group lessons for the same class — for example Sanskrit and Urdu batches, or elective language streams — run at the <strong>exact same period</strong> in every solver (quick, Best and Cloud).</p>
+        <p><strong>Where:</strong> <em>Relations → New → Type → Parallel subgroups</em>. <strong>How:</strong> select the classes and the subjects that run concurrently, then <em>Next → Save</em>. Lessons moved in the editor keep their partners aligned too.</p>`,
+    },
+    {
+      id: "verification-advanced",
+      title: "Violated rules in the Verification panel",
+      keywords: ["verification", "violated", "show card", "conflicts", "broken rules"],
+      content: `
+        <h3>See broken rules where you fix them</h3>
+        <p>Violated advanced rules — such as too many periods of one subject on a single day — appear inside the <strong>Verification</strong> panel with <strong>Show card</strong> to jump straight to the problem lesson.</p>
+        <p><strong>Where:</strong> top bar <em>Test</em> / conflicts pill → <em>Verification</em>. <strong>How:</strong> filter by <em>Constraints</em>, or click <em>Show card</em> beside any flagged rule violation.</p>`,
+    },
+    {
+      id: "buildings-rooms",
+      title: "Buildings, shared rooms and capacity",
+      keywords: ["buildings", "shared room", "capacity", "one building", "transfer", "travel time", "concurrent"],
+      content: `
+        <h3>Buildings and shared rooms</h3>
+        <p>Assign classrooms to campus <strong>buildings</strong>, keep each class inside <strong>one building per day</strong>, and require <strong>transfer periods</strong> when a class switches buildings. A classroom can also be a <strong>shared room</strong> hosting several lessons at once, up to its student <strong>capacity</strong> and max concurrent lessons.</p>
+        <p><strong>Where:</strong> <em>Buildings</em> in the sidebar, <em>Rooms → Edit → Building / Shared room</em>, and <em>School settings → Solver hints</em> (Building transfer periods, Class in one building per day).</p>`,
+    },
+    {
+      id: "room-tiers",
+      title: "Room tiers (Optimal to Emergency) and Reserve space",
+      keywords: ["room tiers", "optimal", "emergency", "reserve space", "preferred room", "room preference"],
+      content: `
+        <h3>Room preference tiers</h3>
+        <p>Every lesson can rank its candidate rooms as <strong>Optimal, Normal, Bad or Emergency</strong>. The solver prefers higher tiers, flags Emergency assignments in Verification, and rules can cap Emergency use or require minimum Optimal periods per week. A <strong>Reserve space</strong> rule holds a room open for selected subjects.</p>
+        <p><strong>Where:</strong> <em>Lessons → Edit → Room preference tiers</em>, and <em>Relations → New</em> (room tier / reserve rules).</p>`,
+    },
+    {
+      id: "duties-supervision",
+      title: "Supervision duties for rooms",
+      keywords: ["supervision", "duties", "duty", "break duty", "hall duty", "needs supervision"],
+      content: `
+        <h3>Room supervision duties</h3>
+        <p>Classrooms marked <strong>Needs supervision</strong> (activity halls, lunch and recess rooms) get a duty teacher assigned for every break automatically when you generate and apply a timetable. Duties appear in the dedicated <strong>Supervision duties</strong> report and as an optional section on class printouts.</p>
+        <p><strong>Where:</strong> <em>Rooms → Edit → Needs supervision</em>, then <em>Reports → Supervision duties</em> (or the Supervision duties toggle on a class timetable print).</p>`,
+    },
+    {
+      id: "weeks-terms-holidays",
+      title: "Weeks, terms and holidays",
+      keywords: ["weeks", "terms", "holidays", "multi-week", "calendar", "holiday dates"],
+      content: `
+        <h3>Multi-week schedules, terms and holidays</h3>
+        <p>Define weekly patterns in <strong>Weeks</strong> and terms in <strong>Terms</strong> (enable <em>I want to create multi term or multi-week timetable</em> in School settings). Lessons can follow a week/term pattern, and any date marked as a <strong>holiday</strong> stays empty: every solver honours holiday dates when building.</p>
+        <p><strong>Where:</strong> sidebar <em>Weeks</em>, <em>Terms</em>, <em>Days / Holidays → New</em>.</p>`,
+    },
+    {
+      id: "electives",
+      title: "Electives: student CSV import, Option blocks, per-student timetables",
+      keywords: ["electives", "elective", "option blocks", "students csv", "student choices", "streams"],
+      content: `
+        <h3>Student choices and elective streams</h3>
+        <p>Import a CSV with <strong>id, name, class, subjects</strong> to load every student's elective choices, group subjects into non-clashing <strong>Option blocks</strong> (elective streams) automatically, and the generator will never double-book a student. Rows with unknown subjects keep that student's existing choices instead of wiping them.</p>
+        <p><strong>Where:</strong> <em>Files → Import students CSV…</em>, <em>Advanced → Option blocks</em> (Build blocks from choices → Save blocks), then <em>Reports → Timetable for each student</em> prints one page per student filtered to their chosen subjects plus whole-class lessons.</p>`,
+    },
+    {
+      id: "bulk-ops",
+      title: "Move many cards at once (bulk actions)",
+      keywords: ["bulk", "select many", "move cards", "swap days", "swap periods", "shift day", "lock many"],
+      content: `
+        <h3>Bulk card actions</h3>
+        <p>Select several cards on the grid (Shift-click or drag-select) and move them together: day/period steps, <strong>Swap days</strong>, <strong>Swap periods</strong>, <strong>Shift day</strong>, Lock/Unlock, Unplace or Delete. Locked cards, fixed lessons, holiday cells and occupied targets are skipped and reported; doubles always move as one block, and parallel-subgroup partners move together. The whole action is a single <strong>Undo</strong> step, and a no-change action adds no empty undo step.</p>
+        <p><strong>Where:</strong> editor grid selection bar (top toolbar Undo/Redo buttons name the action).</p>`,
+    },
+    {
+      id: "available-teachers",
+      title: "Available teachers export (.xlsx) and cover sheet",
+      keywords: ["available teachers", "cover sheet", "free teachers", "xlsx", "daily cover"],
+      content: `
+        <h3>Who is free right now?</h3>
+        <p>Downloads a spreadsheet of teachers free in each period (not teaching, not on duty, not time-off) with a matching teacher × day grid — straight from a fresh load, no other dialog needed first.</p>
+        <p><strong>Where:</strong> sidebar <em>Files → Available teachers (.xlsx)</em>, inside <em>Export…</em>, via <kbd>Ctrl/Cmd+K</kbd>, or as the printable <em>Reports → Available teachers per period</em> sheet.</p>`,
+    },
+    {
+      id: "version-history",
+      title: "Version history: compare snapshots side by side",
+      keywords: ["version history", "compare", "diff", "snapshots", "before after", "what changed"],
+      content: `
+        <h3>What changed between two versions?</h3>
+        <p>Automatic backups let you compare any two snapshots (or the current timetable): a plain-English summary, expandable per-section and per-lesson change lines, and side-by-side <strong>Before / After</strong> class or teacher grids. Double periods are drawn across both of their periods.</p>
+        <p><strong>Where:</strong> <em>Files → Version history → Compare</em>. <strong>How:</strong> pick a class or teacher, expand any change group to jump to the lesson.</p>`,
+    },
+    {
+      id: "advisor-contracts",
+      title: "Timetable Advisor and the Teacher contracts sidebar",
+      keywords: ["advisor", "contracts", "contract sidebar", "overloaded", "fix suggestions", "capacity"],
+      content: `
+        <h3>Advisor checks and live contract totals</h3>
+        <p>The <strong>Advisor</strong> scans your model before generation (overloaded teachers, unassigned lessons, contract breaches), shows plain-English <strong>Fix:</strong> guidance, and its <strong>Open →</strong> buttons jump straight to the screen that needs fixing. The <strong>Teacher contracts</strong> sidebar in <em>Lessons</em> updates every teacher's weekly total and capacity bar live as you edit; on a phone it tucks into a <strong>Contracts</strong> drawer toggle.</p>
+        <p><strong>Where:</strong> sidebar <em>Advisor</em>, and <em>Lessons</em> (right-hand panel).</p>`,
+    },
+    {
+      id: "no-gap-classes",
+      title: "Classes have no gaps (the default)",
+      keywords: ["no gaps", "gapless", "gaps", "compact days", "education block", "empty periods"],
+      content: `
+        <h3>Compact class days by default</h3>
+        <p>By default every class day is built as one compact block with no empty periods in the middle — imported schools and new schools start this way, including balanced subject spread across days (no invented hard subject caps).</p>
+        <p><strong>Where:</strong> <em>School settings → Solver hints → Classes have no gaps</em>. Untick it to allow discontinuous days; a class's own Manual block setting (Lessons → Constraints) still wins per class.</p>`,
     },
     {
       id: "import-export",
@@ -170,7 +298,7 @@ import "./verification.js";
     return s;
   }
 
-  function open() {
+  function open(topicId) {
     ensureStyles();
     const root = el("div", { class: "chrx-help-root",
       onclick: e => { if (e.target === root) root.remove(); } });
@@ -211,7 +339,12 @@ import "./verification.js";
     }
 
     render("");
-    showDetail(TOPICS[0]);
+    const preselect = topicId && TOPICS.find((t) => t.id === topicId);
+    showDetail(preselect || TOPICS[0]);
+    if (preselect) {
+      const item = [...listEl.children].find((n) => n.textContent === preselect.title);
+      if (item) item.scrollIntoView({ block: "nearest" });
+    }
 
     root.appendChild(panel);
     document.body.appendChild(root);
@@ -242,11 +375,12 @@ import "./verification.js";
 .chrx-help-detail kbd{background:#f1f5f9;border:1px solid #cbd5e1;padding:1px 5px;border-radius:4px;font-size:11px;font-family:Menlo,Monaco,monospace}
 .chrx-help-detail table{border-collapse:collapse;margin:8px 0}
 .chrx-help-detail table td{padding:4px 12px 4px 0;font-size:13px;color:#334155}
+@media (max-width:640px){.chrx-help-root{padding:8px}.chrx-help-body{grid-template-columns:1fr;grid-template-rows:auto 1fr}.chrx-help-list{border-right:0;border-bottom:1px solid #e2e8f0;max-height:34vh}.chrx-help-item{min-height:40px}}
     `;
     document.head.appendChild(s);
   }
 
-  window.addEventListener("app:help-center", () => open());
+  window.addEventListener("app:help-center", (e) => open(e.detail && e.detail.topic));
   window.addEventListener("app:documentation", () => open());
 
   global.HelpCenter = { open, TOPICS };

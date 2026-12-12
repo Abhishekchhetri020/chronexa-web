@@ -74,6 +74,7 @@ import "../../state.js";
     build() {
       return [
         { icon: "?", label: "How to build your first timetable", run: () => fire("app:open-help-guide") },
+        { icon: "H", label: "Help center (search)…", run: () => fire("app:help-center") },
         { icon: "K", label: "Keyboard shortcuts…", run: showShortcuts },
         { icon: "i", label: "About Chronexa…", run: showAbout },
         { sep: true },
