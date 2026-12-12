@@ -2,6 +2,7 @@
 import "../state.js";
 import "./dialog_shell.js";
 import { relationKey } from "../../solver/relation_enforcer.js";
+import { matchingParallelShapes, parallelRelation, subgroupDivision } from "../../solver/parallel_subgroups.js";
 import { openRelationTest } from "../solver_ui/test_dialog.js";
 
 /* Card-relationships dialog. window.EntityRelations.open()
@@ -62,6 +63,9 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
     { code:"n_13", label:"The selected subjects have to be at the same time in all selected classes.",
       category:"Multi-class",
       help:"Synchronise these subjects across all listed classes to the same period." },
+    { code:"n_18", label:"Parallel subgroups",
+      category:"Multi-class",
+      help:"Run lessons for separate subgroups of a class at the same time, occurrence by occurrence." },
 
     { code:"n_14", label:"This subject must be on the same period each day",
       category:"Position",
@@ -469,6 +473,7 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
       note: "",
       disabled: false,
       subjectids: [], subject2ids: [], classids: [],
+      lessonids: [],
       teacherids: [], classroomids: [],
       positions: undefined, positions2: undefined,
       param1: undefined, param2: undefined,
@@ -486,6 +491,7 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
       subjectids:  (ref.subjectids  || []).slice(),
       subject2ids: (ref.subject2ids || []).slice(),
       classids:    (ref.classids    || []).slice(),
+      lessonids:   (ref.lessonids   || []).slice(),
       teacherids:  (ref.teacherids  || []).slice(),
       classroomids:(ref.classroomids|| []).slice(),
       positions:   clonePositions(ref.positions),
@@ -515,6 +521,10 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
       classids:   draft.classids.slice(),
     };
     if (draft.note) out.note = draft.note;
+    if (draft.typ === "n_18") {
+      const lessons = new Map((window.APP.school.lessons || []).map(lesson => [lesson.id, lesson]));
+      return { ...out, ...parallelRelation(draft.classids[0], draft.lessonids.map(id => lessons.get(id)).filter(Boolean)) };
+    }
     if (draft.teacherids?.length)   out.teacherids   = draft.teacherids.slice();
     if (draft.classroomids?.length) out.classroomids = draft.classroomids.slice();
     if (NEEDS_SUBJECT2.has(draft.typ)) {
@@ -536,6 +546,82 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
     return out;
   }
 
+  function parallelScope(wrap, draft, rebuild) {
+    const school = window.APP.school;
+    const classId = draft.classids[0];
+    const groups = new Map((school.groups || []).map(group => [group.id, group]));
+    const byDivision = new Map();
+    for (const lesson of school.lessons || []) {
+      if (!lesson.classIds.includes(classId)) continue;
+      const membership = subgroupDivision(lesson, classId, groups);
+      if (!membership) continue;
+      const { division } = membership;
+      if (!byDivision.has(division)) byDivision.set(division, []);
+      byDivision.get(division).push({ lesson, ...membership });
+    }
+    const division = draft.division ?? [...byDivision].find(([, entries]) =>
+      entries.some(({ lesson }) => draft.lessonids.includes(lesson.id)))?.[0];
+    const select = (label, value, options, onChange) => {
+      const input = D.el("select", { "aria-label": label, onchange: e => onChange(e.target.value) },
+        D.el("option", { value: "" }, `Choose ${label.toLowerCase()}…`),
+        ...options.map(([id, name]) => D.el("option", { value: id }, name)));
+      input.value = value ?? "";
+      wrap.appendChild(D.buildField(label, input));
+    };
+    select("Class", classId, (school.classes || []).map(c => [c.id, c.name]), value => {
+      draft.classids = value ? [value] : [];
+      draft.division = undefined;
+      draft.lessonids = [];
+      rebuild();
+    });
+    if (!classId) return;
+    select("Division", division, [...byDivision].map(([tag, entries]) => {
+      const names = [...new Set(entries.flatMap(entry => [...entry.groupIds]))].map(id => groups.get(id).name);
+      return [tag, `Division ${tag} (${names.join(", ")})`];
+    }), value => {
+      draft.division = value === "" ? undefined : Number(value);
+      draft.lessonids = [];
+      rebuild();
+    });
+    if (division === undefined) return;
+    const entries = byDivision.get(division) || [];
+    const subjects = new Map((school.subjects || []).map(subject => [subject.id, subject.name]));
+    const teachers = new Map((school.teachers || []).map(teacher => [teacher.id, teacher.name]));
+    const groupsByLesson = new Map(entries.map(({ lesson, groupIds }) => [lesson.id, groupIds]));
+    wrap.appendChild(D.buildField("Lessons", multiPicker(entries.map(entry => entry.lesson), draft.lessonids, lesson => {
+      const names = [...groupsByLesson.get(lesson.id)].map(id => groups.get(id).name);
+      return [subjects.get(lesson.subjectId) || lesson.subjectId, names.join(" / "),
+        (lesson.teacherIds || []).map(id => teachers.get(id)).filter(Boolean).join(" / ")].filter(Boolean).join(" · ");
+    }, ids => { draft.lessonids = ids; }, 7, "Lessons")));
+  }
+
+  function validateScope(draft) {
+    let message;
+    if (draft.typ === "n_18") {
+      const school = window.APP.school;
+      const classId = draft.classids[0];
+      const lessons = (school.lessons || []).filter(lesson => draft.lessonids.includes(lesson.id));
+      const groups = new Map((school.groups || []).map(group => [group.id, group]));
+      const memberships = lessons.map(lesson => lesson.classIds.includes(classId) && subgroupDivision(lesson, classId, groups));
+      const used = memberships.flatMap(member => member ? [...member.groupIds] : []);
+      if (!classId || lessons.length < 2 || lessons.length !== draft.lessonids.length) {
+        message = "Pick a class, a division and at least two lessons.";
+      } else if (memberships.some(member => !member || member.division !== memberships[0]?.division) || new Set(used).size !== used.length) {
+        message = "Pick lessons for separate groups within one division.";
+      } else if (!matchingParallelShapes(lessons)) {
+        message = "Parallel lessons need the same number of occurrences and periods per card.";
+      }
+    } else if (!draft.subjectids.length) {
+      message = "Pick at least one subject.";
+    } else if (NEEDS_SUBJECT2.has(draft.typ) && !draft.subject2ids.length) {
+      message = "Pick at least one subject in 'Subject B'.";
+    } else if (!draft.classids.length) {
+      message = "Pick at least one class.";
+    }
+    if (message) alert(message);
+    return !message;
+  }
+
   // ---------- Scope panel (rebuildable when typ changes) ----------
   function buildScopePanel(draft) {
     const wrap = D.el("div");
@@ -545,6 +631,10 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
       const typInfo = TYP_BY_CODE[draft.typ];
       if (typInfo) {
         wrap.appendChild(D.el("p", { class:"chrx-ent-help" }, typInfo.help));
+      }
+      if (draft.typ === "n_18") {
+        parallelScope(wrap, draft, rebuild);
+        return;
       }
 
       // Subjects — always required.
@@ -746,18 +836,7 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
     }
 
     function validateStep() {
-      if (step === 2) {
-        if (!draft.subjectids.length) {
-          alert("Pick at least one subject."); return false;
-        }
-        if (NEEDS_SUBJECT2.has(draft.typ) && !draft.subject2ids.length) {
-          alert("Pick at least one subject in 'Subject B'."); return false;
-        }
-        if (!draft.classids.length) {
-          alert("Pick at least one class."); return false;
-        }
-      }
-      return true;
+      return step !== 2 || validateScope(draft);
     }
 
     function renderFoot() {
@@ -785,11 +864,7 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
   }
 
   function saveNew(draft) {
-    if (!draft.subjectids.length) { alert("Pick at least one subject."); return; }
-    if (NEEDS_SUBJECT2.has(draft.typ) && !draft.subject2ids.length) {
-      alert("Pick at least one subject in 'Subject B'."); return;
-    }
-    if (!draft.classids.length) { alert("Pick at least one class."); return; }
+    if (!validateScope(draft)) return;
     const all = ensureRelations();
     const payload = { id: D.uid("rel"), ...packPayload(draft) };
     window.APP.mutate("Add relation", (school) => {
@@ -826,11 +901,7 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
     const meta  = buildMetaPanel(draft);
 
     function save() {
-      if (!draft.subjectids.length) { alert("Pick at least one subject."); return false; }
-      if (NEEDS_SUBJECT2.has(draft.typ) && !draft.subject2ids.length) {
-        alert("Pick at least one subject in 'Subject B'."); return false;
-      }
-      if (!draft.classids.length) { alert("Pick at least one class."); return false; }
+      if (!validateScope(draft)) return false;
       const next = packPayload(draft);
       // typ is immutable in edit mode — guard against accidental change.
       next.typ = ref.typ;

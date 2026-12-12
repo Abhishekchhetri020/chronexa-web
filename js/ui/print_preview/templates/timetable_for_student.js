@@ -11,7 +11,7 @@ import "../../state.js";
   "use strict";
   const U = window.APP.printTemplateUtils;
   if (!U) { console.warn("[timetable_for_student] helpers missing"); return; }
-  const { el, page, header, footer, emptyPage, DAYS, cardAtFor, subjectLabel, teacherList } = U;
+  const { el, page, header, footer, emptyPage, DAYS, cardsAtFor, subjectLabel, teacherList } = U;
 
   function render(school /*, cards */) {
     if (!school || !school.classes || !school.classes.length) return [emptyPage("No classes")];
@@ -21,8 +21,8 @@ import "../../state.js";
 
     for (const c of school.classes) {
       const sections = (c.sections && c.sections.length) ? c.sections : [{ id: c.id, name: c.name }];
+      const list = U.timetableEntries(byClass[c.id], school._idx);
       for (const sec of sections) {
-        const list = byClass[c.id] || [];
         const p = page(false);
         p.appendChild(header(
           sec.name + " — Student timetable",
@@ -43,14 +43,15 @@ import "../../state.js";
           const tr = el("tr");
           tr.appendChild(el("th", { style: U.thCSS() }, DAYS[d]));
           for (const per of periods) {
-            const card = cardAtFor(list, d, per.index);
-            if (!card) {
+            const cards = cardsAtFor(list, d, per.index);
+            if (!cards.length) {
               tr.appendChild(el("td", { style: U.tdCSS() + ";color:#bbb;text-align:center" }, "—"));
             } else {
-              tr.appendChild(el("td", { style: U.tdCSS() },
+              tr.appendChild(el("td", { style: U.tdCSS() }, cards.flatMap(card => [
                 el("div", { style: "font-weight:600" }, subjectLabel(card)),
                 el("div", { style: "font-size:8.5px;color:#666" }, teacherList(card)),
-                el("div", { style: "font-size:8.5px;color:#888" }, card.classroom || "")));
+                el("div", { style: "font-size:8.5px;color:#888" }, card.classroom || ""),
+              ])));
             }
           }
           tbody.appendChild(tr);

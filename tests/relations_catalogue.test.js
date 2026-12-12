@@ -46,6 +46,13 @@ describe("relations catalogue — advanced aSc conditions", () => {
     expect(Array.isArray(window.EntityRelations.catalogue)).toBe(true);
   });
 
+  it("offers the hard parallel-subgroups relation", () => {
+    expect(window.EntityRelations.catalogue).toContainEqual(expect.objectContaining({
+      code: "n_18", label: "Parallel subgroups", category: "Multi-class",
+    }));
+    expect(window.RelationEnforcer.TYPS.n_18).toMatchObject({ hard: true, scope: "parallel" });
+  });
+
   it("contains every advanced type the solver enforces", () => {
     const codes = window.EntityRelations.catalogue.map((t) => t.code);
     for (const code of ADVANCED) expect(codes, code).toContain(code);

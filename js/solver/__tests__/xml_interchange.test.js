@@ -57,9 +57,14 @@ describe("aSc timetable round-trip", () => {
     const xml = readFileSync("docs/demo_sample-school.xml", "utf8");
     const first = parse(xml);
     const output = exportFile(first);
-    expect(root(output).isEqualNode(root(xml))).toBe(true);
-    expect(parse(output).cards).toHaveLength(951);
-    expect(model(parse(output))).toEqual(model(first));
+    const exported = root(output);
+    const relations = [...exported.children].find(node => node.localName === "relations");
+    expect(relations?.children).toHaveLength(first._meta.parallelSubgroups.created);
+    relations.remove();
+    expect(exported.isEqualNode(root(xml))).toBe(true);
+    const reopened = parse(output);
+    expect(reopened.cards).toHaveLength(951);
+    expect(model(reopened)).toEqual(model(first));
   });
 
   it("keeps availability, opaque tables, configuration and multi-day card data", () => {

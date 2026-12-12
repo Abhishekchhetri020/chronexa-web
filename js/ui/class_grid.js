@@ -2,6 +2,7 @@
 import "./state.js";
 import "./i18n.js";
 import "./grid_view.js";
+import { timetableEntry } from "../util/timetable_entry.js";
 
 /**
  * Step 3 — Class Grid. Rows = sections, cols = day×period.
@@ -48,7 +49,8 @@ window.ClassGrid = (function () {
         sublabel: classTeacherLabel(S, c.id),
       })),
       periods: S.bell.periods,
-      cellEntries: (rowId, day, period) => filterEntries(S._idx.cardsByClass[rowId], day, period),
+      cellEntries: (rowId, day, period) => filterEntries(S._idx.cardsByClass[rowId], day, period)
+        .map(card => timetableEntry(card, S._idx)),
       rowSearchText: (row) => `${row.label} ${row.sublabel || ""}`,
       cellSearchText: (e) => `${e.subject || ""} ${e.subjectAbbr || ""} ${Array.isArray(e.teachers) ? e.teachers.join(" ") : ""} ${e.classroom || ""}`,
       onCellClick: (entry, rowId) => Inspector.open(entry, { context: "class", rowId }),

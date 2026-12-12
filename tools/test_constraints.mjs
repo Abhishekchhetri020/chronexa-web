@@ -8,16 +8,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
-
-// [vite-esm] The 2026-07 Vite migration added ESM import/export lines to the
-// classic UI modules. Strip them so vm.runInThisContext keeps working; the
-// module BODIES are unchanged.
-const stripVite = (s) => s
-  .replace(/^import "[^"]+";$/gm, "")
-  .replace(/^export const [A-Za-z_$][\w$]* = window\.[A-Za-z_$][\w$]*;$/gm, "");
-
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname  = path.dirname(__filename);
@@ -47,11 +39,7 @@ globalThis.document = dom.window.document;
 globalThis.DOMParser = dom.window.DOMParser;
 globalThis.performance = { now: () => Date.now() };
 
-// parse_timetable_xml.js is a classic IIFE — load via vm into the global
-// context, then call window.parseTimetableXml.parseText().
-const { default: vm } = await import("node:vm");
-const parserSrc = fs.readFileSync(path.join(repoRoot, "js/xml/parse_timetable_xml.js"), "utf8");
-vm.runInThisContext(stripVite(parserSrc), { filename: "parse_timetable_xml.js" });
+await import(pathToFileURL(path.join(repoRoot, "js/xml/parse_timetable_xml.js")).href);
 const { parseText } = globalThis.window.parseTimetableXml;
 
 const { checkPlacement, FAIL, FAIL_NAME } =

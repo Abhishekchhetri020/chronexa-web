@@ -10,7 +10,7 @@ import "../../state.js";
   "use strict";
   const U = window.APP.printTemplateUtils;
   if (!U) return;
-  const { el, page, header, footer, emptyPage, DAYS, cardAtFor, subjectLabel } = U;
+  const { el, page, header, footer, emptyPage, DAYS, cardsAtFor, subjectLabel } = U;
 
   function render(school /*, cards */) {
     if (!school || !school.teachers || !school.teachers.length) return [emptyPage("No teachers")];
@@ -19,7 +19,7 @@ import "../../state.js";
     const pages = [];
 
     for (const t of school.teachers) {
-      const list = byTeacher[t.id] || [];
+      const list = U.timetableEntries(byTeacher[t.id], school._idx);
       const p = page(false);
       p.appendChild(header(t.name + " — teacher-wise with table",
         (U.schoolTitle ? U.schoolTitle(school) : "") + (t.abbr ? "  (" + t.abbr + ")" : "")));
@@ -36,11 +36,12 @@ import "../../state.js";
         const tr = el("tr");
         tr.appendChild(el("th", { style: U.thCSS() }, DAYS[d]));
         for (const per of periods) {
-          const card = cardAtFor(list, d, per.index);
-          if (card) tr.appendChild(el("td", { style: U.tdCSS() },
+          const cards = cardsAtFor(list, d, per.index);
+          if (cards.length) tr.appendChild(el("td", { style: U.tdCSS() }, cards.flatMap(card => [
             el("div", { style: "font-weight:600" }, subjectLabel(card)),
             el("div", { style: "font-size:8.5px;color:#666" }, (card.classes || []).join(",")),
-            el("div", { style: "font-size:8.5px;color:#888" }, card.classroom || "")));
+            el("div", { style: "font-size:8.5px;color:#888" }, card.classroom || ""),
+          ])));
           else tr.appendChild(el("td", { style: U.tdCSS() + ";color:#bbb;text-align:center" }, "—"));
         }
         body.appendChild(tr);

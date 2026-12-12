@@ -59,6 +59,7 @@ import { popcount32 } from "./bitmask.js";
 import { conditionalPeriods, timeOffMasks, unavailableInBlock } from "./time_off.js";
 import { createLearningForSchool, SolverLearning } from "./solver_learning.js";
 import { orderedSubjects, positionStartMask, relationLessonMatcher } from "./relation_enforcer.js";
+import { crossesParallelBreak, parallelBreakBoundaries, parallelMembers, validParallelShape } from "./parallel_subgroups.js";
 
 
 export const VERSION = "js-csp-1.0.0";
@@ -494,12 +495,9 @@ function buildModel(school, { relationTest = false } = {}) {
       if (ix == null) throw new Error(`Unknown classId in lesson ${l.id}: ${cid}`);
       lessonClassFlat.push(ix);
       // Build a packed (divIdx << 16 | mask) value per (lesson, class) entry.
-      // - All matching groupIds for this class should share one divisionTag
-      //   (a class can be split by multiple divisions, but a single lesson
-      //   addresses ONE of them). The first matching group wins on the
-      //   division choice; same-class groups in other divisions are skipped.
-      // - If any group is "entireClass" OR no group matches → whole-class
-      //   sentinel (divIdx = 0xFFFF), which conflicts with anything.
+      // Disjointness can only be guaranteed within one division. A lesson
+      // spanning several divisions, the entire class or no known groups
+      // uses the whole-class sentinel and conflicts with any other group.
       let chosenDiv = -1;
       let mask = 0;
       let sawEntire = false;
@@ -509,7 +507,7 @@ function buildModel(school, { relationTest = false } = {}) {
         if (!bb || bb.classIdx !== ix) continue;
         if (bb.isEntire) { sawEntire = true; break; }
         if (chosenDiv === -1) chosenDiv = bb.divIdx;
-        else if (bb.divIdx !== chosenDiv) continue; // ignore cross-division
+        else if (bb.divIdx !== chosenDiv) { sawEntire = true; break; }
         mask = (mask | (1 << bb.bit)) >>> 0;
       }
       let packed;
@@ -1221,6 +1219,9 @@ function buildModel(school, { relationTest = false } = {}) {
   const lessonMustFollowBefore = new Array(lessonCount); // n_6: must be at p AND a partner at p+1
   const lessonMustFollowAfter  = new Array(lessonCount); // n_6: must be at p AND a partner at p-1
   const lessonSimultaneous = new Array(lessonCount); // n_12 / n_13
+  const lessonParallel = new Array(lessonCount); // n_18, paired by occurrence
+  const parallelBreaks = parallelBreakBoundaries(school);
+  const parallelMember = new Uint8Array(lessonCount);
   const lessonN7Partners = new Array(lessonCount);
   for (let i = 0; i < lessonCount; i++) lessonN7Partners[i] = null;
   const lessonN2Partners = new Array(lessonCount);
@@ -1269,8 +1270,39 @@ function buildModel(school, { relationTest = false } = {}) {
     }
   }
   const rels = Array.isArray(school.relations) ? school.relations : [];
+  const sourceLessons = new Map(school.lessons.map(lesson => [lesson.id, lesson]));
+  const occurrenceIndices = new Map();
+  for (let i = 0; i < lessonCount; i++) {
+    const id = expanded[i].srcId;
+    if (!occurrenceIndices.has(id)) occurrenceIndices.set(id, []);
+    occurrenceIndices.get(id).push(i);
+  }
   for (const rel of rels) {
     if (!rel || rel.disabled) continue;
+    if (rel.typ === "n_18") {
+      const members = parallelMembers(rel, sourceLessons);
+      const shape = validParallelShape(rel, members);
+      const occurrences = members.map(lesson => occurrenceIndices.get(lesson.id));
+      if (shape && occurrences.every(indices => indices.length === shape.count)) {
+        for (const indices of occurrences) for (const i of indices) parallelMember[i] = 1;
+        for (let k = 0; k < shape.count; k++) {
+          const partners = occurrences.map(indices => indices[k]);
+          for (const a of partners) for (const b of partners) {
+            if (a !== b && (lessonSliceMask[a] & lessonSliceMask[b])) (lessonParallel[a] ||= new Set()).add(b);
+          }
+        }
+      } else {
+        if (relationTest === false) console.warn("Parallel subgroups require equal occurrence counts and spans:", rel.lessonids);
+        for (let a = 0; a < occurrences.length; a++) for (let b = a + 1; b < occurrences.length; b++) {
+          for (const i of occurrences[a]) for (const j of occurrences[b]) {
+            if (!(lessonSliceMask[i] & lessonSliceMask[j])) continue;
+            (lessonSimultaneous[i] ||= new Set()).add(j);
+            (lessonSimultaneous[j] ||= new Set()).add(i);
+          }
+        }
+      }
+      continue;
+    }
     const matched = gatherMatched(rel);
     if (matched.length < (rel.typ === "n_16" ? 1 : 2)) continue;
     switch (rel.typ) {
@@ -1482,7 +1514,7 @@ function buildModel(school, { relationTest = false } = {}) {
     const partnerArrays = [
       lessonN1Partners, lessonN0Partners, lessonSamedayPart,
       lessonMustFollowAny, lessonMustFollowBefore, lessonMustFollowAfter,
-      lessonSimultaneous, lessonN7Partners, lessonN2Partners,
+      lessonSimultaneous, lessonParallel, lessonN7Partners, lessonN2Partners,
       lessonOrderedBefore, lessonOrderedAfter,
     ];
     for (let i = 0; i < lessonCount; i++) {
@@ -1646,6 +1678,8 @@ function buildModel(school, { relationTest = false } = {}) {
     lessonOrderedBefore,
     lessonOrderedAfter,
     lessonSimultaneous,
+    lessonParallel,
+    parallelBreaks, parallelMember,
     lessonN7Partners,
     lessonN2Partners,
     breakPeriods,
@@ -2068,6 +2102,14 @@ export function nonTeacherTimeOffFailure(model, lessonIdx, roomIdx, day, period,
 }
 
 function canPlace(model, state, lessonIdx, slot, roomIdx) {
+  if (model.parallelBreaks.length && model.parallelMember[lessonIdx] &&
+      crossesParallelBreak(model.parallelBreaks, model.slotPeriod[slot] + 1, model.lessonSpan[lessonIdx])) return FAIL.LAB_DOUBLE_OOB;
+  const parallel = model.lessonParallel[lessonIdx];
+  if (parallel) {
+    for (const partner of parallel) {
+      if (state.lessonAssigned[partner] && state.lessonAssignedSlot[partner] !== slot) return FAIL.RELATION_SIMULTANEOUS;
+    }
+  }
   if (model.hasNonTeacherTimeOff) {
     const period = model.slotPeriod[slot];
     const span = model.lessonSpan[lessonIdx];
@@ -4702,6 +4744,33 @@ function fillFeasibleCandidates(model, state, lessonIdx, out) {
   return k;
 }
 
+function prioritizeParallelSlots(model, state, lessonIdx, candidates, count) {
+  const partners = model.lessonParallel[lessonIdx];
+  if (!partners || count < 2) return;
+  const support = new Int32Array(model.totalSlots);
+  const seen = new Set([lessonIdx]);
+  const pending = [...partners];
+  for (const partner of pending) {
+    if (seen.has(partner)) continue;
+    seen.add(partner);
+    if (state.lessonAssigned[partner]) continue;
+    // Follow the shared lesson into the other classes for search ordering.
+    // Only direct partners are mandatory when a result is partial.
+    for (const next of model.lessonParallel[partner]) if (!seen.has(next)) pending.push(next);
+    const slots = new Set();
+    const start = model.lessonCandidateStart[partner];
+    const end = start + model.lessonCandidateCount[partner];
+    for (let i = start; i < end; i++) {
+      const slot = model.candidateSlot[i];
+      if (slots.has(slot) || canPlace(model, state, partner, slot, model.candidateRoom[i]) !== null) continue;
+      slots.add(slot);
+      support[slot]++;
+    }
+  }
+  // Keep all candidates, including those where a partner has no place.
+  candidates.subarray(0, count).sort((a, b) => support[model.candidateSlot[b]] - support[model.candidateSlot[a]]);
+}
+
 // The generator may skip a card, restart, or return a partial timetable.
 // For a relationship test, share its model and placement checks, but exhaust
 // every branch (or return null when the candidate-check budget runs out).
@@ -5124,6 +5193,7 @@ function backtrack(model, state, unassigned, unassignedCount, ctx) {
   } else {
     var iterStep = deterministicStep(mix32tie(ctx.branchSeed, selected << 1, ctx.depth), feasibleCount);
   }
+  prioritizeParallelSlots(model, state, selected, candidates, feasibleCount);
   const reducedCount = removeFromUnassigned(unassigned, unassignedCount, selected);
 
   for (let offset = 0; offset < feasibleCount; offset++) {

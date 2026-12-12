@@ -69,9 +69,8 @@ test.describe("Lane L4 Data Presentation E2E", () => {
     const panel = page.locator(".chrx-cst-panel");
     await expect(panel).toBeVisible();
 
-    // Summary count should show 89 (not 851)
     const countEl = panel.locator(".chrx-cst-count");
-    await expect(countEl).toHaveText(/89 of 89/);
+    await expect(countEl).toHaveText(/95 of 95/);
 
     // Verify no row contains raw week definition hex
     const listText = await panel.locator(".chrx-cst-list").innerText();

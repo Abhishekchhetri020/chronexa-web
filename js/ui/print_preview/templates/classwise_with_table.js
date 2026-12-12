@@ -11,7 +11,13 @@ import "../../state.js";
   "use strict";
   const U = window.APP.printTemplateUtils;
   if (!U) return;
-  const { el, page, header, footer, emptyPage, DAYS, cardAtFor, subjectLabel, teacherList } = U;
+  const { el, page, header, footer, emptyPage, DAYS, cardsAtFor, subjectLabel } = U;
+
+  function periodCell(list, day, period) {
+    const cards = cardsAtFor(list, day, period);
+    if (!cards.length) return el("td", { style: U.tdCSS() + ";color:#bbb;text-align:center" }, "—");
+    return el("td", { style: U.tdCSS() }, cards.map(card => el("div", null, subjectLabel(card))));
+  }
 
   function render(school /*, cards */) {
     if (!school || !school.classes || !school.classes.length) return [emptyPage("No classes")];
@@ -20,7 +26,7 @@ import "../../state.js";
     const pages = [];
 
     for (const c of school.classes) {
-      const list = byClass[c.id] || [];
+      const list = U.timetableEntries(byClass[c.id], school._idx);
       const p = page(false);
       p.appendChild(header(c.name + " — class-wise with table", (U.schoolTitle ? U.schoolTitle(school) : "")));
 
@@ -42,9 +48,7 @@ import "../../state.js";
           const tr = el("tr");
           tr.appendChild(el("th", { style: U.thCSS() }, "P" + per.index));
           for (let d = 0; d < DAYS.length; d++) {
-            const card = cardAtFor(list, d, per.index);
-            tr.appendChild(el("td", { style: U.tdCSS() + (card ? "" : ";color:#bbb;text-align:center") },
-              card ? subjectLabel(card) : "—"));
+            tr.appendChild(periodCell(list, d, per.index));
           }
           body.appendChild(tr);
         }
@@ -53,9 +57,7 @@ import "../../state.js";
           const tr = el("tr");
           tr.appendChild(el("th", { style: U.thCSS() }, DAYS[d]));
           for (const per of periods) {
-            const card = cardAtFor(list, d, per.index);
-            tr.appendChild(el("td", { style: U.tdCSS() + (card ? "" : ";color:#bbb;text-align:center") },
-              card ? subjectLabel(card) : "—"));
+            tr.appendChild(periodCell(list, d, per.index));
           }
           body.appendChild(tr);
         }
