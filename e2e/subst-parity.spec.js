@@ -52,9 +52,23 @@ test("planner dropdowns are readable in dark mode", async ({ page }) => {
   await loadDemoSchool(page);
   await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
   await openPlanner(page);
+  // Dropdowns are per absent teacher now (Reason + From/To per chip row):
+  // add one absent teacher so the selects exist, then contrast-check all.
+  const teacherName = await page.evaluate(() => {
+    const school = window.APP.school;
+    const card = (school.cards || []).find((c) => c.day === 0);
+    const lesson = card && school._idx?.lessonById?.[String(card.lessonId).replace(/#\d+$/, "")];
+    const tid = lesson?.teacherIds?.[0];
+    return tid ? (school._idx?.teacherById?.[tid]?.name || "").trim() : "";
+  });
+  if (teacherName) {
+    const search = page.getByRole("searchbox", { name: "Search absent teachers" });
+    await search.fill(teacherName);
+    await page.locator(".chrx-sub-opt").filter({ hasText: teacherName }).first().click();
+  }
   const selects = page.locator(`${DIALOG} select`);
   const n = await selects.count();
-  expect(n).toBeGreaterThan(0);
+  expect(n).toBeGreaterThanOrEqual(3);
   for (let i = 0; i < n; i++) {
     const { bg, fg } = await selects.nth(i).evaluate((s) => {
       const cs = getComputedStyle(s);
