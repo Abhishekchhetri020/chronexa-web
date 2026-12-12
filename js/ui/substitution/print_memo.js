@@ -57,10 +57,10 @@ import "./teacherwise_output.js";
 
     // Toolbar
     host.appendChild(el("div", { class: "chrx-sub-print-toolbar" },
+      exportCover,
       el("button", { class: "chrx-sub-btn chrx-sub-btn--primary",
         onclick: () => window.print(),
       }, "Print memo"),
-      exportCover,
       el("span", { class: "chrx-sub-hint" },
         "Opens your browser's print dialog. Save as PDF or send to printer."),
     ));

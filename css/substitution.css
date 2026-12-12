@@ -280,6 +280,7 @@
 
 /* ---------------- print memo ---------------- */
 .chrx-sub-print-toolbar {
+  flex-wrap: wrap;
   display: flex; gap: 12px; align-items: center;
   margin-bottom: 14px;
 }
