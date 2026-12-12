@@ -3,7 +3,19 @@ import "../state.js";
 import "../../xml/parse_timetable_xml.js";
 import "../ribbon/topbar.js";
 
-export function showParallelImportSummary(school, status) {
+export function showTimetableImportSummary(school, status) {
+  const warnings = school._meta?.warnings || [];
+  for (const warning of warnings) {
+    if (status) {
+      const line = document.createElement("div");
+      line.textContent = warning;
+      status.append(line);
+    }
+  }
+  if (warnings.length && !status) {
+    const more = warnings.length > 1 ? ` (${warnings.length} lessons affected)` : "";
+    window._chrxNotify?.(warnings[0] + more, "warn");
+  }
   const report = school._meta?.parallelSubgroups;
   if (!report) return;
   const summary = `${report.created} parallel-subgroup ${report.created === 1 ? "set" : "sets"} created`;
@@ -69,7 +81,7 @@ export function showParallelImportSummary(school, status) {
     window.dispatchEvent(new CustomEvent("app:school-loaded", { detail: { school } }));
     const c = school._meta?.counts || {};
     notify(`Loaded · ${c.classes || 0} classes · ${c.teachers || 0} teachers · ${c.lessons || 0} lessons`);
-    showParallelImportSummary(school);
+    showTimetableImportSummary(school);
   }
 
   async function importTimetableXml() {

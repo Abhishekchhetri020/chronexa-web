@@ -853,12 +853,12 @@ def _match_card_spans(spans, cards):
 
 
 def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
-                    progress_fn=None, cancel_check=None, soft=True, gaps=False):
+                    progress_fn=None, cancel_check=None, soft=True, gaps=False, progress_total_fn=None):
     from collections import Counter
     from itertools import product
     from time import monotonic
 
-    options = (num_workers, seed, progress_fn, cancel_check, soft, gaps)
+    options = (num_workers, seed, progress_fn, cancel_check, soft, gaps, progress_total_fn)
     lessons = school.get("lessons") or []
     if not any(l.get("cardPatterns") for l in lessons):
         return _solve_fixed_patterns(school, time_limit_sec, *options)
@@ -872,9 +872,13 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
         }
 
     locks = defaultdict(Counter)
+    lock_starts = Counter()
     for card in school.get("cards") or []:
         if card.get("locked") and card.get("day") is not None and card.get("period") is not None:
-            locks[re.sub(r"#\d+$", "", str(card["lessonId"]))][card.get("span") or 1] += 1
+            lid = re.sub(r"#\d+$", "", str(card["lessonId"]))
+            span = card.get("span") or 1
+            locks[lid][span] += 1
+            lock_starts[(lid, card["day"], card["period"], span)] += 1
     indexes, choices = [], []
     for i, lesson in enumerate(lessons):
         if not lesson.get("cardPatterns"):
@@ -917,7 +921,10 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
         result = _solve_fixed_patterns({**school, "lessons": branch_lessons}, budget, *options,
                                        share_budget=count > 1)
         stats = result["stats"]
-        score = (stats["unplaced"] == 0 and stats["hardConflicts"] == 0,
+        assigned_starts = Counter((c["lessonId"], c["day"], c["period"], c["span"])
+                                  for c in result["assignment"] if "span" in c)
+        score = (sum((assigned_starts & lock_starts).values()),
+                  stats["unplaced"] == 0 and stats["hardConflicts"] == 0,
                  sum(c.get("span", 1) for c in result["assignment"]),
                  -stats["hardConflicts"], stats["softScore"])
         if best_score is None or score > best_score:
@@ -930,7 +937,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
 
 
 def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
-                          progress_fn, cancel_check, soft, gaps, share_budget=False):
+                          progress_fn, cancel_check, soft, gaps, progress_total_fn, share_budget=False):
     started = time.monotonic()
     # daysPerWeek is optional in the payload; a missing key used to raise
     # KeyError and surface as a 500 / job error. Fall back to the explicit days
@@ -1043,6 +1050,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
             locked_list = _match_card_spans(spans, locked_list)
         for k, length in enumerate(spans):
             is_locked = False
+            preserve_card = False
             fixed_room = None
             fday = fixed_day if not explicit_span or k == 0 else None
             fper = fixed_period if not explicit_span or k == 0 else None
@@ -1050,14 +1058,16 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                 fday = locked_list[k]["day"]
                 fper = locked_list[k]["period"]
                 is_locked = True
+                preserve_card = bool(locked_list[k].get("_mppHardLock"))
                 if locked_list[k].get("classroomId"):
                     fixed_room = locked_list[k]["classroomId"]
             cards.append({
                 "lesson_id": L["id"], "subject": subject, "length": length,
                 "explicit_span": explicit_span,
                 "teachers": teachers, "classes": classes, "cls_occ": cls_occ,
-                "rooms": rooms, "fixed_day": fday, "fixed_period": fper,
-                "is_locked": is_locked, "fixed_room": fixed_room,
+                "rooms": [fixed_room] if (explicit_span or preserve_card) and fixed_room and not rooms else rooms,
+                "fixed_day": fday, "fixed_period": fper,
+                "is_locked": is_locked, "fixed_room": fixed_room, "preserve_card": preserve_card,
                 "allowed_days": allowed_days_for(L),
                 "slices": _slices_for(L),
             })
@@ -1237,6 +1247,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
     # assign[ci][start] bool ; placed[ci] ; yroom[(ci,start,room)]
     assign = {}
     placed = []
+    pattern_locks = []
     yroom = {}
     for ci, card in enumerate(cards):
         vs = valid_starts(card)
@@ -1246,7 +1257,8 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                 rs = []
                 for r in card["rooms"]:
                     v = m.NewBoolVar(f"y_{ci}_{slot_index[s]}_{r}")
-                    if any(time_off_state("classrooms", r, d, p) == 2 for d, p in cover(card, s)):
+                    if (((card["explicit_span"] or card["preserve_card"]) and card["fixed_room"] and r != card["fixed_room"])
+                            or any(time_off_state("classrooms", r, d, p) == 2 for d, p in cover(card, s))):
                         m.Add(v == 0)
                     yroom[(ci, s, r)] = v
                     rs.append(v)
@@ -1259,8 +1271,10 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
         assign[ci] = avars
         pl = m.NewBoolVar(f"p_{ci}")
         m.Add(sum(avars.values()) == pl)
-        if card["explicit_span"] and card["is_locked"]:
+        if card["preserve_card"]:
             m.Add(pl == 1)
+        elif card["explicit_span"] and card["is_locked"]:
+            pattern_locks.append(pl)
         placed.append(pl)
 
     # ---- occupancy maps over occupied (period) slots ---------------------
@@ -1451,6 +1465,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
 
     under_vars = []
     over_vars = []
+    spread_upper_bound = 0
     for (c, subj, d), vs in csd.items():
         stated = _stated_daily_cap(c, subj)
         if stated is not None:
@@ -1462,11 +1477,13 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                 over = m.NewIntVar(0, len(vs) - hard, f"over_{c}_{subj}_{d}")
                 m.Add(sum(vs) - over <= hard)
                 over_vars.append(over)
+                spread_upper_bound += len(vs) - hard
         ideal_min = min_cs.get((c, subj), 0)
         if ideal_min > 0:
             under = m.NewIntVar(0, ideal_min, f"under_{c}_{subj}_{d}")
             m.Add(sum(vs) + under >= ideal_min)
             under_vars.append(under)
+            spread_upper_bound += ideal_min
 
     # ---- symmetry breaking + warm-start hint -----------------------------
     lesson_cards = defaultdict(list)
@@ -3257,7 +3274,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                 continue
             s = (sc_card["day"], sc_card["period"])
             if s in assign[ci]:
-                if sc_card.get("locked") or cards[ci].get("is_locked"):
+                if not cards[ci]["explicit_span"] and (sc_card.get("locked") or cards[ci].get("is_locked")):
                     m.Add(assign[ci][s] == 1)
                     rm = sc_card.get("classroomId") or cards[ci].get("fixed_room")
                     if rm and (ci, s, rm) in yroom:
@@ -3267,7 +3284,12 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                     rm = sc_card.get("classroomId")
                     if rm and (ci, s, rm) in yroom:
                         m.AddHint(yroom[(ci, s, rm)], 1)
-        for ci, c in zip(cis, draft.get(lid, [])):
+        draft_rows = draft.get(lid, [])
+        draft_starts = (_match_card_spans([cards[ci]["length"] for ci in cis], draft_rows)
+                        if cards[cis[0]]["explicit_span"] else draft_rows)
+        for ci, c in zip(cis, draft_starts):
+            if c is None:
+                continue
             s = (c["day"], c["period"])
             if s not in assign[ci]:
                 continue
@@ -3653,6 +3675,8 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                 soft_terms.append((W_BAL, over))
 
     total_cards = len(cards)
+    if progress_total_fn is not None:
+        progress_total_fn(total_cards)
     quality_terms = soft_terms                 # spread + back-to-back + balance
     do_quality = bool(quality_terms) and soft
     elapsed = 0.0
@@ -3718,12 +3742,21 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
     # the deterministic GroupD education-block expectation, whose polish
     # terms do not by themselves enforce gaplessness.)
     p1_terms = [100 * p for p in placed] + [-1 * u for u in under_vars] + [-1 * o for o in over_vars]
+    # Prefer every feasible pattern lock without making a conflicting set
+    # of locks a hard requirement for the whole school.
+    lock_weight = 100 * total_cards + spread_upper_bound + 1
+    p1_terms.extend(lock_weight * lock for lock in pattern_locks)
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         m.Maximize(sum(p1_terms))
         solver = _new_solver(remaining_time() * (0.6 if do_quality else 1.0))
         status = solver.Solve(m, _cb(None))
         elapsed += solver.WallTime()
     pstar = sum(int(solver.Value(p)) for p in placed) if status in (cp_model.OPTIMAL, cp_model.FEASIBLE) else 0
+
+    if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        for lock in pattern_locks:
+            if solver.Value(lock):
+                m.Add(lock == 1)
 
     # PHASE 1b — placement was not proven maximal (FEASIBLE): climb further
     # from a hinted, floored restart before locking quality.
@@ -3744,6 +3777,9 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
     if do_quality and pstar > 0 and remaining_time() > 5 and not cancelled():
         _hint_from(solver)
         m.Add(sum(placed) >= pstar)
+        for lock in pattern_locks:
+            if solver.Value(lock):
+                m.Add(lock == 1)
         m.Minimize(sum(w * sv for (w, sv) in quality_terms))
         solver2 = _new_solver(remaining_time() * 0.6)
         st2 = solver2.Solve(m, _cb(pstar))

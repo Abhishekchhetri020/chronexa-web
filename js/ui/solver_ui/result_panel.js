@@ -550,11 +550,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     if (!existing.length) return false;
     if (!assignment.length) return true;
     // A 100%-placed run with 0 unplaced lessons is never destructive.
-    const expected = global.SolverUI && global.SolverUI.expectedCardCount
-      ? global.SolverUI.expectedCardCount(state.school)
-      : 0;
-    const unplaced = (state.result.stats && state.result.stats.unplaced) || 0;
-    if (unplaced === 0 && expected > 0 && assignment.length >= expected) return false;
+    if (state.result.stats?.unplaced === 0 && state.result.stats.placed > 0) return false;
     const haveSlots = coveredLessonSlots(state.school, existing);
     const newSlots  = coveredLessonSlots(state.school, mergePreservedCards(state.school, assignmentToCards(assignment)));
     return newSlots < haveSlots;
