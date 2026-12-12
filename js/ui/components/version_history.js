@@ -632,7 +632,9 @@ function ensureStyles() {
 .chrx-vh-entity{margin:6px 0;font-size:13px}
 .chrx-vh-entity summary{cursor:pointer;font-weight:600}
 .chrx-vh-grids{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px}
-.chrx-vh-gridwrap{flex:1 1 320px;min-width:280px}
+.chrx-vh-gridwrap{flex:1 1 320px;min-width:0;overflow-x:auto}
+.chrx-vh-grid{table-layout:fixed}
+.chrx-vh-grid td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chrx-vh-gridwrap h4{margin:4px 0;font-size:13px}
 .chrx-vh-grid{border-collapse:collapse;font-size:12px;width:100%}
 .chrx-vh-grid th,.chrx-vh-grid td{border:1px solid var(--chrx-line,#cbd5e1);padding:3px 6px;text-align:left;min-width:44px}

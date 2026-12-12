@@ -20,6 +20,7 @@ import "../io/export_png.js";
 
   const FORMATS = [
     { id: "excel", label: "Excel Workbook (.xlsx)", icon: "chart", desc: "Multi-sheet workbook with class, teacher and room schedules." },
+    { id: "available-teachers", label: "Available teachers (.xlsx)", icon: "chart", desc: "Daily cover sheet: teachers free in each period (not teaching, not on duty, not off)." },
     { id: "csv",   label: "CSV Spreadsheet (.csv)", icon: "table", desc: "Structured timetable grid and detailed lesson records." },
     { id: "ics",   label: "iCalendar (.ics)",        icon: "calendar", desc: "Subscribable calendar feed recurring weekly for an academic year." },
     { id: "html",  label: "Standalone Web Page (.html)", icon: "globe", desc: "Standalone web page you can open offline or share with staff." },
@@ -266,6 +267,11 @@ import "../io/export_png.js";
         case "excel":
           if (liveApp.ensureXlsx) await liveApp.ensureXlsx().catch(() => {});
           if (liveApp.io?.exportTimetable) liveApp.io.exportTimetable(scopeObj);
+          break;
+        case "available-teachers":
+          if (liveApp.ensureXlsx) await liveApp.ensureXlsx().catch(() => {});
+          if (liveApp.io?.exportAvailable) liveApp.io.exportAvailable({});
+          else window.dispatchEvent(new CustomEvent("app:export-excel", { detail: { kind: "available" } }));
           break;
         case "csv":
           if (liveApp.io?.exportCsv) liveApp.io.exportCsv(scopeObj);

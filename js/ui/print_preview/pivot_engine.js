@@ -1004,9 +1004,38 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
     }));
   }
 
+  // Students a lesson applies to (gap #16 print fix): explicit lesson
+  // studentIds win; else enrollments in the lesson's subject matched by
+  // class; whole-class lessons (no enrollments for the subject) apply to
+  // every student of the class. Without this the per-student preset matched
+  // nothing and printed blank grids.
+  function studentIdsForLesson(school, lesson, cache) {
+    if (Array.isArray(lesson.studentIds) && lesson.studentIds.length) return lesson.studentIds;
+    if (cache.has(lesson.id)) return cache.get(lesson.id);
+    const enrolledSubjects = new Set((school.studentSubjects || []).map(e => e && e.subjectId));
+    const out = new Set();
+    for (const e of school.studentSubjects || []) {
+      if (!e || e.subjectId !== lesson.subjectId || e.studentId == null) continue;
+      const stu = (school.students || []).find(s => s.id === e.studentId);
+      if (!stu) continue;
+      const lcs = lesson.classIds || [];
+      if (stu.classId != null && lcs.length && !lcs.includes(stu.classId)) continue;
+      out.add(stu.id);
+    }
+    if (!out.size && !enrolledSubjects.has(lesson.subjectId)) {
+      for (const stu of school.students || []) {
+        if ((lesson.classIds || []).includes(stu.classId)) out.add(stu.id);
+      }
+    }
+    const ids = [...out];
+    cache.set(lesson.id, ids);
+    return ids;
+  }
+
   function joinCardsWithLessons(school) {
     const lessons = school.lessons || [];
     const lessonById = new Map(lessons.map(l => [l.id, l]));
+    const studentCache = new Map();
     const lessonCards = (school.cards || []).map(card => {
       const l = lessonById.get(card.lessonId);
       if (!l) return card;
@@ -1023,7 +1052,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
         groupIds:   l.groupIds   || [],
         roomId:     cardRoom || l.preferredRoomId || (Array.isArray(l.roomIds) && l.roomIds[0]) || null,
         roomIds:    l.roomIds || [],
-        studentIds: l.studentIds || [],
+        studentIds: studentIdsForLesson(school, l, studentCache),
       };
     });
     // Phase 6 — append floor-duty cards so they pivot like real lessons
