@@ -70,6 +70,365 @@ def _cap_early(v):
     return n if n > 0 else None
 
 
+def _compile_time_map(pos, days, ppd):
+    """Port of relation_enforcer.compileTimeMap: per-day period bitmasks."""
+    full = (1 << min(ppd, 31)) - 1 if ppd < 31 else 0x7FFFFFFF
+    out = [full] * max(1, days)
+    if pos is None or pos == "":
+        return out
+    if isinstance(pos, dict):
+        try:
+            lo, hi = int(pos.get("from")), int(pos.get("to"))
+        except (TypeError, ValueError):
+            return out
+        mask = 0
+        for p in range(max(1, lo), min(ppd, hi) + 1):
+            mask |= 1 << (p - 1)
+        return [mask] * max(1, days)
+    if isinstance(pos, str):
+        s = pos.strip()
+        if not s or any(c not in "01" for c in s):
+            return out
+        if len(s) <= ppd:
+            mask = 0
+            for i, ch in enumerate(s):
+                if ch == "1":
+                    mask |= 1 << i
+            return [mask] * max(1, days)
+        if len(s) >= days * ppd:
+            res = []
+            for d in range(days):
+                mask = 0
+                for p in range(ppd):
+                    if s[d * ppd + p] == "1":
+                        mask |= 1 << p
+                res.append(mask)
+            return res
+    return out
+
+
+def _banned_day_masks(pos, days, ppd):
+    """a_32/a_33 banned cells: bitstring = checked cells; list/range = banned
+    1-based periods on every day (mirrors csp_solver._bannedDayMasks)."""
+    if isinstance(pos, str) and pos.strip() and all(c in "01" for c in pos.strip()) \
+            and len(pos.strip()) >= ppd:
+        return _compile_time_map(pos, days, ppd)
+    out = [0] * max(1, days)
+
+    def add_period(n):
+        if n is not None and 1 <= n <= ppd:
+            bit = 1 << (n - 1)
+            for d in range(len(out)):
+                out[d] |= bit
+
+    if isinstance(pos, list):
+        for v in pos:
+            try:
+                add_period(int(v))
+            except (TypeError, ValueError):
+                pass
+    elif isinstance(pos, str):
+        for tok in pos.split(","):
+            tok = tok.strip()
+            if not tok:
+                continue
+            m_ = re.match(r"^(\d+)\s*-\s*(\d+)$", tok)
+            if m_:
+                for p in range(int(m_.group(1)), int(m_.group(2)) + 1):
+                    add_period(p)
+            else:
+                try:
+                    add_period(int(tok))
+                except ValueError:
+                    pass
+    elif isinstance(pos, dict):
+        try:
+            for p in range(int(pos.get("from")), int(pos.get("to")) + 1):
+                add_period(p)
+        except (TypeError, ValueError):
+            pass
+    return out
+
+
+def _calendar_mask(school, lesson, kind):
+    own = lesson.get("weekMask" if kind == "week" else "termMask")
+    if own is not None:
+        return int(own) & 0xFFFFFFFF
+    defs = school.get("weeksDefs" if kind == "week" else "termsDefs") or []
+    def_id = lesson.get("weeksDefId" if kind == "week" else "termsDefId")
+    defn = next((d for d in defs if d and d.get("id") == def_id), None)
+    if defn is not None:
+        raw = defn.get("bits")
+        if raw is None:
+            raw = defn.get("weeks") if kind == "week" else defn.get("terms")
+        raw = "" if raw is None else str(raw)
+    else:
+        raw = str(lesson.get("weeks" if kind == "week" else "terms") or "")
+    raw = raw.strip()
+    if not raw:
+        return 0x7FFFFFFF
+    mask = 0
+    for group in raw.split(","):
+        g = group.strip()
+        for i, ch in enumerate(g):
+            if ch == "1":
+                mask |= 1 << i
+    return mask
+
+
+def _lesson_rooms_py(lesson):
+    rooms = []
+    for key in ("_lessonRoomIds", "classroomIdsExpanded", "requiredRoomIds"):
+        for r in lesson.get(key) or []:
+            if r not in rooms:
+                rooms.append(r)
+    if lesson.get("preferredRoomId") and lesson["preferredRoomId"] not in rooms:
+        rooms.append(lesson["preferredRoomId"])
+    return rooms
+
+
+def _options_match_py(opts, lesson, school):
+    if not opts:
+        return True
+    span = max(1, int(lesson.get("periodsPerCard") or lesson.get("lessonLength")
+                      or (2 if lesson.get("isLabDouble") else 1)))
+    lengths = opts.get("lengths") or []
+    if lengths and not any(span >= 3 if n >= 3 else span == n for n in lengths):
+        return False
+    groups = lesson.get("groupIds") or []
+    if opts.get("entireClassOnly") and groups:
+        return False
+    if opts.get("dividedOnly") and not groups:
+        return False
+    if opts.get("joinedOnly") and len(lesson.get("classIds") or []) <= 1:
+        return False
+    for key, kind in (("weekIds", "week"), ("termIds", "term")):
+        want_ids = opts.get(key) or []
+        if want_ids:
+            want = 0
+            for w in want_ids:
+                want |= 1 << (int(w) - 1)
+            if not (_calendar_mask(school, lesson, kind) & want):
+                return False
+    return True
+
+
+def _side_matchers_py(school, rel):
+    """Port of relation_enforcer.relationSideMatchers (isA/isB predicates)."""
+    def side(subjects, classes, teachers, classrooms, opts):
+        S = {x for x in (subjects or []) if x}
+        C = {x for x in (classes or []) if x}
+        T = {x for x in (teachers or []) if x}
+        R = {x for x in (classrooms or []) if x}
+
+        def match(lesson):
+            if not lesson:
+                return False
+            if S and lesson.get("subjectId") not in S:
+                return False
+            if C and not (set(lesson.get("classIds") or []) & C):
+                return False
+            if T and not (set(lesson.get("teacherIds") or []) & T):
+                return False
+            if R:
+                rooms = _lesson_rooms_py(lesson)
+                if rooms and not (set(rooms) & R):
+                    return False
+            return _options_match_py(opts, lesson, school)
+
+        return match
+
+    return (side(rel.get("subjectids"), rel.get("classids"), rel.get("teacherids"),
+                 rel.get("classroomids"), rel.get("optionsA")),
+            side(rel.get("subject2ids"), rel.get("class2ids"), rel.get("teacher2ids"),
+                 rel.get("classroom2ids"), rel.get("optionsB")))
+
+
+_APPLYTO_KEYS = {
+    "teachers", "classes", "global", "subjects_classes", "classrooms", "students",
+    "grades", "groups", "teachers_classes", "teachers_grades", "subjects",
+    "section_numbers", "subjects_section_numbers", "classes_incl_empty_seminars",
+    "lessons",
+}
+
+
+def _normalize_applyto_py(val):
+    if val is None or val == "":
+        return None
+    key = str(val).strip().lower()
+    return key if key in _APPLYTO_KEYS else None
+
+
+_ADV_GLOBAL_DEFAULT_PY = {
+    "a_15", "a_16", "a_36", "a_39", "a_43", "a_50", "a_51", "a_24", "a_25", "a_58", "a_79",
+}
+_ADV_PAIR_PY = {
+    "a_1", "a_11", "a_14", "a_21", "a_22", "a_30", "a_34",
+    "a_40", "a_41", "a_42", "a_49", "a_76", "a_82", "a_83",
+}
+
+
+def _adv_side_lessons_py(school, rel):
+    """(A lessons, B lessons) mirroring csp_solver buildModel matching."""
+    is_a, is_b = _side_matchers_py(school, rel)
+    has_b_spec = bool([x for x in (rel.get("subject2ids") or []) if x]
+                      or (rel.get("class2ids") or []) or (rel.get("teacher2ids") or [])
+                      or (rel.get("classroom2ids") or [])
+                      or (rel.get("optionsB") and rel.get("optionsB")))
+    subjects = [x for x in (rel.get("subjectids") or []) if x]
+    legacy_b = subjects[1] if (not has_b_spec and len(subjects) > 1) else None
+    ra, rb = [], []
+    for lesson in school.get("lessons") or []:
+        side_a = is_a(lesson)
+        if has_b_spec:
+            side_b = is_b(lesson)
+        elif legacy_b:
+            side_b = lesson.get("subjectId") == legacy_b
+        elif rel.get("typ") in _ADV_PAIR_PY:
+            side_b = side_a
+        else:
+            side_b = False
+        if side_a:
+            ra.append(lesson)
+        if side_b:
+            rb.append(lesson)
+    return ra, rb
+
+
+def _bucket_keys_py(school, rel, lesson, room_id=None):
+    """Apply-to bucket keys for one lesson (mirror of _bucketsForOccurrence)."""
+    scope = _normalize_applyto_py(rel.get("applyto")) or (
+        "global" if rel.get("typ") in _ADV_GLOBAL_DEFAULT_PY
+        else "teachers" if rel.get("typ") == "a_84" else "classes")
+    class_ids = lesson.get("classIds") or []
+    rel_teachers = {x for x in (rel.get("teacherids") or []) if x}
+    teachers = [t for t in (lesson.get("teacherIds") or [])
+                if not rel_teachers or t in rel_teachers]
+    subj = lesson.get("subjectId")
+    class_by_id = {c["id"]: c for c in school.get("classes") or []}
+
+    def grade_of(cid):
+        c = class_by_id.get(cid) or {}
+        return str(c.get("grade") if c.get("grade") is not None else c.get("_grade") or "")
+
+    if scope == "global":
+        return ["G"]
+    if scope == "teachers":
+        return [f"t:{t}" for t in teachers]
+    if scope == "subjects":
+        return [f"s:{subj}"]
+    if scope == "subjects_classes":
+        return [f"{cid}:{subj}" for cid in class_ids]
+    if scope == "teachers_classes":
+        return [f"{t}:{cid}" for t in teachers for cid in class_ids]
+    if scope == "teachers_grades":
+        seen, out = set(), []
+        for t in teachers:
+            for cid in class_ids:
+                k = f"{t}:{grade_of(cid)}"
+                if k not in seen:
+                    seen.add(k)
+                    out.append(k)
+        return out
+    if scope == "grades":
+        seen, out = set(), []
+        for cid in class_ids:
+            g = grade_of(cid)
+            if g not in seen:
+                seen.add(g)
+                out.append(f"g:{g}")
+        return out
+    if scope == "groups":
+        group_by_id = {g["id"]: g for g in school.get("groups") or []}
+        out = []
+        for cid in class_ids:
+            gids = [gid for gid in (lesson.get("groupIds") or [])
+                    if group_by_id.get(gid, {}).get("classId") == cid]
+            if gids:
+                out += [f"{cid}:{gid}" for gid in gids]
+            else:
+                out.append(f"{cid}:__entire__")
+        return out
+    if scope == "classrooms":
+        return [f"r:{room_id}"] if room_id else []
+    if scope == "students":
+        return [f"st:{sid}" for sid in (lesson.get("studentIds") or [])]
+    if scope == "section_numbers":
+        return [f"sec:{lesson.get('sectionNumber') or 0}"]
+    if scope == "subjects_section_numbers":
+        return [f"{subj}:{lesson.get('sectionNumber') or 0}"]
+    if scope == "lessons":
+        return [lesson.get("id")]
+    return list(class_ids)
+
+
+_TIER_NAMES_PY = ["optimal", "normal", "bad", "emergency"]
+
+
+def _tier_value_py(v):
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return max(0, min(3, int(v)))
+    name = str(v or "").lower()
+    return _TIER_NAMES_PY.index(name) if name in _TIER_NAMES_PY else None
+
+
+def _expand_room_tiers_py(school, lesson):
+    out = {}
+    subject = next((s for s in school.get("subjects") or []
+                    if s.get("id") == lesson.get("subjectId")), None)
+    declared = lesson.get("roomTiers") if lesson.get("roomTiers") else (
+        (subject or {}).get("roomTiers") or {})
+    class_by_id = {c["id"]: c for c in school.get("classes") or []}
+    all_rooms = school.get("classrooms") or []
+
+    def add(room_id, tier):
+        if room_id and tier is not None:
+            out[room_id] = tier
+
+    for key, raw in (declared or {}).items():
+        tier = _tier_value_py(raw)
+        if tier is None:
+            continue
+        if key == "@home":
+            for cid in lesson.get("classIds") or []:
+                c = class_by_id.get(cid) or {}
+                for rid in c.get("classroomIds") or c.get("_classroomIds") or []:
+                    add(rid, tier)
+        elif key == "@teacher":
+            teacher_by_id = {t["id"]: t for t in school.get("teachers") or []}
+            for tid in lesson.get("teacherIds") or []:
+                for rid in (teacher_by_id.get(tid) or {}).get("classroomIds") or []:
+                    add(rid, tier)
+        elif key == "@shared":
+            for rm in all_rooms:
+                if rm.get("isShared"):
+                    add(rm["id"], tier)
+        elif key == "@subject":
+            for rm in all_rooms:
+                if lesson.get("subjectId") in (rm.get("allowedSubjectIds") or []):
+                    add(rm["id"], tier)
+        else:
+            add(key, tier)
+    return out
+
+
+def _room_tier_py(school, lesson, room_id):
+    """Tier value 0 optimal .. 3 emergency for (lesson, room), JS parity."""
+    if not room_id or not lesson:
+        return 1
+    expanded = _expand_room_tiers_py(school, lesson)
+    if room_id in expanded:
+        return expanded[room_id]
+    declared = bool(lesson.get("roomTiers")) or bool(
+        next((s for s in school.get("subjects") or []
+              if s.get("id") == lesson.get("subjectId")), {}).get("roomTiers"))
+    if not declared and room_id == lesson.get("preferredRoomId") and (
+            len(lesson.get("_lessonRoomIds") or []) > 1
+            or len(lesson.get("classroomIdsExpanded") or []) > 1):
+        return 0
+    return 1
+
+
 def _lesson_ids_matching(school, rel):
     """Lesson ids in a relation's scope: subject sets A/B intersected with classes."""
     a_set = {x for x in (rel.get("subjectids") or []) if x}
@@ -273,28 +632,74 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
         if cap:
             subject_max_parallel[sj["id"]] = cap
     allowed_start_masks = {}          # lesson id -> set of allowed period values
+    # Full-bell positions (0-based in the bell list) index the R2 time-map bits.
+    _bell_obj = school.get("bell")
+    if not isinstance(_bell_obj, dict) or not _bell_obj.get("periods"):
+        _bells = school.get("bells") or []
+        if _bells:
+            _bell_obj = next((b for b in _bells if b.get("id") == _bell_obj), _bells[0]) \
+                if isinstance(_bell_obj, str) else _bells[0]
+    _bell_periods_all = [p.get("index") for p in (_bell_obj.get("periods") or [])] \
+        if isinstance(_bell_obj, dict) else []
+    ppd_bell = len(_bell_periods_all) or len(periods)
+    bell_pos = {p: i for i, p in enumerate(_bell_periods_all)}
+
+    def _pos_of(p):
+        return bell_pos.get(p, p - 1)
+
+    allowed_day_masks = {}            # lesson id -> per-day masks (a_60 2D)
+    strict_start_bans = {}            # lesson id -> per-day masks (a_32 strict)
+    strict_end_bans = {}              # lesson id -> per-day masks (a_33 strict)
     for rel in (school.get("relations") or []):
-        if rel.get("typ") != "a_60" or rel.get("disabled"):
+        if rel.get("disabled"):
             continue
-        pos = rel.get("positions")
-        if isinstance(pos, str) and "-" in pos:
-            try:
-                lo, hi = (int(x) for x in pos.split("-")[:2])
-            except ValueError:
+        if rel.get("typ") == "a_60":
+            pos = rel.get("positions")
+            # R2 2D time maps: bitstring positions restrict every occupied cell.
+            if isinstance(pos, str) and pos.strip() and all(c in "01" for c in pos.strip()):
+                masks = _compile_time_map(pos, ndays, ppd_bell)
+                ra, _rb = _adv_side_lessons_py(school, rel)
+                for lesson in ra:
+                    lid = lesson["id"]
+                    prev = allowed_day_masks.get(lid)
+                    allowed_day_masks[lid] = masks if prev is None else \
+                        [a & b for a, b in zip(prev, masks)]
                 continue
-        elif isinstance(pos, dict):
+            if isinstance(pos, str) and "-" in pos:
+                try:
+                    lo, hi = (int(x) for x in pos.split("-")[:2])
+                except ValueError:
+                    continue
+            elif isinstance(pos, dict):
+                try:
+                    lo, hi = int(pos.get("from")), int(pos.get("to"))
+                except (TypeError, ValueError):
+                    continue
+            else:
+                continue
+            allowed = {p for p in periods if lo <= p <= hi}
+            if not allowed:
+                continue
+            for lid in _lesson_ids_matching(school, rel):
+                prev = allowed_start_masks.get(lid)
+                allowed_start_masks[lid] = allowed if prev is None else (prev & allowed)
+        elif rel.get("typ") in ("a_32", "a_33"):
+            # Strict (param1 = 0) bans are hard, mirroring buildModel.
             try:
-                lo, hi = int(pos.get("from")), int(pos.get("to"))
+                p1v = int(rel.get("param1") or 0)
             except (TypeError, ValueError):
+                p1v = 0
+            if p1v != 0 or rel.get("importance") != "strict":
                 continue
-        else:
-            continue
-        allowed = {p for p in periods if lo <= p <= hi}
-        if not allowed:
-            continue
-        for lid in _lesson_ids_matching(school, rel):
-            prev = allowed_start_masks.get(lid)
-            allowed_start_masks[lid] = allowed if prev is None else (prev & allowed)
+            masks = _banned_day_masks(rel.get("positions"), ndays, ppd_bell)
+            if not any(masks):
+                continue
+            ra, _rb = _adv_side_lessons_py(school, rel)
+            target = strict_start_bans if rel.get("typ") == "a_32" else strict_end_bans
+            for lesson in ra:
+                lid = lesson["id"]
+                prev = target.get(lid)
+                target[lid] = masks if prev is None else [a | b for a, b in zip(prev, masks)]
 
     def valid_starts(card):
         out = []
@@ -320,6 +725,21 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                 if curr_p != p + offset:
                     invalid_block = True
                     break
+                bit = 1 << _pos_of(curr_p)
+                adm = allowed_day_masks.get(card["lesson_id"])
+                if adm is not None and not (adm[d] & bit):
+                    invalid_block = True
+                    break
+                if offset == 0:
+                    sb = strict_start_bans.get(card["lesson_id"])
+                    if sb is not None and (sb[d] & bit):
+                        invalid_block = True
+                        break
+                if offset == card["length"] - 1:
+                    eb = strict_end_bans.get(card["lesson_id"])
+                    if eb is not None and (eb[d] & bit):
+                        invalid_block = True
+                        break
                 if 2 in entity_states(card, d, curr_p):
                     invalid_block = True
                     break
@@ -578,6 +998,688 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                                     if da == db and pa != pb:
                                         m.Add(x + y <= 1)
 
+    # ---- card relations: n_* hard/soft + advanced a_* + n_19 (R3) ----------
+    # Encodings mirror js/solver/wasm/cp_sat_solver.mjs and the JS solver's
+    # semantics (relation_side matchers, applyto buckets, time-map gating).
+    # Strict caps are hard; strict floors and all non-strict violations are
+    # weighted by the R2 relative importance factors. Unsupported types are
+    # reported in stats.unenforcedRelations, never silently ignored.
+    rel_soft_terms = []
+    enforced_typs = {"n_18", "a_60"}
+    lesson_by_id = {L["id"]: L for L in school.get("lessons") or []}
+    lesson_occ = defaultdict(list)          # (lid, (d, p)) -> start vars covering
+    for ci, card in enumerate(cards):
+        for start, avar in assign[ci].items():
+            for ps in cover(card, start):
+                lesson_occ[(card["lesson_id"], ps)].append(avar)
+
+    def _occ(lid, d, p):
+        vs = lesson_occ.get((lid, (d, p)))
+        return vs or None
+
+    _bool_or_cache = {}
+
+    def bool_or(vars_, tag):
+        vs = [v for v in (vars_ or []) if v is not None]
+        if not vs:
+            return None
+        if len(vs) == 1:
+            return vs[0]
+        if tag in _bool_or_cache:
+            return _bool_or_cache[tag]
+        b = m.NewBoolVar(tag)
+        m.AddMaxEquality(b, vs)
+        _bool_or_cache[tag] = b
+        return b
+
+    _day_bool_cache = {}
+
+    def day_bool(lid, d):
+        key = (lid, d)
+        if key in _day_bool_cache:
+            return _day_bool_cache[key]
+        vs = []
+        for p in periods:
+            v = _occ(lid, d, p)
+            if v:
+                vs += v
+        b = bool_or(vs, f"dl_{lid}_{d}") if vs else None
+        _day_bool_cache[key] = b
+        return b
+
+    _seq = [0]
+
+    def imp_weight(rel):
+        factor = {"strict": 400, "high": 4, "normal": 1, "low": 0.25, "optimize": 0.05}.get(
+            rel.get("importance") or "normal", 1)
+        return max(1, round(250 * factor))
+
+    def penalize_over(bools, cap, weight, strict_hard, tag):
+        bs = [b for b in bools if b is not None]
+        if len(bs) <= cap:
+            return
+        if strict_hard:
+            m.Add(sum(bs) <= cap)
+            return
+        _seq[0] += 1
+        over = m.NewIntVar(0, len(bs), f"adv_{tag}_{_seq[0]}")
+        m.Add(sum(bs) - over <= cap)
+        rel_soft_terms.append((weight, over))
+
+    def n_match(rel):
+        """relationLessonMatcher port: subjects A|B, classes, teachers, rooms."""
+        subjects = {x for x in (rel.get("subjectids") or []) if x} | \
+                   {x for x in (rel.get("subject2ids") or []) if x}
+        classes = {x for x in (rel.get("classids") or []) if x}
+        teachers = {x for x in (rel.get("teacherids") or []) if x}
+        rooms = {x for x in (rel.get("classroomids") or []) if x}
+        out = []
+        for L in school.get("lessons") or []:
+            if subjects and L.get("subjectId") not in subjects:
+                continue
+            if classes and not (set(L.get("classIds") or []) & classes):
+                continue
+            if teachers and not (set(L.get("teacherIds") or []) & teachers):
+                continue
+            if rooms:
+                lr = _lesson_rooms_py(L)
+                if lr and not (set(lr) & rooms):
+                    continue
+            out.append(L)
+        return out
+
+    _break_vals = []
+    if isinstance(_bell_obj, dict):
+        _break_vals = [p.get("index") for p in (_bell_obj.get("periods") or [])
+                       if p.get("isTeaching") is False]
+    _next_p = {p: (periods[i + 1] if i + 1 < len(periods) else None)
+               for i, p in enumerate(periods)}
+
+    _rel_budget = [60000]
+
+    def _budget_hit(n=1):
+        _rel_budget[0] -= n
+        return _rel_budget[0] < 0
+
+    for rel in (school.get("relations") or []):
+        if not rel or rel.get("disabled"):
+            continue
+        typ = rel.get("typ")
+        if typ == "n_18":
+            enforced_typs.add(typ)
+            continue
+        if typ in ("n_3", "n_4", "n_11", "n_14", "n_15", "n_17"):
+            matched = n_match(rel)
+            if not matched:
+                continue
+            w_rel = 100000 if rel.get("importance") == "strict" else imp_weight(rel)
+            half_point = ppd_bell // 2
+            if typ == "n_17":
+                for L in matched:
+                    for ci in lesson_cards.get(L["id"], []):
+                        for (d, p), avar in assign[ci].items():
+                            if p < half_point:
+                                rel_soft_terms.append((w_rel, avar))
+                enforced_typs.add(typ)
+                continue
+            for L in matched:
+                cis = lesson_cards.get(L["id"], [])
+                if not cis:
+                    continue
+                day_bools = [b for b in (day_bool(L["id"], d) for d in days) if b is not None]
+                if typ == "n_14":
+                    p_bools = []
+                    for p in periods:
+                        vs = []
+                        for d in days:
+                            v = _occ(L["id"], d, p)
+                            if v:
+                                vs += v
+                        b = bool_or(vs, f"pl_{L['id']}_{p}")
+                        if b is not None:
+                            p_bools.append(b)
+                    if len(p_bools) > 1:
+                        _seq[0] += 1
+                        over = m.NewIntVar(0, len(p_bools), f"n14_{L['id']}_{_seq[0]}")
+                        m.Add(sum(p_bools) - over <= 1)
+                        rel_soft_terms.append((w_rel, over))
+                elif typ == "n_11":
+                    if len(day_bools) > 1:
+                        _seq[0] += 1
+                        over = m.NewIntVar(0, len(day_bools), f"n11_{L['id']}_{_seq[0]}")
+                        m.Add(sum(day_bools) - over <= 1)
+                        rel_soft_terms.append((w_rel, over))
+                elif typ == "n_4":
+                    target = max(1, math.ceil(len(cis) / 2))
+                    if target > 1 and day_bools:
+                        _seq[0] += 1
+                        under = m.NewIntVar(0, target, f"n4_{L['id']}_{_seq[0]}")
+                        m.Add(sum(day_bools) + under >= target)
+                        rel_soft_terms.append((w_rel, under))
+                elif typ == "n_3":
+                    _seq[0] += 1
+                    over = m.NewIntVar(0, len(cis), f"n3_{L['id']}_{_seq[0]}")
+                    m.Add(over + sum(day_bools) - sum(placed[ci] for ci in cis) >= 0)
+                    rel_soft_terms.append((w_rel, over))
+                elif typ == "n_15":
+                    for i in range(len(days) - 1):
+                        ba, bb = day_bool(L["id"], days[i]), day_bool(L["id"], days[i + 1])
+                        if ba is not None and bb is not None:
+                            _seq[0] += 1
+                            adj = m.NewBoolVar(f"n15_{L['id']}_{i}_{_seq[0]}")
+                            m.Add(adj >= ba + bb - 1)
+                            rel_soft_terms.append((w_rel, adj))
+            enforced_typs.add(typ)
+            continue
+        if typ not in ("n_0", "n_1", "n_2", "n_5", "n_6", "n_7", "n_8", "n_9",
+                       "n_10", "n_12", "n_13", "n_16"):
+            continue
+        matched = n_match(rel)
+        if len(matched) < (1 if typ == "n_16" else 2):
+            continue
+        A, n = matched, len(matched)
+        pairs = n * (n - 1) // 2
+        est = len(matched) * len(periods) if typ == "n_16" \
+            else pairs * len(days) * len(periods) * len(periods)
+        if typ != "n_9" and _budget_hit(est):
+            continue
+        if typ == "n_2":
+            for a in range(n):
+                for b in range(a + 1, n):
+                    for d in days:
+                        for p in periods:
+                            x, y = _occ(A[a]["id"], d, p), _occ(A[b]["id"], d, p)
+                            if x and y:
+                                m.Add(sum(x) + sum(y) <= 1)
+        elif typ in ("n_12", "n_13"):
+            for a in range(n):
+                for b in range(a + 1, n):
+                    for d in days:
+                        for pa in periods:
+                            x = _occ(A[a]["id"], d, pa)
+                            if not x:
+                                continue
+                            for pb in periods:
+                                if pb == pa:
+                                    continue
+                                y = _occ(A[b]["id"], d, pb)
+                                if y:
+                                    m.Add(sum(x) + sum(y) <= 1)
+        elif typ == "n_1":
+            for a in range(n):
+                for b in range(a + 1, n):
+                    if A[a].get("subjectId") == A[b].get("subjectId"):
+                        continue
+                    for d in days:
+                        ba, bb = day_bool(A[a]["id"], d), day_bool(A[b]["id"], d)
+                        if ba is not None and bb is not None:
+                            m.Add(ba + bb <= 1)
+        elif typ == "n_9":
+            primary = rel.get("subjectids") or []
+            secondary = rel.get("subject2ids") or []
+            leaders, followers = (primary, secondary) if secondary else (primary[:1], primary[1:2])
+            for leader in matched:
+                if leader.get("subjectId") not in leaders:
+                    continue
+                for follower in matched:
+                    if follower.get("subjectId") not in followers or leader["id"] == follower["id"]:
+                        continue
+                    for ca in lesson_cards.get(leader["id"], []):
+                        for cb in lesson_cards.get(follower["id"], []):
+                            card_a, card_b = cards[ca], cards[cb]
+                            # day equality + order via start-weighted sums:
+                            day_a = sum(d * v for (d, _p), v in assign[ca].items())
+                            day_b = sum(d * v for (d, _p), v in assign[cb].items())
+                            per_a = sum(p * v for (_d, p), v in assign[ca].items())
+                            per_b = sum(p * v for (_d, p), v in assign[cb].items())
+                            m.Add(day_a == day_b).OnlyEnforceIf([placed[ca], placed[cb]])
+                            m.Add(per_b - per_a >= card_a["length"]) \
+                                .OnlyEnforceIf([placed[ca], placed[cb]])
+        elif typ in ("n_8", "n_10"):
+            for a in range(n):
+                for b in range(a + 1, n):
+                    if A[a].get("subjectId") == A[b].get("subjectId"):
+                        continue
+                    for d1 in days:
+                        for d2 in days:
+                            if d1 == d2:
+                                continue
+                            ba = day_bool(A[a]["id"], d1)
+                            bb = day_bool(A[b]["id"], d2)
+                            if ba is not None and bb is not None:
+                                m.Add(ba + bb <= 1)
+        elif typ == "n_5":
+            for a in range(n):
+                for b in range(a + 1, n):
+                    if A[a].get("subjectId") == A[b].get("subjectId"):
+                        continue
+                    for d in days:
+                        for p in periods:
+                            i = pidx[p]
+                            pv = periods[i - 1] if i > 0 else None
+                            nx = periods[i + 1] if i + 1 < len(periods) else None
+                            ax = _occ(A[a]["id"], d, p)
+                            if ax:
+                                bn = (_occ(A[b]["id"], d, pv) or []) + (_occ(A[b]["id"], d, nx) or []) \
+                                    if pv is not None or nx is not None else []
+                                if pv is None:
+                                    bn = _occ(A[b]["id"], d, nx) or []
+                                elif nx is None:
+                                    bn = _occ(A[b]["id"], d, pv) or []
+                                m.Add(sum(ax) - sum(bn) <= 0)
+                            bx = _occ(A[b]["id"], d, p)
+                            if bx:
+                                an = []
+                                if pv is not None:
+                                    an += _occ(A[a]["id"], d, pv) or []
+                                if nx is not None:
+                                    an += _occ(A[a]["id"], d, nx) or []
+                                m.Add(sum(bx) - sum(an) <= 0)
+        elif typ == "n_6":
+            a_sub = (rel.get("subjectids") or [None])[0]
+            b_sub = (rel.get("subject2ids") or [None] * 2)[0] or \
+                    ((rel.get("subjectids") or [None, None])[1] if len(rel.get("subjectids") or []) > 1 else None)
+            if a_sub and b_sub:
+                a_lessons = [L for L in matched if L.get("subjectId") == a_sub]
+                b_lessons = [L for L in matched if L.get("subjectId") == b_sub]
+                last_p = periods[-1]
+                for AL in a_lessons:
+                    for d in days:
+                        al = _occ(AL["id"], d, last_p)
+                        if al:
+                            m.Add(sum(al) <= 0)
+                        for p in periods:
+                            np_ = _next_p.get(p)
+                            if np_ is None:
+                                continue
+                            ap = _occ(AL["id"], d, p)
+                            if not ap:
+                                continue
+                            bnext = []
+                            for BL in b_lessons:
+                                bb = _occ(BL["id"], d, np_)
+                                if bb is not None:
+                                    bnext += bb
+                            m.Add(sum(ap) - sum(bnext) <= 0)
+        elif typ == "n_7":
+            if _break_vals:
+                for a in range(n):
+                    for b in range(a + 1, n):
+                        if A[a].get("subjectId") == A[b].get("subjectId"):
+                            continue
+                        for d in days:
+                            for pa in periods:
+                                for pb in periods:
+                                    if pa >= pb or not any(pa < bp < pb for bp in _break_vals):
+                                        continue
+                                    x1 = _occ(A[a]["id"], d, pa)
+                                    y1 = _occ(A[b]["id"], d, pb)
+                                    if x1 and y1:
+                                        m.Add(sum(x1) + sum(y1) <= 1)
+                                    x2 = _occ(A[a]["id"], d, pb)
+                                    y2 = _occ(A[b]["id"], d, pa)
+                                    if x2 and y2:
+                                        m.Add(sum(x2) + sum(y2) <= 1)
+        elif typ == "n_0":
+            for a in range(n):
+                for b in range(a + 1, n):
+                    if A[a].get("subjectId") == A[b].get("subjectId"):
+                        continue
+                    for d in days:
+                        for p in periods:
+                            np_ = _next_p.get(p)
+                            if np_ is None:
+                                continue
+                            x1 = _occ(A[a]["id"], d, p)
+                            y1 = _occ(A[b]["id"], d, np_)
+                            if x1 and y1:
+                                m.Add(sum(x1) + sum(y1) <= 1)
+                            x2 = _occ(A[a]["id"], d, np_)
+                            y2 = _occ(A[b]["id"], d, p)
+                            if x2 and y2:
+                                m.Add(sum(x2) + sum(y2) <= 1)
+        elif typ == "n_16":
+            # first/last teaching period only (teaching-mask edges)
+            first_p, last_p = periods[0], periods[-1]
+            mset = {L["id"] for L in matched}
+            wants_last = rel.get("positions") == "last"
+            for ci, card in enumerate(cards):
+                if card["lesson_id"] not in mset:
+                    continue
+                for (d, p), avar in assign[ci].items():
+                    ok = (p == (last_p - card["length"] + 1)) if wants_last else (p == first_p)
+                    if not ok:
+                        m.Add(avar == 0)
+        enforced_typs.add(typ)
+
+    # ---- advanced a_* encodings (mirror of the WASM section) ----------------
+    def _param1(rel):
+        try:
+            return int(rel.get("param1") or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    def _cells_for(lessons_, gate_masks):
+        cells = defaultdict(list)   # (bk, d, p) -> vars
+        for L in lessons_:
+            bks = _bucket_keys_py(school, rel_cur, L)
+            if not bks:
+                continue
+            for ci in lesson_cards.get(L["id"], []):
+                card = cards[ci]
+                for start, avar in assign[ci].items():
+                    for (d, p) in cover(card, start):
+                        if gate_masks is not None and not (gate_masks[d] & (1 << _pos_of(p))):
+                            continue
+                        for bk in bks:
+                            cells[(bk, d, p)].append(avar)
+        return cells
+
+    for rel_cur in (school.get("relations") or []):
+        if not rel_cur or rel_cur.get("disabled"):
+            continue
+        typ = rel_cur.get("typ")
+        if typ not in ("a_0", "a_7", "a_10", "a_22", "a_32", "a_33", "a_36",
+                       "a_71", "a_72", "a_81", "a_84", "a_85"):
+            continue
+        p1 = _param1(rel_cur)
+        try:
+            p2 = int(rel_cur.get("param2")) if rel_cur.get("param2") is not None else None
+        except (TypeError, ValueError):
+            p2 = None
+        weight = imp_weight(rel_cur)
+        strict = rel_cur.get("importance") == "strict"
+        tm_a = _compile_time_map(rel_cur.get("positions"), ndays, ppd_bell)
+        tm_b = _compile_time_map(rel_cur.get("positions2"), ndays, ppd_bell)
+        RA, RB = _adv_side_lessons_py(school, rel_cur)
+        tag = f"{typ}_{rel_cur.get('id') or 'x'}"
+        if typ in ("a_32", "a_33"):
+            banned = _banned_day_masks(rel_cur.get("positions"), ndays, ppd_bell)
+            bad = []
+            if any(banned):
+                for L in RA:
+                    for ci in lesson_cards.get(L["id"], []):
+                        card = cards[ci]
+                        for (d, p), avar in assign[ci].items():
+                            probe = _pos_of(p) if typ == "a_32" else _pos_of(p) + card["length"] - 1
+                            if probe >= 0 and (banned[d] & (1 << probe)):
+                                bad.append(avar)
+            if len(bad) > p1:
+                _seq[0] += 1
+                over = m.NewIntVar(0, len(bad), f"adv_{typ}_over_{_seq[0]}")
+                m.Add(sum(bad) - over <= p1)
+                rel_soft_terms.append((weight, over))
+            enforced_typs.add(typ)
+            continue
+        if typ in ("a_0", "a_7", "a_10"):
+            cells = _cells_for(RA, tm_a)
+            bks = sorted({k[0] for k in cells})
+            if typ == "a_10":
+                for bk in bks:
+                    for d in days:
+                        bs = [bool_or(cells.get((bk, d, p)), f"advb_{tag}_{bk}_{d}_{p}") for p in periods]
+                        penalize_over(bs, p1, weight, strict, f"{tag}_a10")
+            elif typ == "a_0":
+                for bk in bks:
+                    bs = []
+                    for d in days:
+                        vs = []
+                        for p in periods:
+                            vs += cells.get((bk, d, p)) or []
+                        b = bool_or(vs, f"advb_{tag}_{bk}_{d}")
+                        if b is not None:
+                            bs.append(b)
+                    penalize_over(bs, p1, weight, strict, f"{tag}_a0")
+            else:
+                for bk in bks:
+                    for p in periods:
+                        bs = [bool_or(cells.get((bk, d, p)), f"advb_{tag}_{bk}_{d}_{p}") for d in days]
+                        penalize_over(bs, p1, weight, strict, f"{tag}_a7")
+            enforced_typs.add(typ)
+            continue
+        if typ == "a_22":
+            cells_a = _cells_for(RA, tm_a)
+            cells_b = _cells_for(RB, tm_b)
+            bks = sorted({k[0] for k in cells_a} | {k[0] for k in cells_b})
+            for bk in bks:
+                for d in days:
+                    for pa in periods:
+                        ba = bool_or(cells_a.get((bk, d, pa)), f"advb_{tag}a_{bk}_{d}_{pa}")
+                        if ba is None:
+                            continue
+                        for pb in periods:
+                            diff = _pos_of(pb) - _pos_of(pa)
+                            if diff < 1 or diff > p1 + 1:
+                                continue
+                            bb = bool_or(cells_b.get((bk, d, pb)), f"advb_{tag}b_{bk}_{d}_{pb}")
+                            if bb is None:
+                                continue
+                            if strict:
+                                m.Add(ba + bb <= 1)
+                            else:
+                                _seq[0] += 1
+                                pbv = m.NewBoolVar(f"adv_{tag}_pair_{_seq[0]}")
+                                m.Add(pbv >= ba + bb - 1)
+                                rel_soft_terms.append((weight, pbv))
+            enforced_typs.add(typ)
+            continue
+        if typ == "a_36":
+            cells = _cells_for(RA, tm_a)
+            expected = set()
+            for L in RA:
+                expected.update(_bucket_keys_py(school, rel_cur, L))
+            for bk in sorted(expected):
+                slot_sums = []
+                max_slot = 0
+                for d in days:
+                    for p in periods:
+                        vs = cells.get((bk, d, p)) or []
+                        max_slot = max(max_slot, len(vs))
+                        slot_sums.append(sum(vs))
+                top = m.NewIntVar(0, max(p1, max_slot, 1), f"adv_{tag}_top_{bk}")
+                for ss in slot_sums:
+                    m.Add(top >= ss)
+                deficit = m.NewIntVar(0, max(0, p1), f"adv_{tag}_def_{bk}")
+                m.Add(deficit + top >= p1)
+                rel_soft_terms.append((weight * 3, deficit))
+            enforced_typs.add(typ)
+            continue
+        if typ == "a_84":
+            cells = _cells_for(RA, tm_a)
+            bks = sorted({k[0] for k in cells})
+            win_len = max(1, p1 + 1)
+            for bk in bks:
+                for d in days:
+                    pbools = {}
+                    for p in periods:
+                        b = bool_or(cells.get((bk, d, p)), f"advb_{tag}_{bk}_{d}_{p}")
+                        if b is not None:
+                            pbools[p] = b
+                    if not pbools:
+                        continue
+                    day_enough = None
+                    if p2 is not None and p2 > 1:
+                        day_enough = m.NewBoolVar(f"adv_{tag}_enough_{bk}_{d}")
+                        cnt = sum(pbools.values())
+                        m.Add(cnt >= p2 * day_enough)
+                        m.Add(cnt <= (p2 - 1) + len(periods) * day_enough)
+                    for wi in range(0, ppd_bell - win_len + 1):
+                        wvars = []
+                        ok = True
+                        for k in range(win_len):
+                            p = _bell_periods_all[wi + k] if wi + k < len(_bell_periods_all) else None
+                            b = pbools.get(p)
+                            if b is None:
+                                ok = False
+                                break
+                            wvars.append(b)
+                        if not ok:
+                            continue
+                        if strict:
+                            if day_enough is not None:
+                                m.Add(sum(wvars) + win_len * day_enough <= p1 + win_len)
+                            else:
+                                m.Add(sum(wvars) <= p1)
+                        else:
+                            _seq[0] += 1
+                            wb = m.NewBoolVar(f"adv_{tag}_win_{bk}_{d}_{wi}")
+                            m.Add(wb >= sum(wvars) - (win_len - 1))
+                            if day_enough is not None:
+                                m.Add(wb <= day_enough)
+                            rel_soft_terms.append((weight, wb))
+            enforced_typs.add(typ)
+            continue
+        if typ in ("a_81", "a_85"):
+            building_of = {}
+            if typ == "a_85":
+                for rm in school.get("classrooms") or []:
+                    building_of[rm["id"]] = rm.get("buildingId") or rm.get("buildingid") or rm.get("building") or ""
+                if not any(building_of.values()):
+                    enforced_typs.add(typ)
+                    continue
+            vcells = defaultdict(list)  # (bk, d, p, value) -> yroom vars
+            for L in RA:
+                for ci in lesson_cards.get(L["id"], []):
+                    card = cards[ci]
+                    for (d0, p0), _avar in assign[ci].items():
+                        for r in card["rooms"]:
+                            yv = yroom.get((ci, (d0, p0), r))
+                            if yv is None:
+                                continue
+                            value = r if typ == "a_81" else building_of.get(r)
+                            if value is None or value == "":
+                                continue
+                            for (d, p) in cover(card, (d0, p0)):
+                                if not (tm_a[d] & (1 << _pos_of(p))):
+                                    continue
+                                for bk in _bucket_keys_py(school, rel_cur, L, r):
+                                    vcells[(bk, d, p, value)].append(yv)
+            bks = sorted({k[0] for k in vcells})
+            for bk in bks:
+                for d in days:
+                    changes = []
+                    for wi in range(len(_bell_periods_all) - 1):
+                        pa = _bell_periods_all[wi]
+                        pb = _bell_periods_all[wi + 1]
+                        if pa not in pidx or pb not in pidx:
+                            continue
+                        vals_a = {k[3]: v for k, v in vcells.items()
+                                  if k[0] == bk and k[1] == d and k[2] == pa}
+                        vals_b = {k[3]: v for k, v in vcells.items()
+                                  if k[0] == bk and k[1] == d and k[2] == pb}
+                        if not vals_a or not vals_b:
+                            continue
+                        _seq[0] += 1
+                        ch = m.NewBoolVar(f"adv_{tag}_ch_{bk}_{d}_{wi}")
+                        for v, vs_a in vals_a.items():
+                            ba = bool_or(vs_a, f"advv_{tag}_{bk}_{d}_{pa}_{v}")
+                            not_b = [bool_or(vs_b, f"advv_{tag}_{bk}_{d}_{pb}_{v2}")
+                                     for v2, vs_b in vals_b.items() if v2 != v]
+                            not_b = [x for x in not_b if x is not None]
+                            if ba is not None and not_b:
+                                m.Add(ch >= ba + sum(not_b) - 1)
+                        changes.append(ch)
+                    penalize_over(changes, p1, weight, strict, f"{tag}_chg")
+            enforced_typs.add(typ)
+            continue
+        if typ in ("a_71", "a_72"):
+            want = 3 if typ == "a_71" else 0
+            per_bucket = defaultdict(list)
+            expected = set()
+            for L in RA:
+                expected.update(_bucket_keys_py(school, rel_cur, L))
+            for L in RA:
+                for ci in lesson_cards.get(L["id"], []):
+                    card = cards[ci]
+                    for (d0, p0), _avar in assign[ci].items():
+                        gated = sum(1 for (d, p) in cover(card, (d0, p0))
+                                    if tm_a[d] & (1 << _pos_of(p)))
+                        if not gated:
+                            continue
+                        for r in card["rooms"]:
+                            if _room_tier_py(school, L, r) != want:
+                                continue
+                            yv = yroom.get((ci, (d0, p0), r))
+                            if yv is None:
+                                continue
+                            for bk in _bucket_keys_py(school, rel_cur, L, r):
+                                per_bucket[bk].append((yv, gated))
+                                expected.add(bk)
+            for bk in sorted(expected):
+                terms = per_bucket.get(bk) or []
+                expr = sum(c * v for v, c in terms)
+                if typ == "a_71":
+                    if strict and p1 == 0:
+                        if terms:
+                            m.Add(expr <= 0)
+                    elif terms:
+                        _seq[0] += 1
+                        over = m.NewIntVar(0, 10000, f"adv_{tag}_over_{bk}")
+                        m.Add(expr - over <= p1)
+                        rel_soft_terms.append((weight, over))
+                else:
+                    _seq[0] += 1
+                    deficit = m.NewIntVar(0, max(1, p1), f"adv_{tag}_def_{bk}")
+                    if terms:
+                        m.Add(deficit + expr >= p1)
+                    else:
+                        m.Add(deficit == p1)
+                    rel_soft_terms.append((weight, deficit))
+            enforced_typs.add(typ)
+            continue
+
+    # ---- n_19 reserve space (soft deficit) ----------------------------------
+    for rel in (school.get("relations") or []):
+        if not rel or rel.get("disabled") or rel.get("typ") != "n_19":
+            continue
+        if rel.get("importance") == "optimize":
+            continue
+        subj_set = {x for x in (rel.get("subjectids") or []) if x}
+        if not subj_set:
+            continue
+        class_set = {x for x in (rel.get("classids") or []) if x}
+        w_r = {"strict": 5000, "high": 1000}.get(rel.get("importance") or "normal", 250)
+        total_periods = rel.get("totalPeriods")
+        for cls in school.get("classes") or []:
+            cid = cls["id"]
+            if class_set and cid not in class_set:
+                continue
+            demand = 0
+            try:
+                tp = int(total_periods) if total_periods is not None else 0
+            except (TypeError, ValueError):
+                tp = 0
+            if tp > 0:
+                demand = tp
+            else:
+                for L in school.get("lessons") or []:
+                    if L.get("subjectId") in subj_set and cid in (L.get("classIds") or []):
+                        demand += int(L.get("periodsPerWeek") or 0)
+            if not demand:
+                continue
+            usable = len(periods) * ndays
+            a_terms, c_terms = [], []
+            for ci, card in enumerate(cards):
+                if cid not in card["classes"]:
+                    continue
+                is_reserved = card["subject"] in subj_set
+                for avar in assign[ci].values():
+                    c_terms.append(card["length"] * avar)
+                    if is_reserved:
+                        a_terms.append(card["length"] * avar)
+            _seq[0] += 1
+            deficit = m.NewIntVar(0, demand, f"adv_n19_def_{cid}_{_seq[0]}")
+            # deficit >= (demand - reserved) - (usable - placedAll)
+            m.Add(deficit + sum(a_terms) - sum(c_terms) >= demand - usable)
+            rel_soft_terms.append((w_r, deficit))
+        enforced_typs.add("n_19")
+
+    unenforced_relations = sorted({r.get("typ") for r in (school.get("relations") or [])
+                                   if r and not r.get("disabled") and r.get("typ")
+                                   and r.get("typ") not in enforced_typs})
+    if unenforced_relations:
+        warnings.warn(f"Relations not enforced by Cloud mode: {', '.join(unenforced_relations)}")
+
     saved = defaultdict(list)
     for c in (school.get("cards") or []):
         if c.get("day") is not None and c.get("period") is not None:
@@ -609,6 +1711,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
     # ---- soft objective --------------------------------------------------
     soft_terms = []   # list of (weight, IntVar/expr) to MINIMIZE
     if soft:
+        soft_terms.extend(rel_soft_terms)
         # Lexicographic via weight ratios: spread >> back-to-back >> balance >>
         # teacher-gaps. Gaps are the cheapest to sacrifice and the slowest to
         # optimize, so they act as a tiebreaker that never degrades spread.
@@ -1019,6 +2122,9 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
             "cpStatus": solver.StatusName(status),
             "objective": n_placed,
             "wallSec": round(elapsed, 2),
+            **({"unenforcedRelations": unenforced_relations,
+                "unenforcedNote": "Not enforced by Cloud mode: " + ", ".join(unenforced_relations)}
+               if unenforced_relations else {}),
         },
         "violations": [],
     }
