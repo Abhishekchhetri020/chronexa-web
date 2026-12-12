@@ -97,7 +97,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
         }));
       case "subject":
         return (school.subjects || []).map(s => ({
-          id: s.id, name: s.name || [s.firstName, s.lastName].filter(Boolean).join(" ") || s.id, abbr: entityLabel(s, "abbreviation") || s.id, _dim: "subject", _color: s.color,
+          id: s.id, name: s.name || s.id, abbr: entityLabel(s, "abbreviation") || s.id, _dim: "subject", _color: s.color,
         }));
       case "classroom":
         return (school.classrooms || []).map(r => ({
@@ -105,7 +105,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
         }));
       case "student":
         return (school.students || []).map(s => ({
-          id: s.id, name: s.name || s.id, abbr: entityLabel(s, "abbreviation") || s.id, _dim: "student",
+          id: s.id, name: s.name || [s.firstName, s.lastName].filter(Boolean).join(" ") || s.id, abbr: entityLabel(s, "abbreviation") || s.id, _dim: "student",
         }));
       default:
         return [];
