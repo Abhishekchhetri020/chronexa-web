@@ -194,13 +194,19 @@ import "./backend_client.js";
       el("span", null, "Show summary report after run"),
     );
 
+    // Complexity + Conditions are primary choices (aSc parity P2-4.1):
+    // always visible side-by-side under the Speed presets, not buried
+    // behind "More options".
+    const ccRow = el("div", { class: "csu-cc-row" },
+      el("div", null, sectionTitle("Complexity"), complexity),
+      el("div", null, sectionTitle("Conditions"), conditions),
+    );
+
     const advanced = el("details", { class: "csu-advanced", id: "csu-advanced" },
       el("summary", { class: "csu-advanced__toggle" }, "More options"),
       el("div", { class: "csu-advanced__body" },
         genModeStrip,
         sectionTitle("Action"),        modeRow,
-        sectionTitle("Complexity"),    complexity,
-        sectionTitle("Conditions"),    conditions,
         el("div", { id: "csu-algo-section" }, sectionTitle("Algorithm"), algorithm),
         reportLabel,
       ),
@@ -214,7 +220,7 @@ import "./backend_client.js";
       el("span", { id: "csu-run-location" }));
     const actions = el("div", { class: "csu-dialog__actions" }, cancelBtn, startBtn);
 
-    dialog.append(titleEl, sub, summary, presetStrip, advanced, actions, footNote);
+    dialog.append(titleEl, sub, summary, presetStrip, ccRow, advanced, actions, footNote);
     dialog.dataset.preset = "balanced";
     dialog.dataset.generatorMode = "rebuild";
     host.appendChild(dialog);
