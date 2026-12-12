@@ -8,6 +8,7 @@ import { buildSupervisionLookup, rowsFor as supervisionRowsFor, supervisionChipH
 import "./card_selection.js";
 import { classGroupConflict, classGroupMask } from "../../solver/constraints.js";
 import * as BulkOps from "./bulk_ops.js";
+import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
 
 /**
  * Editor.render(rootEl) — writable timetable grid.
@@ -953,9 +954,9 @@ window.Editor = (function () {
   const PERSPECTIVE_TABS = [["class", "Classes"], ["teacher", "Teachers"], ["room", "Classrooms"], ["subject", "Subjects"]];
   function perspectiveTabsHtml() {
     const cur = window.APP.editor.perspective || "class";
-    return `<div class="chrx-pers-tabs" role="tablist" aria-orientation="vertical" aria-label="Show timetable for">${PERSPECTIVE_TABS.map(([p, label]) =>
+    return `<div class="chrx-pers-rail"><div class="chrx-pers-tabs" role="tablist" aria-orientation="vertical" aria-label="Show timetable for">${PERSPECTIVE_TABS.map(([p, label]) =>
       `<button type="button" role="tab" class="chrx-pers-tab" data-pers-tab="${p}" aria-selected="${p === cur}"><span>${label}</span></button>`
-    ).join("")}</div>`;
+    ).join("")}</div><button type="button" class="chrx-pers-tab chrx-pers-tab--grid" data-entbar-action="app:lessons-matrix" title="Lesson grid: classes by subjects"><span>Lesson grid</span></button></div>`;
   }
 
   /* The supervision plan can legitimately be empty — the bundled demo ships no
@@ -1187,6 +1188,14 @@ window.Editor = (function () {
       if (p != null && synSet.has(p | 0)) return;
       el.classList.add("is-today");
     });
+    // aSc paints the period running right now yellow in the header.
+    const now = new Date();
+    const mins = now.getHours() * 60 + now.getMinutes();
+    const current = (displayPeriods(S) || []).find(p => !p.synthetic &&
+      Number.isFinite(p.startMin) && Number.isFinite(p.endMin) && p.startMin <= mins && mins < p.endMin);
+    if (current) {
+      rootEl.querySelector(`.chrx-h-period[data-day="${todayIdx}"][data-period="${current.index}"]`)?.classList.add("is-now");
+    }
   }
 
   /* The rail-lift hover: cards get a class (not inline style) so the CSS
@@ -1431,6 +1440,14 @@ window.Editor = (function () {
     return rowTailHtml(row, selected, dayBlocks);
   }
 
+  const TIME_OFF_COLLECTION = { class: "classes", teacher: "teachers", room: "classrooms", subject: "subjects" };
+  function rowTimeOffBlocked(S, row, day, period) {
+    const list = S && S[TIME_OFF_COLLECTION[window.APP.editor.perspective || "class"]];
+    if (!Array.isArray(list)) return false;
+    const ent = list.find(e => e && e.id === row.key);
+    return !!(ent && ent.timeOff && timeOffState(ent.timeOff, day, period) === UNAVAILABLE);
+  }
+
   // All slots for one (row, day) — shared by the full render (rowHtml) and
   // the incremental post-drag patch (Editor.patchCells), so span2 / split /
   // out-of-bell rendering can never drift between the two paths.
@@ -1483,8 +1500,11 @@ window.Editor = (function () {
       } else {
         const oob = outOfBell ? " out-of-bell" : "";
         const emptyCls = supPersp ? gapClass : "empty";
+        // aSc marks the row's own time off with a small cross in each blocked
+        // empty cell, so a drag shows at a glance where it cannot land.
+        const off = !outOfBell && !supPersp && rowTimeOffBlocked(S, row, d, p.index);
         slots.push(
-          `<div class="chrx-slot ${emptyCls}${oob}" role="gridcell" data-day="${d}" data-period="${p.index}" data-row="${esc(row.key)}"${outOfBell ? ' aria-hidden="true"' : ` aria-label="${supPersp ? "No supervisor" : "Empty"}, ${esc((DAY_LABELS_EN[d]||("Day "+(d+1))))} period ${p.index}"`}></div>`
+          `<div class="chrx-slot ${emptyCls}${oob}${off ? " is-time-off" : ""}" role="gridcell" data-day="${d}" data-period="${p.index}" data-row="${esc(row.key)}"${outOfBell ? ' aria-hidden="true"' : ` aria-label="${supPersp ? "No supervisor" : off ? "Time off" : "Empty"}, ${esc((DAY_LABELS_EN[d]||("Day "+(d+1))))} period ${p.index}"`}></div>`
         );
       }
     }
