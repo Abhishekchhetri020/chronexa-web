@@ -1375,6 +1375,50 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                             cells[(bk, d, p)].append(avar)
         return cells
 
+    def _expected_bks_all():
+        s = set()
+        for L in RA:
+            s.update(_bucket_keys_py(school, rel_cur, L))
+        return sorted(s)
+
+    def _pbools(cells, bk, d, side):
+        mm = {}
+        for p in periods:
+            b = bool_or(cells.get((bk, d, p)), f"advb_{tag}_{side}_{bk}_{d}_{p}")
+            if b is not None:
+                mm[_pos_of(p)] = b
+        return mm
+
+    def _day_any(cells, bk, d, side):
+        vs = []
+        for p in periods:
+            vs += cells.get((bk, d, p)) or []
+        return bool_or(vs, f"advb_{tag}_{side}_day_{bk}_{d}") if vs else None
+
+    def _internal_gaps(pbools):
+        out = []
+        poss = sorted(pbools)
+        for pos in range(ppd_bell):
+            if pos in pbools:
+                continue
+            before = [pbools[q] for q in poss if q < pos]
+            after = [pbools[q] for q in poss if q > pos]
+            if not before or not after:
+                continue
+            _seq[0] += 1
+            gb = m.NewBoolVar(f"adv_{tag}_igap_{_seq[0]}")
+            bb = bool_or(before, f"advb_{tag}_igb_{_seq[0]}")
+            ab = bool_or(after, f"advb_{tag}_iga_{_seq[0]}")
+            m.Add(gb >= bb + ab - 1)
+            out.append(gb)
+        return out
+
+    def _not_bool(b, tag2):
+        _seq[0] += 1
+        nb = m.NewBoolVar(f"adv_{tag}_{tag2}_{_seq[0]}")
+        m.Add(nb + b == 1)
+        return nb
+
     _week_count_r3 = len(school.get("weeks") or []) or len(school.get("weeksDefs") or []) or 1
 
     def _week_bits_of(lesson):
@@ -1386,7 +1430,14 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
             continue
         typ = rel_cur.get("typ")
         if typ not in ("a_0", "a_7", "a_10", "a_22", "a_28", "a_32", "a_33", "a_36",
-                       "a_61", "a_63", "a_64", "a_71", "a_72", "a_81", "a_84", "a_85", "a_86"):
+                       "a_61", "a_63", "a_64", "a_71", "a_72", "a_81", "a_84", "a_85", "a_86",
+                       "a_1", "a_3", "a_4", "a_5", "a_6", "a_8", "a_9", "a_11", "a_12", "a_13",
+                       "a_14", "a_15", "a_16", "a_17", "a_18", "a_19", "a_20", "a_21", "a_23",
+                       "a_24", "a_25", "a_26", "a_27", "a_29", "a_30", "a_31", "a_34", "a_37",
+                       "a_38", "a_39", "a_40", "a_41", "a_42", "a_43", "a_48", "a_49", "a_50",
+                       "a_51", "a_54", "a_55", "a_56", "a_57", "a_58", "a_59", "a_67", "a_68",
+                       "a_69", "a_70", "a_73", "a_74", "a_75", "a_76", "a_77", "a_78", "a_79",
+                       "a_80", "a_82", "a_83"):
             continue
         p1 = _param1(rel_cur)
         try:
@@ -1728,6 +1779,823 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                         rel_soft_terms.append((weight, excess))
             enforced_typs.add(typ)
             continue
+        if typ in ("a_3", "a_4", "a_5", "a_6", "a_9", "a_12", "a_13", "a_17", "a_18", "a_19",
+                   "a_26", "a_27", "a_29", "a_31", "a_37", "a_38", "a_67", "a_68", "a_69", "a_70", "a_75"):
+            cells = _cells_for(RA, tm_a)
+            bks = _expected_bks_all() if typ == "a_29" else sorted(
+                {k[0] for k in cells} | set(_expected_bks_all()))
+
+            def _deficit_on(vars_, cap, tag2, gate_any=None):
+                _seq[0] += 1
+                deficit = m.NewIntVar(0, max(1, cap), f"adv_{tag}_{tag2}_{_seq[0]}")
+                if gate_any is not None:
+                    m.Add(deficit + sum(vars_) - ppd_bell * gate_any >= cap - ppd_bell)
+                else:
+                    m.Add(deficit + sum(vars_) >= cap)
+                rel_soft_terms.append((weight, deficit))
+
+            for bk in bks:
+                day_maps = [_pbools(cells, bk, d, "S") for d in days]
+                counts = [[b for b in mm.values()] for mm in day_maps]
+                total_vars = [v for c in counts for v in c]
+                if typ in ("a_3", "a_29"):
+                    for di in range(len(days)):
+                        any_b = bool_or(counts[di], f"advb_{tag}_any_{bk}_{di}") if counts[di] else None
+                        if typ == "a_3" and any_b is None:
+                            continue
+                        _deficit_on(counts[di], p1, f"d{bk}_{di}", any_b if typ == "a_3" else None)
+                elif typ == "a_9":
+                    dbs = [b for b in (bool_or(c, f"advb_{tag}_day_{bk}_{di}") if c else None
+                                       for di, c in enumerate(counts)) if b is not None]
+                    _deficit_on(dbs, p1, f"days_{bk}")
+                elif typ in ("a_12", "a_38"):
+                    _deficit_on(total_vars, p1, f"tot_{bk}")
+                elif typ in ("a_13", "a_31"):
+                    penalize_over(total_vars, p1, weight, strict, f"{tag}_tot")
+                elif typ == "a_17":
+                    per_pos = {}
+                    for mm in day_maps:
+                        for pos, b in mm.items():
+                            per_pos.setdefault(pos, []).append(b)
+                    bs = [bool_or(vs, f"advb_{tag}_pos_{bk}_{pos}") for pos, vs in per_pos.items()]
+                    penalize_over(bs, p1, weight, strict, f"{tag}_pos")
+                elif typ == "a_4":
+                    for mm in day_maps:
+                        penalize_over(_internal_gaps(mm), p1, weight, strict, f"{tag}_g4")
+                elif typ == "a_5":
+                    all_gaps = []
+                    for mm in day_maps:
+                        all_gaps += _internal_gaps(mm)
+                    penalize_over(all_gaps, p1, weight, strict, f"{tag}_g5")
+                elif typ in ("a_26", "a_27"):
+                    for mm in day_maps:
+                        poss = sorted(mm)
+                        for i in range(1, len(poss)):
+                            ln = poss[i] - poss[i - 1] - 1
+                            if ln <= 0:
+                                continue
+                            _seq[0] += 1
+                            gb = m.NewBoolVar(f"adv_{tag}_grun_{bk}_{poss[i]}_{_seq[0]}")
+                            m.Add(gb >= mm[poss[i - 1]] + mm[poss[i]] - 1)
+                            w = weight * (max(0, p1 - ln) if typ == "a_26" else max(0, ln - p1))
+                            if w:
+                                rel_soft_terms.append((w, gb))
+                elif typ in ("a_6", "a_37"):
+                    for di, mm in enumerate(day_maps):
+                        _seq[0] += 1
+                        run_v = m.NewIntVar(0, ppd_bell, f"adv_{tag}_run_{bk}_{di}_{_seq[0]}")
+                        for s in range(ppd_bell):
+                            win = []
+                            for e in range(s, ppd_bell):
+                                b = mm.get(e)
+                                if b is None:
+                                    break
+                                win.append(b)
+                                m.Add(run_v >= sum(win))
+                        over = m.NewIntVar(0, ppd_bell, f"adv_{tag}_runover_{bk}_{di}_{_seq[0]}")
+                        m.Add(over >= run_v - p1)
+                        if strict:
+                            m.Add(over == 0)
+                        else:
+                            rel_soft_terms.append((weight, over))
+                elif typ in ("a_18", "a_19"):
+                    for di, mm in enumerate(day_maps):
+                        if not mm:
+                            continue
+                        poss = sorted(mm)
+                        _seq[0] += 1
+                        first_v = m.NewIntVar(0, ppd_bell, f"adv_{tag}_first_{bk}_{di}_{_seq[0]}")
+                        last_v = m.NewIntVar(0, ppd_bell, f"adv_{tag}_last_{bk}_{di}_{_seq[0]}")
+                        fb_terms, lb_terms = [], []
+                        for pos in poss:
+                            prevs = [mm[q] for q in poss if q < pos]
+                            nexts = [mm[q] for q in poss if q > pos]
+                            prev_any = bool_or(prevs, f"advb_{tag}_prev_{bk}_{di}_{pos}") if prevs else None
+                            next_any = bool_or(nexts, f"advb_{tag}_next_{bk}_{di}_{pos}") if nexts else None
+                            fb = m.NewBoolVar(f"adv_{tag}_fb_{bk}_{di}_{pos}")
+                            lb = m.NewBoolVar(f"adv_{tag}_lb_{bk}_{di}_{pos}")
+                            m.Add(fb >= mm[pos] - (prev_any if prev_any is not None else 0))
+                            m.Add(fb <= mm[pos])
+                            if prev_any is not None:
+                                m.Add(fb + prev_any <= 1)
+                            m.Add(lb >= mm[pos] - (next_any if next_any is not None else 0))
+                            m.Add(lb <= mm[pos])
+                            if next_any is not None:
+                                m.Add(lb + next_any <= 1)
+                            fb_terms.append(pos * fb)
+                            lb_terms.append(pos * lb)
+                        m.Add(first_v == sum(fb_terms))
+                        m.Add(last_v == sum(lb_terms))
+                        any_b = bool_or([mm[q] for q in poss], f"advb_{tag}_spanany_{bk}_{di}")
+                        if typ == "a_19":
+                            over = m.NewIntVar(0, ppd_bell, f"adv_{tag}_spanover_{bk}_{di}_{_seq[0]}")
+                            m.Add(over + first_v - last_v - ppd_bell * any_b >= 1 - p1 - ppd_bell)
+                            if strict:
+                                m.Add(over == 0)
+                            else:
+                                rel_soft_terms.append((weight, over))
+                        else:
+                            deficit = m.NewIntVar(0, max(1, p1), f"adv_{tag}_spandef_{bk}_{di}_{_seq[0]}")
+                            m.Add(deficit + last_v - first_v - ppd_bell * any_b >= p1 - 1 - ppd_bell)
+                            rel_soft_terms.append((weight, deficit))
+                elif typ == "a_75":
+                    for mm in day_maps:
+                        poss = sorted(mm)
+                        for i in range(len(poss)):
+                            for j in range(i + 1, len(poss)):
+                                if poss[j] - poss[i] >= p1:
+                                    break
+                                _seq[0] += 1
+                                vb = m.NewBoolVar(f"adv_{tag}_near_{bk}_{poss[i]}_{poss[j]}_{_seq[0]}")
+                                between = [mm[q] for q in poss[i + 1:j]]
+                                m.Add(vb >= mm[poss[i]] + mm[poss[j]] - sum(between) - 1)
+                                if strict:
+                                    m.Add(vb == 0)
+                                else:
+                                    rel_soft_terms.append((weight, vb))
+                elif typ in ("a_67", "a_68", "a_69", "a_70"):
+                    by_day = typ in ("a_69", "a_70")
+                    count_lead = typ in ("a_69", "a_67")
+                    week_edges = []
+                    for di, mm in enumerate(day_maps):
+                        if not mm:
+                            continue
+                        poss = sorted(mm)
+                        edge_bools = []
+                        if count_lead:
+                            any_rest = bool_or([mm[q] for q in poss], f"advb_{tag}_la_{bk}_{di}")
+                            for pos in range(poss[0]):
+                                _seq[0] += 1
+                                eb = m.NewBoolVar(f"adv_{tag}_lead_{bk}_{di}_{pos}_{_seq[0]}")
+                                m.Add(eb >= any_rest)
+                                edge_bools.append(eb)
+                        else:
+                            any_rest = bool_or([mm[q] for q in poss], f"advb_{tag}_ta_{bk}_{di}")
+                            for pos in range(poss[-1] + 1, ppd_bell):
+                                _seq[0] += 1
+                                eb = m.NewBoolVar(f"adv_{tag}_trail_{bk}_{di}_{pos}_{_seq[0]}")
+                                m.Add(eb >= any_rest)
+                                edge_bools.append(eb)
+                        if by_day:
+                            penalize_over(edge_bools, p1, weight, strict, f"{tag}_edge")
+                        else:
+                            week_edges += edge_bools
+                    if not by_day:
+                        penalize_over(week_edges, p1, weight, strict, f"{tag}_edge")
+            enforced_typs.add(typ)
+            continue
+        if typ in ("a_1", "a_11", "a_14", "a_21", "a_30", "a_34", "a_40", "a_41", "a_42",
+                   "a_49", "a_76", "a_82", "a_83"):
+            cells_a = _cells_for(RA, tm_a)
+            cells_b = _cells_for(RB, tm_b)
+            bks = sorted({k[0] for k in cells_a} | {k[0] for k in cells_b} | set(_expected_bks_all()))
+
+            def _pair_prohibit(x, y, tag2):
+                if strict:
+                    m.Add(x + y <= 1)
+                    return
+                _seq[0] += 1
+                pbv = m.NewBoolVar(f"adv_{tag}_{tag2}_{_seq[0]}")
+                m.Add(pbv >= x + y - 1)
+                rel_soft_terms.append((weight, pbv))
+
+            for bk in bks:
+                diff_days = []
+                day_a = [_day_any(cells_a, bk, d, "A") for d in days]
+                day_b = [_day_any(cells_b, bk, d, "B") for d in days]
+                if typ == "a_1":
+                    both = []
+                    for di in range(len(days)):
+                        if day_a[di] is None or day_b[di] is None:
+                            continue
+                        _seq[0] += 1
+                        bb = m.NewBoolVar(f"adv_{tag}_both_{bk}_{di}_{_seq[0]}")
+                        m.Add(bb >= day_a[di] + day_b[di] - 1)
+                        both.append(bb)
+                    penalize_over(both, p1, weight, strict, f"{tag}_both")
+                elif typ == "a_11":
+                    for di in range(len(days) - 1):
+                        if day_a[di] is not None and day_b[di + 1] is not None:
+                            _pair_prohibit(day_a[di], day_b[di + 1], f"nxt_{bk}_{di}")
+                elif typ == "a_42":
+                    _seq[0] += 1
+                    viol = m.NewBoolVar(f"adv_{tag}_viol42_{bk}_{_seq[0]}")
+                    for d1 in range(len(days)):
+                        for d2 in range(d1 + 1, len(days)):
+                            if day_b[d1] is not None and day_a[d2] is not None:
+                                m.Add(viol >= day_b[d1] + day_a[d2] - 1)
+                    if strict:
+                        m.Add(viol == 0)
+                    else:
+                        rel_soft_terms.append((weight, viol))
+                elif typ == "a_41":
+                    _seq[0] += 1
+                    viol = m.NewBoolVar(f"adv_{tag}_viol41_{bk}_{_seq[0]}")
+                    slot_b = []
+                    for di, d in enumerate(days):
+                        mm_a = _pbools(cells_a, bk, d, "A")
+                        mm_b = _pbools(cells_b, bk, d, "B")
+                        for pos in sorted(mm_a):
+                            before_same = [mm_b[q] for q in sorted(mm_b) if q < pos]
+                            cands = list(slot_b) + before_same
+                            before_any = bool_or(cands, f"advb_{tag}_pb_{bk}_{di}_{pos}") if cands else None
+                            if before_any is not None:
+                                m.Add(viol >= mm_a[pos] + before_any - 1)
+                        slot_b += list(mm_b.values())
+                    if strict:
+                        m.Add(viol == 0)
+                    else:
+                        rel_soft_terms.append((weight, viol))
+                for di, d in enumerate(days):
+                    mm_a = _pbools(cells_a, bk, d, "A")
+                    mm_b = _pbools(cells_b, bk, d, "B")
+                    poss = sorted(set(mm_a) | set(mm_b))
+                    if typ == "a_14":
+                        _seq[0] += 1
+                        diff = m.NewBoolVar(f"adv_{tag}_diff_{bk}_{di}_{_seq[0]}")
+                        for pos in poss:
+                            ba, bb = mm_a.get(pos), mm_b.get(pos)
+                            if ba is not None and bb is not None:
+                                m.Add(diff >= ba - bb)
+                                m.Add(diff >= bb - ba)
+                            elif ba is not None:
+                                m.Add(diff >= ba)
+                            elif bb is not None:
+                                m.Add(diff >= bb)
+                        diff_days.append(diff)
+                    elif typ == "a_21":
+                        for pos in poss:
+                            if pos in mm_a and pos in mm_b:
+                                _pair_prohibit(mm_a[pos], mm_b[pos], f"same_{bk}_{di}_{pos}")
+                    elif typ == "a_30":
+                        for pos in poss:
+                            ba = mm_a.get(pos)
+                            if ba is None:
+                                continue
+                            later_b = [mm_b[q] for q in poss if q > pos and q in mm_b]
+                            if strict:
+                                m.Add(ba - sum(later_b) <= 0)
+                            else:
+                                _seq[0] += 1
+                                vb = m.NewBoolVar(f"adv_{tag}_nob_{bk}_{di}_{pos}_{_seq[0]}")
+                                m.Add(vb >= ba - sum(later_b))
+                                rel_soft_terms.append((weight, vb))
+                    elif typ in ("a_34", "a_40"):
+                        _seq[0] += 1
+                        viol = m.NewBoolVar(f"adv_{tag}_viol_{bk}_{di}_{_seq[0]}")
+                        for i in range(len(poss)):
+                            for j in range(i + 1, len(poss)):
+                                p, q = poss[i], poss[j]
+                                if typ == "a_40":
+                                    if p in mm_b and q in mm_a:
+                                        m.Add(viol >= mm_b[p] + mm_a[q] - 1)
+                                else:
+                                    if p in mm_a and q in mm_b and p in mm_b and q in mm_a:
+                                        m.Add(viol >= mm_a[p] + mm_b[q] + mm_b[p] + mm_a[q] - 3)
+                        if strict:
+                            m.Add(viol == 0)
+                        else:
+                            rel_soft_terms.append((weight, viol))
+                    elif typ == "a_49":
+                        gaps = _internal_gaps(mm_a)
+                        gap_poss = []
+                        all_poss = sorted(mm_a)
+                        for pos in range(ppd_bell):
+                            if pos in mm_a:
+                                continue
+                            if any(q < pos for q in all_poss) and any(q > pos for q in all_poss):
+                                gap_poss.append(pos)
+                        for gi, gb in enumerate(gaps):
+                            pos = gap_poss[gi]
+                            bb = mm_b.get(pos)
+                            if strict:
+                                if bb is not None:
+                                    m.Add(gb - bb <= 0)
+                                else:
+                                    m.Add(gb == 0)
+                            else:
+                                _seq[0] += 1
+                                vb = m.NewBoolVar(f"adv_{tag}_unfill_{bk}_{di}_{pos}_{_seq[0]}")
+                                m.Add(vb >= gb - (bb if bb is not None else 0))
+                                rel_soft_terms.append((weight, vb))
+                    elif typ == "a_76":
+                        for pos in range(ppd_bell - 1):
+                            if pos in mm_a and pos + 1 in mm_b:
+                                _pair_prohibit(mm_a[pos], mm_b[pos + 1], f"adj1_{bk}_{di}_{pos}")
+                            if pos in mm_b and pos + 1 in mm_a:
+                                _pair_prohibit(mm_b[pos], mm_a[pos + 1], f"adj2_{bk}_{di}_{pos}")
+                    elif typ in ("a_82", "a_83"):
+                        ba, bb = day_a[di], day_b[di]
+                        if ba is None or bb is None:
+                            continue
+                        pair_bools = []
+                        for i in range(len(poss)):
+                            for j in range(i + 1, len(poss)):
+                                a1, b2 = mm_a.get(poss[i]), mm_b.get(poss[j])
+                                if a1 is None or b2 is None:
+                                    continue
+                                _seq[0] += 1
+                                pbv = m.NewBoolVar(f"adv_{tag}_ord_{bk}_{di}_{poss[i]}_{poss[j]}_{_seq[0]}")
+                                m.Add(pbv >= a1 + b2 - 1)
+                                m.Add(pbv <= a1)
+                                m.Add(pbv <= b2)
+                                pair_bools.append(pbv)
+                        if strict:
+                            m.Add(sum(pair_bools) - ba - bb >= -1)
+                        else:
+                            _seq[0] += 1
+                            vb = m.NewBoolVar(f"adv_{tag}_noord_{bk}_{di}_{_seq[0]}")
+                            m.Add(vb >= ba + bb - sum(pair_bools) - 1)
+                            rel_soft_terms.append((weight, vb))
+                if typ == "a_14":
+                    penalize_over(diff_days, p1, weight, strict, f"{tag}_diff")
+            enforced_typs.add(typ)
+            continue
+        if typ in ("a_15", "a_16", "a_24", "a_25", "a_39", "a_43", "a_50", "a_51",
+                   "a_58", "a_79", "a_80"):
+            cells = _cells_for(RA, tm_a)
+            bks = sorted({k[0] for k in cells} | set(_expected_bks_all()))
+            room_set = {x for x in (rel_cur.get("classroomids") or []) if x}
+            if typ in ("a_15", "a_16"):
+                for bk in bks:
+                    if typ == "a_15":
+                        for d in days:
+                            for p in periods:
+                                vs = cells.get((bk, d, p)) or []
+                                if len(vs) > p1:
+                                    penalize_over(vs, p1, weight, strict, f"{tag}_cap")
+                    else:
+                        slot_sums, max_slot = [], 0
+                        for d in days:
+                            for p in periods:
+                                vs = cells.get((bk, d, p)) or []
+                                max_slot = max(max_slot, len(vs))
+                                slot_sums.append(sum(vs))
+                        _seq[0] += 1
+                        top = m.NewIntVar(0, max(p1, max_slot, 1), f"adv_{tag}_top_{bk}_{_seq[0]}")
+                        for ss in slot_sums:
+                            m.Add(top >= ss)
+                        deficit = m.NewIntVar(0, max(0, p1), f"adv_{tag}_def_{bk}_{_seq[0]}")
+                        m.Add(deficit + top >= p1)
+                        rel_soft_terms.append((weight * 3, deficit))
+                enforced_typs.add(typ)
+                continue
+            if typ in ("a_50", "a_51"):
+                per_bucket = {}
+                expected50 = set(_expected_bks_all())
+                for L in RA:
+                    for ci in lesson_cards.get(L["id"], []):
+                        card = cards[ci]
+                        for start, _av in assign[ci].items():
+                            gated = sum(1 for (d, p) in cover(card, start)
+                                        if tm_a[d] & (1 << _pos_of(p)))
+                            if not gated:
+                                continue
+                            for r in card["rooms"]:
+                                if r not in room_set:
+                                    continue
+                                yv = yroom.get((ci, start, r))
+                                if yv is None:
+                                    continue
+                                for bk in _bucket_keys_py(school, rel_cur, L, r):
+                                    expected50.add(bk)
+                                    per_bucket.setdefault(bk, []).append((yv, gated))
+                for bk in sorted(expected50):
+                    terms = per_bucket.get(bk) or []
+                    expr = sum(c * v for v, c in terms)
+                    if typ == "a_50":
+                        if strict:
+                            if terms:
+                                m.Add(expr <= p1)
+                        elif terms:
+                            _seq[0] += 1
+                            over = m.NewIntVar(0, 10000, f"adv_{tag}_over_{bk}_{_seq[0]}")
+                            m.Add(expr - over <= p1)
+                            rel_soft_terms.append((weight, over))
+                    else:
+                        _seq[0] += 1
+                        deficit = m.NewIntVar(0, max(1, p1), f"adv_{tag}_def_{bk}_{_seq[0]}")
+                        if terms:
+                            m.Add(deficit + expr >= p1)
+                        else:
+                            m.Add(deficit == p1)
+                        rel_soft_terms.append((weight, deficit))
+                enforced_typs.add(typ)
+                continue
+            building_of = {}
+            for rm in school.get("classrooms") or []:
+                building_of[rm["id"]] = rm.get("buildingId") or rm.get("buildingid") or rm.get("building") or ""
+            if typ in ("a_58", "a_79") and not any(building_of.values()):
+                enforced_typs.add(typ)
+                continue
+            room_cells, bld_cells, teach_cells = {}, {}, {}
+            for L in RA:
+                for ci in lesson_cards.get(L["id"], []):
+                    card = cards[ci]
+                    for start, avar in assign[ci].items():
+                        covered = [(d, p) for (d, p) in cover(card, start)
+                                   if tm_a[d] & (1 << _pos_of(p))]
+                        if not covered:
+                            continue
+                        for r in card["rooms"]:
+                            yv = yroom.get((ci, start, r))
+                            if yv is None:
+                                continue
+                            bld = building_of.get(r) or ""
+                            for (d, p) in covered:
+                                for bk in _bucket_keys_py(school, rel_cur, L, r):
+                                    room_cells.setdefault((bk, d, p, r), []).append(yv)
+                                    if bld:
+                                        bld_cells.setdefault((bk, d, p, bld), []).append(yv)
+                        for (d, p) in covered:
+                            for bk in _bucket_keys_py(school, rel_cur, L):
+                                for t in card["teachers"]:
+                                    teach_cells.setdefault((bk, d, p, t), []).append(avar)
+
+            def _distinct_bools(cells_map, bk, keep):
+                by_key = {}
+                for (b2, d, p, kk), vs in cells_map.items():
+                    if b2 != bk or not keep(d, p):
+                        continue
+                    by_key.setdefault(kk, []).extend(vs)
+                return [bool_or(vs, f"advb_{tag}_{bk}_{kk}") for kk, vs in by_key.items()]
+
+            for bk in bks:
+                if typ == "a_24":
+                    for d in days:
+                        bs = _distinct_bools(room_cells, bk, lambda dd, p, d=d: dd == d)
+                        penalize_over(bs, p1, weight, strict, f"{tag}_r24")
+                elif typ in ("a_25", "a_80"):
+                    bs = _distinct_bools(room_cells, bk, lambda dd, p: True)
+                    penalize_over(bs, p1, weight, strict, f"{tag}_r25")
+                elif typ == "a_58":
+                    for d in days:
+                        bs = _distinct_bools(bld_cells, bk, lambda dd, p, d=d: dd == d)
+                        penalize_over(bs, p1, weight, strict, f"{tag}_b58")
+                elif typ == "a_79":
+                    bs = _distinct_bools(bld_cells, bk, lambda dd, p: True)
+                    penalize_over(bs, p1, weight, strict, f"{tag}_b79")
+                elif typ == "a_39":
+                    for d in days:
+                        for p in periods:
+                            bs = _distinct_bools(room_cells, bk, lambda dd, pp, d=d, p=p: dd == d and pp == p)
+                            penalize_over(bs, p1, weight, strict, f"{tag}_r39")
+                elif typ == "a_43":
+                    for d in days:
+                        for p in periods:
+                            bs = _distinct_bools(teach_cells, bk, lambda dd, pp, d=d, p=p: dd == d and pp == p)
+                            penalize_over(bs, p1, weight, strict, f"{tag}_t43")
+            enforced_typs.add(typ)
+            continue
+        if typ in ("a_8", "a_20", "a_23", "a_48", "a_54", "a_55", "a_56", "a_57", "a_59",
+                   "a_73", "a_74", "a_77", "a_78"):
+            cells = _cells_for(RA, tm_a)
+            bks = sorted({k[0] for k in cells} | set(_expected_bks_all()))
+
+            def _build_used_wd():
+                used = {}
+                for L in RA:
+                    lbks = _bucket_keys_py(school, rel_cur, L)
+                    if not lbks:
+                        continue
+                    wk_bits = _week_bits_of(L)
+                    for ci in lesson_cards.get(L["id"], []):
+                        card = cards[ci]
+                        for start, avar in assign[ci].items():
+                            for (d, p) in cover(card, start):
+                                if not (tm_a[d] & (1 << _pos_of(p))):
+                                    continue
+                                for w in wk_bits:
+                                    t = w * ndays + d
+                                    for bk in lbks:
+                                        used.setdefault(bk, {}).setdefault(t, []).append(avar)
+                return used
+
+            def _t_bools(used, bk):
+                mm = used.get(bk) or {}
+                out = {}
+                for t, vs in mm.items():
+                    b = bool_or(vs, f"advb_{tag}_{bk}_t{t}")
+                    if b is not None:
+                        out[t] = b
+                return out
+
+            def _unused_window_bools(tbools, total_t, tag2):
+                out = []
+                win_len = p1 + 1
+                used_arr = [tbools.get(t) for t in range(total_t)]
+                unused = [(_not_bool(b, f"{tag2}_u{t}") if b is not None else None)
+                          for t, b in enumerate(used_arr)]
+                for s in range(0, total_t - win_len + 1):
+                    if any(used_arr[s + k] is not None for k in range(win_len)):
+                        continue
+                    before_any = bool_or([b for b in used_arr[:s] if b is not None],
+                                         f"advb_{tag}_{tag2}b_{s}")
+                    after_any = bool_or([b for b in used_arr[s + win_len:] if b is not None],
+                                        f"advb_{tag}_{tag2}a_{s}")
+                    if before_any is None or after_any is None:
+                        continue
+                    _seq[0] += 1
+                    wb = m.NewBoolVar(f"adv_{tag}_{tag2}_{s}_{_seq[0]}")
+                    win_vars = [u for u in unused[s:s + win_len] if u is not None]
+                    m.Add(wb >= sum(win_vars) + before_any + after_any - (len(win_vars) + 1))
+                    out.append(wb)
+                return out
+
+            if typ == "a_54":
+                subjects = sorted({L.get("subjectId") for L in RA})
+                for bk in bks:
+                    for d in days:
+                        bs = []
+                        for subj in subjects:
+                            vs = []
+                            for L in RA:
+                                if L.get("subjectId") != subj:
+                                    continue
+                                for p in periods:
+                                    vs += cells.get((bk, d, p)) or []
+                            b = bool_or(vs, f"advb_{tag}_{bk}_{d}_{subj}") if vs else None
+                            if b is not None:
+                                bs.append(b)
+                        penalize_over(bs, p1, weight, strict, f"{tag}_subj")
+                enforced_typs.add(typ)
+                continue
+            if typ == "a_55":
+                def _start2(bk, d, pos):
+                    if pos >= len(_bell_periods_all):
+                        return None
+                    p = _bell_periods_all[pos]
+                    vs = []
+                    for L in RA:
+                        if bk not in _bucket_keys_py(school, rel_cur, L):
+                            continue
+                        for ci in lesson_cards.get(L["id"], []):
+                            card = cards[ci]
+                            if card["length"] < 2:
+                                continue
+                            av = assign[ci].get((d, p))
+                            if av is not None:
+                                vs.append(av)
+                    return bool_or(vs, f"advb_{tag}_s2_{bk}_{d}_{pos}") if vs else None
+
+                for bk in bks:
+                    for d in days:
+                        mm = _pbools(cells, bk, d, "S")
+                        for s in range(ppd_bell - 3):
+                            occ4 = [mm.get(s + k) for k in range(4)]
+                            if any(b is None for b in occ4):
+                                continue
+                            s0 = _start2(bk, d, s)
+                            s2 = _start2(bk, d, s + 2)
+                            _seq[0] += 1
+                            vb = m.NewBoolVar(f"adv_{tag}_run4_{bk}_{d}_{s}_{_seq[0]}")
+                            m.Add(vb >= sum(occ4) - (s0 if s0 is not None else 0)
+                                  - (s2 if s2 is not None else 0) - 3)
+                            if strict:
+                                m.Add(vb == 0)
+                            else:
+                                rel_soft_terms.append((weight, vb))
+                        for s in range(ppd_bell - 4):
+                            occ5 = [mm.get(s + k) for k in range(5)]
+                            if any(b is None for b in occ5):
+                                continue
+                            _seq[0] += 1
+                            vb = m.NewBoolVar(f"adv_{tag}_run5_{bk}_{d}_{s}_{_seq[0]}")
+                            m.Add(vb >= sum(occ5) - 4)
+                            if strict:
+                                m.Add(vb == 0)
+                            else:
+                                rel_soft_terms.append((weight, vb))
+                enforced_typs.add(typ)
+                continue
+            if typ == "a_56":
+                subjects = sorted({L.get("subjectId") for L in RA if L.get("subjectId")})
+                win_len = max(2, p1 + 1)
+                work = 0
+                for _bk in bks:
+                    work += len(days) * max(0, ppd_bell - win_len + 1) * \
+                        (win_len * (win_len - 1) // 2) * len(subjects) * len(subjects)
+                if len(subjects) <= 12 and work <= 40000:
+                    def _occ_subj(bk, d, pos, subj):
+                        if pos >= len(_bell_periods_all):
+                            return None
+                        p = _bell_periods_all[pos]
+                        vs = []
+                        for L in RA:
+                            if L.get("subjectId") != subj:
+                                continue
+                            if bk not in _bucket_keys_py(school, rel_cur, L):
+                                continue
+                            vs += cells.get((bk, d, p)) or []
+                        return bool_or(vs, f"advb_{tag}_os_{bk}_{d}_{pos}_{subj}") if vs else None
+
+                    for bk in bks:
+                        for d in days:
+                            for s in range(ppd_bell - win_len + 1):
+                                occs = []
+                                ok = True
+                                for k in range(win_len):
+                                    any_b = bool_or(
+                                        [b for b in (_occ_subj(bk, d, s + k, sj) for sj in subjects)
+                                         if b is not None],
+                                        f"advb_{tag}_any_{bk}_{d}_{s + k}")
+                                    if any_b is None:
+                                        ok = False
+                                        break
+                                    occs.append(any_b)
+                                if not ok:
+                                    continue
+                                diff_terms = []
+                                for i in range(win_len):
+                                    for j in range(i + 1, win_len):
+                                        for s1 in subjects:
+                                            for s2 in subjects:
+                                                if s1 == s2:
+                                                    continue
+                                                b1 = _occ_subj(bk, d, s + i, s1)
+                                                b2 = _occ_subj(bk, d, s + j, s2)
+                                                if b1 is None or b2 is None:
+                                                    continue
+                                                _seq[0] += 1
+                                                db = m.NewBoolVar(f"adv_{tag}_diff_{bk}_{d}_{s}_{i}_{j}_{_seq[0]}")
+                                                m.Add(db >= b1 + b2 - 1)
+                                                m.Add(db <= b1)
+                                                m.Add(db <= b2)
+                                                diff_terms.append(db)
+                                pairs = win_len * (win_len - 1) // 2
+                                _seq[0] += 1
+                                vb = m.NewBoolVar(f"adv_{tag}_run_{bk}_{d}_{s}_{_seq[0]}")
+                                m.Add(vb >= sum(occs) + sum(diff_terms) - (win_len + pairs - 1))
+                                if strict:
+                                    m.Add(vb == 0)
+                                else:
+                                    rel_soft_terms.append((weight, vb))
+                    enforced_typs.add(typ)
+                continue
+            if typ == "a_59":
+                scoped = _expected_bks_all()
+                if scoped:
+                    together = []
+                    for d in days:
+                        for p in periods:
+                            bs = []
+                            for bk in scoped:
+                                b = bool_or(cells.get((bk, d, p)), f"advb_{tag}_tog_{bk}_{d}_{p}")
+                                if b is not None:
+                                    bs.append(b)
+                            if len(bs) < len(scoped):
+                                continue
+                            _seq[0] += 1
+                            tb_ = m.NewBoolVar(f"adv_{tag}_tog_{d}_{p}_{_seq[0]}")
+                            m.Add(tb_ >= sum(bs) - (len(scoped) - 1))
+                            together.append(tb_)
+                    _seq[0] += 1
+                    deficit = m.NewIntVar(0, max(1, p1), f"adv_{tag}_def_{_seq[0]}")
+                    m.Add(deficit + sum(together) >= p1)
+                    rel_soft_terms.append((weight * 3, deficit))
+                enforced_typs.add(typ)
+                continue
+            used_wd = _build_used_wd()
+            if typ == "a_8":
+                by_pos = {}
+                for L in RA:
+                    lbks = _bucket_keys_py(school, rel_cur, L)
+                    wk_bits = _week_bits_of(L)
+                    for ci in lesson_cards.get(L["id"], []):
+                        card = cards[ci]
+                        for start, avar in assign[ci].items():
+                            for (d, p) in cover(card, start):
+                                if not (tm_a[d] & (1 << _pos_of(p))):
+                                    continue
+                                for bk in lbks:
+                                    mm = by_pos.setdefault((bk, _pos_of(p)), {})
+                                    for w in wk_bits:
+                                        mm.setdefault(w * ndays + d, []).append(avar)
+                for (bk, pos), mm in by_pos.items():
+                    bs = [bool_or(vs, f"advb_{tag}_{bk}_{pos}_t{t}")
+                          for t, vs in mm.items()]
+                    penalize_over(bs, p1, weight, strict, f"{tag}_a8")
+                enforced_typs.add(typ)
+                continue
+            if typ in ("a_74", "a_78"):
+                for bk in bks:
+                    tb = _t_bools(used_wd, bk)
+                    if typ == "a_74":
+                        bs = list(tb.values())
+                    else:
+                        by_day = {}
+                        for t, b in tb.items():
+                            by_day.setdefault(t % ndays, []).append(b)
+                        bs = [bool_or(vs, f"advb_{tag}_{bk}_wd{dd}") for dd, vs in by_day.items()]
+                    penalize_over(bs, p1, weight, strict, f"{tag}_wd")
+                enforced_typs.add(typ)
+                continue
+            if typ == "a_77":
+                for bk in bks:
+                    tb = _t_bools(used_wd, bk)
+                    for w in range(_week_count_r3):
+                        for d in range(ndays):
+                            b1 = tb.get(w * ndays + d)
+                            if b1 is None:
+                                continue
+                            for delta in range(1, p1 + 1):
+                                if d + delta >= ndays:
+                                    break
+                                b2 = tb.get(w * ndays + d + delta)
+                                if b2 is None:
+                                    continue
+                                if strict:
+                                    m.Add(b1 + b2 <= 1)
+                                else:
+                                    _seq[0] += 1
+                                    pbv = m.NewBoolVar(f"adv_{tag}_pair_{bk}_{w}_{d}_{delta}_{_seq[0]}")
+                                    m.Add(pbv >= b1 + b2 - 1)
+                                    rel_soft_terms.append((weight, pbv))
+                enforced_typs.add(typ)
+                continue
+            if typ == "a_20":
+                for bk in bks:
+                    tb = _t_bools(used_wd, bk)
+                    for w in range(_week_count_r3):
+                        week_map = {t % ndays: b for t, b in tb.items() if t // ndays == w}
+                        wins = _unused_window_bools(week_map, ndays, f"w{bk}_{w}")
+                        if strict:
+                            for wb in wins:
+                                m.Add(wb == 0)
+                        else:
+                            for wb in wins:
+                                rel_soft_terms.append((weight, wb))
+                enforced_typs.add(typ)
+                continue
+            if typ == "a_73":
+                for bk in bks:
+                    wins = _unused_window_bools(_t_bools(used_wd, bk),
+                                                 _week_count_r3 * ndays, f"all_{bk}")
+                    if strict:
+                        for wb in wins:
+                            m.Add(wb == 0)
+                    else:
+                        for wb in wins:
+                            rel_soft_terms.append((weight, wb))
+                enforced_typs.add(typ)
+                continue
+            if typ == "a_23":
+                for bk in bks:
+                    tb = _t_bools(used_wd, bk)
+                    for w in range(_week_count_r3):
+                        for s in range(ndays - p1):
+                            win = [tb.get(w * ndays + s + k) for k in range(p1 + 1)]
+                            if any(b is None for b in win):
+                                continue
+                            _seq[0] += 1
+                            wb = m.NewBoolVar(f"adv_{tag}_run_{bk}_{w}_{s}_{_seq[0]}")
+                            m.Add(wb >= sum(win) - p1)
+                            if strict:
+                                m.Add(wb == 0)
+                            else:
+                                rel_soft_terms.append((weight, wb))
+                enforced_typs.add(typ)
+                continue
+            if typ == "a_48":
+                for bk in bks:
+                    tb = _t_bools(used_wd, bk)
+                    week_map = {}
+                    for w in range(_week_count_r3):
+                        vs = [tb[w * ndays + d] for d in range(ndays) if w * ndays + d in tb]
+                        b = bool_or(vs, f"advb_{tag}_wk_{bk}_{w}") if vs else None
+                        if b is not None:
+                            week_map[w] = b
+                    wins = _unused_window_bools(week_map, _week_count_r3, f"wk_{bk}")
+                    if strict:
+                        for wb in wins:
+                            m.Add(wb == 0)
+                    else:
+                        for wb in wins:
+                            rel_soft_terms.append((weight, wb))
+                enforced_typs.add(typ)
+                continue
+            if typ == "a_57":
+                by_slot = {}
+                for L in RA:
+                    lbks = _bucket_keys_py(school, rel_cur, L)
+                    wk_bits = _week_bits_of(L)
+                    term_bits = _calendar_scope(school, L)[1] or {0}
+                    slices = [(w, t) for w in sorted(wk_bits) for t in sorted(term_bits)]
+                    for ci in lesson_cards.get(L["id"], []):
+                        card = cards[ci]
+                        for start, avar in assign[ci].items():
+                            for (d, p) in cover(card, start):
+                                if not (tm_a[d] & (1 << _pos_of(p))):
+                                    continue
+                                for bk in lbks:
+                                    mm = by_slot.setdefault((bk, d, p), {})
+                                    for sl in slices:
+                                        mm.setdefault(sl, []).append(avar)
+                for (bk, d, p), mm in by_slot.items():
+                    bs = [bool_or(vs, f"advb_{tag}_{bk}_{d}_{p}_{sl}") for sl, vs in mm.items()]
+                    penalize_over(bs, p1, weight, strict, f"{tag}_slice")
+                enforced_typs.add(typ)
+                continue
         if typ in ("a_71", "a_72"):
             want = 3 if typ == "a_71" else 0
             per_bucket = defaultdict(list)
