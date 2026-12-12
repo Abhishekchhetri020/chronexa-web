@@ -99,6 +99,22 @@ describe("soft spread target for imports (no invented hard cap)", () => {
     expect([...model.subjectSpreadTarget].every(v => v === -1)).toBe(true);
   });
 
+  it("day skeleton deals occurrences round-robin across days (imports)", () => {
+    const model = __test_internals.buildModel(tinySchool({ importProvenance: "asc-xml" }));
+    const targets = [...model.lessonTargetDay].filter(v => v >= 0);
+    expect(targets.length).toBe(6);
+    expect(new Set(targets).size).toBe(6); // one occurrence per day
+  });
+
+  it("day skeleton stays off for non-imports and when spread is disabled", () => {
+    const plain = __test_internals.buildModel(tinySchool({}));
+    expect([...plain.lessonTargetDay].every(v => v === -1)).toBe(true);
+    const optedOut = __test_internals.buildModel(tinySchool({
+      importProvenance: "asc-xml", settings: { autoSubjectSpread: false },
+    }));
+    expect([...optedOut.lessonTargetDay].every(v => v === -1)).toBe(true);
+  });
+
   it("explicit per-pair unlimited sentinel suppresses the target", () => {
     const model = __test_internals.buildModel(tinySchool({
       importProvenance: "asc-xml",
