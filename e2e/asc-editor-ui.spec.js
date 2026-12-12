@@ -169,3 +169,17 @@ test("picking up a card colours the period headers by where it can go, like aSc"
   await page.keyboard.press("Escape");
   await expect(painted).toHaveCount(0);
 });
+
+test("Verification docks full width under the grid with the issue list beside the summary", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loadDemoSchool(page, { view: null });
+  await page.locator('[data-entbar-action="app:verify"]').first().click();
+  const panel = page.locator(".chrx-vpro-panel");
+  await expect(panel).toBeVisible();
+  const box = await panel.boundingBox();
+  expect(box.width).toBeGreaterThan(1400);
+  const list = await page.locator(".chrx-vpro-list").boundingBox();
+  const summary = await page.locator(".chrx-vpro-summary").boundingBox();
+  expect(list.x).toBeGreaterThan(summary.x + summary.width - 1);
+  expect(list.height).toBeGreaterThan(box.height * 0.6);
+});
