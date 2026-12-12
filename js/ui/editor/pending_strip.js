@@ -16,28 +16,47 @@ window.PendingStrip = (function () {
     classroom: { label: "Classroom", keyFn: (S,L)=>keyOf(S._idx.classroomById[L.preferredRoomId]) },
   };
 
-  let _state = { groupBy: "subject", filter: "" };
+  const ENTITY_SHORTCUTS = [
+    { kind: "school",     label: "School",     icon: "school" },
+    { kind: "classes",    label: "Classes",    icon: "class" },
+    { kind: "teachers",   label: "Teachers",   icon: "teacher" },
+    { kind: "subjects",   label: "Subjects",   icon: "subject" },
+    { kind: "classrooms", label: "Classrooms", icon: "room" },
+  ];
+
+  let _state = { groupBy: "subject", filter: "", onlyDoubles: false, singleSection: false };
+  let _ctxMenu = null;
 
   function render(rootEl) {
     if (!rootEl) return;
     const S = window.APP.school;
-    rootEl.classList.add("chrx-pending-strip");
+    rootEl.classList.add("chrx-pending-strip", "chrx-pending-strip--compact");
     applyTrayHeight(rootEl);
     if (!S) {
       rootEl.innerHTML = `<div class="chrx-pending-empty">No timetable loaded.</div>`;
+      ensureBottomEntityBar(rootEl);
       return;
     }
     const placedCounts = countPlaced(S);
-    const groups = buildGroups(S, placedCounts);
+    const { groups, totalUnfiltered } = buildGroups(S, placedCounts);
+    const hasFilter = hasActiveFilter();
+    const emptyMsg = totalUnfiltered > 0 && hasFilter
+      ? `No unplaced lessons match the current filter. <button type="button" class="chrx-pending-clear-btn" data-clear-all-filters="1">Clear filters</button>`
+      : `${window.ChrxIcons ? window.ChrxIcons.svg("check", 15) : ""}Every lesson is on the timetable.`;
 
     rootEl.innerHTML = `
       <div class="chrx-pending-resize" title="Drag to resize pending cards"></div>
       ${toolbarHtml()}
       <div class="chrx-pending-scroll">
-        ${groups.map(groupHtml).join("") || `<div class="chrx-pending-empty">${window.ChrxIcons ? window.ChrxIcons.svg("check", 15) : ""}Every lesson is on the timetable.</div>`}
+        ${groups.map(groupHtml).join("") || `<div class="chrx-pending-empty">${emptyMsg}</div>`}
       </div>
     `;
     wire(rootEl);
+    ensureBottomEntityBar(rootEl);
+  }
+
+  function hasActiveFilter() {
+    return !!(_state.filter.trim() || _state.onlyDoubles || _state.singleSection || selectedClass());
   }
 
   function toolbarHtml() {
@@ -48,6 +67,8 @@ window.PendingStrip = (function () {
                placeholder="Search pending cards…"
                value="${esc(_state.filter)}">
         ${cls ? `<button type="button" class="chrx-pending-class-filter" data-clear-class-filter="1" title="Show all pending cards">${esc(cls.name || cls.id)} ×</button>` : ""}
+        ${_state.onlyDoubles ? `<button type="button" class="chrx-pending-class-filter chrx-pending-filter-chip" data-clear-filter="onlyDoubles" title="Clear Only doubles filter">Only doubles ×</button>` : ""}
+        ${_state.singleSection ? `<button type="button" class="chrx-pending-class-filter chrx-pending-filter-chip" data-clear-filter="singleSection" title="Clear Single section filter">Single section ×</button>` : ""}
         <div class="chrx-pending-groupby" role="tablist">
           ${Object.entries(GROUPS).map(([k, v]) =>
             `<button class="chrx-pending-tab ${_state.groupBy === k ? "active" : ""}" data-group="${k}">${esc(v.label)}</button>`
@@ -92,7 +113,9 @@ window.PendingStrip = (function () {
     const count = cards.length;
     const depth = Math.min(count - 1, 3); // visual stack depth caps at 3 shadow layers
     const stackClass = count > 1 ? " chrx-vk-stack" : "";
-    const badge = count > 1 ? `<span class="chrx-vk-badge">×${count}</span>` : "";
+    const badge = count > 1
+      ? `<span class="chrx-vk-badge" data-stack-count="${count}" aria-label="${count} stacked cards">×${count}</span>`
+      : "";
     // Store all card IDs so the click handler can pick them off one by one.
     const allIds = cards.map(c => c.cardId).join(",");
     return `
@@ -101,12 +124,13 @@ window.PendingStrip = (function () {
              data-card-id="${esc(top.cardId)}"
              data-lesson-id="${esc(top.lessonId)}"
              data-block-len="${top.span || ""}"
+             data-stack-count="${count}"
              data-stack-ids="${esc(allIds)}"
              data-stack-depth="${depth}"
              style="--chrx-card-hue:${top.hue};--chrx-stack-depth:${depth}"
              title="${esc(top.title)}">
           <div class="chrx-vk-line1">${esc(top.subjShort)}</div>
-          <div class="chrx-vk-line2">${esc(top.classShort)}${top.span > 1 ? ` · ${top.span} periods` : ""}</div>
+          <div class="chrx-vk-line2">${esc(top.classShort)}${top.span > 1 ? ` · ${top.span}p` : ""}</div>
           <div class="chrx-vk-line3">${esc(top.teacherShort)}</div>
           ${badge}
         </div>
@@ -372,6 +396,16 @@ window.PendingStrip = (function () {
       const editor = document.querySelector(".chrx-editor");
       if (editor && window.Editor && window.Editor.render) window.Editor.render(editor);
     });
+    rootEl.querySelectorAll("[data-clear-filter]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.clearFilter;
+        if (key === "onlyDoubles" || key === "singleSection") _state[key] = false;
+        render(rootEl);
+      });
+    });
+    rootEl.querySelector("[data-clear-all-filters]")?.addEventListener("click", () => {
+      clearAllFilters(rootEl);
+    });
     // "Show in Verification" jumps to the existing Verification Pro panel
     // (never a second implementation of it — we only dispatch its event).
     rootEl.querySelectorAll(".chrx-pending-why-link").forEach(btn => {
@@ -395,6 +429,12 @@ window.PendingStrip = (function () {
       startResize(ev, rootEl);
     });
     if (rootEl._chrxPendingWired) return;
+    rootEl.addEventListener("contextmenu", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const tile = ev.target.closest(".chrx-vk-pending");
+      openContextMenu(rootEl, ev.clientX, ev.clientY, tile);
+    });
     rootEl.addEventListener("mouseover", (ev) => {
       const vk = ev.target.closest(".chrx-vk-pending");
       if (!vk || !window.EditorCardInspector) return;
@@ -495,6 +535,226 @@ window.PendingStrip = (function () {
     return out;
   }
 
+  function buildBottomEntityBarEl() {
+    const bar = document.createElement("div");
+    bar.id = "chrx-bottom-entities";
+    bar.className = "chrx-bottom-entities";
+    bar.setAttribute("role", "toolbar");
+    bar.setAttribute("aria-label", "Quick entity jumps");
+    for (const item of ENTITY_SHORTCUTS) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "chrx-bottom-entity-btn";
+      btn.dataset.entityKind = item.kind;
+      btn.title = item.label;
+      btn.setAttribute("aria-label", "Open " + item.label);
+      const iconHtml = window.ChrxIcons && window.ChrxIcons.svg(item.icon, 14);
+      btn.innerHTML = (iconHtml || `<span>${esc(item.label[0])}</span>`) +
+        `<span class="chrx-bottom-entity-btn__lbl">${esc(item.label)}</span>`;
+      btn.addEventListener("pointerdown", (e) => e.stopPropagation());
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: item.kind } }));
+      });
+      bar.appendChild(btn);
+    }
+    return bar;
+  }
+
+  function ensureBottomEntityBar(rootEl) {
+    const curtainHead = document.querySelector("#chrx-curtain .chrx-curtain__head");
+    const existing = document.getElementById("chrx-bottom-entities");
+    if (curtainHead) {
+      const bar = existing || buildBottomEntityBarEl();
+      const toggle = curtainHead.querySelector("#chrx-curtain-toggle");
+      if (bar.parentElement !== curtainHead) {
+        if (toggle) curtainHead.insertBefore(bar, toggle);
+        else curtainHead.appendChild(bar);
+      }
+      return;
+    }
+    if (rootEl && !rootEl.querySelector("#chrx-bottom-entities")) {
+      rootEl.appendChild(buildBottomEntityBarEl());
+    }
+    // If Curtain mounts right after initial render, re-home the entity bar cleanly.
+    if (!document._chrxBottomEntityCurtainHook) {
+      document._chrxBottomEntityCurtainHook = true;
+      document.addEventListener("curtain:state", () => ensureBottomEntityBar(document.getElementById("pending-strip-root")));
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(() => ensureBottomEntityBar(document.getElementById("pending-strip-root")));
+      }
+    }
+  }
+
+  function closeContextMenu() {
+    if (_ctxMenu && _ctxMenu.parentNode) _ctxMenu.parentNode.removeChild(_ctxMenu);
+    _ctxMenu = null;
+    document.removeEventListener("click", onCtxOutside, true);
+    document.removeEventListener("keydown", onCtxKey, true);
+  }
+  function onCtxOutside(e) { if (_ctxMenu && !_ctxMenu.contains(e.target)) closeContextMenu(); }
+  function onCtxKey(e) { if (e.key === "Escape") { e.preventDefault(); closeContextMenu(); } }
+
+  function clearAllFilters(rootEl) {
+    _state.filter = "";
+    _state.onlyDoubles = false;
+    _state.singleSection = false;
+    if (window.APP && window.APP.editor && window.APP.editor.selectedClassId) {
+      window.APP.editor.selectedClassId = null;
+      const editor = document.querySelector(".chrx-editor");
+      if (editor && window.Editor && window.Editor.render) window.Editor.render(editor);
+    }
+    render(rootEl);
+  }
+
+  function openContextMenu(rootEl, x, y, tileEl) {
+    closeContextMenu();
+    const menu = document.createElement("div");
+    menu.id = "chrx-pending-ctx";
+    menu.className = "chrx-pending-ctx";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", "Unplaced tray filters");
+
+    const addHeader = (text) => {
+      const h = document.createElement("div");
+      h.className = "chrx-pending-ctx__head";
+      h.textContent = text;
+      menu.appendChild(h);
+    };
+    const addSep = () => {
+      const s = document.createElement("div");
+      s.className = "chrx-pending-ctx__sep";
+      menu.appendChild(s);
+    };
+    const addItem = ({ label, role = "menuitem", checked = null, action = "", value = "", disabled = false, onSelect }) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "chrx-pending-ctx__item" + (checked ? " is-checked" : "");
+      btn.setAttribute("role", role);
+      if (checked !== null) btn.setAttribute("aria-checked", checked ? "true" : "false");
+      if (action) btn.dataset.action = action;
+      if (value) btn.dataset.value = value;
+      btn.disabled = !!disabled;
+      const mark = checked === null ? "" : (checked ? "✓" : "");
+      btn.innerHTML = `<span class="chrx-pending-ctx__mark">${mark}</span><span>${esc(label)}</span>`;
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        closeContextMenu();
+        if (!btn.disabled && typeof onSelect === "function") onSelect();
+      });
+      menu.appendChild(btn);
+    };
+
+    const S = window.APP && window.APP.school;
+    let tileTitle = "Filter unplaced cards";
+    let tileLesson = null;
+    if (tileEl && tileEl.dataset.lessonId && S && S._idx && S._idx.lessonById) {
+      tileLesson = S._idx.lessonById[tileEl.dataset.lessonId];
+      if (tileLesson) {
+        const subj = S._idx.subjectById[tileLesson.subjectId];
+        const cls = (tileLesson.classIds || []).map(c => S._idx.classById[c]?.name).filter(Boolean).join(", ");
+        tileTitle = `${subj ? (subj.abbr || subj.name) : tileLesson.subjectId}${cls ? " · " + cls : ""}`;
+      }
+    }
+    addHeader(tileTitle);
+
+    addItem({
+      label: "Only doubles (2+ periods)",
+      role: "menuitemcheckbox",
+      checked: _state.onlyDoubles,
+      action: "toggle-doubles",
+      onSelect: () => { _state.onlyDoubles = !_state.onlyDoubles; render(rootEl); },
+    });
+    addItem({
+      label: "Single section",
+      role: "menuitemcheckbox",
+      checked: _state.singleSection,
+      action: "toggle-single-section",
+      onSelect: () => { _state.singleSection = !_state.singleSection; render(rootEl); },
+    });
+
+    addSep();
+    addHeader("Group by");
+    for (const k of ["class", "subject", "teacher", "classroom", "all"]) {
+      const def = GROUPS[k];
+      if (!def) continue;
+      addItem({
+        label: k === "all" ? "All" : "By " + def.label.toLowerCase(),
+        role: "menuitemradio",
+        checked: _state.groupBy === k,
+        action: "group",
+        value: k,
+        onSelect: () => { _state.groupBy = k; render(rootEl); },
+      });
+    }
+
+    if (tileLesson && S && S._idx) {
+      const subj = S._idx.subjectById[tileLesson.subjectId];
+      const cls = S._idx.classById[(tileLesson.classIds || [])[0]];
+      const tchr = S._idx.teacherById[(tileLesson.teacherIds || [])[0]];
+      if (subj || cls || tchr) addSep();
+      if (cls) {
+        addItem({
+          label: `Only class ${cls.name || cls.abbr}`,
+          action: "filter-class",
+          value: cls.id,
+          onSelect: () => {
+            window.APP.editor = window.APP.editor || {};
+            window.APP.editor.selectedClassId = cls.id;
+            render(rootEl);
+          },
+        });
+      }
+      if (subj) {
+        const nm = subj.abbr || subj.name;
+        addItem({
+          label: `Search subject "${nm}"`,
+          action: "filter-search",
+          value: nm,
+          onSelect: () => { _state.filter = String(nm).toLowerCase(); render(rootEl); },
+        });
+      }
+      if (tchr) {
+        const nm = tchr.abbr || tchr.name;
+        addItem({
+          label: `Search teacher "${nm}"`,
+          action: "filter-search",
+          value: nm,
+          onSelect: () => { _state.filter = String(nm).toLowerCase(); render(rootEl); },
+        });
+      }
+    }
+
+    addSep();
+    addItem({
+      label: "Clear all filters",
+      action: "clear-filters",
+      disabled: !hasActiveFilter(),
+      onSelect: () => clearAllFilters(rootEl),
+    });
+
+    document.body.appendChild(menu);
+    const rect = menu.getBoundingClientRect();
+    const vw = window.innerWidth, vh = window.innerHeight;
+    menu.style.left = Math.max(6, Math.min(x, vw - rect.width - 6)) + "px";
+    menu.style.top = Math.max(6, Math.min(y, vh - rect.height - 6)) + "px";
+    _ctxMenu = menu;
+    document.addEventListener("click", onCtxOutside, true);
+    document.addEventListener("keydown", onCtxKey, true);
+  }
+
+  function isSingleSectionLesson(S, L) {
+    if (!L || !Array.isArray(L.classIds) || L.classIds.length !== 1) return false;
+    const gIds = L.groupIds || [];
+    for (const gid of gIds) {
+      const grp = S && S._idx && S._idx.groupById ? S._idx.groupById[gid] : null;
+      if (grp && grp.entireClass === false) return false;
+    }
+    return true;
+  }
+
   function buildGroups(S, placedCounts) {
     const placedCards = cardsByLesson(S.cards);
     const groupKeyFn = GROUPS[_state.groupBy].keyFn;
@@ -502,21 +762,25 @@ window.PendingStrip = (function () {
     const groups = Object.create(null);
     const classFilterId = window.APP && window.APP.editor && window.APP.editor.selectedClassId;
     const whyCache = whyMapFor(S);
+    let totalUnfiltered = 0;
     // Week/term view filter (lane W3b-7): the tray lists what still has to be
     // placed IN THE VIEW YOU ASKED FOR — a Week-B lesson is not an unplaced card
     // while Week A is on screen.
     const viewFilter = window.ViewFilter ? window.ViewFilter.currentFilter() : { week: "all", term: "all" };
 
    for (const L of (S.lessons || [])) {
-     if (classFilterId && !(L.classIds || []).includes(classFilterId)) continue;
      if (!lessonMatchesFilter(L, viewFilter, S)) continue;
-     const len = L.lessonLength || (L.isLabDouble ? 2 : 1);
+     const len = L.lessonLength || L.periodsPerCard || (L.isLabDouble ? 2 : 1);
      const ppw = Math.ceil(L.periodsPerWeek || 0);
      const needed = ppw > 0 ? Math.max(1, Math.round(ppw / len)) : 0;
      const placed = placedCounts[L.id] || 0;
      const spans = pendingCardSpans(L, placedCards.get(L.id) || []);
      const missing = spans ? spans.length : needed - placed;
      if (missing <= 0) continue;
+     totalUnfiltered += missing;
+
+     if (classFilterId && !(L.classIds || []).includes(classFilterId)) continue;
+     if (_state.singleSection && !isSingleSectionLesson(S, L)) continue;
 
       const subj = S._idx.subjectById[L.subjectId];
       const subjShort = subj ? (subj.abbr || subj.name) : "?";
@@ -531,6 +795,14 @@ window.PendingStrip = (function () {
       const hay = `${subjShort} ${classShort} ${teacherShort}`.toLowerCase();
       if (f && !hay.includes(f)) continue;
 
+      const matchedIdx = [];
+      for (let i = 0; i < missing; i++) {
+        const sp = spans ? spans[i] : len;
+        if (_state.onlyDoubles && (sp || 1) < 2) continue;
+        matchedIdx.push({ idx: i, span: spans?.[i] });
+      }
+      if (!matchedIdx.length) continue;
+
       // Why this card cannot be placed — computed once per lesson, not once
       // per card in the pile, and only for lessons that actually render.
       const why = whyFor(S, L.id, whyCache);
@@ -538,16 +810,19 @@ window.PendingStrip = (function () {
       const gKey = groupKeyFn(S, L) || "—";
       groups[gKey] = groups[gKey] || { label: gKey, cards: [] };
 
-      for (let i = 0; i < missing; i++) {
+      for (const m of matchedIdx) {
         groups[gKey].cards.push({
-          cardId: `pending_${L.id}_${i}`,
+          cardId: `pending_${L.id}_${m.idx}`,
           lessonId: L.id,
-          span: spans?.[i],
+          span: m.span,
           subjShort, teacherShort, classShort, title, hue, why,
         });
       }
     }
-    return Object.values(groups).sort((a, b) => a.label.localeCompare(b.label));
+    return {
+      groups: Object.values(groups).sort((a, b) => a.label.localeCompare(b.label)),
+      totalUnfiltered,
+    };
   }
 
   function keyOf(rec) { return rec ? (rec.name || rec.abbr || "—") : "—"; }
@@ -665,7 +940,14 @@ window.PendingStrip = (function () {
       c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
   }
 
-  return { render, explainLesson, whySummary, bucketOf };
+  return {
+    render,
+    explainLesson,
+    whySummary,
+    bucketOf,
+    getFilterState: () => ({ ..._state }),
+    clearFilters: () => clearAllFilters(document.getElementById("pending-strip-root")),
+  };
 })();
 
 // [vite-esm] exports auto-generated by the 2026-07 Vite migration.
