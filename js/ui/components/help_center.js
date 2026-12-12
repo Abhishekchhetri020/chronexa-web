@@ -300,13 +300,16 @@ import "./verification.js";
 
   function open(topicId) {
     ensureStyles();
+    const close = () => { root.remove(); document.removeEventListener("keydown", onKey, true); };
+    const onKey = e => { if (e.key === "Escape") { e.preventDefault(); close(); } };
     const root = el("div", { class: "chrx-help-root",
-      onclick: e => { if (e.target === root) root.remove(); } });
-    const panel = el("div", { class: "chrx-help-panel" });
+      onclick: e => { if (e.target === root) close(); } });
+    const panel = el("div", { class: "chrx-help-panel", role: "dialog", "aria-modal": "true", "aria-label": "Help center" });
+    document.addEventListener("keydown", onKey, true);
 
     panel.appendChild(el("header", null,
       el("h2", null, "📖 Help — search anything you need to do"),
-      el("button", { class: "chrx-help-close", "aria-label": "Close", onclick: () => root.remove() }, "×"),
+      el("button", { class: "chrx-help-close", "aria-label": "Close", onclick: close }, "×"),
     ));
 
     const searchEl = el("input", { type: "search", class: "chrx-help-search",
