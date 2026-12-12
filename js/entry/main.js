@@ -189,6 +189,7 @@ import "../ui/substitution/teacherwise_output.js";
 import "../ui/substitution/print_memo.js";
 import "../ui/editor/focus_mode.js";
 import "../ui/components/command_palette.js";
+import "../ui/components/preferences_dialog.js";
 
 // Solver shims for the main thread (was an inline <script type="module">
 // in index.html). Dynamic imports keep the solver graph in its own chunk.

@@ -759,6 +759,18 @@ import { showTimetableImportSummary } from "./io/import_timetable_xml.js";
         if (ic && window.ChrxIcons) ic.outerHTML = window.ChrxIcons.svg(dark ? "sun" : "moon", 15);
       };
       paint();
+      // Options > Customize sets the theme, including "follow the system".
+      window.addEventListener("app:appearance", (e) => {
+        const mode = e.detail && e.detail.mode;
+        if (mode === "light" || mode === "dark") {
+          html.setAttribute("data-theme", mode);
+          try { localStorage.setItem("chronexa.theme", mode); } catch {}
+        } else {
+          html.removeAttribute("data-theme");
+          try { localStorage.removeItem("chronexa.theme"); } catch {}
+        }
+        paint();
+      });
       if (darkBtn) darkBtn.onclick = () => {
         const next = isDark() ? "light" : "dark";
         html.setAttribute("data-theme", next);
@@ -873,6 +885,16 @@ import { showTimetableImportSummary } from "./io/import_timetable_xml.js";
       document.addEventListener("editor:view-mode", syncZoomEnabled);
       syncEditorChrome();
       document.addEventListener("editor:view-mode", syncEditorChrome);
+
+      window.addEventListener("app:editor-zoom", (e) => {
+        const next = e.detail && e.detail.zoom;
+        if (ZOOM_ORDER.indexOf(next) === -1) return;
+        window.APP.editor.zoom = next;
+        window.APP.editor.density = next === "near" ? "comfortable" : "compact";
+        try { localStorage.setItem("chronexa.editor.zoom", next); } catch {}
+        syncZoomBtn();
+        if (window.APP.step === 6 && window.EditorActivator) window.EditorActivator.activate();
+      });
 
       densBtn.onclick = () => {
         if (densBtn.disabled) return;
