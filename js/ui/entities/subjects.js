@@ -20,15 +20,22 @@ import "../components/time_off_matrix.js";
   }
 
   function rows() {
+    const school = window.APP && window.APP.school;
     const nP = getSubjectNPeriods();
     const nD = getSubjectNDays();
-    const cfList = (window.CustomFields && window.CustomFields.getFields(window.APP?.school, "subjects")) || [];
-    return ((window.APP.school && window.APP.school.subjects) || []).map(s => {
+    const subjectCountMap = Object.create(null);
+    for (const l of (school && school.lessons) || []) {
+      if (!l.subjectId) continue;
+      subjectCountMap[l.subjectId] = (subjectCountMap[l.subjectId] || 0) + (Number(l.periodsPerWeek) || 0);
+    }
+    const cfList = (window.CustomFields && window.CustomFields.getFields(school, "subjects")) || [];
+    return ((school && school.subjects) || []).map(s => {
       const norm = window.TimeOffMatrix
         ? window.TimeOffMatrix.normalize(s.timeOff, nD, nP)
         : null;
       const rowObj = {
         id: s.id, name: s.name || "", short: s.abbr || s.short || "",
+        count: subjectCountMap[s.id] || 0,
         color: s.color || "",
         contractWeight: s.contractWeight != null ? s.contractWeight : 1,
         pictureUrl: s.pictureUrl || "", _ref: s,
@@ -48,6 +55,7 @@ import "../components/time_off_matrix.js";
           style:`background:${r.color || "transparent"}`, "aria-hidden":"true" }) },
       { key:"name",  label:"Name" },
       { key:"short", label:"Short" },
+      { key:"count", label:"Count" },
       { key:"contractWeight", label:"Weight" },
       { key:"timeOff", label:"Time off", sortable:false,
         render:(r) => D.buildTimeOffMini(r._timeOff, r._nD, r._nP) },

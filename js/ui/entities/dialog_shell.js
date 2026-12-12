@@ -44,7 +44,32 @@ import "../components/help_tooltip.js";
 
   let host=null, sheet=null, subSheet=null, cfg=null;
   let selectedId=null, selectedIds=new Set(), lastClickedIdx=-1, sortKey=null, sortDir=1;
-  let filterText="", filterTimer=null, lastFocused=null;
+  let filterText="", filterTimer=null, lastFocused=null, pendingRailSwitch=false;
+
+  const CORE_SWITCH_ENTITIES = [
+    { kind: "subjects",   label: "Subjects",   icon: "subject", globalName: "EntitySubjects" },
+    { kind: "classes",    label: "Classes",    icon: "class",   globalName: "EntityClasses" },
+    { kind: "classrooms", label: "Classrooms", icon: "room",    globalName: "EntityClassrooms" },
+    { kind: "teachers",   label: "Teachers",   icon: "teacher", globalName: "EntityTeachers" },
+    { kind: "lessons",    label: "Lessons",    icon: "lesson",  globalName: "EntityLessons" },
+    { kind: "relations",  label: "Relations",  icon: "link",    globalName: "EntityRelations" },
+  ];
+
+  function switchEntity(kind) {
+    if (!kind || (cfg && cfg.entity === kind)) return;
+    const entry = CORE_SWITCH_ENTITIES.find(e => e.kind === kind);
+    if (!entry) return;
+    pendingRailSwitch = true;
+    closeSubSheet();
+    closeSheet();
+    host?.querySelector(".chrx-ent-context")?.remove();
+    const prevCfg = cfg;
+    window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind } }));
+    // Fallback for standalone / unit-test contexts without entity_router.js mounted.
+    if (cfg === prevCfg && window[entry.globalName] && typeof window[entry.globalName].open === "function") {
+      window[entry.globalName].open();
+    }
+  }
 
   function el(tag, attrs, ...kids) {
     const n = document.createElement(tag);
@@ -75,25 +100,41 @@ import "../components/help_tooltip.js";
 
   // ---- open / close -------------------------------------------------------
   function open(c) {
+    const switchingInPlace = Boolean(host && host.isConnected && cfg);
+    const keepRailFocus = pendingRailSwitch && !c.initialAction && c.initialSelectedId == null;
+    pendingRailSwitch = false;
     cfg = c;
-    sortKey = (c.columns[0] && c.columns[0].key) || null;
+    const firstSortable = (c.columns || []).find(col => col && col.sortable !== false);
+    sortKey = (firstSortable && firstSortable.key) || (c.columns[0] && c.columns[0].key) || null;
     sortDir = 1; filterText = ""; selectedId = null; selectedIds = new Set(); lastClickedIdx = -1;
     if (c.initialSelectedId != null) {
       selectedId = c.initialSelectedId;
       selectedIds.add(c.initialSelectedId);
     }
-    lastFocused = document.activeElement;
-    if (host) host.remove();
-    host = buildShell();
-    document.body.appendChild(host);
-    document.addEventListener("keydown", onKey, true);
-    document.addEventListener("app:school-changed", onSchoolChanged);
-    document.addEventListener("customfields:changed", onSchoolChanged);
+    if (!switchingInPlace) {
+      lastFocused = document.activeElement;
+      if (host) host.remove();
+      host = buildShell();
+      document.body.appendChild(host);
+      document.addEventListener("keydown", onKey, true);
+      document.addEventListener("app:school-changed", onSchoolChanged);
+      document.addEventListener("customfields:changed", onSchoolChanged);
+    } else {
+      closeSubSheet();
+      closeSheet();
+      host.setAttribute("data-entity", cfg.entity || "");
+      host.innerHTML = "";
+      host.appendChild(buildPanel());
+    }
     renderRows();
     setTimeout(() => {
       if (!host) return;
       if (c.initialAction) {
         fireAction(c.initialAction);
+        return;
+      }
+      if (keepRailFocus) {
+        host.querySelector(`.chrx-ent-rail__btn[data-rail-entity="${c.entity}"]`)?.focus();
         return;
       }
       const selected = c.initialSelectedId != null
@@ -201,13 +242,84 @@ import "../components/help_tooltip.js";
   function closeSubSheet() { if (subSheet) { subSheet.remove(); subSheet = null; } }
 
   // ---- shell --------------------------------------------------------------
-  function buildShell() {
-    const root = el("div", { class:"chrx-ent-dialog", role:"dialog", "aria-modal":"true", "data-entity":cfg.entity,
-      onpointerdown:cfg.contextAction ? e => {
-        const menu = root.querySelector(".chrx-ent-context:popover-open");
-        if (menu && !menu.contains(e.target)) menu.hidePopover();
-      } : null,
-      onclick:(e)=>{ if (e.target === root) close(); } });
+  function buildRail() {
+    if (!cfg || !CORE_SWITCH_ENTITIES.some(e => e.kind === cfg.entity)) return null;
+    const nav = el("nav", { class: "chrx-ent-rail", "aria-label": "Switch entity dialog" });
+    nav.addEventListener("keydown", (e) => {
+      const btns = [...nav.querySelectorAll(".chrx-ent-rail__btn")];
+      const idx = btns.indexOf(document.activeElement);
+      if (idx < 0) return;
+      let next = -1;
+      if (e.key === "ArrowDown" || e.key === "ArrowRight") next = (idx + 1) % btns.length;
+      else if (e.key === "ArrowUp" || e.key === "ArrowLeft") next = (idx - 1 + btns.length) % btns.length;
+      else if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = btns.length - 1;
+      if (next >= 0) {
+        e.preventDefault();
+        btns[next].focus();
+      }
+    });
+    for (const item of CORE_SWITCH_ENTITIES) {
+      const active = cfg.entity === item.kind;
+      const icWrap = el("span", { class: "chrx-ent-rail__icon", "aria-hidden": "true" });
+      if (window.ChrxIcons && typeof window.ChrxIcons.node === "function") {
+        icWrap.appendChild(window.ChrxIcons.node(item.icon, 20));
+      } else {
+        icWrap.textContent = item.label[0];
+      }
+      nav.appendChild(el("button", {
+        type: "button",
+        class: "chrx-ent-rail__btn" + (active ? " is-active" : ""),
+        "data-rail-entity": item.kind,
+        title: item.label,
+        "aria-label": item.label,
+        "aria-current": active ? "page" : null,
+        onclick: () => switchEntity(item.kind),
+      }, icWrap, el("span", { class: "chrx-ent-rail__label" }, item.label)));
+    }
+    return nav;
+  }
+
+  function buildFiltersBar() {
+    if (!Array.isArray(cfg.filters) || !cfg.filters.length) return null;
+    const bar = el("div", { class: "chrx-ent-filters", role: "region", "aria-label": "Table filters" });
+    const selects = [];
+    cfg.filters.forEach((f) => {
+      const sel = el("select", {
+        class: "chrx-ent-filter-select",
+        "data-filter-id": f.id,
+        "aria-label": f.ariaLabel || `Filter by ${f.label}`,
+        onchange: (e) => {
+          f.onChange?.(e.target.value);
+          renderRows();
+        },
+      }, el("option", { value: "" }, f.allLabel || `All ${f.label.toLowerCase()}`));
+      (f.options || []).forEach((opt) => {
+        const op = el("option", { value: opt.value }, opt.label);
+        if (f.value && String(f.value) === String(opt.value)) op.selected = true;
+        sel.appendChild(op);
+      });
+      selects.push({ f, sel });
+      bar.appendChild(el("label", { class: "chrx-ent-filter" },
+        el("span", { class: "chrx-ent-filter__lbl" }, f.label),
+        sel,
+      ));
+    });
+    bar.appendChild(el("button", {
+      type: "button",
+      class: "chrx-btn chrx-ent-filter-clear",
+      onclick: () => {
+        selects.forEach(({ f, sel }) => {
+          sel.value = "";
+          f.onChange?.("");
+        });
+        renderRows();
+      },
+    }, "Clear"));
+    return bar;
+  }
+
+  function buildPanel() {
     const panel = el("div", { class:"chrx-ent-panel" });
 
     panel.appendChild(el("header", { class:"chrx-ent-head" },
@@ -226,13 +338,24 @@ import "../components/help_tooltip.js";
     ));
 
     const body = el("div", { class:"chrx-ent-body" });
-    body.appendChild(el("div", { class:"chrx-ent-table-wrap" },
+    const rail = buildRail();
+    if (rail) body.appendChild(rail);
+
+    const center = el("div", { class: "chrx-ent-center" });
+    const filtersBar = buildFiltersBar();
+    if (filtersBar) center.appendChild(filtersBar);
+
+    center.appendChild(el("div", { class:"chrx-ent-table-wrap" },
       el("table", { class:"chrx-ent-table" },
         el("thead", null, headerRow()),
         el("tbody", { class:"chrx-ent-rows" }),
       ),
     ));
-    body.appendChild(buildSidebar());
+
+    const asBar = cfg.actionsLayout === "bar";
+    if (asBar) center.appendChild(buildSidebar(true));
+    body.appendChild(center);
+    if (!asBar) body.appendChild(buildSidebar(false));
     panel.appendChild(body);
 
     panel.appendChild(el("footer", { class:"chrx-ent-foot" },
@@ -248,7 +371,18 @@ import "../components/help_tooltip.js";
       ),
       el("button", { class:"chrx-btn chrx-btn--primary", onclick:close }, "Close"),
     ));
-    root.appendChild(panel);
+    return panel;
+  }
+
+  function buildShell() {
+    const root = el("div", { class:"chrx-ent-dialog", role:"dialog", "aria-modal":"true", "data-entity":cfg.entity,
+      onpointerdown: e => {
+        if (!cfg?.contextAction) return;
+        const menu = root.querySelector(".chrx-ent-context:popover-open");
+        if (menu && !menu.contains(e.target)) menu.hidePopover();
+      },
+      onclick:(e)=>{ if (e.target === root) close(); } });
+    root.appendChild(buildPanel());
     return root;
   }
 
@@ -269,7 +403,7 @@ import "../components/help_tooltip.js";
     return tr;
   }
 
-  function buildSidebar() {
+  function buildSidebar(asBar) {
     const buttons = [
       { id:"new",    label:"New",    primary:true, kbd:"⌘N", always:true },
       { id:"edit",   label:"Edit",   needRow:true },
@@ -277,7 +411,7 @@ import "../components/help_tooltip.js";
     ];
     (cfg.extras || []).forEach(x => buttons.push({ ...x, needRow: x.needRow !== false }));
 
-    const aside = el("aside", { class:"chrx-ent-aside" });
+    const aside = el("aside", { class: asBar ? "chrx-ent-aside chrx-ent-aside--bar" : "chrx-ent-aside" });
     buttons.forEach(b => {
       const cls = ["chrx-ent-btn"];
       if (b.primary) cls.push("chrx-ent-btn--primary");
@@ -392,6 +526,9 @@ import "../components/help_tooltip.js";
 
   function filterSort(rows) {
     let out = rows;
+    if (typeof cfg?.filterRow === "function") {
+      out = out.filter(r => cfg.filterRow(r));
+    }
     if (filterText) {
       out = out.filter(r => {
         for (const k in r) {
