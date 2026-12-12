@@ -442,6 +442,11 @@ window.Editor = (function () {
       rerenderEditorAndPending();
     }
     const moved = planned.length;
+    if (!moved) {
+      const reasons = [...new Set(skipped.map(s => s.reason))].join(", ");
+      notifySelection(`Nothing moved: ${skipped.length} skipped (${reasons}).`, "warn");
+      return;
+    }
     const suffix = skipped.length ? `; ${skipped.length} skipped` : "";
     notifySelection(`Moved ${moved} card${moved === 1 ? "" : "s"} by ${delta > 0 ? "one day later" : "one day earlier"}${suffix}.`);
   }
@@ -509,6 +514,15 @@ window.Editor = (function () {
       : action === "unlock" ? "Unlock selected cards"
       : action === "delete" ? "Delete selected cards"
       : "Unplace selected cards";
+    // No-op guard (bug 5): never record an undo entry when nothing changes.
+    if (action === "lock" && selected.every(card => card.locked)) {
+      notifySelection(`Nothing changed: ${selected.length} card(s) already locked.`, "warn");
+      return;
+    }
+    if (action === "unlock" && selected.every(card => !card.locked)) {
+      notifySelection(`Nothing changed: ${selected.length} card(s) already unlocked.`, "warn");
+      return;
+    }
     window.APP.mutate(label, () => {
       if (action === "lock") {
         selected.forEach(card => { card.locked = true; });

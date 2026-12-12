@@ -549,10 +549,11 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
       }
       draft[optKey] = Object.keys(next).length ? next : undefined;
     };
+    let tableEl = null;
     function render() {
-      wrap.innerHTML = "";
       const tbl = D.el("table", { class: "chrx-ent-timemap" });
-      const thead = D.el("thead", null, D.el("tr", null, D.el("th", null, "")));
+      const headTr = D.el("tr", null, D.el("th", null, ""));
+      const thead = D.el("thead", null, headTr);
       for (let p = 0; p < ppd; p++) {
         const th = D.el("th", { style: "cursor:pointer;padding:2px 6px", title: `Toggle period ${p + 1}` }, "P" + (p + 1));
         th.onclick = () => {
@@ -560,7 +561,7 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
           for (let d = 0; d < days; d++) cells[d * ppd + p] = anyOff ? 1 : 0;
           sync();
         };
-        thead.appendChild(th);
+        headTr.appendChild(th);
       }
       tbl.appendChild(thead);
       const tb = D.el("tbody");
@@ -584,7 +585,11 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
         tb.appendChild(tr);
       }
       tbl.appendChild(tb);
-      wrap.appendChild(tbl);
+      // Replace only the table node: Clear/Select-all/Options siblings must
+      // survive cell clicks (they were wiped by innerHTML="" before).
+      if (tableEl && tableEl.parentNode === wrap) wrap.replaceChild(tbl, tableEl);
+      else wrap.appendChild(tbl);
+      tableEl = tbl;
     }
     function sync() {
       onChange(Array.from(cells).join(""));

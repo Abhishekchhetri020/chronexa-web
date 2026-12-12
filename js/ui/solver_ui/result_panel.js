@@ -445,8 +445,19 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     return JSON.parse(JSON.stringify(cards));
   }
 
-  function mutateResultCards(label, school, cards) {
-    const apply = (target) => { target.cards = cloneCards(cards); };
+  function mergeSupervisionRows(target, rows) {
+    const kept = (target.classroomsupervisions || []).filter((r) => !String(r.id || "").startsWith("sup-gen-"));
+    target.classroomsupervisions = [...kept, ...cloneCards(rows)];
+  }
+
+  function mutateResultCards(label, school, cards, supervisions) {
+    const apply = (target) => {
+      target.cards = cloneCards(cards);
+      if (Array.isArray(supervisions)) mergeSupervisionRows(target, supervisions);
+      else if (supervisions && Array.isArray(supervisions.restore)) {
+        target.classroomsupervisions = cloneCards(supervisions.restore);
+      }
+    };
     if (school && school === global.APP?.school && typeof global.APP?.mutate === "function") {
       return global.APP.mutate(label, apply);
     }
@@ -496,8 +507,15 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     if (state.school && !state.snapshot) {
       state.snapshot = cloneCards(Array.isArray(state.school.cards) ? state.school.cards : []);
     }
-    mutateResultCards("Apply solver timetable", targetSchool, newCards);
-    if (state.school && state.school !== global.APP?.school) state.school.cards = cloneCards(newCards);
+    if (state.supSnapshot === undefined) {
+      state.supSnapshot = cloneCards(Array.isArray(targetSchool.classroomsupervisions) ? targetSchool.classroomsupervisions : []);
+    }
+    const supRows = (state.result && state.result.supervisions) || [];
+    mutateResultCards("Apply solver timetable", targetSchool, newCards, supRows);
+    if (state.school && state.school !== global.APP?.school) {
+      state.school.cards = cloneCards(newCards);
+      if (supRows.length) mergeSupervisionRows(state.school, supRows);
+    }
     state.applied = true;
     state.discarded = false;
     refs.apply.disabled = true;
@@ -571,9 +589,14 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
   function doDiscard() {
     if (!state) return;
     if (state.school && state.snapshot != null) {
-      mutateResultCards("Discard solver timetable", global.APP?.school || state.school, state.snapshot);
-      if (state.school && state.school !== global.APP?.school) state.school.cards = cloneCards(state.snapshot);
+      const restoreSup = state.supSnapshot !== undefined ? { restore: state.supSnapshot } : undefined;
+      mutateResultCards("Discard solver timetable", global.APP?.school || state.school, state.snapshot, restoreSup);
+      if (state.school && state.school !== global.APP?.school) {
+        state.school.cards = cloneCards(state.snapshot);
+        if (restoreSup) state.school.classroomsupervisions = cloneCards(state.supSnapshot);
+      }
       state.snapshot = null;
+      state.supSnapshot = undefined;
     }
     state.discarded = true;
     refs.apply.disabled = false;

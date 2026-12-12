@@ -125,6 +125,10 @@ function planMoves(school, cards, blocks, targetOf) {
     }
     const target = targetOf(block);
     if (!target) { skipped.push({ key: block.key, reason: "outside-grid" }); continue; }
+    if (target.day === block.day && target.start === block.start) {
+      skipped.push({ key: block.key, reason: "unchanged" });
+      continue;
+    }
     const { day, start } = target;
     if (day < 0 || day >= days) { skipped.push({ key: block.key, reason: "outside-grid" }); continue; }
     const targetPeriods = Array.from({ length: block.span }, (_, i) => start + i);

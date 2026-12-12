@@ -810,6 +810,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
               `Card ${i+1}`),
             roomSelectEl(current, (v) => {
               draft.classroomIdsByCard[i] = v ? [v] : [];
+              refreshRoomBlock();
             }));
           roomBlock.appendChild(row);
         }
@@ -817,6 +818,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
         // Single-room mode — original behaviour.
         const sel = roomSelectEl(draft.preferredRoomId, (v) => {
           draft.preferredRoomId = v;
+          refreshRoomBlock(); // tier select for the just-chosen room appears now
         });
         roomBlock.appendChild(sel);
       }
