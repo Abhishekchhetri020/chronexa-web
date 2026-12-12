@@ -1,3 +1,5 @@
+import { legacyCardSpan } from "./card_patterns.js";
+
 // A lesson that draws from several divisions of the same class cannot share
 // a slot with another lesson of that class. Disjointness is known only within
 // a single division. Groups belonging to other classes are independent.
@@ -15,20 +17,24 @@ export function subgroupDivision(lesson, classId, groupsById) {
   return groupIds.size ? { division, groupIds } : null;
 }
 
-export function parallelLessonShape(lesson) {
-  const span = Number(lesson.periodsPerCard) || (lesson.isLabDouble ? 2 : 1);
+function parallelPatterns(lesson) {
+  if (lesson.cardPatterns?.length) return lesson.cardPatterns;
+  const span = legacyCardSpan(lesson);
   const count = Number(lesson.periodsPerWeek) / span;
   return Number.isInteger(span) && span > 0 && Number.isInteger(count) && count > 0
-    ? { span, count } : null;
+    ? [Array(count).fill(span)] : [];
+}
+
+export function parallelLessonShape(lesson) {
+  const spans = parallelPatterns(lesson)[0];
+  return spans ? { span: spans[0], count: spans.length, spans } : null;
 }
 
 export function matchingParallelShapes(lessons) {
   if (lessons.length < 2) return null;
-  const shape = parallelLessonShape(lessons[0]);
-  return shape && lessons.every(lesson => {
-    const other = parallelLessonShape(lesson);
-    return other?.span === shape.span && other.count === shape.count;
-  }) ? shape : null;
+  const spans = parallelPatterns(lessons[0]).find(choice => lessons.slice(1).every(lesson =>
+    parallelPatterns(lesson).some(other => other.join("+") === choice.join("+"))));
+  return spans ? { span: spans[0], count: spans.length, spans } : null;
 }
 
 export function parallelMembers(relation, lessonsById) {
@@ -38,6 +44,16 @@ export function parallelMembers(relation, lessonsById) {
 export function validParallelShape(relation, members) {
   if (new Set(relation.lessonids || []).size !== members.length) return null;
   return matchingParallelShapes(members);
+}
+
+export function mixedParallelMismatch(school) {
+  const lessons = new Map(school.lessons.map(lesson => [lesson.id, lesson]));
+  return (school.relations || []).some(relation => {
+    if (relation.disabled || relation.typ !== "n_18") return false;
+    const members = parallelMembers(relation, lessons);
+    return members.length > 1 && members.some(lesson => lesson.cardPatterns?.length)
+      && !validParallelShape(relation, members);
+  });
 }
 
 export function parallelBreakBoundaries(school) {

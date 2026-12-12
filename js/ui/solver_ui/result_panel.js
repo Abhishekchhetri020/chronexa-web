@@ -432,6 +432,9 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
         day: a.day,
         period: a.period,
         classroomId: a.classroomId || null,
+        ...(a.span ? { span: a.span } : {}),
+        ...(a.weeks ? { weeks: a.weeks } : {}),
+        ...(a.terms ? { terms: a.terms } : {}),
         ...(isLocked ? { locked: true } : {}),
       });
     }
@@ -685,7 +688,8 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
    const expectedCards = global.SolverUI.expectedCardCount(state.school);
     const placedNum  = (state.result.stats && state.result.stats.placed)   || 0;
     const unplacedNm = (state.result.stats && state.result.stats.unplaced) || 0;
-    const totalLessons = expectedCards || (placedNum + unplacedNm);
+    const patterned = state.school?.lessons?.some(lesson => lesson.cardPatterns?.length);
+    const totalLessons = (patterned && placedNum + unplacedNm) || expectedCards || (placedNum + unplacedNm);
     // Verdict headline — one plain sentence shared with Ask + Work.
     const pct = totalLessons > 0 ? placedNum / totalLessons : 1;
     if (state.mode === "test") {

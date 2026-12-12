@@ -20,9 +20,10 @@ import { CpModel, CpSolver, CpSolverSolutionCallback, LinearExpr } from './dist/
 import { __test_internals as __jsInternals, lessonConditionalPeriods, nonTeacherTimeOffFailure } from '../csp_solver.js';
 import { conditionalPeriods, unavailableInBlock, holidayBlockedCells } from '../time_off.js';
 import { orderedSubjects, relationSideMatchers, compileTimeMap, normalizeApplyTo } from '../relation_enforcer.js';
-import { crossesParallelBreak, parallelMembers, subgroupDivision, validParallelShape } from '../parallel_subgroups.js';
+import { crossesParallelBreak, mixedParallelMismatch, parallelMembers, subgroupDivision, validParallelShape } from '../parallel_subgroups.js';
 import { assignSupervisions } from '../supervision_assign.js';
 import { studentIndexesForLesson } from '../student_blocks.js';
+import { betterPatternResult, cardPatternSearch, incompatiblePatternResult, lessonSpans, matchCardSpans } from '../card_patterns.js';
 const jsBuildModel = __jsInternals.buildModel;
 
 function teachingPeriods(school) {
@@ -67,6 +68,29 @@ const atLeast = (m, expr, lb) => m.addLinearConstraint(expr.minus(lb), 0, 1e18);
 const lt = (m, a, b) => m.addLinearConstraint(a.minus(b), -1e18, -1);
 
 export async function buildAndSolve(school, options = {}) {
+  if (!(school.lessons || []).some(lesson => lesson.cardPatterns?.length)) return solveFixedPatterns(school, options);
+  const preserve = options.mode !== "generate" && (options.improve || options.mode === "improve");
+  const search = cardPatternSearch(school, preserve);
+  if (!search.count) return incompatiblePatternResult(school);
+  const budget = options.timeLimitSec ?? 90;
+  const started = performance.now();
+  let best;
+  let tried = 0;
+  for (const candidate of search.combinations()) {
+    const remaining = budget - (performance.now() - started) / 1000;
+    if (tried && (remaining <= 0 || options.cancelCheck?.())) break;
+    const timeLimitSec = search.count === 1 ? budget : Math.max(0.01, remaining / Math.min(8, search.count - tried));
+    tried++;
+    if (mixedParallelMismatch(candidate)) continue;
+    const result = await solveFixedPatterns(candidate, { ...options, timeLimitSec }, search.count > 1);
+    if (betterPatternResult(result, best, school)) best = result;
+  }
+  if (!best) return incompatiblePatternResult(school, "Parallel lessons need the same card length pattern.");
+  best.stats.wallSec = (performance.now() - started) / 1000;
+  return best;
+}
+
+async function solveFixedPatterns(school, options, shareBudget = false) {
   const started = performance.now();
   const timeLimitSec = options.timeLimitSec ?? 90;
   const numWorkers = options.numWorkers ?? 8;
@@ -91,8 +115,6 @@ export async function buildAndSolve(school, options = {}) {
   (jm.lessons || []).forEach((Lx, i) => {
     if (Lx && Lx.srcId != null && !lessonIdxOf.has(Lx.srcId)) lessonIdxOf.set(Lx.srcId, i);
   });
-  const jsLessonIndex = new Map();
-  jm.lessons.forEach((lesson, i) => { if (!jsLessonIndex.has(lesson.srcId)) jsLessonIndex.set(lesson.srcId, i); });
 
   const days = [...Array(jm.days).keys()];
   const ndays = days.length;
@@ -120,9 +142,8 @@ export async function buildAndSolve(school, options = {}) {
 
   const cards = [];
   for (const L of school.lessons) {
-    const length = Number(L.periodsPerCard) || (L.isLabDouble ? 2 : 1) || 1;
-    const ppw = Number(L.periodsPerWeek) || 0;
-    const ncards = ppw > 0 ? Math.max(1, Math.round(ppw / length)) : 0;
+    const spans = lessonSpans(L);
+    const explicitSpan = !!L.cardPatterns?.length;
     const teachers = L.teacherIds || [];
     const classes = L.classIds || [];
     const subject = L.subjectId;
@@ -149,20 +170,23 @@ export async function buildAndSolve(school, options = {}) {
     if (!slices.length) slices.push(0);
     const weeks = jmLesson && jmLesson.weeksBits ? jmLesson.weeksBits : null;
     const terms = jmLesson && jmLesson.termsBits ? jmLesson.termsBits : null;
-    const lockedList = lockedCardsByLesson[L.id];
-    for (let k = 0; k < ncards; k++) {
+    const locks = lockedCardsByLesson[L.id] || [];
+    const lockedList = explicitSpan ? matchCardSpans(spans, locks) : locks;
+    for (let k = 0; k < spans.length; k++) {
+      const length = spans[k];
       let fixed_day = (k === 0 && L.fixedDay != null) ? (L.fixedDay | 0) : null;
       let fixed_period = (k === 0 && L.fixedPeriod != null) ? (L.fixedPeriod | 0) : null;
       let is_locked = false;
       let fixed_room = null;
-      if (lockedList && k < lockedList.length) {
+      if (lockedList[k]) {
         fixed_day = lockedList[k].day | 0;
         fixed_period = lockedList[k].period | 0;
         is_locked = true;
         if (lockedList[k].classroomId) fixed_room = lockedList[k].classroomId;
       }
       cards.push({
-        lesson_id: L.id, lesson_idx: lIdx, subject, length, teachers, classes, clsOcc, rooms,
+        lesson_id: L.id, lesson_idx: explicitSpan ? lIdx + k : lIdx, subject, length, explicitSpan,
+        teachers, classes, clsOcc, rooms,
         slices, weeks, terms,
         fixed_day, fixed_period, is_locked, fixed_room,
       });
@@ -283,6 +307,7 @@ export async function buildAndSolve(school, options = {}) {
     assign.push(avars);
     const pl = m.newBoolVar(`p_${ci}`);
     m.addEquality(sumEq(avars.values(), m), pl);
+    if (card.explicitSpan && card.is_locked) m.addEquality(pl, 1);
     placed.push(pl);
   }
 
@@ -510,8 +535,11 @@ export async function buildAndSolve(school, options = {}) {
     for (const cis of lessonCards.values()) {
       for (let i = 0; i < cis.length - 1; i++) {
         const a = cis[i], b = cis[i + 1];
+        if (cards[a].explicitSpan && (cards[a].length !== cards[b].length
+          || cards[a].fixed_day != null || cards[b].fixed_day != null
+          || cards[a].fixed_period != null || cards[b].fixed_period != null)) continue;
         const order = lt(m, slotidxVar[a], slotidxVar[b]);
-        if (jm.parallelMember[cards[a].lesson_idx]) order.onlyEnforceIf([placed[a], placed[b]]);
+        if (cards[a].explicitSpan || jm.parallelMember[cards[a].lesson_idx]) order.onlyEnforceIf([placed[a], placed[b]]);
       }
     }
   }
@@ -750,7 +778,7 @@ export async function buildAndSolve(school, options = {}) {
     } else if (typ === 'n_16') {                 // first or last period only
       const mset = new Set(matched.map((L) => L.id));
       for (let ci = 0; ci < cards.length; ci++) { if (!mset.has(cards[ci].lesson_id)) continue;
-        const allowed = jm.lessonPositionMask[jsLessonIndex.get(cards[ci].lesson_id)];
+        const allowed = jm.lessonPositionMask[cards[ci].lesson_idx];
         for (const [skey, avar] of assign[ci]) { const p = Number(skey.split(',')[1]);
           if (!(allowed & (1 << (p - 1)))) { m.addEquality(avar, 0); relCons++; } } }
     }
@@ -851,6 +879,7 @@ export async function buildAndSolve(school, options = {}) {
       default: return classIdsOf.slice();
     }
   }
+  const advCards = (lesson) => lesson.relationCardIndexes || lessonCards.get(lesson.id) || [];
   function advSideLessons(rel) {
     const { isA, isB } = relationSideMatchers(school, rel);
     const hasBSpec = (rel.subject2ids || []).filter(Boolean).length
@@ -861,6 +890,19 @@ export async function buildAndSolve(school, options = {}) {
     const legacyB = (!hasBSpec && legacySubjects.length > 1) ? legacySubjects[1] : null;
     const RA = [], RB = [];
     for (const L of school.lessons || []) {
+      if (L.cardPatterns?.length) {
+        const indexes = lessonCards.get(L.id) || [];
+        const a = [], b = [];
+        for (const ci of indexes) {
+          const perCard = { ...L, periodsPerCard: cards[ci].length };
+          const sideA = isA(perCard);
+          if (sideA) a.push(ci);
+          if (hasBSpec ? isB(perCard) : legacyB ? L.subjectId === legacyB : ADV_PAIR_TYPS_R3.has(rel.typ) && sideA) b.push(ci);
+        }
+        if (a.length) RA.push({ ...L, relationCardIndexes: a });
+        if (b.length) RB.push({ ...L, relationCardIndexes: b });
+        continue;
+      }
       const sideA = isA(L);
       let sideB = false;
       if (hasBSpec) sideB = isB(L);
@@ -927,7 +969,7 @@ export async function buildAndSolve(school, options = {}) {
       const banned = bannedDayMasksR3(rel.positions);
       if (![...banned].some((x) => x)) { enforcedTyps.add(typ); return; }
       const bad = [];
-      for (const L of RA) for (const ci of (lessonCards.get(L.id) || [])) {
+      for (const L of RA) for (const ci of advCards(L)) {
         const card = cards[ci];
         for (const [skey, avar] of assign[ci]) {
           const [d, p] = skey.split(',').map(Number);
@@ -949,7 +991,7 @@ export async function buildAndSolve(school, options = {}) {
       for (const L of lessons) {
         const bks = bucketKeysForLesson(rel, L, null);
         if (!bks.length) continue;
-        for (const ci of (lessonCards.get(L.id) || [])) {
+        for (const ci of advCards(L)) {
           const card = cards[ci];
           for (const [skey, avar] of assign[ci]) {
             const start = skey.split(',').map(Number);
@@ -1147,7 +1189,7 @@ export async function buildAndSolve(school, options = {}) {
       // value cells: bk|d|p|value -> yroom vars (gated covered cells)
       const vcells = new Map();
       for (const L of RA) {
-        for (const ci of (lessonCards.get(L.id) || [])) {
+        for (const ci of advCards(L)) {
           const card = cards[ci];
           for (const [skey, yv0] of assign[ci]) {
             const start = skey.split(',').map(Number);
@@ -1235,7 +1277,7 @@ export async function buildAndSolve(school, options = {}) {
     if (typ === 'a_61') {
       const bySubject = new Map(); // subj -> Map(classId -> vars[])
       for (const L of RA) {
-        for (const ci of (lessonCards.get(L.id) || [])) {
+        for (const ci of advCards(L)) {
           const card = cards[ci];
           for (const [skey, avar] of assign[ci]) {
             const start = skey.split(',').map(Number);
@@ -1270,7 +1312,7 @@ export async function buildAndSolve(school, options = {}) {
       for (const L of RA) {
         const bks = bucketKeysForLesson(rel, L, null);
         if (!bks.length) continue;
-        for (const ci of (lessonCards.get(L.id) || [])) {
+        for (const ci of advCards(L)) {
           const card = cards[ci];
           const weekBits = card.weeks || '1';
           for (const [skey, avar] of assign[ci]) {
@@ -1331,7 +1373,7 @@ export async function buildAndSolve(school, options = {}) {
       // contributions: subj -> class -> Map(t -> vars[]) (one entry per week-bit occurrence)
       const contrib = new Map();
       for (const L of RA) {
-        for (const ci of (lessonCards.get(L.id) || [])) {
+        for (const ci of advCards(L)) {
           const card = cards[ci];
           const weekBits = card.weeks || '1';
           for (const [skey, avar] of assign[ci]) {
@@ -1710,7 +1752,7 @@ export async function buildAndSolve(school, options = {}) {
       const buildRoomCells = () => {
         const roomCells = new Map(), bldCells = new Map(), teachCells = new Map();
         for (const L of RA) {
-          for (const ci of (lessonCards.get(L.id) || [])) {
+          for (const ci of advCards(L)) {
             const card = cards[ci];
             for (const [skey, avar] of assign[ci]) {
               const start = skey.split(',').map(Number);
@@ -1790,7 +1832,7 @@ export async function buildAndSolve(school, options = {}) {
         const expected50 = new Map();
         for (const L of RA) for (const bk of bucketKeysForLesson(rel, L, null)) if (!expected50.has(bk)) expected50.set(bk, bk);
         for (const L of RA) {
-          for (const ci of (lessonCards.get(L.id) || [])) {
+          for (const ci of advCards(L)) {
             const card = cards[ci];
             for (const [skey, avar] of assign[ci]) {
               const start = skey.split(',').map(Number);
@@ -1884,7 +1926,7 @@ export async function buildAndSolve(school, options = {}) {
         for (const L of RA) {
           const lbks = bucketKeysForLesson(rel, L, null);
           if (!lbks.length) continue;
-          for (const ci of (lessonCards.get(L.id) || [])) {
+          for (const ci of advCards(L)) {
             const card = cards[ci];
             const wbs = weekBitsOf(card);
             for (const [skey, avar] of assign[ci]) {
@@ -1961,7 +2003,7 @@ export async function buildAndSolve(school, options = {}) {
           const vs = [];
           for (const L of RA) {
             if (!bucketKeysForLesson(rel, L, null).includes(bk)) continue;
-            for (const ci of (lessonCards.get(L.id) || [])) {
+            for (const ci of advCards(L)) {
               const card = cards[ci];
               if (card.length < 2) continue;
               const avar = assign[ci].get(`${d},${p}`);
@@ -2076,8 +2118,8 @@ export async function buildAndSolve(school, options = {}) {
         const byPos = new Map(); // bk|pos -> Map(t -> vars[])
         for (const L of RA) {
           const lbks = bucketKeysForLesson(rel, L, null);
-          const wbs = weekBitsOf({ weeks: (jm.lessons[jsLessonIndex.get(L.id)] || {}).weeksBits });
-          for (const ci of (lessonCards.get(L.id) || [])) {
+          const wbs = weekBitsOf({ weeks: (jm.lessons[lessonIdxOf.get(L.id)] || {}).weeksBits });
+          for (const ci of advCards(L)) {
             const card = cards[ci];
             for (const [skey, avar] of assign[ci]) {
               const start = skey.split(',').map(Number);
@@ -2214,7 +2256,7 @@ export async function buildAndSolve(school, options = {}) {
         const bySlot = new Map(); // bk|d|p -> Map(slice -> vars[])
         for (const L of RA) {
           const lbks = bucketKeysForLesson(rel, L, null);
-          for (const ci of (lessonCards.get(L.id) || [])) {
+          for (const ci of advCards(L)) {
             const card = cards[ci];
             for (const [skey, avar] of assign[ci]) {
               const start = skey.split(',').map(Number);
@@ -2247,8 +2289,8 @@ export async function buildAndSolve(school, options = {}) {
       const expected = new Set();
       for (const L of RA) for (const bk of bucketKeysForLesson(rel, L, null)) expected.add(bk);
       for (const L of RA) {
-        const lIdx = jsLessonIndex.get(L.id);
-        for (const ci of (lessonCards.get(L.id) || [])) {
+        const lIdx = lessonIdxOf.get(L.id);
+        for (const ci of advCards(L)) {
           const card = cards[ci];
           for (const [skey, avar] of assign[ci]) {
             const start = skey.split(',').map(Number);
@@ -2356,9 +2398,12 @@ export async function buildAndSolve(school, options = {}) {
   for (const [lid, cis] of lessonCards) {
     const sc = (saved.get(lid) || []).sort((a, b) => a.day - b.day || a.period - b.period);
     const length = cards[cis[0]].length;
-    const starts = sc.filter((_, i) => i % length === 0);
+    const starts = cards[cis[0]].explicitSpan
+      ? matchCardSpans(cis.map(ci => cards[ci].length), sc)
+      : sc.filter((_, i) => i % length === 0);
     const lock = relationLockedLessons.has(lid);
     for (let i = 0; i < cis.length && i < starts.length; i++) {
+      if (!starts[i]) continue;
       const s = `${starts[i].day},${starts[i].period}`;
       if (assign[cis[i]].has(s)) {
         if (!useDraft) hintOnce(assign[cis[i]].get(s), 1);
@@ -3207,7 +3252,7 @@ export async function buildAndSolve(school, options = {}) {
     : Math.min(0.62, Math.max(0.40, 0.35 + cards.length / 4000));
   const placementSolver = seconds => {
     const next = new CpSolver();
-    next.parameters.maxTimeInSeconds = Math.max(1, seconds);
+    next.parameters.maxTimeInSeconds = Math.max(shareBudget ? 0.01 : 1, seconds);
     next.parameters.numSearchWorkers = numWorkers;
     next.parameters.randomSeed = seed;
     return next;
@@ -3247,7 +3292,7 @@ export async function buildAndSolve(school, options = {}) {
   }
   if (status1 !== 'OPTIMAL' && status1 !== 'FEASIBLE') {
     m.maximize(LinearExpr.sum(p1Terms));
-    solver1 = placementSolver(Math.max(useDraft ? 1 : 5, remainingTime() * (doQuality ? p1Share : 1.0)));
+    solver1 = placementSolver(Math.max(shareBudget ? 0.01 : useDraft ? 1 : 5, remainingTime() * (doQuality ? p1Share : 1.0)));
     status1 = await solver1.solve(m, new Phase1Cb(null));
     elapsed += solver1.wallTime;
   }
@@ -3348,7 +3393,7 @@ export async function buildAndSolve(school, options = {}) {
     // remaining wall budget and more workers within WASM RAM.
     const budgetedLarge = cards.length > 1000 && options.extSoft !== true;
     const p2Factor = budgetedLarge ? 0.85 : 0.6;
-    solver2.parameters.maxTimeInSeconds = Math.min(p2Cap, Math.max(5, remainingTime() * p2Factor));
+    solver2.parameters.maxTimeInSeconds = Math.min(p2Cap, Math.max(shareBudget ? 0.01 : 5, remainingTime() * p2Factor));
     // Cap Phase 2 workers on large models so parallel model clones stay within WASM RAM
     solver2.parameters.numSearchWorkers = cards.length > 1000 ? Math.min(numWorkers, budgetedLarge ? 4 : 2) : numWorkers;
     solver2.parameters.randomSeed = seed;
@@ -3398,6 +3443,7 @@ export async function buildAndSolve(school, options = {}) {
     // and warm-starts the next solve with an extra, overlapping session.
     assignment.push({
       lessonId: card.lesson_id, day: d, period: p, classroomId: room,
+      ...(card.explicitSpan ? { span: card.length } : {}),
       ...(card.weeks ? { weeks: card.weeks } : {}),
       ...(card.terms ? { terms: card.terms } : {}),
     });

@@ -1,3 +1,4 @@
+import { occurrenceSpan } from "./card_patterns.js";
 /* Student choice / option blocks (gap #16, phase 1).
  *
  * Model: students choose elective subjects (school.studentSubjects[]
@@ -112,9 +113,6 @@ export function studentIndexesForLesson(school, lesson) {
   return out;
 }
 
-function spanOf(lesson) {
-  return Math.max(1, lesson.lessonLength || lesson.periodsPerCard || (lesson.isLabDouble ? 2 : 1));
-}
 
 function sliceMaskOf(school, lesson, cache) {
   const key = lesson.id;
@@ -156,7 +154,7 @@ export function studentClashes(school, assignments) {
     const sis = studentIndexesForLesson(school, lesson);
     if (!sis.length) continue;
     const { wMask, tMask } = sliceMaskOf(school, lesson, sliceCache);
-    const span = spanOf(lesson);
+    const span = occurrenceSpan(lesson, card);
     for (let off = 0; off < span; off++) {
       for (const si of sis) {
         const k = `${si}|${card.day}|${card.period + off}`;

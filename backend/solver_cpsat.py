@@ -269,7 +269,7 @@ _ADV_PAIR_PY = {
 }
 
 
-def _adv_side_lessons_py(school, rel):
+def _adv_side_lessons_py(school, rel, lesson_rows=None):
     """(A lessons, B lessons) mirroring csp_solver buildModel matching."""
     is_a, is_b = _side_matchers_py(school, rel)
     has_b_spec = bool([x for x in (rel.get("subject2ids") or []) if x]
@@ -279,7 +279,7 @@ def _adv_side_lessons_py(school, rel):
     subjects = [x for x in (rel.get("subjectids") or []) if x]
     legacy_b = subjects[1] if (not has_b_spec and len(subjects) > 1) else None
     ra, rb = [], []
-    for lesson in school.get("lessons") or []:
+    for lesson in (school.get("lessons") or []) if lesson_rows is None else lesson_rows:
         side_a = is_a(lesson)
         if has_b_spec:
             side_b = is_b(lesson)
@@ -577,7 +577,7 @@ def _student_clashes_py(school, assignment):
         if not sis:
             continue
         wk, tm = _calendar_scope(school, lesson)
-        span = max(1, int(lesson.get("periodsPerCard") or lesson.get("lessonLength")
+        span = max(1, int(c.get("span") or lesson.get("periodsPerCard") or lesson.get("lessonLength")
                           or (2 if lesson.get("isLabDouble") else 1)))
         for off in range(span):
             for si in sis:
@@ -669,10 +669,10 @@ def _assign_supervisions_py(school, assignment):
         L = lesson_by_id.get(c.get("lessonId"))
         if not L:
             continue
-        span = max(1, int(L.get("periodsPerCard") or L.get("lessonLength")
+        span = max(1, int(c.get("span") or L.get("periodsPerCard") or L.get("lessonLength")
                          or (2 if L.get("isLabDouble") else 1)))
         rows_p = list(range(c["period"], c["period"] + span)) \
-            if span > 1 and same_day.get((c["lessonId"], c["day"])) == 1 else [c["period"]]
+            if span > 1 and (c.get("span") or same_day.get((c["lessonId"], c["day"])) == 1) else [c["period"]]
         for tid in L.get("teacherIds") or []:
             for p in rows_p:
                 teaching.add((tid, c["day"], p))
@@ -798,6 +798,8 @@ def _division_tag(group):
 
 
 def _parallel_shape(lesson):
+    if lesson.get("cardPatterns"):
+        return tuple(lesson["cardPatterns"][0])
     try:
         span = float(lesson.get("periodsPerCard") or (2 if lesson.get("isLabDouble") else 1))
         ppw = float(lesson.get("periodsPerWeek") or 0)
@@ -806,7 +808,7 @@ def _parallel_shape(lesson):
     if not span.is_integer() or span < 1 or ppw < span:
         return None
     count = ppw / span
-    return (int(span), int(count)) if count.is_integer() else None
+    return (int(span),) * int(count) if count.is_integer() else None
 
 
 def _calendar_scope(school, lesson):
@@ -832,8 +834,103 @@ def _parallel_sets(school):
         yield members, shape
 
 
+def _lesson_spans(lesson):
+    if lesson.get("cardPatterns"):
+        return lesson["cardPatterns"][0]
+    length = int(lesson.get("periodsPerCard") or lesson.get("periodspercard")
+                 or lesson.get("lessonLength") or (2 if lesson.get("isLabDouble") else 1))
+    ppw = int(lesson.get("periodsPerWeek") or 0)
+    return [length] * (max(1, round(ppw / length)) if ppw > 0 else 0)
+
+
+def _match_card_spans(spans, cards):
+    available = sorted(cards, key=lambda c: (not c.get("locked"), c["day"], c["period"]))
+    matched = []
+    for span in spans:
+        index = next((i for i, c in enumerate(available) if (c.get("span") or 1) == span), None)
+        matched.append(available.pop(index) if index is not None else None)
+    return matched
+
+
 def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                     progress_fn=None, cancel_check=None, soft=True, gaps=False):
+    from collections import Counter
+    from itertools import product
+    from time import monotonic
+
+    options = (num_workers, seed, progress_fn, cancel_check, soft, gaps)
+    lessons = school.get("lessons") or []
+    if not any(l.get("cardPatterns") for l in lessons):
+        return _solve_fixed_patterns(school, time_limit_sec, *options)
+
+    def incompatible(message):
+        return {
+            "status": "ERROR", "assignment": [],
+            "stats": {"placed": 0, "unplaced": sum(len(_lesson_spans(l)) for l in lessons),
+                      "hardConflicts": 1, "softScore": 0, "cpStatus": "INFEASIBLE", "cardPatternVersion": 1},
+            "violations": [{"message": message}],
+        }
+
+    locks = defaultdict(Counter)
+    for card in school.get("cards") or []:
+        if card.get("locked") and card.get("day") is not None and card.get("period") is not None:
+            locks[re.sub(r"#\d+$", "", str(card["lessonId"]))][card.get("span") or 1] += 1
+    indexes, choices = [], []
+    for i, lesson in enumerate(lessons):
+        if not lesson.get("cardPatterns"):
+            continue
+        patterns = []
+        for spans in lesson["cardPatterns"]:
+            if (not spans or any(type(span) is not int or not 1 <= span <= 30 for span in spans)
+                    or sum(spans) != float(lesson["periodsPerWeek"])):
+                raise ValueError("Each card pattern must contain positive lengths adding up to periods per week")
+            pattern = tuple(sorted(spans))
+            if not (locks[lesson["id"]] - Counter(pattern)) and pattern not in patterns:
+                patterns.append(pattern)
+        if not patterns:
+            return incompatible("Locked cards do not match any of the lesson's card length patterns.")
+        indexes.append(i)
+        choices.append(patterns)
+
+    parallel_ids = [
+        list(dict.fromkeys(rel.get("lessonids") or []))
+        for rel in school.get("relations") or [] if rel.get("typ") == "n_18" and not rel.get("disabled")
+    ]
+
+    count = math.prod(map(len, choices))
+    started = monotonic()
+    best, best_score = None, None
+    for tried, patterns in enumerate(product(*choices)):
+        remaining = time_limit_sec - (monotonic() - started)
+        if tried and (remaining <= 0 or (cancel_check and cancel_check())):
+            break
+        branch_lessons = lessons.copy()
+        for i, spans in zip(indexes, patterns):
+            branch_lessons[i] = {**lessons[i], "cardPatterns": [spans]}
+        if parallel_ids:
+            by_id = {lesson["id"]: lesson for lesson in branch_lessons}
+            groups = [[by_id[lid] for lid in ids if lid in by_id] for ids in parallel_ids]
+            if any(len(group) > 1 and any(l.get("cardPatterns") for l in group)
+                   and len({_parallel_shape(l) for l in group}) != 1 for group in groups):
+                continue
+        budget = time_limit_sec if count == 1 else max(0.01, remaining / min(8, count - tried))
+        result = _solve_fixed_patterns({**school, "lessons": branch_lessons}, budget, *options,
+                                       share_budget=count > 1)
+        stats = result["stats"]
+        score = (stats["unplaced"] == 0 and stats["hardConflicts"] == 0,
+                 sum(c.get("span", 1) for c in result["assignment"]),
+                 -stats["hardConflicts"], stats["softScore"])
+        if best_score is None or score > best_score:
+            best, best_score = result, score
+    if best is None:
+        return incompatible("Parallel lessons need the same card length pattern.")
+    best["stats"]["wallSec"] = round(monotonic() - started, 2)
+    best["stats"]["cardPatternVersion"] = 1
+    return best
+
+
+def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
+                          progress_fn, cancel_check, soft, gaps, share_budget=False):
     started = time.monotonic()
     # daysPerWeek is optional in the payload; a missing key used to raise
     # KeyError and surface as a 500 / job error. Fall back to the explicit days
@@ -916,9 +1013,8 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
     # ---- expand lessons into session-cards -------------------------------
     cards = []
     for L in school["lessons"]:
-        length = int(L.get("periodsPerCard") or L.get("periodspercard") or (2 if L.get("isLabDouble") else 1))
-        ppw = int(L.get("periodsPerWeek") or 0)
-        ncards = max(1, round(ppw / length)) if ppw > 0 else 0
+        spans = _lesson_spans(L)
+        explicit_span = bool(L.get("cardPatterns"))
         teachers = L.get("teacherIds") or []
         classes = L.get("classIds") or []
         subject = L.get("subjectId")
@@ -943,12 +1039,14 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
         fixed_day = L.get("fixedDay")
         fixed_period = L.get("fixedPeriod")
         locked_list = locked_cards_by_lesson.get(L["id"], [])
-        for k in range(ncards):
+        if explicit_span:
+            locked_list = _match_card_spans(spans, locked_list)
+        for k, length in enumerate(spans):
             is_locked = False
             fixed_room = None
-            fday = fixed_day
-            fper = fixed_period
-            if k < len(locked_list):
+            fday = fixed_day if not explicit_span or k == 0 else None
+            fper = fixed_period if not explicit_span or k == 0 else None
+            if k < len(locked_list) and locked_list[k]:
                 fday = locked_list[k]["day"]
                 fper = locked_list[k]["period"]
                 is_locked = True
@@ -956,6 +1054,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                     fixed_room = locked_list[k]["classroomId"]
             cards.append({
                 "lesson_id": L["id"], "subject": subject, "length": length,
+                "explicit_span": explicit_span,
                 "teachers": teachers, "classes": classes, "cls_occ": cls_occ,
                 "rooms": rooms, "fixed_day": fday, "fixed_period": fper,
                 "is_locked": is_locked, "fixed_room": fixed_room,
@@ -1020,6 +1119,15 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
     allowed_day_masks = {}            # lesson id -> per-day masks (a_60 2D)
     strict_start_bans = {}            # lesson id -> per-day masks (a_32 strict)
     strict_end_bans = {}              # lesson id -> per-day masks (a_33 strict)
+    source_by_id = {L["id"]: L for L in school["lessons"]}
+    relation_rows = [
+        {**source_by_id[card["lesson_id"]], "periodsPerCard": card["length"], "_card_index": ci}
+        for ci, card in enumerate(cards)
+    ]
+
+    def relation_key(card):
+        return (card["lesson_id"], card["length"])
+
     for rel in (school.get("relations") or []):
         if rel.get("disabled"):
             continue
@@ -1028,9 +1136,9 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
             # R2 2D time maps: bitstring positions restrict every occupied cell.
             if isinstance(pos, str) and pos.strip() and all(c in "01" for c in pos.strip()):
                 masks = _compile_time_map(pos, ndays, ppd_bell)
-                ra, _rb = _adv_side_lessons_py(school, rel)
+                ra, _rb = _adv_side_lessons_py(school, rel, relation_rows)
                 for lesson in ra:
-                    lid = lesson["id"]
+                    lid = (lesson["id"], lesson["periodsPerCard"])
                     prev = allowed_day_masks.get(lid)
                     allowed_day_masks[lid] = masks if prev is None else \
                         [a & b for a, b in zip(prev, masks)]
@@ -1050,7 +1158,9 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
             allowed = {p for p in periods if lo <= p <= hi}
             if not allowed:
                 continue
-            for lid in _lesson_ids_matching(school, rel):
+            ra, _rb = _adv_side_lessons_py(school, rel, relation_rows)
+            for lesson in ra:
+                lid = (lesson["id"], lesson["periodsPerCard"])
                 prev = allowed_start_masks.get(lid)
                 allowed_start_masks[lid] = allowed if prev is None else (prev & allowed)
         elif rel.get("typ") in ("a_32", "a_33"):
@@ -1064,16 +1174,16 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
             masks = _banned_day_masks(rel.get("positions"), ndays, ppd_bell)
             if not any(masks):
                 continue
-            ra, _rb = _adv_side_lessons_py(school, rel)
+            ra, _rb = _adv_side_lessons_py(school, rel, relation_rows)
             target = strict_start_bans if rel.get("typ") == "a_32" else strict_end_bans
             for lesson in ra:
-                lid = lesson["id"]
+                lid = (lesson["id"], lesson["periodsPerCard"])
                 prev = target.get(lid)
                 target[lid] = masks if prev is None else [a | b for a, b in zip(prev, masks)]
 
     def valid_starts(card):
         out = []
-        allowed = allowed_start_masks.get(card["lesson_id"])
+        allowed = allowed_start_masks.get(relation_key(card))
         for (d, p) in slots:
             if allowed is not None and p not in allowed:
                 continue
@@ -1098,17 +1208,17 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                     invalid_block = True
                     break
                 bit = 1 << _pos_of(curr_p)
-                adm = allowed_day_masks.get(card["lesson_id"])
+                adm = allowed_day_masks.get(relation_key(card))
                 if adm is not None and not (adm[d] & bit):
                     invalid_block = True
                     break
                 if offset == 0:
-                    sb = strict_start_bans.get(card["lesson_id"])
+                    sb = strict_start_bans.get(relation_key(card))
                     if sb is not None and (sb[d] & bit):
                         invalid_block = True
                         break
                 if offset == card["length"] - 1:
-                    eb = strict_end_bans.get(card["lesson_id"])
+                    eb = strict_end_bans.get(relation_key(card))
                     if eb is not None and (eb[d] & bit):
                         invalid_block = True
                         break
@@ -1149,6 +1259,8 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
         assign[ci] = avars
         pl = m.NewBoolVar(f"p_{ci}")
         m.Add(sum(avars.values()) == pl)
+        if card["explicit_span"] and card["is_locked"]:
+            m.Add(pl == 1)
         placed.append(pl)
 
     # ---- occupancy maps over occupied (period) slots ---------------------
@@ -1374,8 +1486,11 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
             # whole model INFEASIBLE (`NOSLOT < NOSLOT` is false). That turned
             # any tight instance — relations, per-day caps, a busy teacher —
             # into "0 placed" instead of "these cards could not be placed".
+            if cards[a]["explicit_span"] and (cards[a]["length"] != cards[b]["length"]
+                    or any(cards[i][key] is not None for i in (a, b) for key in ("fixed_day", "fixed_period"))):
+                continue
             order = m.Add(slotidx_var[a] <= slotidx_var[b])
-            if lid in parallel_members:
+            if cards[a]["explicit_span"] or lid in parallel_members:
                 order.OnlyEnforceIf([placed[a], placed[b]])
 
     for members, shape in parallel_sets:
@@ -1766,13 +1881,23 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
         except (TypeError, ValueError):
             return 0
 
+    def relation_cards(lesson):
+        return lesson.get("_card_indexes", lesson_cards.get(lesson["id"], []))
+
+    def merge_relation_rows(rows):
+        by_id = {}
+        for row in rows:
+            lesson = by_id.setdefault(row["id"], {**source_by_id[row["id"]], "_card_indexes": []})
+            lesson["_card_indexes"].append(row["_card_index"])
+        return list(by_id.values())
+
     def _cells_for(lessons_, gate_masks):
         cells = defaultdict(list)   # (bk, d, p) -> vars
         for L in lessons_:
             bks = _bucket_keys_py(school, rel_cur, L)
             if not bks:
                 continue
-            for ci in lesson_cards.get(L["id"], []):
+            for ci in relation_cards(L):
                 card = cards[ci]
                 for start, avar in assign[ci].items():
                     for (d, p) in cover(card, start):
@@ -1855,14 +1980,15 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
         strict = rel_cur.get("importance") == "strict"
         tm_a = _compile_time_map(rel_cur.get("positions"), ndays, ppd_bell)
         tm_b = _compile_time_map(rel_cur.get("positions2"), ndays, ppd_bell)
-        RA, RB = _adv_side_lessons_py(school, rel_cur)
+        rows_a, rows_b = _adv_side_lessons_py(school, rel_cur, relation_rows)
+        RA, RB = merge_relation_rows(rows_a), merge_relation_rows(rows_b)
         tag = f"{typ}_{rel_cur.get('id') or 'x'}"
         if typ in ("a_32", "a_33"):
             banned = _banned_day_masks(rel_cur.get("positions"), ndays, ppd_bell)
             bad = []
             if any(banned):
                 for L in RA:
-                    for ci in lesson_cards.get(L["id"], []):
+                    for ci in relation_cards(L):
                         card = cards[ci]
                         for (d, p), avar in assign[ci].items():
                             probe = _pos_of(p) if typ == "a_32" else _pos_of(p) + card["length"] - 1
@@ -2003,7 +2129,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                     continue
             vcells = defaultdict(list)  # (bk, d, p, value) -> yroom vars
             for L in RA:
-                for ci in lesson_cards.get(L["id"], []):
+                for ci in relation_cards(L):
                     card = cards[ci]
                     for (d0, p0), _avar in assign[ci].items():
                         for r in card["rooms"]:
@@ -2080,7 +2206,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
         if typ == "a_61":
             by_subject = {}
             for L in RA:
-                for ci in lesson_cards.get(L["id"], []):
+                for ci in relation_cards(L):
                     card = cards[ci]
                     gated_any = False
                     for start, avar in assign[ci].items():
@@ -2104,7 +2230,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                 if not bks:
                     continue
                 wk_bits = _week_bits_of(L)
-                for ci in lesson_cards.get(L["id"], []):
+                for ci in relation_cards(L):
                     card = cards[ci]
                     for start, avar in assign[ci].items():
                         for (d, p) in cover(card, start):
@@ -2147,7 +2273,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
             contrib = {}
             for L in RA:
                 wk_bits = _week_bits_of(L)
-                for ci in lesson_cards.get(L["id"], []):
+                for ci in relation_cards(L):
                     card = cards[ci]
                     for start, avar in assign[ci].items():
                         for (d, p) in cover(card, start):
@@ -2551,7 +2677,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                 per_bucket = {}
                 expected50 = set(_expected_bks_all())
                 for L in RA:
-                    for ci in lesson_cards.get(L["id"], []):
+                    for ci in relation_cards(L):
                         card = cards[ci]
                         for start, _av in assign[ci].items():
                             gated = sum(1 for (d, p) in cover(card, start)
@@ -2597,7 +2723,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                 continue
             room_cells, bld_cells, teach_cells = {}, {}, {}
             for L in RA:
-                for ci in lesson_cards.get(L["id"], []):
+                for ci in relation_cards(L):
                     card = cards[ci]
                     for start, avar in assign[ci].items():
                         covered = [(d, p) for (d, p) in cover(card, start)
@@ -2666,7 +2792,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                     if not lbks:
                         continue
                     wk_bits = _week_bits_of(L)
-                    for ci in lesson_cards.get(L["id"], []):
+                    for ci in relation_cards(L):
                         card = cards[ci]
                         for start, avar in assign[ci].items():
                             for (d, p) in cover(card, start):
@@ -2736,7 +2862,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                     for L in RA:
                         if bk not in _bucket_keys_py(school, rel_cur, L):
                             continue
-                        for ci in lesson_cards.get(L["id"], []):
+                        for ci in relation_cards(L):
                             card = cards[ci]
                             if card["length"] < 2:
                                 continue
@@ -2868,7 +2994,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                 for L in RA:
                     lbks = _bucket_keys_py(school, rel_cur, L)
                     wk_bits = _week_bits_of(L)
-                    for ci in lesson_cards.get(L["id"], []):
+                    for ci in relation_cards(L):
                         card = cards[ci]
                         for start, avar in assign[ci].items():
                             for (d, p) in cover(card, start):
@@ -2988,7 +3114,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                     wk_bits = _week_bits_of(L)
                     term_bits = _calendar_scope(school, L)[1] or {0}
                     slices = [(w, t) for w in sorted(wk_bits) for t in sorted(term_bits)]
-                    for ci in lesson_cards.get(L["id"], []):
+                    for ci in relation_cards(L):
                         card = cards[ci]
                         for start, avar in assign[ci].items():
                             for (d, p) in cover(card, start):
@@ -3010,7 +3136,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
             for L in RA:
                 expected.update(_bucket_keys_py(school, rel_cur, L))
             for L in RA:
-                for ci in lesson_cards.get(L["id"], []):
+                for ci in relation_cards(L):
                     card = cards[ci]
                     for (d0, p0), _avar in assign[ci].items():
                         gated = sum(1 for (d, p) in cover(card, (d0, p0))
@@ -3124,8 +3250,11 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
     for lid, cis in lesson_cards.items():
         sc = sorted(saved.get(lid, []), key=lambda c: (c["day"], c["period"]))
         length = cards[cis[0]]["length"]
-        starts = sc[::length]   # for doubles take the first period of each pair
+        starts = (_match_card_spans([cards[ci]["length"] for ci in cis], sc)
+                  if cards[cis[0]]["explicit_span"] else sc[::length])
         for ci, sc_card in zip(cis, starts):
+            if sc_card is None:
+                continue
             s = (sc_card["day"], sc_card["period"])
             if s in assign[ci]:
                 if sc_card.get("locked") or cards[ci].get("is_locked"):
@@ -3538,7 +3667,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
         s = cp_model.CpSolver()
         s.parameters.num_search_workers = int(num_workers)
         s.parameters.random_seed = int(seed)
-        s.parameters.max_time_in_seconds = max(5.0, tlimit)
+        s.parameters.max_time_in_seconds = max(0.01 if share_budget else 5.0, tlimit)
         return s
 
     def _cb(report):
@@ -3681,10 +3810,18 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                 if solver.Value(yroom[(ci, chosen, r)]) == 1:
                     room = r
                     break
-        # emit one assignment row per occupied period (so doubles show as two cards)
-        for (dd, pp) in cover(card, chosen):
-            assignment.append({"lessonId": card["lesson_id"], "day": dd, "period": pp,
-                               "classroomId": room})
+        if card["explicit_span"]:
+            row = {"lessonId": card["lesson_id"], "day": d, "period": p,
+                   "classroomId": room, "span": card["length"]}
+            if _wk_count > 1:
+                row["weeks"] = "".join("1" if any(w == i for w, _ in card["slices"]) else "0" for i in range(_wk_count))
+            if _tm_count > 1:
+                row["terms"] = "".join("1" if any(t == i for _, t in card["slices"]) else "0" for i in range(_tm_count))
+            assignment.append(row)
+        else:
+            for (dd, pp) in cover(card, chosen):
+                assignment.append({"lessonId": card["lesson_id"], "day": dd, "period": pp,
+                                   "classroomId": room})
         n_placed += 1
 
     soft_penalty = 0

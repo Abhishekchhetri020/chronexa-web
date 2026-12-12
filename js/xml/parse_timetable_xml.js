@@ -20,6 +20,7 @@
  * Period indexing is 1-based to mirror <card period="N">.
  *
  */
+import { parseCardPatterns } from "../solver/card_patterns.js";
 import { inferParallelSubgroups } from "./infer_parallel_subgroups.js";
 
 const _global = typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : global);
@@ -338,15 +339,31 @@ _global.parseTimetableXml = (function () {
       const groupIds   = (attr(l, "groupids") || "").split(",").filter(Boolean)
         .filter(id => groupById[id]);
 
+      const periodsPerWeek = parseFloat(attr(l, "periodsperweek")) || 0;
+      const patternAttribute = ["periodspercard", "durationperiods"].find(key => {
+        const value = attr(l, key).trim();
+        return value && !/^\d+(?:\.0+)?$/.test(value);
+      });
+      let cardPatterns;
+      if (patternAttribute) {
+        try {
+          cardPatterns = parseCardPatterns(attr(l, patternAttribute), periodsPerWeek);
+        } catch (error) {
+          throw new Error(`Lesson ${attr(l, "id")}: ${error.message}`);
+        }
+      }
+      const fixedSpan = cardPatterns ? 1
+        : Number(attr(l, "periodspercard") || attr(l, "durationperiods")) || 1;
       const obj = {
         id: attr(l, "id"),
         classIds: realClassIds,
         teacherIds,
         subjectId,
         groupIds,
-        periodsPerWeek: parseFloat(attr(l, "periodsperweek")) || 0,
-        periodsPerCard: parseInt(attr(l, "periodspercard"), 10) || 1,
-        lessonLength: parseInt(attr(l, "periodspercard"), 10) || 1,
+        periodsPerWeek,
+        periodsPerCard: fixedSpan,
+        lessonLength: fixedSpan,
+        ...(cardPatterns ? { cardPatterns, _cardPatternXmlAttribute: patternAttribute } : {}),
         requiredRoomType: undefined,
         preferredRoomId: roomIds[0] || undefined,
         // aSc pins a lesson to its classroomids list — that is a hard
@@ -356,7 +373,7 @@ _global.parseTimetableXml = (function () {
         requiredRoomIds: roomIds.length ? roomIds.slice() : undefined,
         fixedDay: undefined,
         fixedPeriod: undefined,
-        isLabDouble: parseInt(attr(l, "periodspercard"), 10) > 1 || undefined,
+        isLabDouble: fixedSpan > 1 || undefined,
         _lessonRoomIds: roomIds,
         // Original def references — the export must emit ids that exist in
         // the file's daysdefs/weeksdefs/termsdefs blocks, or the source
@@ -392,10 +409,11 @@ _global.parseTimetableXml = (function () {
       const weeks = attr(card, "weeks") || undefined;
       const terms = attr(card, "terms") || undefined;
       const locked = ["1", "true"].includes(attr(card, "locked")) || undefined;
+      const span = Number(attr(card, "durationperiods") || attr(card, "periodspercard"));
       for (let di = 0; di < days.length && di < DAYS_EN.length; di++) {
         if (days[di] !== "1") continue;
         cards.push({ lessonId, day: di, period, classroomId, weeks, terms, locked, _xmlRow: sourceRow,
-          _cardRoomIds: cardRoomIds });
+          _cardRoomIds: cardRoomIds, ...(Number.isInteger(span) && span > 0 ? { span } : {}) });
       }
     });
 
@@ -514,6 +532,7 @@ _global.parseTimetableXml = (function () {
       periodsPerWeek: l.periodsPerWeek,
       periodsPerCard: l.periodsPerCard,
       lessonLength: l.lessonLength,
+      ...(l.cardPatterns ? { cardPatterns: l.cardPatterns, _cardPatternXmlAttribute: l._cardPatternXmlAttribute } : {}),
       requiredRoomType: l.requiredRoomType,
       preferredRoomId: l.preferredRoomId,
       requiredRoomIds: l.requiredRoomIds,

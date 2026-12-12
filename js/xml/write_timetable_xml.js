@@ -1,5 +1,7 @@
 import { parseTimetableXml } from "./parse_timetable_xml.js";
 
+import { formatCardPatterns } from "../solver/card_patterns.js";
+
 const TABLE_OPTIONS = "canadd,export:silent";
 const DATABASE_OPTIONS = "idprefix:Chronexa,groupstype1,decimalseparatordot,lessonsincludeclasseswithoutstudents,handlestudentsafterlessons";
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -47,7 +49,11 @@ const tables = [
   ["lessons", "lesson", (s) => s.lessons, (l, _index, school) => ({
     id: l.id, subjectid: l.subjectId, classids: ids(l.classIds), groupids: ids(l.groupIds),
     teacherids: ids(l.teacherIds), classroomids: ids(lessonRooms(l)),
-    periodspercard: l.lessonLength || l.periodsPerCard || (l.isLabDouble ? 2 : 1),
+    periodspercard: l.cardPatterns?.length && l._cardPatternXmlAttribute !== "durationperiods"
+      ? formatCardPatterns(l.cardPatterns)
+      : l.lessonLength || l.periodsPerCard || (l.isLabDouble ? 2 : 1),
+    durationperiods: l._cardPatternXmlAttribute === "durationperiods" && l.cardPatterns?.length
+      ? formatCardPatterns(l.cardPatterns) : undefined,
     periodsperweek: l.periodsPerWeek ?? 0,
     daysdefid: l.daysDefId ?? defaultDefinition(school, "days", /any/i),
     weeksdefid: l.weeksDefId ?? defaultDefinition(school, "weeks", /all/i),
@@ -254,6 +260,7 @@ function cardAttributes(card) {
     lessonid: card.lessonId, period: card.period, weeks: card.weeks ?? "1", terms: card.terms ?? "1",
     classroomids: card.classroomId === rooms?.[0] ? ids(rooms) : text(card.classroomId),
     ...(card.locked ? { locked: "1" } : {}),
+    durationperiods: card.span,
   };
 }
 

@@ -1,3 +1,4 @@
+import { occurrenceSpan } from "./card_patterns.js";
 // Relaxed-conditions report — aSc's "OK. Show me the relaxed conditions."
 //
 // After a run, list every card relationship and every per-teacher limit the
@@ -66,7 +67,7 @@ function occupancy(school) {
   for (const c of school.cards || []) {
     const l = lessonById.get(c.lessonId);
     if (!l) continue;
-    const span = Math.max(1, l.periodsPerCard | 0);
+    const span = occurrenceSpan(l, c);
     for (const t of l.teacherIds || []) {
       if (!occ.has(t)) occ.set(t, new Map());
       const days = occ.get(t);
@@ -124,7 +125,7 @@ export function subjectParallelViolations(school) {
   for (const c of school.cards || []) {
     const l = lessonById.get(c.lessonId);
     if (!l || !caps.has(l.subjectId)) continue;
-    for (let k = 0; k < Math.max(1, l.periodsPerCard | 0); k++) {
+    for (let k = 0; k < occurrenceSpan(l, c); k++) {
       const key = `${l.subjectId}|${c.day}|${c.period + k}`;
       count.set(key, (count.get(key) || 0) + 1);
     }
@@ -143,7 +144,6 @@ export function subjectParallelViolations(school) {
 export function reserveSpaceViolations(school) {
   const out = [];
   const lessonById = new Map((school.lessons || []).map(l => [l.id, l]));
-  const perDaySpan = (l) => Math.max(1, l.lessonLength || (l.periodsPerCard | 0) || 1);
   for (const rel of (school.relations || [])) {
     if (!rel || rel.disabled || rel.typ !== "n_19") continue;
     const subjSet = new Set(rel.subjectids || []);
@@ -165,8 +165,8 @@ export function reserveSpaceViolations(school) {
         const l = lessonById.get(c.lessonId);
         if (!l || !(l.classIds || []).includes(cid)) continue;
         const sameDayRows = (school.cards || []).filter(x => x.lessonId === c.lessonId && x.day === c.day).length;
-        const span = perDaySpan(l);
-        const positions = (span > 1 && sameDayRows === 1)
+        const span = occurrenceSpan(l, c);
+        const positions = (span > 1 && (c.span || sameDayRows === 1))
           ? Array.from({ length: span }, (_, k) => c.period + k)
           : [c.period];
         for (const p of positions) {

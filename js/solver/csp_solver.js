@@ -71,8 +71,10 @@ import {
   normalizeApplyTo, compileTimeMap, relationSideMatchers,
 } from "./relation_enforcer.js";
 import { assignSupervisions } from "./supervision_assign.js";
-import { crossesParallelBreak, parallelBreakBoundaries, parallelMembers, validParallelShape } from "./parallel_subgroups.js";
+import { crossesParallelBreak, mixedParallelMismatch, parallelBreakBoundaries, parallelMembers, validParallelShape } from "./parallel_subgroups.js";
 
+
+import { betterPatternResult, cardPatternSearch, incompatiblePatternResult, keepsPatternLocks, lessonSpans, matchCardSpans } from "./card_patterns.js";
 
 export const VERSION = "js-csp-1.0.0";
 
@@ -340,11 +342,12 @@ function buildModel(school, { relationTest = false } = {}) {
   const _srcLessonById = new Map((school.lessons || []).map(x => [x.id, x]));
   const expanded = [];
   for (const l of school.lessons) {
-    const periodsPerCard = l.lessonLength || l.periodsPerCard || (l.isLabDouble ? 2 : 1) || 1;
-    const totalPeriods = l.periodsPerWeek | 0;
-    const reps = Math.max(1, Math.round(totalPeriods / periodsPerCard));
-    const lockedCards = lockedCardsByLesson[l.id];
+    const spans = lessonSpans(l, true);
+    const reps = spans.length;
+    const locks = lockedCardsByLesson[l.id] || [];
+    const lockedCards = l.cardPatterns?.length ? matchCardSpans(spans, locks) : locks;
     for (let i = 0; i < reps; i++) {
+      const periodsPerCard = spans[i];
       // Allowed-room set, in priority order:
       //   0. requiredRoomIds — hard restriction carried by an aSc import's
       //      pinned classroomids. Wins over every UI derivation below so a
@@ -375,14 +378,14 @@ function buildModel(school, { relationTest = false } = {}) {
       let fixedPeriod = (i === 0 && l.fixedPeriod != null) ? (l.fixedPeriod | 0) : null;
       let fixedRoomId;
       let hardLocked = false;
-      if (lockedCards && i < lockedCards.length) {
+      if (lockedCards[i]) {
         const lockedCard = lockedCards[i];
         fixedDay    = lockedCard.day | 0;
         fixedPeriod = lockedCard.period | 0; // 1-based, same as fixedPeriod
         if (lockedCard._mppLockRoom || (relationTest && placementRoomId(lockedCard))) {
           fixedRoomId = placementRoomId(lockedCard) || null;
         }
-        hardLocked = !!lockedCard._mppHardLock;
+        hardLocked = !!lockedCard._mppHardLock || !!l.cardPatterns?.length;
       }
       expanded.push({
         id: reps === 1 ? l.id : `${l.id}#${i + 1}`,
@@ -414,7 +417,9 @@ function buildModel(school, { relationTest = false } = {}) {
         allowedDays: allowedDayMaskFor(l),
         weekMask: parseCalendarMask(l.weeksDefId ? weeksDefById[l.weeksDefId] : null, weekCount, l.weeks),
         termMask: parseCalendarMask(l.termsDefId ? termsDefById[l.termsDefId] : null, termCount, l.terms),
-        isLabDouble: !!l.isLabDouble,
+        isLabDouble: periodsPerCard > 1,
+        explicitSpan: !!l.cardPatterns?.length,
+        occurrenceIndex: i,
         periodsPerCard,
         lessonLength: periodsPerCard,
         tags: Array.isArray(l.tags) ? l.tags.slice() : [],
@@ -1174,7 +1179,7 @@ function buildModel(school, { relationTest = false } = {}) {
     if (sIdx == null) continue;
     const ppw = l.periodsPerWeek | 0;
     if (ppw <= 0) continue;
-    const ppc = l.periodsPerCard || (l.isLabDouble ? 2 : (l.lessonLength || 1)) || 1;
+    const ppc = Math.max(...lessonSpans(l, true));
     // Count in PERIOD units (matching classSubjectDayCount increments).
     // For a regular lesson with ppw=7: total=7. For lab-double ppw=2: total=2.
     // Days the lesson may use, from its day pattern (0 mask = every day).
@@ -6123,6 +6128,7 @@ function buildAssignmentSnapshot(model, assignedArr, slotArr, roomArr) {
       day: model.slotDay[slot],
       period: model.slotPeriod[slot] + 1, // 1-based per DATA_SHAPES
       classroomId: roomArr[i] >= 0 ? model.roomIds[roomArr[i]] : null,
+      ...(l.explicitSpan ? { span: model.lessonSpan[i] } : {}),
       ...(l.weeksBits ? { weeks: l.weeksBits } : {}),
       ...(l.termsBits ? { terms: l.termsBits } : {}),
       teacherId: l.teacherIds[0],
@@ -7944,9 +7950,7 @@ function countPlacementPerturbations(baseCards, assignment) {
 }
 
 function expectedSessionsForLesson(lesson) {
-  const periodsPerCard = lesson && lesson.isLabDouble ? 2 : 1;
-  const totalPeriods = lesson && lesson.periodsPerWeek != null ? (lesson.periodsPerWeek | 0) : 1;
-  return Math.max(1, Math.round(totalPeriods / periodsPerCard));
+  return lessonSpans(lesson, true).length;
 }
 
 function attachMppStatsAndWarnings(result, school, mppContext) {
@@ -7975,6 +7979,31 @@ function attachMppStatsAndWarnings(result, school, mppContext) {
 }
 
 export function solve(school, options = {}) {
+  if (!(school.lessons || []).some(lesson => lesson.cardPatterns?.length)) return solveFixedPatterns(school, options);
+  const mode = options.mode || options.generatorMode;
+  const preserve = ["add_unplaced", "add_unplaced_only", "improve_only"].includes(mode)
+    || options.addUnplacedOnly || options.improveOnly;
+  const search = cardPatternSearch(school, preserve);
+  if (!search.count) return incompatiblePatternResult(school);
+  const budget = options.timeLimitSec ?? school.settings?.solverParams?.timeLimitSec ?? 30;
+  const start = performance.now();
+  let best;
+  let tried = 0;
+  for (const candidate of search.combinations()) {
+    const remaining = budget - (performance.now() - start) / 1000;
+    if (tried && remaining <= 0) break;
+    const timeLimitSec = search.count === 1 ? budget : Math.max(0.001, remaining / Math.min(8, search.count - tried));
+    tried++;
+    if (mixedParallelMismatch(candidate)) continue;
+    const result = solveFixedPatterns(candidate, { ...options, timeLimitSec });
+    if (keepsPatternLocks(school, result.assignment, preserve) && betterPatternResult(result, best, school)) best = result;
+  }
+  if (!best) return incompatiblePatternResult(school, "No shared card length pattern was found that keeps the locked and parallel cards.");
+  best.stats.durationMs = Math.round(performance.now() - start);
+  return best;
+}
+
+function solveFixedPatterns(school, options) {
   // Record input-level locked cards so temporary locks NEVER leak into result.assignment:
   const inputLockedKeys = new Set();
   if (Array.isArray(school.cards)) {
@@ -8192,14 +8221,17 @@ export function solve(school, options = {}) {
       cardsBySrc[sid].sort((a, b) => (a.day - b.day) || (a.period - b.period));
     }
     const cursor = Object.create(null);
+    const sourcePatterns = new Map(school.lessons.filter(l => l.cardPatterns?.length)
+      .map(l => [l.id, matchCardSpans(lessonSpans(l), cardsBySrc[l.id] || [])]));
     for (let i = 0; i < model.lessonCount; i++) {
       const l = model.lessons[i];
       const cards = cardsBySrc[l.srcId];
       if (!cards) continue;
       const ci = (cursor[l.srcId] || 0);
       if (ci >= cards.length) continue;
-      const card = cards[ci];
-      cursor[l.srcId] = ci + 1;
+      const card = l.explicitSpan ? sourcePatterns.get(l.srcId)[l.occurrenceIndex] : cards[ci];
+      if (!l.explicitSpan) cursor[l.srcId] = ci + 1;
+      if (!card) continue;
       const day = card.day | 0;
       const period = ((card.period | 0) - 1);
       if (day < 0 || day >= model.days || period < 0 || period >= model.periodsPerDay) continue;
@@ -8724,6 +8756,7 @@ export function solve(school, options = {}) {
         day: d,
         period: p + 1, // periodIdx is 1-based per DATA_SHAPES
         classroomId: roomIdx >= 0 ? model.roomIds[roomIdx] : null,
+        ...(l.explicitSpan ? { span: model.lessonSpan[i] } : {}),
         ...(l.weeksBits ? { weeks: l.weeksBits } : {}),
         ...(l.termsBits ? { terms: l.termsBits } : {}),
         teacherId: l.teacherIds[0],

@@ -64,6 +64,7 @@ export function mergeSinglesToDouble(school, lessonId, day, period) {
   // school's own arrays are tracked, so a write via the index is lost.
   const lesson = (school.lessons || []).find((l) => l.id === id);
   if (!lesson) return { ok: false, reason: "Lesson not found." };
+  if (lesson.cardPatterns?.length) return { ok: false, reason: "Change card lengths in the lesson sheet." };
   if ((lesson.periodsPerCard | 0) > 1) return { ok: false, reason: "This card is already longer than one period." };
   const cards = school.cards || [];
   const same = (c, p) => baseId(c.lessonId) === id && c.day === day && c.period === p;
