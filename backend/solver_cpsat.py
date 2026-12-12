@@ -1375,12 +1375,18 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                             cells[(bk, d, p)].append(avar)
         return cells
 
+    _week_count_r3 = len(school.get("weeks") or []) or len(school.get("weeksDefs") or []) or 1
+
+    def _week_bits_of(lesson):
+        wk = _calendar_scope(school, lesson)[0]
+        return wk if wk else set(range(_week_count_r3))
+
     for rel_cur in (school.get("relations") or []):
         if not rel_cur or rel_cur.get("disabled"):
             continue
         typ = rel_cur.get("typ")
-        if typ not in ("a_0", "a_7", "a_10", "a_22", "a_32", "a_33", "a_36",
-                       "a_71", "a_72", "a_81", "a_84", "a_85"):
+        if typ not in ("a_0", "a_7", "a_10", "a_22", "a_28", "a_32", "a_33", "a_36",
+                       "a_61", "a_63", "a_64", "a_71", "a_72", "a_81", "a_84", "a_85", "a_86"):
             continue
         p1 = _param1(rel_cur)
         try:
@@ -1580,6 +1586,146 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                                 m.Add(ch >= ba + sum(not_b) - 1)
                         changes.append(ch)
                     penalize_over(changes, p1, weight, strict, f"{tag}_chg")
+            enforced_typs.add(typ)
+            continue
+        if typ == "a_28":
+            cells = _cells_for(RA, tm_a)
+            bks = sorted({k[0] for k in cells})
+            for bk in bks:
+                gap_bools = []
+                for d in days:
+                    pbools = {}
+                    for p in periods:
+                        b = bool_or(cells.get((bk, d, p)), f"advb_{tag}_{bk}_{d}_{p}")
+                        if b is not None:
+                            pbools[p] = b
+                    for p in periods:
+                        before_vars, after_vars = [], []
+                        for cp in periods:
+                            if cp == p:
+                                continue
+                            vs = cells.get((bk, d, cp))
+                            if vs:
+                                (before_vars if cp < p else after_vars).extend(vs)
+                        if not before_vars or not after_vars:
+                            continue
+                        _seq[0] += 1
+                        gb = m.NewBoolVar(f"adv_{tag}_gap_{bk}_{d}_{p}_{_seq[0]}")
+                        bb = bool_or(before_vars, f"advb_{tag}_bef_{bk}_{d}_{p}")
+                        ab = bool_or(after_vars, f"advb_{tag}_aft_{bk}_{d}_{p}")
+                        occ_b = pbools.get(p)
+                        m.Add(gb >= bb + ab - (occ_b if occ_b is not None else 0) - 1)
+                        gap_bools.append(gb)
+                penalize_over(gap_bools, p1, weight, strict, f"{tag}_gaps")
+            enforced_typs.add(typ)
+            continue
+        if typ == "a_61":
+            by_subject = {}
+            for L in RA:
+                for ci in lesson_cards.get(L["id"], []):
+                    card = cards[ci]
+                    gated_any = False
+                    for start, avar in assign[ci].items():
+                        if any(tm_a[d] & (1 << _pos_of(p)) for (d, p) in cover(card, start)):
+                            gated_any = True
+                            break
+                    if not gated_any:
+                        continue
+                    per_class = by_subject.setdefault(L.get("subjectId"), {})
+                    for cid in card["classes"]:
+                        per_class.setdefault(cid, []).extend(assign[ci].values())
+            for subj, per_class in by_subject.items():
+                bs = [bool_or(vs, f"advb_{tag}_{subj}_{cid}") for cid, vs in per_class.items()]
+                penalize_over(bs, p1, weight, strict, f"{tag}_sec")
+            enforced_typs.add(typ)
+            continue
+        if typ == "a_86":
+            used_by_bucket = {}
+            for L in RA:
+                bks = _bucket_keys_py(school, rel_cur, L)
+                if not bks:
+                    continue
+                wk_bits = _week_bits_of(L)
+                for ci in lesson_cards.get(L["id"], []):
+                    card = cards[ci]
+                    for start, avar in assign[ci].items():
+                        for (d, p) in cover(card, start):
+                            if not (tm_a[d] & (1 << _pos_of(p))):
+                                continue
+                            for w in wk_bits:
+                                t = w * ndays + d
+                                for bk in bks:
+                                    used_by_bucket.setdefault(bk, {}).setdefault(t, []).append(avar)
+            for bk, mm in used_by_bucket.items():
+                tbools = {}
+                for t, vs in mm.items():
+                    b = bool_or(vs, f"advb_{tag}_{bk}_{t}")
+                    if b is not None:
+                        tbools[t] = b
+                for t, b1 in tbools.items():
+                    for delta in range(1, p1 + 1):
+                        b2 = tbools.get(t + delta)
+                        if b2 is None:
+                            continue
+                        if strict:
+                            m.Add(b1 + b2 <= 1)
+                        else:
+                            _seq[0] += 1
+                            pbv = m.NewBoolVar(f"adv_{tag}_pair_{bk}_{t}_{delta}_{_seq[0]}")
+                            m.Add(pbv >= b1 + b2 - 1)
+                            rel_soft_terms.append((weight, pbv))
+            enforced_typs.add(typ)
+            continue
+        if typ in ("a_63", "a_64"):
+            classes_by_subject = {}
+            for L in RA:
+                classes_by_subject.setdefault(L.get("subjectId"), set()).update(
+                    L.get("classIds") or [])
+            checkpoints = list(range(_week_count_r3 * ndays)) if typ == "a_64" else \
+                [(w + 1) * ndays - 1 for w in range(_week_count_r3)]
+            work = sum(len(s) * len(checkpoints) for s in classes_by_subject.values())
+            if work > 20000:
+                continue  # reported unenforced, by design (see WASM mirror)
+            contrib = {}
+            for L in RA:
+                wk_bits = _week_bits_of(L)
+                for ci in lesson_cards.get(L["id"], []):
+                    card = cards[ci]
+                    for start, avar in assign[ci].items():
+                        for (d, p) in cover(card, start):
+                            if not (tm_a[d] & (1 << _pos_of(p))):
+                                continue
+                            for w in wk_bits:
+                                t = w * ndays + d
+                                for cid in card["classes"]:
+                                    contrib.setdefault((L.get("subjectId"), cid), {}).setdefault(t, []).append(avar)
+            for subj, class_set in classes_by_subject.items():
+                class_list = sorted(class_set)
+                if len(class_list) < 2:
+                    continue
+                cum = []
+                for cid in class_list:
+                    mm = contrib.get((subj, cid)) or {}
+                    cum.append([[v for t, vs in mm.items() if t <= cp for v in vs]
+                                for cp in checkpoints])
+                if strict:
+                    for cpi in range(len(checkpoints)):
+                        for a in range(len(class_list)):
+                            for b in range(a + 1, len(class_list)):
+                                m.Add(sum(cum[a][cpi]) - sum(cum[b][cpi]) <= p1)
+                                m.Add(sum(cum[b][cpi]) - sum(cum[a][cpi]) <= p1)
+                else:
+                    for cpi in range(len(checkpoints)):
+                        _seq[0] += 1
+                        max_v = m.NewIntVar(0, 10000, f"adv_{tag}_max_{subj}_{cpi}_{_seq[0]}")
+                        min_v = m.NewIntVar(0, 10000, f"adv_{tag}_min_{subj}_{cpi}_{_seq[0]}")
+                        counts = [sum(cum[i][cpi]) for i in range(len(class_list))]
+                        for e in counts:
+                            m.Add(max_v >= e)
+                            m.Add(min_v <= e)
+                        excess = m.NewIntVar(0, 10000, f"adv_{tag}_exc_{subj}_{cpi}_{_seq[0]}")
+                        m.Add(excess + min_v - max_v >= -p1)
+                        rel_soft_terms.append((weight, excess))
             enforced_typs.add(typ)
             continue
         if typ in ("a_71", "a_72"):

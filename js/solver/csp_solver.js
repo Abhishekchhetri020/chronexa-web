@@ -37,7 +37,7 @@ import {
 // classids = classes to watch (empty = every class the lessons touch),
 // param1 = the limit. A row without a usable param1 is inert, as in aSc.
 // Types that carry no numeric limit — they are positional, not counted.
-export const ADV_NO_PARAM = new Set(["a_11", "a_30", "a_34", "a_49", "a_55", "a_60", "a_76"]);
+export const ADV_NO_PARAM = new Set(["a_11", "a_30", "a_34", "a_49", "a_55", "a_60", "a_76", "a_63", "a_64"]);
 
 export const ADV_REL_TYPS = new Set([
   "a_1", "a_4", "a_5", "a_6", "a_22", "a_26", "a_27", "a_82", "a_83",
@@ -58,6 +58,9 @@ export const ADV_REL_TYPS = new Set([
   "a_29", "a_31", "a_38", "a_36", "a_49", "a_56", "a_76", "a_85", "a_15", "a_16",
   // last buildable group: symmetry, block shapes, simultaneity, distances
   "a_14", "a_55", "a_59", "a_75", "a_77", "a_78", "a_79", "a_80", "a_81", "a_84", "a_71", "a_72",
+  // Tier-2/3 additions: pacing locks (a_63/a_64), Israel gaps (a_28),
+  // max sections (a_61), multi-week min-free-days (a_86, twin of a_77)
+  "a_63", "a_64", "a_28", "a_61", "a_86",
 ]);
 import { popcount32 } from "./bitmask.js";
 import { conditionalPeriods, timeOffMasks, unavailableInBlock } from "./time_off.js";
@@ -1550,7 +1553,8 @@ function buildModel(school, { relationTest = false } = {}) {
       "a_15", "a_16", "a_36", "a_39", "a_43", "a_50", "a_51", "a_24", "a_25", "a_58", "a_79",
     ]);
     const applyto = normalizeApplyTo(rel.applyto)
-      || (ADV_GLOBAL_DEFAULT_TYPS.has(typ) ? "global" : typ === "a_84" ? "teachers" : "classes");
+      || (typ === "a_61" ? "subjects"
+        : ADV_GLOBAL_DEFAULT_TYPS.has(typ) ? "global" : typ === "a_84" ? "teachers" : "classes");
     const impWeight = ({ strict: 400, high: 4, normal: 1, low: 0.25, optimize: 0.05 })[rel.importance] ?? 1;
     advRels.push({
       typ, p1, p2: Number.isNaN(p2) ? null : p2,
@@ -4408,7 +4412,7 @@ function advancedRelationPenaltyForRel(model, state, onlyIdx) {
       continue;
     }
 
-    if (typ === "a_4" || typ === "a_5" || typ === "a_6" || typ === "a_26" || typ === "a_27") {
+    if (typ === "a_4" || typ === "a_5" || typ === "a_6" || typ === "a_26" || typ === "a_27" || typ === "a_28") {
       // Week totals are per class, so each class gets its own a_5 budget.
       const weekGaps = new Map();
       for (const [key, e] of masks) {
@@ -4417,7 +4421,9 @@ function advancedRelationPenaltyForRel(model, state, onlyIdx) {
         const total = runs.reduce((a, b) => a + b, 0);
         if (typ === "a_4") {
           if (total > p1) penalty += total - p1;
-        } else if (typ === "a_5") {
+        } else if (typ === "a_5" || typ === "a_28") {
+          // a_28 (Israel variant) counts the same internal gaps; its weekly
+          // budget is applied per bucket below, like a_5.
           const c = e.bucket;
           weekGaps.set(c, (weekGaps.get(c) || 0) + total);
         } else if (typ === "a_6") {
@@ -4430,7 +4436,7 @@ function advancedRelationPenaltyForRel(model, state, onlyIdx) {
           for (const len of runs) if (len > p1) penalty += len - p1;
         }
       }
-      if (typ === "a_5") for (const [, total] of weekGaps) if (total > p1) penalty += total - p1;
+      if (typ === "a_5" || typ === "a_28") for (const [, total] of weekGaps) if (total > p1) penalty += total - p1;
       continue;
     }
 
@@ -5180,6 +5186,122 @@ function advancedRelationPenaltyForRel(model, state, onlyIdx) {
           if (gap > p1) penalty += gap - p1;
         }
       }
+      continue;
+    }
+
+    if (typ === "a_86") {
+      // Min free days between cards per ALL weeks: the multi-week twin of
+      // a_77. Occurrences unroll onto t = week*days + day across every week
+      // the lesson runs in; each gap between consecutive used days must
+      // hold at least param1 empty days.
+      const byBucketDays86 = new Map();
+      const wkCount86 = model.weekCount || 1;
+      for (let k = 0; k < rel.lessonIdxs.length; k++) {
+        const i = rel.lessonIdxs[k];
+        if (!state.lessonAssigned[i]) continue;
+        const wm = model.lessonWeekMask ? model.lessonWeekMask[i] : 1;
+        for (const slot of _slotsOfLesson(model, state, i)) {
+          const d = model.slotDay[slot];
+          const bit = (1 << model.slotPeriod[slot]) >>> 0;
+          if (rel.timeMapA && !(rel.timeMapA[d] & bit)) continue;
+          for (const bkt of bucketsFor(i)) {
+            let set = byBucketDays86.get(bkt.key);
+            if (!set) byBucketDays86.set(bkt.key, set = new Set());
+            for (let w = 0; w < wkCount86; w++) {
+              if ((wm >>> w) & 1) set.add(w * days + d);
+            }
+          }
+        }
+      }
+      for (const [, set] of byBucketDays86) {
+        if (set.size < 2) continue;
+        const sorted = Array.from(set).sort((a, b) => a - b);
+        for (let idx = 1; idx < sorted.length; idx++) {
+          const free = sorted[idx] - sorted[idx - 1] - 1;
+          if (free < p1) penalty += p1 - free;
+        }
+      }
+      continue;
+    }
+
+    if (typ === "a_63" || typ === "a_64") {
+      // Curriculum pacing locks across parallel classes, per subject:
+      // cumulative placed periods per (subject, class) may diverge by at
+      // most param1 (default 0). a_63 checks at each week end; a_64 at
+      // each day end on the unrolled (week, day) timeline. Matching still
+      // follows the relation's side-A filters; time maps gate counted slots.
+      const wkCountP = model.weekCount || 1;
+      const classesBySubject = new Map(); // subj -> Set(classIdx) (scoped, placed or not)
+      const occList = [];                  // {t, subj, c}
+      for (let k = 0; k < rel.lessonIdxs.length; k++) {
+        const i = rel.lessonIdxs[k];
+        const subj = model.subjectIds[model.lessonSubject[i]];
+        const cs = model.lessonClassStart[i], cc = model.lessonClassCount[i];
+        let scoped = classesBySubject.get(subj);
+        if (!scoped) classesBySubject.set(subj, scoped = new Set());
+        for (let j = 0; j < cc; j++) scoped.add(model.lessonClassFlat[cs + j]);
+        if (!state.lessonAssigned[i]) continue;
+        const wm = model.lessonWeekMask ? model.lessonWeekMask[i] : 1;
+        for (const slot of _slotsOfLesson(model, state, i)) {
+          const d = model.slotDay[slot];
+          const bit = (1 << model.slotPeriod[slot]) >>> 0;
+          if (rel.timeMapA && !(rel.timeMapA[d] & bit)) continue;
+          for (let w = 0; w < wkCountP; w++) {
+            if (!((wm >>> w) & 1)) continue;
+            for (let j = 0; j < cc; j++) {
+              occList.push({ t: w * days + d, subj, c: model.lessonClassFlat[cs + j] });
+            }
+          }
+        }
+      }
+      const checkpoints = [];
+      if (typ === "a_64") {
+        for (let t = 0; t < wkCountP * days; t++) checkpoints.push(t);
+      } else {
+        for (let w = 0; w < wkCountP; w++) checkpoints.push((w + 1) * days - 1);
+      }
+      occList.sort((x, y) => x.t - y.t);
+      for (const [subj, classSet] of classesBySubject) {
+        if (classSet.size < 2) continue;
+        const counts = new Map();
+        for (const c of classSet) counts.set(c, 0);
+        let ptr = 0;
+        const mine = occList.filter((o) => o.subj === subj);
+        for (const cp of checkpoints) {
+          while (ptr < mine.length && mine[ptr].t <= cp) {
+            const o = mine[ptr++];
+            counts.set(o.c, (counts.get(o.c) || 0) + 1);
+          }
+          let hi = -Infinity, lo = Infinity;
+          for (const v of counts.values()) { if (v > hi) hi = v; if (v < lo) lo = v; }
+          const spread = hi - lo;
+          if (spread > p1) penalty += spread - p1;
+        }
+      }
+      continue;
+    }
+
+    if (typ === "a_61") {
+      // Max different sections: distinct classes carrying placed gated
+      // periods of the watched subject(s) may not exceed param1 (default
+      // bucket is the subject, so this is a section-count cap per subject).
+      const bySubject61 = new Map(); // subj -> Set(classIdx)
+      for (let k = 0; k < rel.lessonIdxs.length; k++) {
+        const i = rel.lessonIdxs[k];
+        if (!state.lessonAssigned[i]) continue;
+        const subj = model.subjectIds[model.lessonSubject[i]];
+        const cs = model.lessonClassStart[i], cc = model.lessonClassCount[i];
+        for (const slot of _slotsOfLesson(model, state, i)) {
+          const d = model.slotDay[slot];
+          const bit = (1 << model.slotPeriod[slot]) >>> 0;
+          if (rel.timeMapA && !(rel.timeMapA[d] & bit)) continue;
+          let set = bySubject61.get(subj);
+          if (!set) bySubject61.set(subj, set = new Set());
+          for (let j = 0; j < cc; j++) set.add(model.lessonClassFlat[cs + j]);
+          break; // one gated slot proves the section
+        }
+      }
+      for (const [, set] of bySubject61) if (set.size > p1) penalty += set.size - p1;
       continue;
     }
 

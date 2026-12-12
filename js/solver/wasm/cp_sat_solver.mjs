@@ -727,7 +727,7 @@ export async function buildAndSolve(school, options = {}) {
   // stats.unenforcedRelations instead of being silently ignored.
   const advSoftTerms = [];
   const enforcedTyps = new Set([...ENCODE_TYPS, 'n_3', 'n_4', 'n_11', 'n_14', 'n_15', 'n_17', 'n_19', 'a_32', 'a_33', 'a_60']);
-  const ADV_ENCODE_TYPS = new Set(['a_0', 'a_7', 'a_10', 'a_22', 'a_32', 'a_33', 'a_36', 'a_71', 'a_72', 'a_81', 'a_84', 'a_85']);
+  const ADV_ENCODE_TYPS = new Set(['a_0', 'a_7', 'a_10', 'a_22', 'a_28', 'a_32', 'a_33', 'a_36', 'a_61', 'a_63', 'a_64', 'a_71', 'a_72', 'a_81', 'a_84', 'a_85', 'a_86']);
   const ADV_GLOBAL_DEFAULT_TYPS_R3 = new Set(['a_15', 'a_16', 'a_36', 'a_39', 'a_43', 'a_50', 'a_51', 'a_24', 'a_25', 'a_58', 'a_79']);
   const ADV_PAIR_TYPS_R3 = new Set(['a_1', 'a_11', 'a_14', 'a_21', 'a_22', 'a_30', 'a_34', 'a_40', 'a_41', 'a_42', 'a_49', 'a_76', 'a_82', 'a_83']);
   const bellObjR3 = (() => {
@@ -1089,6 +1089,194 @@ export async function buildAndSolve(school, options = {}) {
           changes.push(ch);
         }
         penalizeOverR3(changes, p1, weight, strict, `${tag}_chg`);
+      }
+      enforcedTyps.add(typ);
+      return;
+    }
+    if (typ === 'a_28') {
+      // Weekly internal gaps per bucket (Israel variant of a_5): a gated
+      // period with something before and after it in the day but nothing
+      // occupied is one gap period.
+      const cells = buildCells(sideAll, gateA);
+      const bks = bucketsOf(cells);
+      for (const bk of bks) {
+        const gapBools = [];
+        for (const d of days) {
+          const pbools = new Map();
+          for (const p of periods) { const b = cellBool(cells, bk, d, p, tag); if (b) pbools.set(p, b); }
+          for (const p of periods) {
+            const beforeVars = [], afterVars = [];
+            for (const cp of periods) {
+              if (cp === p) continue;
+              const v = cells.get(`${bk}|${d}|${cp}`);
+              if (!v) continue;
+              (cp < p ? beforeVars : afterVars).push(...v);
+            }
+            if (!beforeVars.length || !afterVars.length) continue;
+            const occB = pbools.get(p);
+            const gb = m.newBoolVar(`adv_${tag}_gap_${bk}_${d}_${p}`);
+            const bB = boolOrR3(beforeVars, `advb_${tag}_bef_${bk}_${d}_${p}`);
+            const aB = boolOrR3(afterVars, `advb_${tag}_aft_${bk}_${d}_${p}`);
+            atLeast(m, gb, LinearExpr.sum([bB, aB, ...(occB ? neg([occB]) : [])]).minus(occB ? 1 : 1));
+            gapBools.push(gb);
+          }
+        }
+        penalizeOverR3(gapBools, p1, weight, strict, `${tag}_gaps`);
+      }
+      enforcedTyps.add(typ);
+      return;
+    }
+    if (typ === 'a_61') {
+      const bySubject = new Map(); // subj -> Map(classId -> vars[])
+      for (const L of RA) {
+        for (const ci of (lessonCards.get(L.id) || [])) {
+          const card = cards[ci];
+          for (const [skey, avar] of assign[ci]) {
+            const start = skey.split(',').map(Number);
+            let gated = false;
+            for (const [d, p] of cover(card, start)) if (gateA(d, p)) { gated = true; break; }
+            if (!gated) continue;
+            let perClass = bySubject.get(L.subjectId);
+            if (!perClass) bySubject.set(L.subjectId, perClass = new Map());
+            for (const cid of card.classes) {
+              if (!perClass.has(cid)) perClass.set(cid, []);
+              perClass.get(cid).push(avar);
+            }
+          }
+        }
+      }
+      for (const [subj, perClass] of bySubject) {
+        const bs = [];
+        for (const [cid, vs] of perClass) {
+          const b = boolOrR3(vs, `advb_${tag}_${subj}_${cid}`);
+          if (b) bs.push(b);
+        }
+        penalizeOverR3(bs, p1, weight, strict, `${tag}_sec`);
+      }
+      enforcedTyps.add(typ);
+      return;
+    }
+    if (typ === 'a_86') {
+      // Min free days per all weeks: any two used days closer than p1+1
+      // on the unrolled (week, day) timeline are a violation pair.
+      const wk86 = jm.weekCount || 1;
+      const usedByBucket = new Map(); // bk -> Map(t -> vars[])
+      for (const L of RA) {
+        const bks = bucketKeysForLesson(rel, L, null);
+        if (!bks.length) continue;
+        for (const ci of (lessonCards.get(L.id) || [])) {
+          const card = cards[ci];
+          const weekBits = card.weeks || '1';
+          for (const [skey, avar] of assign[ci]) {
+            const start = skey.split(',').map(Number);
+            for (const [d, p] of cover(card, start)) {
+              if (!gateA(d, p)) continue;
+              for (let w = 0; w < wk86; w++) {
+                if (weekBits[w] !== '1') continue;
+                const t = w * ndays + d;
+                for (const bk of bks) {
+                  if (!usedByBucket.has(bk)) usedByBucket.set(bk, new Map());
+                  const mm = usedByBucket.get(bk);
+                  if (!mm.has(t)) mm.set(t, []);
+                  mm.get(t).push(avar);
+                }
+              }
+            }
+          }
+        }
+      }
+      for (const [bk, mm] of usedByBucket) {
+        const tbools = new Map();
+        for (const [t, vs] of mm) { const b = boolOrR3(vs, `advb_${tag}_${bk}_${t}`); if (b) tbools.set(t, b); }
+        for (const [t, b1] of tbools) {
+          for (let delta = 1; delta <= p1; delta++) {
+            const b2 = tbools.get(t + delta);
+            if (!b2) continue;
+            if (strict) atMost(m, sum([b1, b2]), 1);
+            else {
+              const pb = m.newBoolVar(`adv_${tag}_pair_${bk}_${t}_${delta}`);
+              atLeast(m, pb, LinearExpr.sum([b1, b2]).minus(1));
+              advSoftTerms.push([weight, pb]);
+            }
+          }
+        }
+      }
+      enforcedTyps.add(typ);
+      return;
+    }
+    if (typ === 'a_63' || typ === 'a_64') {
+      // Curriculum pacing locks: cumulative placed periods per
+      // (subject, class) may diverge by at most param1 at each checkpoint
+      // (week ends for a_63, every day end for a_64). Strict uses pairwise
+      // hard bounds; weighted uses one excess var per checkpoint.
+      const wkP = jm.weekCount || 1;
+      const classesBySubject = new Map(); // subj -> Set(classId)
+      for (const L of RA) {
+        let set = classesBySubject.get(L.subjectId);
+        if (!set) classesBySubject.set(L.subjectId, set = new Set());
+        for (const cid of (L.classIds || [])) set.add(cid);
+      }
+      const checkpoints = typ === 'a_64'
+        ? Array.from({ length: wkP * ndays }, (_, t) => t)
+        : Array.from({ length: wkP }, (_, w) => (w + 1) * ndays - 1);
+      let work = 0;
+      for (const set of classesBySubject.values()) work += set.size * checkpoints.length;
+      if (work > 20000) return; // stays unenforced (reported), by design
+      // contributions: subj -> class -> Map(t -> vars[]) (one entry per week-bit occurrence)
+      const contrib = new Map();
+      for (const L of RA) {
+        for (const ci of (lessonCards.get(L.id) || [])) {
+          const card = cards[ci];
+          const weekBits = card.weeks || '1';
+          for (const [skey, avar] of assign[ci]) {
+            const start = skey.split(',').map(Number);
+            for (const [d, p] of cover(card, start)) {
+              if (!gateA(d, p)) continue;
+              for (let w = 0; w < wkP; w++) {
+                if (weekBits[w] !== '1') continue;
+                const t = w * ndays + d;
+                for (const cid of card.classes) {
+                  const key = `${L.subjectId}|${cid}`;
+                  if (!contrib.has(key)) contrib.set(key, new Map());
+                  const mm = contrib.get(key);
+                  if (!mm.has(t)) mm.set(t, []);
+                  mm.get(t).push(avar);
+                }
+              }
+            }
+          }
+        }
+      }
+      for (const [subj, classSet] of classesBySubject) {
+        const classList = [...classSet];
+        if (classList.length < 2) continue;
+        // cumulative count expressions per class per checkpoint (prefix sums)
+        const cumVars = classList.map((cid) => {
+          const mm = contrib.get(`${subj}|${cid}`) || new Map();
+          const byT = checkpoints.map((cp) => {
+            const vs = [];
+            for (const [t, vars] of mm) if (t <= cp) vs.push(...vars);
+            return vs;
+          });
+          return byT;
+        });
+        for (let cpi = 0; cpi < checkpoints.length; cpi++) {
+          const counts = cumVars.map((byT) => sum(byT[cpi]));
+          if (strict) {
+            const negCounts = cumVars.map((byT) => byT[cpi].map((v) => term(v, -1)));
+            for (let a = 0; a < counts.length; a++) for (let b = a + 1; b < counts.length; b++) {
+              atMost(m, LinearExpr.sum([...cumVars[a][cpi], ...negCounts[b]]), p1);
+              atMost(m, LinearExpr.sum([...cumVars[b][cpi], ...negCounts[a]]), p1);
+            }
+          } else {
+            const maxV = m.newIntVar(0, 10000, `adv_${tag}_max_${subj}_${cpi}`);
+            const minV = m.newIntVar(0, 10000, `adv_${tag}_min_${subj}_${cpi}`);
+            for (const e of counts) { atLeast(m, maxV, e); atMost(m, minV, e); }
+            const excess = m.newIntVar(0, 10000, `adv_${tag}_exc_${subj}_${cpi}`);
+            atLeast(m, LinearExpr.sum([excess, minV, term(maxV, -1)]), -p1);
+            advSoftTerms.push([weight, excess]);
+          }
+        }
       }
       enforcedTyps.add(typ);
       return;

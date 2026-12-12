@@ -18,7 +18,8 @@ const ADV_GLOBAL_DEFAULT_TYPS = new Set([
   "a_15", "a_16", "a_36", "a_39", "a_43", "a_50", "a_51", "a_24", "a_25", "a_58", "a_79",
 ]);
 function _defaultApplyTo(typ) {
-  return ADV_GLOBAL_DEFAULT_TYPS.has(typ) ? "global" : typ === "a_84" ? "teachers" : "classes";
+  return typ === "a_61" ? "subjects"
+    : ADV_GLOBAL_DEFAULT_TYPS.has(typ) ? "global" : typ === "a_84" ? "teachers" : "classes";
 }
 function _bucketsForOccurrence(school, rel, occ) {
   const scope = rel.applyto || _defaultApplyTo(rel.typ || "");
@@ -82,7 +83,7 @@ function _bucketsForOccurrence(school, rel, occ) {
   }
 }
 
-const ADV_NO_PARAM = new Set(["a_11", "a_30", "a_34", "a_49", "a_55", "a_60", "a_76"]);
+const ADV_NO_PARAM = new Set(["a_11", "a_30", "a_34", "a_49", "a_55", "a_60", "a_76", "a_63", "a_64"]);
 const ADV_PAIR_TYPS = new Set([
   "a_1", "a_11", "a_14", "a_21", "a_22", "a_30", "a_34",
   "a_40", "a_41", "a_42", "a_49", "a_76", "a_82", "a_83",
@@ -97,6 +98,7 @@ const SCORED_TYPS = new Set([
   "a_50", "a_51",
   "a_29", "a_31", "a_38", "a_36", "a_49", "a_56", "a_76", "a_85", "a_15", "a_16",
   "a_14", "a_55", "a_59", "a_75", "a_77", "a_78", "a_79", "a_80", "a_81", "a_84", "a_71", "a_72",
+  "a_63", "a_64", "a_28", "a_61", "a_86",
 ]);
 
 const LABELS = {
@@ -142,6 +144,11 @@ const LABELS = {
   a_85: "Max building changes per day",
   a_71: "Max periods per week in emergency classrooms",
   a_72: "Min periods per week in optimal classrooms",
+  a_28: "Max gaps per week (Israel)",
+  a_61: "Max different sections",
+  a_63: "Lessons cannot be faster with curriculum per week",
+  a_64: "Lessons cannot be faster with curriculum per week (at the end of each day)",
+  a_86: "Min free days between cards per all weeks",
 };
 
 // ─── Room tiers (mirrors constraints.js expandRoomTiers/resolveRoomTier) ───
@@ -496,7 +503,7 @@ export function advancedViolations(school) {
       continue;
     }
 
-    if (typ === "a_4" || typ === "a_5" || typ === "a_6" || typ === "a_26" || typ === "a_27") {
+    if (typ === "a_4" || typ === "a_5" || typ === "a_6" || typ === "a_26" || typ === "a_27" || typ === "a_28") {
       const weekGaps = new Map();
       for (const { cid, label, d, e } of maskList) {
         if (!e.all) continue;
@@ -504,7 +511,7 @@ export function advancedViolations(school) {
         const total = runs.reduce((a, b) => a + b, 0);
         if (typ === "a_4") {
           if (total > p1) emit(`${label} on ${DAY_NAMES[d] || d} has ${total} gap periods (max ${p1})`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
-        } else if (typ === "a_5") {
+        } else if (typ === "a_5" || typ === "a_28") {
           weekGaps.set(cid, (weekGaps.get(cid) || 0) + total);
         } else if (typ === "a_6") {
           const run = longestRun(e.all, ppd);
@@ -515,7 +522,7 @@ export function advancedViolations(school) {
           for (const len of runs) if (len > p1) emit(`${label} on ${DAY_NAMES[d] || d} has a gap of ${len} periods (max ${p1})`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
         }
       }
-      if (typ === "a_5") for (const [cid, total] of weekGaps) if (total > p1) emit(`${bucketLabel(cid)} has ${total} gap periods across the week (max ${p1})`, { classIds: [cid], lessonIds: allLessonIds.filter(id => (lessonsById.get(id).classIds || []).includes(cid)) });
+      if (typ === "a_5" || typ === "a_28") for (const [cid, total] of weekGaps) if (total > p1) emit(`${bucketLabel(cid)} has ${total} gap periods across the week (max ${p1})`, { classIds: [cid], lessonIds: allLessonIds.filter(id => (lessonsById.get(id).classIds || []).includes(cid)) });
       continue;
     }
 
@@ -1150,6 +1157,98 @@ export function advancedViolations(school) {
             emit(`${rec.label} has ${gap} free days between cards across weeks (max ${p1}; before ${DAY_NAMES[d] || d})`, { classIds: [...rec.classIds], day: d, lessonIds: [...rec.lessons] });
           }
         }
+      }
+      continue;
+    }
+
+    if (typ === "a_86") {
+      const byBucketDays86 = new Map();
+      for (const o of occs) {
+        const wm = weekMaskOf(o.lesson);
+        const gatedAny = o.positions.some(p => (timeMapA[o.day] & ((1 << p) >>> 0)) !== 0);
+        if (!gatedAny) continue;
+        for (const bkt of _bucketsForOccurrence(school, rel, o)) {
+          let rec = byBucketDays86.get(bkt.key);
+          if (!rec) byBucketDays86.set(bkt.key, rec = { label: bkt.label, set: new Set(), lessons: new Set(), classIds: new Set() });
+          rec.lessons.add(o.lessonId);
+          for (const cid of (o.lesson.classIds || [])) rec.classIds.add(cid);
+          for (let w = 0; w < weekCount; w++) if ((wm >>> w) & 1) rec.set.add(w * days + o.day);
+        }
+      }
+      for (const [, rec] of byBucketDays86) {
+        if (rec.set.size < 2) continue;
+        const sorted = Array.from(rec.set).sort((a, b) => a - b);
+        for (let idx = 1; idx < sorted.length; idx++) {
+          const free = sorted[idx] - sorted[idx - 1] - 1;
+          if (free < p1) {
+            const d = sorted[idx] % days;
+            emit(`${rec.label} has only ${free} free day(s) between cards across weeks (min ${p1}; before ${DAY_NAMES[d] || d})`, { classIds: [...rec.classIds], day: d, lessonIds: [...rec.lessons] });
+          }
+        }
+      }
+      continue;
+    }
+
+    if (typ === "a_63" || typ === "a_64") {
+      const classesBySubject = new Map();
+      for (const l of matched) {
+        let set = classesBySubject.get(l.subjectId);
+        if (!set) classesBySubject.set(l.subjectId, set = new Set());
+        for (const cid of (l.classIds || [])) set.add(cid);
+      }
+      const occList = [];
+      for (const o of occs) {
+        const wm = weekMaskOf(o.lesson);
+        for (const p of o.positions) {
+          if (!((timeMapA[o.day] & ((1 << p) >>> 0)) !== 0)) continue;
+          for (let w = 0; w < weekCount; w++) {
+            if (!((wm >>> w) & 1)) continue;
+            for (const cid of (o.lesson.classIds || [])) {
+              occList.push({ t: w * days + o.day, subj: o.lesson.subjectId, cid, lessonId: o.lessonId });
+            }
+          }
+        }
+      }
+      occList.sort((x, y2) => x.t - y2.t);
+      const checkpoints = [];
+      if (typ === "a_64") for (let t = 0; t < weekCount * days; t++) checkpoints.push(t);
+      else for (let w = 0; w < weekCount; w++) checkpoints.push((w + 1) * days - 1);
+      for (const [subj, classSet] of classesBySubject) {
+        if (classSet.size < 2) continue;
+        const counts = new Map();
+        for (const cid of classSet) counts.set(cid, 0);
+        let ptr = 0;
+        const mine = occList.filter(o2 => o2.subj === subj);
+        for (const cp of checkpoints) {
+          while (ptr < mine.length && mine[ptr].t <= cp) {
+            const o2 = mine[ptr++];
+            counts.set(o2.cid, (counts.get(o2.cid) || 0) + 1);
+          }
+          let hi = -Infinity, lo = Infinity, hiCid = null;
+          for (const [cid, v] of counts) { if (v > hi) { hi = v; hiCid = cid; } if (v < lo) lo = v; }
+          const spread = hi - lo;
+          if (spread > p1) {
+            const d = cp % days;
+            emit(`${subjectName(subj)} pacing diverges by ${spread} lessons at ${typ === "a_64" ? `end of ${DAY_NAMES[d] || d}` : `week end`} (${className(hiCid)} ahead; max lead ${p1})`,
+              { classIds: [...classSet], day: d, lessonIds: allLessonIds.filter(id => (lessonsById.get(id)?.classIds || []).some(c => classSet.has(c))) });
+          }
+        }
+      }
+      continue;
+    }
+
+    if (typ === "a_61") {
+      const bySubject61 = new Map();
+      for (const o of occs) {
+        const gatedAny = o.positions.some(p => (timeMapA[o.day] & ((1 << p) >>> 0)) !== 0);
+        if (!gatedAny) continue;
+        let rec = bySubject61.get(o.lesson.subjectId);
+        if (!rec) bySubject61.set(o.lesson.subjectId, rec = { classes: new Set(), lessons: new Set() });
+        rec.lessons.add(o.lessonId);
+        for (const cid of (o.lesson.classIds || [])) rec.classes.add(cid);
+      }
+      for (const [subj, rec] of bySubject61) {
+        if (rec.classes.size > p1) emit(`${subjectName(subj)} spans ${rec.classes.size} different sections (max ${p1})`, { classIds: [...rec.classes], lessonIds: [...rec.lessons] });
       }
       continue;
     }
