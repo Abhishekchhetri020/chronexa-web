@@ -156,6 +156,18 @@ export const HARD_CONSTRAINTS = Object.freeze([
   },
 ]);
 
+/** Gapless class days ("classes have no gaps", aSc default behaviour).
+ * School setting `settings.classesNoGaps`: explicit true/false always
+ * wins; when unset it defaults ON for asc-xml imports and for new schools
+ * stamped by the wizard, and OFF for everything else (notably the builtin
+ * sample school, whose legacy behaviour/score must not drift). */
+export function classesNoGapsOn(school) {
+  const s = school && school.settings;
+  if (s && s.classesNoGaps === false) return false;
+  if (s && s.classesNoGaps === true) return true;
+  return !!(school && school.importProvenance === "asc-xml");
+}
+
 /** Default soft weights — same keys as Kotlin ConstraintConfig.defaultSoftWeights. */
 export const DEFAULT_SOFT_WEIGHTS = Object.freeze({
   // CKritOkno equivalent — teacher gaps in the middle of the day are a
@@ -1264,10 +1276,15 @@ const overlapping = (school.cards || []).filter(c => {
       const ppw = Number(lesson.periodsPerWeek) || 0;
       const occurrences = ppw > 0 ? Math.max(1, Math.round(ppw / span)) : 0;
       if (occurrences > 0 && totalRows > occurrences) {
+        // Chunk the day's rows into span-sized blocks: a run whose length
+        // is a multiple of span is span-consecutive doubles side by side
+        // (per-period emitters like the Python CP-SAT legitimately place
+        // two doubles adjacently) — only a run that does not divide into
+        // span blocks is a real split.
         let lo = period, hi = period;
         while (dayRows.has(lo - 1)) lo--;
         while (dayRows.has(hi + 1)) hi++;
-        if (hi - lo + 1 !== span) {
+        if ((hi - lo + 1) % span !== 0) {
           result.hard.push(
             `${subjName} double is split on ${dayLabel(day)} — periods ${lo}–${hi} placed, need a consecutive block of ${span}`
           );
@@ -1375,7 +1392,13 @@ export function classEducationViolations(school) {
     const lunch = parseWin(cons.lunch_periodfrom, cons.lunch_periodto);
     const teachWin = parseWin(cons.m_nMaxVyucOd, cons.m_nMaxVyucDo);
     const blockWin = parseWin(cons.m_nMinBlokOd, cons.m_nMinBlokDo);
-    const manual = parseInt(cons.m_nManualnyBlok, 10) || 0;
+    // Effective gapless mode, mirroring buildModel: an explicit per-class
+    // value (present, incl. "0") wins; otherwise the school-wide
+    // classesNoGaps default (on unless === false) applies.
+    const _manualRaw = cons.m_nManualnyBlok;
+    const manual = (_manualRaw != null && _manualRaw !== "")
+      ? (parseInt(_manualRaw, 10) || 0)
+      : (classesNoGapsOn(school) ? 2 : 0);
     const druhe = !!cons.m_bDruheHodiny;
     const koncit = !!cons.m_bKoncitNaraz;
     if (!lunch && !teachWin && !blockWin && !manual && !druhe && !koncit) continue;

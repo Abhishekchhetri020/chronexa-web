@@ -618,6 +618,16 @@ export async function buildAndSolve(school, options = {}) {
           relCons++;
         }
       } else {
+        // Unequal shapes: still sync occurrence k starts pairwise for
+        // k < min(counts) — alignment is per occurrence, not all-or-nothing.
+        const nPair = Math.min(left.length, right.length);
+        for (let k = 0; k < nPair; k++) {
+          const a = left[k], b = right[k];
+          if (!slicesOverlap(a, b)) continue;
+          m.addEquality(sumEq(timing(a).startSlot, m), sumEq(timing(b).startSlot, m))
+            .onlyEnforceIf([placed[a], placed[b]]);
+          relCons++;
+        }
         for (const a of left) for (const b of right) {
           if (!slicesOverlap(a, b)) continue;
           for (const [slotA, x] of assign[a]) for (const [slotB, y] of assign[b]) {
@@ -2515,13 +2525,16 @@ export async function buildAndSolve(school, options = {}) {
     // E-01 (Block F): On large schools (>1000 cards), the full extended-soft
     // family adds ~69k auxiliary terms/constraints that can exhaust Emscripten's
     // WASM heap during Phase 2 and throw Aborted() / WebAssembly.Exception.
-    // Skip extended-soft cleanly unless explicitly forced, keeping core soft polish.
+    // Budgeted subset instead of a blanket skip: the teacher/class island-gap
+    // terms (sections 1+2) and the education-block terms (11b) always run —
+    // they are the day-shape quality aSc is measured on — while the remaining
+    // extended sections are skipped unless explicitly forced.
     const skipExtSoftForMemory = cards.length > 1000 && options.extSoft !== true;
     if (skipExtSoftForMemory) {
-      phase2Note = `Large school (${cards.length} cards): used core soft polish to stay within browser memory`;
-      console.error('EXTENDED SOFT: skipped on large model (cards=', cards.length, ') to prevent WASM OOM');
+      phase2Note = `Large school (${cards.length} cards): budgeted soft polish (gap + education-block terms kept; other extended-soft skipped for browser memory)`;
+      console.error('EXTENDED SOFT: budgeted subset on large model (cards=', cards.length, ')');
     }
-    if (options.extSoft !== false && !skipExtSoftForMemory) {
+    if (options.extSoft !== false) {
       const S = 20; // JS-weight → CP-SAT-weight scale
       const jw = jm.weights; // Int32Array, indexes match csp_solver softScore
       const W = {
@@ -2611,6 +2624,7 @@ export async function buildAndSolve(school, options = {}) {
         addGapTerms((d, P) => cBusy(c, d, P), `c${c}`, W.classGaps);
       }
 
+      if (!skipExtSoftForMemory) {
       // ---- 3. teacher room stability (distinct rooms per day − 1) --------
       // ---- 11. teacher building changes (distinct buildings per day − 1) -
       {
@@ -2834,6 +2848,8 @@ export async function buildAndSolve(school, options = {}) {
         }
       }
 
+      } // end budgeted-skip guard for sections 3-10
+
       // ---- 11b. education block (manual gapless) + stranded-after-lunch + koncit
       if (jm.classManualnyBlok || jm.classKoncitNaraz) {
         for (const c of classIdsInUse) {
@@ -2909,6 +2925,7 @@ export async function buildAndSolve(school, options = {}) {
         }
       }
 
+      if (!skipExtSoftForMemory) {
       // ---- 12. classTeacherPos (homeroom teacher at marked slots) ---------
       if (jm.classTeacherPosMask && jm.classHomeroomTeacher) {
         for (let ci = 0; ci < cards.length; ci++) {
@@ -3114,6 +3131,7 @@ export async function buildAndSolve(school, options = {}) {
       }
 
       console.error('EXTENDED SOFT: terms added=', softTerms.length - nExtBefore);
+      } // end budgeted-skip guard for sections 12-20
     }
   };
 
@@ -3139,13 +3157,13 @@ export async function buildAndSolve(school, options = {}) {
     }
   }
 
+  // Placed×100 vs spread×-1 (pre-existing balance): a stricter
+  // lexicographic weight (spreadUb+1) measurably slowed the phase-1
+  // placement climb on the 1391-card benchmark, so the spread tie-break
+  // guidance stays at this ratio.
   const p1Terms = placed.map((p) => LinearExpr.term(p, 100));
-  for (const u of underDailySubjectVars) {
-    p1Terms.push(LinearExpr.term(u, -1));
-  }
-  for (const o of overDailySubjectVars) {
-    p1Terms.push(LinearExpr.term(o, -1));
-  }
+  for (const u of underDailySubjectVars) p1Terms.push(LinearExpr.term(u, -1));
+  for (const o of overDailySubjectVars) p1Terms.push(LinearExpr.term(o, -1));
   m.maximize(LinearExpr.sum(p1Terms));
   // Adaptive phase split (was a fixed 60/40). Phase 1 (placement) gets a
   // share that grows with problem size — small models prove placement
@@ -3153,7 +3171,7 @@ export async function buildAndSolve(school, options = {}) {
   // huge models need most of the budget just to place. Phase 2 then gets
   // whatever phase 1 didn't actually use (solvers stop early on OPTIMAL),
   // so a fast phase 1 automatically funds a longer polish.
-  //   share = clamp(0.35 + cards/4000, 0.40, 0.75)
+  //   share = clamp(0.35 + cards/4000, 0.40, 0.62)
   //   improve mode: the placement floor makes phase 1 trivial — cap at 0.40.
   // Improve mode: the hints make phase 1 cheap per-solution but it is also
   // the placement CLIMBER (floor -> 100%), and the early-exit callback stops
@@ -3161,7 +3179,7 @@ export async function buildAndSolve(school, options = {}) {
   // time rolls over to phase 2 automatically.
   const p1Share = improve
     ? 0.60
-    : Math.min(0.75, Math.max(0.40, 0.35 + cards.length / 4000));
+    : Math.min(0.62, Math.max(0.40, 0.35 + cards.length / 4000));
   const solver1 = new CpSolver();
   solver1.parameters.maxTimeInSeconds = Math.max(5, timeLimitSec * (doQuality ? p1Share : 1.0));
   solver1.parameters.numSearchWorkers = numWorkers;
@@ -3201,6 +3219,45 @@ export async function buildAndSolve(school, options = {}) {
   elapsed += solver1.wallTime;
 
   let solver = solver1, status = status1;
+
+  // Phase 1b: phase 1 stopped FEASIBLE (placement not proven maximal).
+  // Spend part of the remaining budget climbing placement further from a
+  // hinted, floored restart before locking the quality floor — the polish
+  // phase can only protect placements phase 1 actually found.
+  if (doQuality && status1 === 'FEASIBLE' && pstar > 0 && pstar < totalCards && !cancelled()) {
+    const remaining1b = timeLimitSec - elapsed;
+    if (remaining1b > 30) {
+      atLeast(m, sum(placed), pstar);
+      try {
+        for (let ci = 0; ci < cards.length; ci++) {
+          for (const avar of assign[ci].values()) {
+            let v = 0;
+            try { v = solver1.value(avar); } catch {}
+            hintOnce(avar, v);
+          }
+        }
+      } catch {}
+      const solver1b = new CpSolver();
+      solver1b.parameters.maxTimeInSeconds = Math.max(5, remaining1b * 0.3);
+      solver1b.parameters.numSearchWorkers = numWorkers;
+      solver1b.parameters.randomSeed = seed;
+      let status1b = null;
+      try { status1b = await solver1b.solve(m, new Phase1Cb(null)); } catch (e) {
+        console.error('PHASE 1b threw:', (e && e.message) || String(e));
+      }
+      elapsed += solver1b.wallTime;
+      if (status1b === 'OPTIMAL' || status1b === 'FEASIBLE') {
+        let pstar1b = 0;
+        for (const p of placed) { if (solver1b.value(p) > 0) pstar1b++; }
+        console.error('PHASE 1b pstar:', pstar1b, 'wall:', solver1b.wallTime);
+        if (pstar1b > pstar) {
+          pstar = pstar1b;
+          solver = solver1b; status = status1b;
+        }
+      }
+    }
+  }
+
   // Phase 2 (soft polish) adds tens of thousands of terms and its model
   // BUILD time is not governed by maxTimeInSeconds — with little budget
   // left the build alone can overrun the caller's watchdog, which kills
@@ -3216,7 +3273,8 @@ export async function buildAndSolve(school, options = {}) {
     // instead of re-discovering placement from scratch. (Improve mode already
     // carries its own hints — don't double-hint.)
     if (!improve && options.phase2Hints !== false) {
-      const val1 = (x) => { try { return solver1.value(x); } catch { return 0; } };
+      _hintedVars.clear();
+      const val1 = (x) => { try { return solver.value(x); } catch { return 0; } };
       let nh = 0, nhr = 0;
       for (let ci = 0; ci < cards.length; ci++) {
         for (const [skey, avar] of assign[ci]) {
@@ -3240,9 +3298,14 @@ export async function buildAndSolve(school, options = {}) {
     // the un-metered soft-model build + extraction so the caller's 1.3×
     // watchdog never fires mid-polish.
     const p2Cap = cards.length > 1000 ? 35 : Infinity;
-    solver2.parameters.maxTimeInSeconds = Math.min(p2Cap, Math.max(5, (timeLimitSec - elapsed) * 0.6));
+    // Budgeted large-model polish (gap+education terms only) builds a far
+    // smaller model than full extended-soft, so it can spend more of the
+    // remaining wall budget and more workers within WASM RAM.
+    const budgetedLarge = cards.length > 1000 && options.extSoft !== true;
+    const p2Factor = budgetedLarge ? 0.85 : 0.6;
+    solver2.parameters.maxTimeInSeconds = Math.min(p2Cap, Math.max(5, (timeLimitSec - elapsed) * p2Factor));
     // Cap Phase 2 workers on large models so parallel model clones stay within WASM RAM
-    solver2.parameters.numSearchWorkers = cards.length > 1000 ? Math.min(numWorkers, 2) : numWorkers;
+    solver2.parameters.numSearchWorkers = cards.length > 1000 ? Math.min(numWorkers, budgetedLarge ? 4 : 2) : numWorkers;
     solver2.parameters.randomSeed = seed;
     let st2 = null;
     try {
