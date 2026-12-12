@@ -9,6 +9,7 @@
 // and human-readable descriptions.
 
 import { lessonBells } from './relation_enforcer.js';
+import { holidayBlockedCells, lessonSliceIndexes } from './time_off.js';
 
 /** Penalty weights (matches Kotlin ConstraintWeight). */
 export const Weight = Object.freeze({
@@ -64,6 +65,7 @@ export const FAIL = Object.freeze({
   ROOM_CAPACITY_EXCEEDED: 39,
   RELATION_RESERVE_SPACE: 40,
   RELATION_EMERGENCY_ROOM_BANNED: 41,
+  HOLIDAY_BLOCKED: 42,
 });
 
 /** Numeric ID → name string. */
@@ -110,6 +112,7 @@ export const FAIL_NAME = Object.freeze({
   39: "room_capacity_exceeded",
   40: "relation_reserve_space",
   41: "relation_emergency_room_banned",
+  42: "holiday_blocked",
 });
 
 /** Catalog rows (UI uses these for the violations list). */
@@ -1085,6 +1088,19 @@ const overlapping = (school.cards || []).filter(c => {
     }
   }
 
+  // 2b. Holiday cells (hard; gap #5): lesson slices x weekday blocked by
+  // school.holidays[] may not run that day.
+  {
+    const cells = holidayBlockedCells(school);
+    if (cells.size) {
+      const termCount = Math.max(1, (school.terms || []).length,
+        ...((school.termsDefs || []).map(d => Math.max(...String(d?.bits ?? d?.terms ?? "").split(",").map(g => g.trim().length), 0))));
+      const slices = lessonSliceIndexes(school, lesson);
+      const hit = slices.some(sl => cells.has(`${Math.floor(sl / termCount)}|${sl % termCount}|${day}`));
+      if (hit) result.hard.push(`${subjName} runs on a holiday (${dayLabel(day)})`);
+    }
+  }
+
   // 3b. Class education windows (soft; mirrors CSP scorers): lunch window,
   // teaching window, second-hours arrival.
   for (const cid of myClasses) {
@@ -1259,6 +1275,44 @@ const overlapping = (school.cards || []).filter(c => {
   }
 
   return result;
+}
+
+/** Holiday violations (gap #5): cards placed on a (week, term, weekday)
+ * cell blocked by school.holidays[]. Mirrors time_off.holidayBlockedCells. */
+export function holidayViolations(school) {
+  const out = [];
+  if (!school) return out;
+  const cells = holidayBlockedCells(school);
+  if (!cells.size) return out;
+  const lessonById = new Map((school.lessons || []).map(l => [l.id, l]));
+  const termCount = (() => {
+    let n = Array.isArray(school.terms) ? school.terms.length : 0;
+    for (const d of school.termsDefs || []) {
+      const raw = String(d?.bits ?? d?.terms ?? "");
+      for (const g of raw.split(",")) n = Math.max(n, g.trim().length);
+    }
+    return Math.max(1, n);
+  })();
+  const sliceCache = new Map();
+  const slicesOf = (lesson) => {
+    if (!sliceCache.has(lesson.id)) sliceCache.set(lesson.id, lessonSliceIndexes(school, lesson));
+    return sliceCache.get(lesson.id);
+  };
+  for (const c of (school.cards || [])) {
+    const lesson = lessonById.get(c.lessonId);
+    if (!lesson) continue;
+    const hit = slicesOf(lesson).some(sl => cells.has(`${Math.floor(sl / termCount)}|${sl % termCount}|${c.day}`));
+    if (hit) {
+      out.push({
+        kind: "holiday", id: lesson.id, typ: "holiday", label: "Holiday",
+        importance: "strict", count: 1,
+        examples: [{ lessonId: lesson.id, day: c.day, period: c.period,
+          message: `${lesson.id} runs on a holiday (${dayLabelOf(c.day)})` }],
+        lessonId: lesson.id, classIds: lesson.classIds || [], day: c.day, period: c.period,
+      });
+    }
+  }
+  return out;
 }
 
 /** Class education-block / lunch / window verification (Group D row 60).

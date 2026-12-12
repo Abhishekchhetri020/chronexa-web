@@ -429,6 +429,79 @@ def _room_tier_py(school, lesson, room_id):
     return 1
 
 
+def _holiday_blocked_cells(school, week_count, term_count):
+    """Port of time_off.holidayBlockedCells: set of (week, term, weekday)."""
+    cells = set()
+    holidays = school.get("holidays") or []
+    if not holidays:
+        return cells
+    day_defs = school.get("daysDefs") or school.get("days") or []
+
+    def _mask(raw):
+        mask = 0
+        for g in str(raw or "").split(","):
+            for i, ch in enumerate(g.strip()):
+                if ch == "1":
+                    mask |= 1 << i
+        return mask
+
+    def _resolve(h, kind, count):
+        all_ = set(range(count))
+        raw_id = h.get("weeksDefId", h.get("week")) if kind == "week" else h.get("termsDefId", h.get("term"))
+        raw_idx = h.get("weekIndex") if kind == "week" else h.get("termIndex")
+        if raw_idx is not None:
+            try:
+                i = int(raw_idx)
+                return {i} if 0 <= i < count else set()
+            except (TypeError, ValueError):
+                return all_
+        if raw_id is not None and raw_id != "":
+            if isinstance(raw_id, int) or str(raw_id).isdigit():
+                i = int(raw_id)
+                return {i} if 0 <= i < count else set()
+            defs = (school.get("weeksDefs") or school.get("weeks") or []) if kind == "week" \
+                else (school.get("termsDefs") or school.get("terms") or [])
+            idx = next((i for i, d in enumerate(defs) if d.get("id") == raw_id), -1)
+            if idx < 0:
+                return all_
+            d = defs[idx]
+            mask = _mask(d.get("bits", d.get("weeks" if kind == "week" else "terms", "")))
+            out = {i for i in range(count) if (mask >> i) & 1}
+            return out or {idx if idx < count else 0}
+        return all_
+
+    import datetime as _dt
+    for h in holidays:
+        if not isinstance(h, dict):
+            continue
+        weekdays = set()
+        if isinstance(h.get("day"), (int, float)):
+            weekdays.add(int(h["day"]))
+        for d in h.get("days") or []:
+            try:
+                weekdays.add(int(d))
+            except (TypeError, ValueError):
+                pass
+        if h.get("dayPattern"):
+            d = next((x for x in day_defs if x.get("id") == h["dayPattern"]), None)
+            if d:
+                mask = _mask(d.get("bits", d.get("days", "")))
+                weekdays.update(i for i in range(7) if (mask >> i) & 1)
+        if not weekdays and h.get("startDate"):
+            try:
+                dt = _dt.date.fromisoformat(str(h["startDate"])[:10])
+                weekdays.add(dt.weekday())  # Mon=0, matches JS (getUTCDay+6)%7
+            except ValueError:
+                pass
+        if not weekdays:
+            continue
+        for w in _resolve(h, "week", week_count):
+            for t in _resolve(h, "term", term_count):
+                for d in weekdays:
+                    cells.add((w, t, d))
+    return cells
+
+
 def _assign_supervisions_py(school, assignment):
     """Port of js/solver/supervision_assign.js (see that module for the model).
     Returns (rows, unfilled) — rows are classroomsupervisions-shaped dicts."""
@@ -717,6 +790,29 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
     for k in locked_cards_by_lesson:
         locked_cards_by_lesson[k].sort(key=lambda c: (c["day"], c["period"]))
 
+    # Week/term slice counts + per-lesson slices (gap #5): occupancy is
+    # slice-aware so Week A and Week B lessons may co-place, same-week clash.
+    def _infer_axis_count(arr, defs):
+        n = len(arr) if isinstance(arr, list) else 0
+        for d in defs or []:
+            raw = str(d.get("bits", d.get("weeks", d.get("terms", ""))) or "")
+            for g in raw.split(","):
+                n = max(n, len(g.strip()))
+        return max(1, n)
+
+    _wk_count = _infer_axis_count(school.get("weeks"), school.get("weeksDefs"))
+    _tm_count = _infer_axis_count(school.get("terms"), school.get("termsDefs"))
+
+    def _slices_for(L):
+        wk, tm = _calendar_scope(school, L)
+        if not wk:
+            wk = set(range(_wk_count))
+        if not tm:
+            tm = set(range(_tm_count))
+        return [(w, t) for w in sorted(wk) for t in sorted(tm)]
+
+    _holiday_cells = _holiday_blocked_cells(school, _wk_count, _tm_count)
+
     # ---- expand lessons into session-cards -------------------------------
     cards = []
     for L in school["lessons"]:
@@ -764,6 +860,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                 "rooms": rooms, "fixed_day": fday, "fixed_period": fper,
                 "is_locked": is_locked, "fixed_room": fixed_room,
                 "allowed_days": allowed_days_for(L),
+                "slices": _slices_for(L),
             })
 
     m = cp_model.CpModel()
@@ -888,6 +985,8 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                 continue
             if card["fixed_day"] is None and d in locked_days_set:
                 continue
+            if _holiday_cells and any((w, t, d) in _holiday_cells for (w, t) in card.get("slices") or []):
+                continue
             if pidx[p] + card["length"] - 1 >= len(periods):
                 continue  # cannot fit remaining periods of this block
             if card["lesson_id"] in parallel_members and any(p < b < p + card["length"] for b in break_boundaries):
@@ -953,22 +1052,34 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
         placed.append(pl)
 
     # ---- occupancy maps over occupied (period) slots ---------------------
-    t_occ = defaultdict(list)               # (teacher, ps) -> [vars]
-    room_occ = defaultdict(list)            # (room, ps) -> [vars]
-    cls_at = defaultdict(list)              # (class, ps) -> [(division, groups, var)]
+    # Slice-aware (gap #5): keys carry the (week, term) slice so disjoint
+    # Week A / Week B lessons may co-place; same-slice lessons still clash.
+    # Merged views (cls_merged / t_merged) feed the soft scorers, which —
+    # like the JS/WASM window scorers — look at the day regardless of slice.
+    t_occ = defaultdict(list)               # (teacher, ps, slice) -> [vars]
+    room_occ = defaultdict(list)            # (room, ps, slice) -> [vars]
+    cls_at = defaultdict(list)              # (class, ps, slice) -> [(division, groups, var)]
     for ci, card in enumerate(cards):
         for start, avar in assign[ci].items():
             covered = cover(card, start)
-            for ps in covered:
-                for t in card["teachers"]:
-                    t_occ[(t, ps)].append(avar)
-                for c, (dk, gk) in card["cls_occ"].items():
-                    cls_at[(c, ps)].append((dk, gk, avar))
+            for sl in card.get("slices") or [(0, 0)]:
+                for ps in covered:
+                    for t in card["teachers"]:
+                        t_occ[(t, ps, sl)].append(avar)
+                    for c, (dk, gk) in card["cls_occ"].items():
+                        cls_at[(c, ps, sl)].append((dk, gk, avar))
             if card["rooms"]:
                 for r in card["rooms"]:
                     yv = yroom[(ci, start, r)]
-                    for ps in covered:
-                        room_occ[(r, ps)].append(yv)
+                    for sl in card.get("slices") or [(0, 0)]:
+                        for ps in covered:
+                            room_occ[(r, ps, sl)].append(yv)
+    cls_merged = defaultdict(list)
+    for (c, ps, _sl), entries in cls_at.items():
+        cls_merged[(c, ps)].extend(entries)
+    t_merged = defaultdict(list)
+    for (t, ps, _sl), vs in t_occ.items():
+        t_merged[(t, ps)].extend(vs)
 
     # ---- per-entity daily caps (parity with the JS / WASM solvers) --------
     # Before this the cloud run ignored every per-teacher and per-class limit,
@@ -1032,8 +1143,8 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
             if len(vs) > cap:
                 m.Add(sum(vs) <= cap)
 
-    # group-aware class no-overlap, per occupied slot
-    for (c, ps), entries in cls_at.items():
+    # group-aware class no-overlap, per occupied slot (slice-aware)
+    for (c, ps, _sl), entries in cls_at.items():
         by_div = defaultdict(list)
         by_group = defaultdict(list)
         for dk, group_ids, v in entries:
@@ -3017,11 +3128,11 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                 if _win(cons.get("m_nMaxVyucOd"), cons.get("m_nMaxVyucDo")) else []
             for d in days:
                 for p in lunch:
-                    vs = cls_at.get((c["id"], (d, p)))
+                    vs = cls_merged.get((c["id"], (d, p)))
                     if vs:
                         soft_terms.append((W_BAL, sum(v for _dk, _gk, v in vs)))
                 for p in outside:
-                    vs = cls_at.get((c["id"], (d, p)))
+                    vs = cls_merged.get((c["id"], (d, p)))
                     if vs:
                         soft_terms.append((W_BAL, sum(v for _dk, _gk, v in vs)))
             # required block window + second-hours + gapless manual block +
@@ -3041,7 +3152,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
             for d in days:
                 _pbools = {}
                 for p in periods:
-                    vs = cls_at.get((c["id"], (d, p)))
+                    vs = cls_merged.get((c["id"], (d, p)))
                     if vs:
                         _pbools[_pos_of(p)] = bool_or(
                             [v for _dk, _gk, v in vs], f"blk_{c['id']}_{d}_{p}")
@@ -3130,7 +3241,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                 for pi, ch in enumerate(row):
                     if ch != "1" or pi >= len(periods):
                         continue
-                    vs = cls_at.get((c["id"], (days[di], periods[pi])))
+                    vs = cls_merged.get((c["id"], (days[di], periods[pi])))
                     if not vs:
                         continue
                     homeroom_vars = [v for _dk, _gk, v in vs if True]
@@ -3333,7 +3444,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                 n = len(periods)
                 for t in allteach:
                     for d in days:
-                        busy = [(sum(t_occ[(t, (d, p))]) if t_occ.get((t, (d, p))) else 0)
+                        busy = [(sum(t_merged[(t, (d, p))]) if t_merged.get((t, (d, p))) else 0)
                                 for p in periods]
                         pre = [m.NewBoolVar(f"pre_{t}_{d}_{i}") for i in range(n)]
                         suf = [m.NewBoolVar(f"suf_{t}_{d}_{i}") for i in range(n)]

@@ -63,7 +63,7 @@ export const ADV_REL_TYPS = new Set([
   "a_63", "a_64", "a_28", "a_61", "a_86",
 ]);
 import { popcount32 } from "./bitmask.js";
-import { conditionalPeriods, timeOffMasks, unavailableInBlock } from "./time_off.js";
+import { conditionalPeriods, timeOffMasks, unavailableInBlock, holidayBlockedCells } from "./time_off.js";
 import { createLearningForSchool, SolverLearning } from "./solver_learning.js";
 import {
   orderedSubjects, positionStartMask, relationLessonMatcher,
@@ -1884,9 +1884,30 @@ function buildModel(school, { relationTest = false } = {}) {
 
   const lockedDays = new Set(school.lockedDays || school.blockedDays || []);
 
+  // Holidays: per-lesson blocked days from school.holidays[] cells
+  // (week|term|day) intersected with the lesson's slice mask.
+  const holidayCells = holidayBlockedCells(school);
+  const lessonHolidayBlocked = new Uint8Array(lessonCount * days);
+  if (holidayCells.size) {
+    const slicesByDay = new Map();
+    for (const cell of holidayCells) {
+      const [w, t, dd] = cell.split("|").map(Number);
+      const sl = w * termCount + t;
+      if (!slicesByDay.has(dd)) slicesByDay.set(dd, []);
+      slicesByDay.get(dd).push(sl);
+    }
+    for (let i = 0; i < lessonCount; i++) {
+      const sm = lessonSliceMask[i];
+      for (const [dd, slices] of slicesByDay) {
+        if (dd < 0 || dd >= days) continue;
+        if (slices.some((sl) => (sm >>> sl) & 1)) lessonHolidayBlocked[i * days + dd] = 1;
+      }
+    }
+  }
+
   return {
     days, periodsPerDay, totalSlots,
-    lockedDays,
+    lockedDays, lessonHolidayBlocked,
     lessonCount, teacherCount: teacherIds.length, classCount: classIds.length,
     roomCount: roomIds.length, subjectCount: subjectIds.length,
     teacherIds, classIds, roomIds, subjectIds,
@@ -2564,6 +2585,12 @@ function _canPlaceJS(model, state, lessonIdx, slot, roomIdx) {
   // Blocked / locked day check: if the school has lockedDays and this lesson is NOT fixed to this slot
   if (model.lockedDays && model.lockedDays.has(d)) {
     if (fixed !== slot) return FAIL.DAY_LOCKED;
+  }
+
+  // Holidays: a lesson whose week/term slices intersect a holiday cell on
+  // this weekday may not be placed that day.
+  if (model.lessonHolidayBlocked && model.lessonHolidayBlocked[lessonIdx * model.days + d]) {
+    return FAIL.HOLIDAY_BLOCKED;
   }
 
   const sliceMask = model.multiSlice ? model.lessonSliceMask[lessonIdx] : 1;

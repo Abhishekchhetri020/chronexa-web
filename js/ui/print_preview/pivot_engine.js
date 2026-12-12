@@ -1046,7 +1046,19 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
 
   function renderReport(report, school, periods) {
     if (!report || !school) return [];
-    const joinedCards = joinCardsWithLessons(school);
+    let joinedCards = joinCardsWithLessons(school);
+    // Respect the editor's active Week/Term view filter in print (gap #5):
+    // a filtered grid prints the same week/term the planner is looking at.
+    try {
+      const VF = (typeof window !== "undefined" && window.ViewFilter) || null;
+      if (VF && typeof VF.currentFilter === "function" && typeof VF.lessonMatchesFilter === "function") {
+        const f = VF.currentFilter();
+        if (f && (f.week !== "all" || f.term !== "all")) {
+          const lessonById = new Map((school.lessons || []).map(l => [l.id, l]));
+          joinedCards = joinedCards.filter(c => VF.lessonMatchesFilter(lessonById.get(c.lessonId), f, school));
+        }
+      }
+    } catch (_) { /* print must never fail on the view filter */ }
     const resolvedPeriods = periods || PERIODS_DEFAULT;
     const supervisions = supervisionForReport(report, school);
     const joinedSchool = Object.assign({}, school, {
