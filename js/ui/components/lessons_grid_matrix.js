@@ -332,8 +332,6 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
       if (e.key === "Escape" && closeMenu()) { e.preventDefault(); return; }
       if (menuEl) return;
       // Keys belong to a dialog opened on top of the grid, not to the grid.
-      const active = document.activeElement;
-      if (active && active !== document.body && !root.contains(active)) return;
       if ([...document.querySelectorAll('[role="dialog"],[data-entity]')].some(n => !root.contains(n) && n.getClientRects().length)) return;
       if (e.key === "Escape") {
         e.preventDefault();
