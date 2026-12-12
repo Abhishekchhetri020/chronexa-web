@@ -81,8 +81,8 @@ import "../components/divisions_tree.js";
     const isNew = !r;
     const draftCustomValues = { ...((r && r._ref && r._ref.customValues) || {}) };
     const draft = isNew
-      ? { name:"", short:"", color:"", teacherIds:[], classroomIds:[], bellId:"", bell:"" }
-      : { name:r.name, short:r.short, color:r.color,
+      ? { name:"", short:"", color:"", teacherIds:[], classroomIds:[], bellId:"", bell:"", studentCount:"" }
+      : { name:r.name, short:r.short, color:r.color, studentCount: r._ref.studentCount ?? "",
           teacherIds: (r._ref.teacherIds || (r._ref.teacherId ? [r._ref.teacherId] : r._ref._teacherId ? [r._ref._teacherId] : [])).slice(),
           classroomIds: (r._ref.classroomIds || r._ref._classroomIds || []).slice(),
           bellId: r._ref.bellId || "",
@@ -211,6 +211,8 @@ import "../components/divisions_tree.js";
     });
     fBell.addEventListener("change", e => draft.bellId = e.target.value);
     const fColor = D.buildSwatchPicker(draft.color, v => draft.color = v);
+    const fStudentCount = D.el("input", { type:"number", min:"0", value:draft.studentCount,
+      oninput:(e)=>draft.studentCount = e.target.value });
 
     function save() {
       if (!draft.name.trim()) { fName.focus(); return false; }
@@ -233,6 +235,7 @@ import "../components/divisions_tree.js";
           c.classroomIds = draft.classroomIds.slice();
           c.bellId = draft.bellId || undefined;
           c.bell = draft.bell || undefined;
+          c.studentCount = draft.studentCount ? parseInt(draft.studentCount, 10) : undefined;
           c.customValues = Object.keys(draftCustomValues).length ? { ...draftCustomValues } : undefined;
           window.APP.audit.append({ entity:"classes", op:"update", before, after:{...c} });
         });
@@ -244,6 +247,7 @@ import "../components/divisions_tree.js";
           classroomIds:draft.classroomIds.slice(),
           bellId: draft.bellId || undefined,
           bell:draft.bell || undefined,
+          studentCount: draft.studentCount ? parseInt(draft.studentCount, 10) : undefined,
           customValues: Object.keys(draftCustomValues).length ? { ...draftCustomValues } : undefined };
         if (all.some(x => x.name === nc.name)) { fName.focus(); return false; }
         window.APP.mutate("Add class", (school) => {
@@ -265,6 +269,7 @@ import "../components/divisions_tree.js";
         { label:"Class teacher (optional)", control:fTeacherWrap, helpText:"Assign the homeroom or class teacher. This does not automatically create lessons." },
         { label:"Home classrooms (optional)", control:fRoomWrap, helpText:"Rooms this class normally uses. Lesson-specific room choices can override these." },
         { label:"Bell schedule", control:fBell, helpText:"Choose a different bell only when this class follows another period schedule." },
+        { label:"Student count", control:fStudentCount, helpText:"How many students are in this class — used for shared-room capacity sums." },
         { label:"Color", control:fColor, helpText:"Used when the editor or printout is colored by class." },
         ...cfInputs,
       ],

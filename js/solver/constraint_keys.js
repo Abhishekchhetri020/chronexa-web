@@ -207,15 +207,13 @@ export const CONSTRAINT_KEYS = Object.freeze([
   // ── Classrooms ──────────────────────────────────────────────────────────
   {
     entity: "classroom", key: "maxCardsPos", label: "Max cards on one period",
-    kind: "int", weight: "none", dialog: "classroom",
-    solvers: { js: null, wasm: null, cloud: null },
-    uiOnly: "Stored for aSc parity; no solver enforces it.",
+    kind: "int", weight: "hard", dialog: "classroom",
+    solvers: { js: "roomMaxLessons", wasm: null, cloud: null },
   },
   {
     entity: "classroom", key: "maxStudentsPos", label: "Max students on one period",
-    kind: "int", weight: "none", dialog: "classroom",
-    solvers: { js: null, wasm: null, cloud: null },
-    uiOnly: "Stored for aSc parity; no solver enforces it.",
+    kind: "int", weight: "hard", dialog: "classroom",
+    solvers: { js: "roomMaxStudents", wasm: null, cloud: null },
   },
 
   // ── Subjects ────────────────────────────────────────────────────────────

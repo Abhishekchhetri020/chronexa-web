@@ -109,11 +109,11 @@ import "./dialog_shell.js";
       tbl.appendChild(D.el("thead", null, D.el("tr", null,
         D.el("th", null, "#"), D.el("th", null, "Label"),
         D.el("th", null, "Start"), D.el("th", null, "End"),
-        D.el("th", null, "Teaching?"), D.el("th", null, ""))));
+        D.el("th", null, "Teaching?"), D.el("th", null, "Transfer break?"), D.el("th", null, ""))));
       const tb = D.el("tbody");
       if (!ref.periods.length) {
         tb.appendChild(D.el("tr", null,
-          D.el("td", { colspan:"6", class:"chrx-ent-empty" },
+          D.el("td", { colspan:"7", class:"chrx-ent-empty" },
             "No periods yet. Click ‘Add period’ below.")));
       }
       ref.periods.forEach((p, i) => {
@@ -125,13 +125,18 @@ import "./dialog_shell.js";
           oninput:(e)=>p.endtime = e.target.value });
         const fTe = D.el("input", { type:"checkbox",
           checked: p.isTeaching !== false ? "checked" : null,
-          onchange:(e)=>p.isTeaching = e.target.checked });
+          onchange:(e)=>{ p.isTeaching = e.target.checked; if (e.target.checked) p.sufficientForBuildingTransfer = undefined; render(); } });
+        const fTr = D.el("input", { type:"checkbox",
+          title:"Sufficient for the transition between buildings",
+          checked: (p.isTeaching === false && p.sufficientForBuildingTransfer) ? "checked" : null,
+          disabled: p.isTeaching !== false ? "disabled" : null,
+          onchange:(e)=>p.sufficientForBuildingTransfer = e.target.checked || undefined });
         const del = D.el("button", { type:"button", class:"chrx-btn chrx-btn--danger",
           onclick:()=>{ ref.periods.splice(i,1); render(); } }, "Delete");
         tb.appendChild(D.el("tr", null,
           D.el("td", null, String(i+1)), D.el("td", null, fLbl),
           D.el("td", null, fSt), D.el("td", null, fEt),
-          D.el("td", null, fTe), D.el("td", null, del)));
+          D.el("td", null, fTe), D.el("td", null, fTr), D.el("td", null, del)));
       });
       tbl.appendChild(tb);
     }
@@ -167,6 +172,7 @@ import "./dialog_shell.js";
                   startMin: toMin(p.starttime) != null ? toMin(p.starttime) : (i * 40),
                   endMin: toMin(p.endtime) != null ? toMin(p.endtime) : (i * 40 + 40),
                   isTeaching: p.isTeaching !== false,
+                  sufficientForBuildingTransfer: p.isTeaching === false && p.sufficientForBuildingTransfer ? true : undefined,
                 }));
                 school.periodsPerDay = school.bell.periods.length;
               }

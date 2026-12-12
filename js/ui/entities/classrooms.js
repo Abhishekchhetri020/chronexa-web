@@ -81,12 +81,14 @@ import "../components/time_off_matrix.js";
     const isNew = !r;
     const draftCustomValues = { ...((r && r._ref && r._ref.customValues) || {}) };
     const draft = isNew
-      ? { name:"", short:"", building:"", buildingId:"", capacity:"", color:"",
+      ? { name:"", short:"", building:"", buildingId:"", capacity:"", maxConcurrentLessons:"", color:"",
           needsSupervision:false, isShared:false,
           allowedSubjectIds:[], bell:"" }
       : { name:r.name, short:r.short, building:r.building,
           buildingId: r._ref.buildingId || r._ref.buildingid || "",
-          capacity:r.capacity, color:r.color,
+          capacity:r.capacity,
+          maxConcurrentLessons: r._ref.maxConcurrentLessons ?? r._ref.constraints?.maxCardsPos ?? "",
+          color:r.color,
           needsSupervision: !!r._ref.needsSupervision,
           isShared: !!r._ref.isShared,
           allowedSubjectIds: (r._ref.allowedSubjectIds || []).slice(),
@@ -120,6 +122,8 @@ import "../components/time_off_matrix.js";
     fBuildingId.addEventListener("change", e => draft.buildingId = e.target.value);
     const fCap = D.el("input", { type:"number", min:"0", value:draft.capacity,
       oninput:(e)=>draft.capacity = e.target.value });
+    const fMaxConc = D.el("input", { type:"number", min:"1", value:draft.maxConcurrentLessons,
+      oninput:(e)=>draft.maxConcurrentLessons = e.target.value });
     const fColor = D.buildSwatchPicker(draft.color, v => draft.color = v);
     const fSup = D.el("input", { type:"checkbox",
       checked: draft.needsSupervision ? "checked" : null,
@@ -154,6 +158,7 @@ import "../components/time_off_matrix.js";
           rm.allowedTags = (draft.allowedTags || "").split(/[,\s]+/).map(s => s.trim()).filter(Boolean);
           if (!rm.allowedTags.length) rm.allowedTags = undefined;
           rm.capacity = draft.capacity ? parseInt(draft.capacity, 10) : undefined;
+          rm.maxConcurrentLessons = draft.maxConcurrentLessons ? parseInt(draft.maxConcurrentLessons, 10) : undefined;
           rm.color = draft.color || undefined;
           rm.needsSupervision = !!draft.needsSupervision;
           rm.isShared = !!draft.isShared;
@@ -170,6 +175,7 @@ import "../components/time_off_matrix.js";
           allowedTags: (draft.allowedTags || "").split(/[,\s]+/).map(s => s.trim()).filter(Boolean).length
             ? (draft.allowedTags || "").split(/[,\s]+/).map(s => s.trim()).filter(Boolean) : undefined,
           capacity:draft.capacity ? parseInt(draft.capacity, 10) : undefined,
+          maxConcurrentLessons: draft.maxConcurrentLessons ? parseInt(draft.maxConcurrentLessons, 10) : undefined,
           color:draft.color || undefined,
           needsSupervision: !!draft.needsSupervision,
           isShared: !!draft.isShared,
@@ -201,6 +207,7 @@ import "../components/time_off_matrix.js";
           : { label:"Building", control:fBuilding, helpText:"No building records yet — type a name here, or add buildings under Structure → Buildings." },
         { label:"Allowed tags", control:fAllowedTags, helpText:"Only lessons carrying one of these activity tags may use this room." },
         { label:"Capacity", control:fCap, helpText:"Maximum students the room can safely hold." },
+        { label:"Max concurrent lessons", control:fMaxConc, helpText:"How many lessons may share this room in one period (shared rooms). Blank keeps the one-lesson lock." },
         { label:"Color", control:fColor, helpText:"Used when the editor or printout is colored by classroom." },
         { label:"Needs supervision", control:fSup, helpText:"Marks spaces that require an assigned supervisor while occupied." },
         { label:"Shared room", control:fShared, helpText:"Allows compatible lessons to share the room instead of treating every overlap as a hard conflict." },
