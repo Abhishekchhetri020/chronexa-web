@@ -46,6 +46,7 @@ export function renderPublication(host, school, plan, ui) {
   const content = publicationContent(school, plan);
   const published = getPublication(school, plan.date);
   const current = publicationIsCurrent(published, content);
+  const confirmed = current && !!published.confirmedAt;
   const section = el("section", { class: "chrx-sub-lifecycle" },
     el("h3", null, `Publish substitutions for ${plan.date}`),
     el("p", null, "Published copies and teacher responses are saved with this timetable in this browser. Share the HTML file or a printout yourself, then record each teacher’s reply here. Responses are not sent or synced to other devices."),
@@ -53,14 +54,24 @@ export function renderPublication(host, school, plan, ui) {
   const publish = el("button", { type: "button", class: "chrx-sub-btn chrx-sub-btn--primary",
     onclick: () => { ui.publishDay(plan.date); ui.renderTab("publish"); },
   }, published ? "Publish updated day" : "Publish day");
-  publish.disabled = current || (!content.rows.length && !content.acting.length);
+  const empty = !content.rows.length && !content.acting.length;
+  publish.disabled = current || empty;
+  const confirm = el("button", { type: "button", class: "chrx-sub-btn",
+    onclick: () => { ui.publishDay(plan.date, { confirm: true }); ui.renderTab("publish"); },
+  }, "Confirm day");
+  confirm.disabled = confirmed || empty;
   const open = plan.slots.filter((slot) => slot.status === "PENDING" || slot.status === "RESCHEDULE").length;
   section.appendChild(el("div", { class: "chrx-sub-row", role: "status" },
-    publish,
+    el("span", { class: "chrx-sub-day-state", "data-confirmed": String(confirmed) },
+      confirmed ? "Confirmed" : "Draft"),
+    confirm, publish,
     el("span", null, current ? "Published in this browser." : published
       ? "The plan has changed. Publishing again starts a new set of responses."
       : open ? `${open} ${open === 1 ? "lesson still needs" : "lessons still need"} a substitute.` : "Ready to review before sharing."),
   ));
+  if (!confirmed && !empty) {
+    section.appendChild(el("p", null, "Confirm day publishes the current plan and marks it confirmed. Changes return the day to Draft."));
+  }
   if (published) {
     section.appendChild(el("div", { class: "chrx-sub-row" },
       el("button", { type: "button", class: "chrx-sub-btn", onclick: () => download(published, ui) }, "Download staff HTML"),

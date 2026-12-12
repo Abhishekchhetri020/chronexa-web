@@ -144,3 +144,25 @@ test("teacher view cards are readable at 390px (not ~45px wide)", async ({ page 
   // horizontally at a readable cell size instead of squeezing.
   expect(metrics.width).toBeGreaterThanOrEqual(64);
 });
+
+test("teacher names wrap to two readable lines at 390px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await loadDemoSchool(page);
+  const name = "Alexandra Montgomery";
+  await page.evaluate((name) => {
+    window.APP.school.teachers[0].name = name;
+    window.APP.editor.perspective = "teacher";
+    window.APP.editor.viewMode = "overview";
+    window.Editor.render(document.querySelector(".chrx-editor"));
+  }, name);
+  const label = page.locator(".chrx-rowlabel-main").filter({ hasText: name });
+  await expect(label).toBeVisible();
+  await expect.poll(() => label.evaluate((node) => {
+    const style = getComputedStyle(node);
+    const rect = node.getBoundingClientRect();
+    const parent = node.parentElement.getBoundingClientRect();
+    return style.transform === "none" && Math.round(rect.height / parseFloat(style.lineHeight)) === 2 &&
+      node.scrollHeight <= node.clientHeight && node.scrollWidth <= node.clientWidth &&
+      rect.top >= parent.top && rect.bottom <= parent.bottom;
+  })).toBe(true);
+});
