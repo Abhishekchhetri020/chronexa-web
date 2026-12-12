@@ -94,6 +94,32 @@ describe("version diff (gap #17)", () => {
     expect(cell(1, 2).after).toEqual(expect.arrayContaining(["L1", "L2"]));
   });
 
+  it("gridDiffForEntity draws double spans (second period not blank)", () => {
+    // Solver cards are one row per double occurrence (start period only);
+    // the grid must still mark the tail period occupied.
+    const dbl = (cards) => {
+      const s = school({ cards });
+      s.lessons = [{ id: "D", subjectId: "mat", teacherIds: ["t1"], classIds: ["c1"], periodsPerWeek: 2, periodsPerCard: 2 }];
+      return s;
+    };
+    const before = dbl([{ lessonId: "D", day: 2, period: 1, classroomId: "r1" }]);
+    const after = dbl([]);
+    const g = gridDiffForEntity(before, after, "class", "c1");
+    const cell = (d, p) => g.cells.find(c => c.day === d && c.period === p);
+    expect(cell(2, 1).status).toBe("removed");
+    expect(cell(2, 2).status).toBe("removed"); // tail period of the double
+    // Per-period rows (imported shape) give the same occupied cells.
+    const before2 = dbl([
+      { lessonId: "D", day: 2, period: 1, classroomId: "r1" },
+      { lessonId: "D", day: 2, period: 2, classroomId: "r1" },
+    ]);
+    const g2 = gridDiffForEntity(before2, after, "class", "c1");
+    const cell2 = (d, p) => g2.cells.find(c => c.day === d && c.period === p);
+    expect(cell2(2, 1).status).toBe("removed");
+    expect(cell2(2, 2).status).toBe("removed");
+    expect(cell2(2, 3)).toBeUndefined();
+  });
+
   it("gridDiffForEntity works for teachers too", () => {
     const before = school();
     const after = school({
