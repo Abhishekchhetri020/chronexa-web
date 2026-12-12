@@ -183,3 +183,23 @@ test("Verification docks full width under the grid with the issue list beside th
   expect(list.x).toBeGreaterThan(summary.x + summary.width - 1);
   expect(list.height).toBeGreaterThan(box.height * 0.6);
 });
+
+test("Options > Customize sets theme, card colours, density and classic menus in one place", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loadDemoSchool(page, { view: null });
+  await page.locator(".chrx-kbd-search").click();
+  await page.locator("#chrx-palette input").fill("Customize");
+  await page.locator("#chrx-palette .chrx-palette-item", { hasText: "Customize" }).first().click();
+  const dlg = page.getByRole("dialog", { name: "Customize" });
+  await expect(dlg).toBeVisible();
+  await dlg.getByLabel("Theme").selectOption("dark");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await dlg.getByLabel("Colour cards by").selectOption("teacher");
+  await expect.poll(() => page.evaluate(() => window.APP.editor.colorBy)).toBe("teacher");
+  await dlg.getByLabel("Grid density").selectOption("mid");
+  await expect.poll(() => page.evaluate(() => window.APP.editor.zoom)).toBe("mid");
+  await dlg.getByRole("checkbox", { name: /Classic menus/ }).check();
+  await expect(page.locator("#chrx-ribbon .chrx-menubar")).toBeVisible();
+  await dlg.getByLabel("Theme").selectOption("system");
+  await expect(page.locator("html")).not.toHaveAttribute("data-theme", /.+/);
+});

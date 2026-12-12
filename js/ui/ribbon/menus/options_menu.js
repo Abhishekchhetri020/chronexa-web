@@ -21,6 +21,8 @@ import "../../state.js";
           run: () => fire("app:open-entity", { kind: "print-defaults" }) },
         { icon: "👮", label: "Supervision criteria…", disabled: !has(),
           run: () => fire("app:open-entity", { kind: "supervision-criteria" }) },
+        { sep: true },
+        { icon: "🎛", label: "Customize…", run: () => fire("app:preferences") },
       ];
     },
   });
