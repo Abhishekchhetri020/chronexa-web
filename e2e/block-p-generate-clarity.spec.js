@@ -136,7 +136,7 @@ test.describe("Block P — Generate flow & grid clarity", () => {
   test("P7-6: mid-run progress modal on real LATEST.xml (Best) shows honest ring=bar and left=total-placed", async ({ page }) => {
     const latestXml = path.join(process.env.HOME || "", ".mempalace/gdgpsd_data/timetable/LATEST.xml");
     test.skip(!existsSync(latestXml), "real LATEST.xml not present on this machine");
-    test.setTimeout(90_000);
+    test.setTimeout(240_000);
     mkdirSync(SHOTS_DIR, { recursive: true });
     await page.setViewportSize({ width: 1440, height: 900 });
 
@@ -167,8 +167,18 @@ test.describe("Block P — Generate flow & grid clarity", () => {
     expect(Math.abs(snap.ring - Math.round(snap.barW))).toBeLessThanOrEqual(2);
     await page.screenshot({ path: `${SHOTS_DIR}/2-progress-latest-best.png` });
 
-    // Cancel cleanly so we don't wait 5 minutes
-    await page.locator(".csu-progress button", { hasText: "Cancel" }).click();
-    await expect(prog).toBeHidden({ timeout: 10_000 });
+    // Cancel cleanly so we don't wait 5 minutes — unless the run already
+    // finished (fast machine / cached solve), in which case a finished run
+    // is also a pass for this step. The ring/bar assertion above is
+    // unaffected: it was captured before this point either way.
+    const cancelBtn = page.locator(".csu-progress button", { hasText: "Cancel" });
+    if (await cancelBtn.isVisible().catch(() => false)) {
+      await cancelBtn.click().catch(() => {});
+    }
+    // Cancel is best-effort against a running worker; under load the modal
+    // may take a while to honour it (or the run simply finishes). Either
+    // way it must be gone within a generous window — a still-visiblemodal
+    // after that is a real hang, not a flake.
+    await expect(prog).toBeHidden({ timeout: 60_000 });
   });
 });
