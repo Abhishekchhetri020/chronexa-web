@@ -297,6 +297,7 @@ test("day confirmation survives a file round trip and is specific to the publish
   await openPlanner(page);
   await addAbsent(page);
   await page.getByRole("button", { name: "Generate substitutions" }).click();
+  await expect(page.locator(".chrx-sub-table tbody tr").first()).toBeVisible();
   const publishTab = page.getByRole("button", { name: /5. Publish/ });
   const badge = page.locator(".chrx-sub-day-state");
   const confirm = page.getByRole("button", { name: "Confirm day" });
@@ -308,7 +309,7 @@ test("day confirmation survives a file round trip and is specific to the publish
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.evaluate(() => {
     const app = window.APP;
-    app.school = app.io.importJson(app.io.exportJson(app.school));
+    app.io.importJson(app.io.exportJson(app.school));
   });
   await openPlanner(page, nextWeek);
   await publishTab.click();
