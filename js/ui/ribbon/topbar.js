@@ -96,18 +96,26 @@ import "../state.js";
     if (activeMenu) activeMenu.setAttribute("aria-expanded", "false");
     activePanel = null; activeMenu = null;
   }
-  function openMenu(key) {
+  function openMenu(key, anchor) {
     closeAllMenus();
     const def = MENUS.find(m => m.key === key); if (!def) return;
-    const btn = document.querySelector(`[data-menu="${key}"]`); if (!btn) return;
+    const btn = anchor || document.querySelector(`[data-menu="${key}"]`); if (!btn) return;
     const panel = buildMenuPanel(def.build());
     const r = btn.getBoundingClientRect();
     Object.assign(panel.style, { position: "fixed", left: r.left + "px", top: (r.bottom + 2) + "px" });
+    if (key === "view") Object.assign(panel.style, { maxHeight: (innerHeight - r.bottom - 12) + "px", overflowY: "auto" });
     document.body.appendChild(panel);
+    if (panel.getBoundingClientRect().right > innerWidth) panel.style.left = Math.max(4, innerWidth - panel.offsetWidth - 8) + "px";
     btn.setAttribute("aria-expanded", "true");
     activeMenu = btn; activePanel = panel;
   }
   document.addEventListener("click", (e) => {
+    const anchor = e.target.closest?.("[data-editor-menu]");
+    if (anchor) {
+      if (anchor === activeMenu) closeAllMenus();
+      else openMenu(anchor.dataset.editorMenu, anchor);
+      return;
+    }
     if (!activePanel) return;
     if (activePanel.contains(e.target)) return;
     if (activeMenu && activeMenu.contains(e.target)) return;
