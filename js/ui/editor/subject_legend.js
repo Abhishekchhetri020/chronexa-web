@@ -38,6 +38,29 @@ window.SubjectLegend = (function () {
       Object.fromEntries(((S && S.subjects) || []).map(function (s) { return [s.id, s]; }));
     const seen = new Map();
 
+    // Focus view paints full subject names (or class names in teacher/
+    // subject perspectives) on line 1 — scraping it as a "code" decodes
+    // nothing. There, list subjects from the data instead: code = the
+    // subject's own abbreviation, hue from its first rendered card.
+    const inFocus = window.APP && window.APP.editor && window.APP.editor.viewMode === "focus";
+    if (inFocus) {
+      editor.querySelectorAll(".chrx-vkarta").forEach(function (vk) {
+        const lessonId = vk.dataset.lessonId || (vk.closest("[data-lesson-id]") || {}).dataset?.lessonId;
+        const lesson = lessonId ? byLesson[lessonId] : null;
+        const subjectId = (lesson && lesson.subjectId) || vk.dataset.subjectId;
+        const subject = subjectId ? bySubject[subjectId] : null;
+        if (!subject || seen.has(subjectId)) return;
+        seen.set(subjectId, {
+          code: subject.abbr || subject.short || subject.name || subjectId,
+          name: subject.name || subjectId,
+          hue: (vk.style.getPropertyValue("--chrx-card-hue") || "").trim(),
+        });
+      });
+      return Array.from(seen.values()).sort(function (a, b) {
+        return a.code.localeCompare(b.code);
+      });
+    }
+
     editor.querySelectorAll(".chrx-vkarta").forEach(function (vk) {
       const line1 = vk.querySelector(".chrx-vk-line1");
       const code = line1 && line1.textContent.trim();
@@ -100,12 +123,16 @@ window.SubjectLegend = (function () {
     panel.hidden = false;
     if (button) button.setAttribute("aria-expanded", "true");
     render();
+    const body = panel.querySelector(".chrx-legend__body");
+    if (body) body.focus();
   }
 
   function close() {
     if (!panel) return;
+    const hadFocusInside = panel.contains(document.activeElement);
     panel.hidden = true;
     if (button) button.setAttribute("aria-expanded", "false");
+    if (hadFocusInside && button) button.focus();
   }
 
   function toggle() {
@@ -134,7 +161,7 @@ window.SubjectLegend = (function () {
         '<span class="chrx-legend__title">Subject codes</span>' +
         '<button type="button" class="chrx-legend__x" aria-label="Close legend">\u00d7</button>' +
       "</div>" +
-      '<ul class="chrx-legend__body"></ul>' +
+      '<ul class="chrx-legend__body" tabindex="0"></ul>' +
       '<p class="chrx-legend__foot">Codes shorten automatically to fit the cell. Hover any card for its full details.</p>';
     document.body.appendChild(panel);
 

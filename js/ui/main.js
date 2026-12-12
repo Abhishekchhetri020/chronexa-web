@@ -360,6 +360,9 @@ import { showParallelImportSummary } from "./io/import_timetable_xml.js";
         if (ev.key === "Escape" && tools.classList.contains("is-tools-expanded")) {
           tools.classList.remove("is-tools-expanded");
           moreBtn.setAttribute("aria-expanded", "false");
+          // Collapsing hides the focused tool at phone widths; return
+          // focus to the ⋯ button instead of dropping it to <body>.
+          if (tools.contains(document.activeElement)) moreBtn.focus();
         }
       });
       const chip = document.getElementById("editor-unplaced-count");
@@ -379,11 +382,10 @@ import { showParallelImportSummary } from "./io/import_timetable_xml.js";
     if (legendBtn) legendBtn.hidden = false;
     const densityBtn = document.getElementById("editor-density");
     if (densityBtn) densityBtn.hidden = inFocus;
-    // A legend left open across the switch would float over a board that
-    // never shows codes.
-    if (inFocus && window.SubjectLegend && typeof window.SubjectLegend.close === "function") {
-      try { window.SubjectLegend.close(); } catch {}
-    }
+    // The legend stays open across view switches: it is data-driven in
+    // focus view (subject_legend collect) and the user closes it via
+    // ×/Escape/outside-click. (Auto-closing on every view-mode event —
+    // including focus-board paging — made it unusable in focus.)
   }
 
   // Publish the rendered period-row count so editor-v3.css can divide the
