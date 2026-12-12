@@ -293,6 +293,17 @@ import { ChrxIcons } from "./components/icons.js";
     items.push({ icon: "💡", label: "Advisor",             sub: "",   run: () => fire("app:advisor") });
     items.push({ icon: "📜", label: "List inputted constraints", sub: "", run: () => fire("app:list-constraints") });
     items.push({ icon: "🛡", label: "Verify all",          sub: "⌘V", run: () => fire("app:verify") });
+    // Every menu command, dialog and school entity, so the search box finds
+    // what the classic menus hold (Compare, Lock all, Print defaults…).
+    const seen = new Set(items.map(i => i.label.toLowerCase()));
+    let more = [];
+    try { more = (global.CommandPalette && global.CommandPalette.commands) ? global.CommandPalette.commands() : []; } catch (e) {}
+    for (const c of more) {
+      const label = c && c.title;
+      if (!label || typeof c.run !== "function" || seen.has(label.toLowerCase())) continue;
+      seen.add(label.toLowerCase());
+      items.push({ icon: c.icon || "•", label, sub: c.group || "", run: c.run });
+    }
     return items;
   }
   let activeIdx = 0;
@@ -304,7 +315,7 @@ import { ChrxIcons } from "./components/icons.js";
     const q = (query || "").toLowerCase().trim();
     const all = paletteItems();
     const hits = q
-      ? all.filter(i => i.label.toLowerCase().includes(q))
+      ? all.filter(i => (i.label + " " + (i.sub || "")).toLowerCase().includes(q))
       : all;
     activeIdx = 0;
     hits.slice(0, 15).forEach((it, idx) => {

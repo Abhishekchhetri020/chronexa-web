@@ -114,6 +114,8 @@ import "./placement_validator.js";
       }
     }
 
+    paintHeaders(hand);
+
     const t1 = (typeof performance !== "undefined" && typeof performance.now === "function")
       ? performance.now()
       : Date.now();
@@ -128,6 +130,29 @@ import "./placement_validator.js";
       if (activeInHand && window.APP?.editor?.cardInHand) {
         reapplyIfRendered(counts);
       }
+    });
+  }
+
+  // aSc colours the period headers while a card is held: green where it can
+  // go, amber where it breaks a soft rule, red where it clashes — read off
+  // the held card's own row (its class/teacher/room in this view).
+  function paintHeaders(hand) {
+    const rank = { ok: 0, "soft-conflict": 1, "hard-conflict": 2 };
+    const best = new Map();
+    const rowSel = hand && hand.rowKey != null ? `[data-row="${CSS.escape(String(hand.rowKey))}"]` : "";
+    let slots = rowSel ? document.querySelectorAll(`#editor-root .chrx-slot${rowSel}[data-availability]`) : [];
+    if (!slots.length) slots = document.querySelectorAll("#editor-root .chrx-slot[data-availability]");
+    for (const slot of slots) {
+      const key = slot.dataset.day + "|" + slot.dataset.period;
+      const st = slot.getAttribute("data-availability");
+      if (!(st in rank)) continue;
+      // Without a row, a period is as good as its best slot.
+      if (!best.has(key) || rank[st] < rank[best.get(key)]) best.set(key, st);
+    }
+    document.querySelectorAll("#editor-root .chrx-h-period").forEach(h => {
+      const st = best.get(h.dataset.day + "|" + h.dataset.period);
+      if (st) h.setAttribute("data-availability", st);
+      else h.removeAttribute("data-availability");
     });
   }
 
@@ -155,6 +180,7 @@ import "./placement_validator.js";
         slot.setAttribute("data-availability", "hard-conflict");
       }
     }
+    paintHeaders(activeInHand);
     renderLegend(counts);
   }
 
