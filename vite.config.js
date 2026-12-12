@@ -30,6 +30,7 @@ const VERBATIM = [
   // duplication is intentional).
   "js/solver/csp_solver.js",
   "js/solver/constraints.js",
+  "js/solver/card_patterns.js",
   "js/solver/bitmask.js",
   "js/solver/solver_learning.js",
   "js/solver/relation_enforcer.js",

@@ -1,3 +1,4 @@
+import { occurrenceSpan } from "./card_patterns.js";
 /* Supervision duty assignment (Group D row 61).
  *
  * Demand model (aSc "classroomsupervisions" parity view): every classroom
@@ -110,8 +111,8 @@ export function assignSupervisions(school, assignment) {
   for (const c of assignment || []) {
     const lesson = lessonById.get(c.lessonId);
     if (!lesson) continue;
-    const span = Math.max(1, lesson.lessonLength || lesson.periodsPerCard || (lesson.isLabDouble ? 2 : 1));
-    const rows = (span > 1 && sameDayCount.get(`${c.lessonId}|${c.day}`) === 1)
+    const span = occurrenceSpan(lesson, c);
+    const rows = (span > 1 && (c.span || sameDayCount.get(`${c.lessonId}|${c.day}`) === 1))
       ? Array.from({ length: span }, (_, i) => c.period + i)
       : [c.period];
     for (const tid of lesson.teacherIds || []) {

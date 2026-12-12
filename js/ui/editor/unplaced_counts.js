@@ -1,3 +1,5 @@
+import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js";
+
 /**
  * Canonical pure calculation of unplaced lessons per class.
  *
@@ -20,23 +22,14 @@ export function computeUnplacedCountsByClass(school, options) {
   if (!school || !Array.isArray(school.lessons)) return {};
   const lessonFilter = options && typeof options.lessonFilter === "function" ? options.lessonFilter : null;
 
-  const placedCounts = Object.create(null);
-  for (const card of (school.cards || [])) {
-    if (card && card.lessonId) {
-      placedCounts[card.lessonId] = (placedCounts[card.lessonId] || 0) + 1;
-    }
-  }
+  const placed = cardsByLesson(school.cards);
 
   const countsByClass = {};
 
   for (const lesson of school.lessons) {
     if (!lesson) continue;
     if (lessonFilter && !lessonFilter(lesson)) continue;
-    const len = lesson.lessonLength || (lesson.isLabDouble ? 2 : 1) || 1;
-    const ppw = Math.ceil(lesson.periodsPerWeek || 0);
-    const needed = ppw > 0 ? Math.max(1, Math.round(ppw / len)) : 0;
-    const placed = placedCounts[lesson.id] || 0;
-    const missing = Math.max(0, needed - placed);
+    const missing = unplacedCardCount(lesson, placed.get(lesson.id) || []);
     if (missing <= 0) continue;
 
     const classIds = Array.isArray(lesson.classIds) && lesson.classIds.length > 0

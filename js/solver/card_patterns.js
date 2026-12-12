@@ -1,0 +1,152 @@
+// A pattern is a multiset of occurrence lengths. Every alternative covers
+// the same weekly period demand. The scalar fields remain the legacy format.
+export function parseCardPatterns(text, periodsPerWeek) {
+  const choices = String(text).trim().split(/\s*(?:\||\bor\b|;)\s*/i);
+  const patterns = [];
+  const seen = new Set();
+  for (const choice of choices) {
+    if (!/^\d+(?:\s*\+\s*\d+)*$/.test(choice)) throw new Error("Enter card lengths like 1+2+2, with | between alternatives.");
+    const spans = choice.split("+").map(Number).sort((a, b) => a - b);
+    if (!spans.every(n => Number.isInteger(n) && n >= 1 && n <= 30)) {
+      throw new Error("Each card length must be between 1 and 30 periods.");
+    }
+    if (spans.reduce((sum, n) => sum + n, 0) !== Number(periodsPerWeek)) {
+      throw new Error("Each pattern must add up to the periods per week.");
+    }
+    const key = spans.join("+");
+    if (!seen.has(key)) patterns.push(spans);
+    seen.add(key);
+  }
+  return patterns;
+}
+
+export function formatCardPatterns(patterns) {
+  return (patterns || []).map(spans => spans.join("+")).join(" | ");
+}
+
+export function legacyCardSpan(lesson) {
+  return Number(lesson?.periodsPerCard) || Number(lesson?.lessonLength) || (lesson?.isLabDouble ? 2 : 1);
+}
+
+export function occurrenceSpan(lesson, card) {
+  return Number(card?.span) || (lesson?.cardPatterns?.length ? 1 : legacyCardSpan(lesson));
+}
+
+export function lessonSpans(lesson, includeEmpty = false) {
+  if (lesson.cardPatterns?.length) return lesson.cardPatterns[0];
+  const span = legacyCardSpan(lesson);
+  const periods = Number(lesson.periodsPerWeek) || 0;
+  return Array(periods > 0 || includeEmpty ? Math.max(1, Math.round(periods / span)) : 0).fill(span);
+}
+
+export function remainingCardSpans(pattern, cards) {
+  const remaining = pattern.slice();
+  for (const card of cards) {
+    const i = remaining.indexOf(occurrenceSpan(null, card));
+    if (i < 0) return null;
+    remaining.splice(i, 1);
+  }
+  return remaining;
+}
+
+// Match existing starts to occurrences by span. Priority cards (locks) are
+// matched first when a warm start contains more occurrences than the pattern.
+export function matchCardSpans(spans, cards) {
+  const available = cards.slice().sort((a, b) => Number(!!b.locked) - Number(!!a.locked)
+    || a.day - b.day || a.period - b.period);
+  return spans.map(span => {
+    const index = available.findIndex(card => occurrenceSpan(null, card) === span);
+    return index < 0 ? null : available.splice(index, 1)[0];
+  });
+}
+
+export function pendingCardSpans(lesson, cards) {
+  if (!lesson.cardPatterns?.length) return null;
+  return lesson.cardPatterns.map(pattern => remainingCardSpans(pattern, cards)).find(Boolean) || [];
+}
+
+export function cardsByLesson(cards) {
+  const byLesson = new Map();
+  for (const card of cards || []) {
+    if (!card?.lessonId) continue;
+    if (!byLesson.has(card.lessonId)) byLesson.set(card.lessonId, []);
+    byLesson.get(card.lessonId).push(card);
+  }
+  return byLesson;
+}
+
+export function unplacedCardCount(lesson, placed) {
+  const explicit = pendingCardSpans(lesson, placed);
+  if (explicit) return explicit.length;
+  return Math.max(0, lessonSpans(lesson).length - placed.length);
+}
+
+// Solve the disjunction using the existing fixed-shape engines. Combinations
+// are generated lazily and include only patterns compatible with existing
+// locks. Existing placements are preferred in modes that retain them.
+export function cardPatternSearch(school, preservePlaced = false) {
+  const rows = [];
+  const choices = school.lessons.slice();
+  const placedByLesson = new Map();
+  for (const card of school.cards || []) {
+    if (card.day == null || card.period == null) continue;
+    const id = String(card.lessonId).replace(/#\d+$/, "");
+    if (!placedByLesson.has(id)) placedByLesson.set(id, []);
+    placedByLesson.get(id).push(card);
+  }
+  for (const [index, lesson] of school.lessons.entries()) {
+    if (!lesson.cardPatterns?.length) continue;
+    const cards = placedByLesson.get(lesson.id) || [];
+    const locks = preservePlaced ? cards : cards.filter(card => card.locked);
+    const patterns = parseCardPatterns(formatCardPatterns(lesson.cardPatterns), lesson.periodsPerWeek)
+      .filter(pattern => remainingCardSpans(pattern, locks) !== null);
+    if (preservePlaced) patterns.sort((a, b) => a.length - b.length);
+    rows.push({ index, lesson, patterns });
+  }
+  const count = rows.reduce((product, row) => product * row.patterns.length, 1);
+  function* combinations() {
+    if (!count) return;
+    const indexes = rows.map(() => 0);
+    while (true) {
+      rows.forEach(({ index, lesson, patterns }, i) => {
+        choices[index] = { ...lesson, cardPatterns: [patterns[indexes[i]]] };
+      });
+      yield { ...school, lessons: choices.slice() };
+      let i = indexes.length - 1;
+      while (i >= 0 && ++indexes[i] === rows[i].patterns.length) indexes[i--] = 0;
+      if (i < 0) return;
+    }
+  }
+  return { count, combinations };
+}
+
+export function betterPatternResult(candidate, current, school) {
+  if (!current) return true;
+  const lessons = new Map(school.lessons.map(lesson => [lesson.id, lesson]));
+  const covered = result => result.assignment.reduce((sum, card) =>
+    sum + occurrenceSpan(lessons.get(card.lessonId), card), 0);
+  const candidateFull = candidate.stats.unplaced === 0 && candidate.stats.hardConflicts === 0;
+  const currentFull = current.stats.unplaced === 0 && current.stats.hardConflicts === 0;
+  if (candidateFull !== currentFull) return candidateFull;
+  return (covered(candidate) - covered(current)
+    || current.stats.hardConflicts - candidate.stats.hardConflicts
+    || candidate.stats.softScore - current.stats.softScore) > 0;
+}
+
+export function incompatiblePatternResult(school, message = "The solver could not keep the existing locked card lengths.") {
+  const unplaced = school.lessons.reduce((sum, lesson) => sum + lessonSpans(lesson).length, 0);
+  return {
+    status: "ERROR", assignment: [],
+    stats: { placed: 0, unplaced, hardConflicts: 1, softScore: 0, cpStatus: "INFEASIBLE" },
+    violations: [{ message }],
+  };
+}
+
+export function keepsPatternLocks(school, assignment, preservePlaced) {
+  const patternedIds = new Set(school.lessons.filter(lesson => lesson.cardPatterns?.length).map(lesson => lesson.id));
+  const key = card => `${String(card.lessonId).replace(/#\d+$/, "")}|${card.day}|${card.period}|${card.span || 1}`;
+  const placed = new Set(assignment.map(key));
+  return !(school.cards || []).some(card =>
+    (preservePlaced || card.locked) && card.day != null && card.period != null &&
+    patternedIds.has(String(card.lessonId).replace(/#\d+$/, "")) && !placed.has(key(card)));
+}

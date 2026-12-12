@@ -5,6 +5,7 @@ import "./custom_fields.js";
 import "../components/time_off_matrix.js";
 import "../components/class_constraints_dialog.js";
 import "../components/divisions_tree.js";
+import { openBulkGroupRename } from "./bulk_group_rename.js";
 
 /* Classes CRUD dialog. window.EntityClasses.open() */
 (function (global) {
@@ -519,6 +520,8 @@ import "../components/divisions_tree.js";
         { id:"timeoff",     label:"Time off" },
         { id:"constraints", label:"Constraints" },
         { id:"divisions",   label:"Divisions" },
+        { id:"rename-groups", label:"Bulk rename groups", needRow:false },
+        { id:"rename-divisions", label:"Bulk rename divisions", needRow:false },
         { id:"subjects",    label:"Subjects" },
         { id:"copy",        label:"Copy" },
         { id:"batch",       label:"Batch edit", needRow:false },
@@ -547,6 +550,8 @@ import "../components/divisions_tree.js";
         }
         if (cmd === "timeoff" && row)     return openTimeOff(row);
         if (cmd === "constraints" && row) return openConstraints(row);
+        if (cmd === "rename-groups") return openBulkGroupRename("group", () => D.refresh(rows()));
+        if (cmd === "rename-divisions") return openBulkGroupRename("division", () => D.refresh(rows()));
         if (cmd === "divisions" && row)   return openDivisions(row);
         if (cmd === "subjects" && row)    return openSubjectsOf(row);
         if (cmd === "copy" && row)        return openCopy(row);

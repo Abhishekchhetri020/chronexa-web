@@ -187,7 +187,7 @@ function publishedLessons(school, opts) {
       : (card.classroomId ? [] : []);
     out.push({
       day, period,
-      span: Math.max(1, lesson.periodsPerCard | 0 || 1),
+      span: Math.max(1, card.span || (lesson.periodsPerCard | 0) || 1),
       subjectId: lesson.subjectId || "",
       classIds,
       teacherIds: keepTeachers ? (lesson.teacherIds || []).slice() : [],

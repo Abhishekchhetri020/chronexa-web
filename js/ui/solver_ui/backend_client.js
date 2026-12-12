@@ -31,6 +31,8 @@
  */
 import { applyRunConditions } from "../../solver/run_conditions.js";
 
+import { betterPatternResult } from "../../solver/card_patterns.js";
+
 (function (global) {
   "use strict";
 
@@ -314,7 +316,7 @@ import { applyRunConditions } from "../../solver/run_conditions.js";
           ? draft.assignment.map(a => {
               const baseId = String(a.lessonId).replace(/#\d+$/, "");
               const locked = isAddUnplaced || !!a.locked || origLocked.has(`${baseId}|${a.day}|${a.period}`) || origLocked.has(`${a.lessonId}|${a.day}|${a.period}`);
-              return { lessonId: a.lessonId, day: a.day, period: a.period, classroomId: a.classroomId, locked };
+              return { lessonId: a.lessonId, day: a.day, period: a.period, classroomId: a.classroomId, ...(a.span ? { span: a.span } : {}), locked };
             })
           : (options.mode === "generate" ? seeded.cards : school.cards || []);
         seeded = { ...school, cards };
@@ -345,7 +347,9 @@ import { applyRunConditions } from "../../solver/run_conditions.js";
             const safe = pp >= dp && ps <= ds;
             sub.emit({ type: "done", result: safe ? polished : draft });
           } else {
-            sub.emit({ type: "done", result: pp >= dp ? polished : draft });
+            const hasPatterns = school.lessons.some(lesson => lesson.cardPatterns?.length);
+            const preferPolished = hasPatterns ? betterPatternResult(polished, draft, school) : pp >= dp;
+            sub.emit({ type: "done", result: preferPolished ? polished : draft });
           }
         }
         else if (ev2.type === "error") {
@@ -585,15 +589,22 @@ import { applyRunConditions } from "../../solver/run_conditions.js";
       if (ev.type === "done" || ev.type === "error" || ev.type === "cancelled") finished = true;
       sub.emit(ev);
     }
-    const events = { emit };
+    const events = { emit(ev) {
+      if (ev.type === "done" && school.lessons?.some(lesson => lesson.cardPatterns?.length)
+          && ev.result?.stats?.cardPatternVersion !== 1) {
+        fallbackToBrowser(new Error("mixed-card-patterns-unsupported"));
+      } else emit(ev);
+    } };
 
     function fallbackToBrowser(err) {
       if (finished) return;
       const rawMsg = (err && err.message) || String(err);
       const isServiceDown = /503|502|504|Service Unavailable|Failed to fetch|NetworkError|Timeout|Abort/i.test(rawMsg);
-      const plainMsg = isServiceDown
-        ? "The cloud solver is temporarily unavailable — running on your device instead."
-        : "Could not reach the cloud solver — running on your device instead.";
+      const plainMsg = rawMsg === "mixed-card-patterns-unsupported"
+        ? "This cloud solver version does not support card length patterns. Running on your device."
+        : isServiceDown
+          ? "The cloud solver is temporarily unavailable — running on your device instead."
+          : "Could not reach the cloud solver — running on your device instead.";
       try {
         active = runBrowser(school, options);
       } catch (workerErr) {

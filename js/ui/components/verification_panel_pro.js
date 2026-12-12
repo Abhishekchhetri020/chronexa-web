@@ -59,7 +59,7 @@ import { rowMatcher } from "../editor/grid_actions.js";
         slotLabel(card.day, card.period)].join(" · ");
       // Direct constraint check
       if (window.SolverConstraints?.checkPlacement) {
-        const r = window.SolverConstraints.checkPlacement(school, lesson.id, card.day, card.period, card.classroomId);
+        const r = window.SolverConstraints.checkPlacement(school, lesson.id, card.day, card.period, card.classroomId, card);
         for (const msg of (r.hard || []))
           out.push({ severity: "hard", type: "scheduling", entity: cardLabel, message: msg, card, lesson });
         for (const msg of (r.soft || []))
@@ -149,7 +149,7 @@ import { rowMatcher } from "../editor/grid_actions.js";
   function moveRefusal(card, lesson) {
     if (card.locked) return "Unlock this card first";
     if (lesson.fixedDay != null || lesson.fixedPeriod != null) return "This lesson has a fixed time";
-    if (Math.max(lesson.lessonLength || 1, lesson.periodsPerCard || 1) > 1 || lesson.isLabDouble) {
+    if (lesson.cardPatterns?.length || card.span > 1 || Math.max(lesson.lessonLength || 1, lesson.periodsPerCard || 1) > 1 || lesson.isLabDouble) {
       return "Move this block on the timetable";
     }
     return "";

@@ -65,6 +65,7 @@ export async function runAndApply(school, cfg, onProgress) {
   const cards = assignment.map((a) => ({
     lessonId: a.lessonId, day: a.day, period: a.period,
     classroomId: a.classroomId || null,
+    ...(a.span ? { span: a.span } : {}),
     ...(a.weeks ? { weeks: a.weeks } : {}),
     ...(a.terms ? { terms: a.terms } : {}),
   }));

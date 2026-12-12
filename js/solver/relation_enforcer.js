@@ -1,3 +1,4 @@
+import { occurrenceSpan } from "./card_patterns.js";
 /* Relation Enforcer — closes the #1 audit gap.
  *
  * The Classic audit identified the "30% done" trap: dialogs persist data
@@ -326,7 +327,7 @@ export function relationSideMatchers(school, rel) {
     for (const card of ordered) {
       // Imported aSc cards have one row per period. Generated cards only
       // carry their start, so a tail row exists only when it is adjacent.
-      if (!lastStart || card.day !== lastStart.day || card.period !== lastPeriod + 1 ||
+      if (card.span || !lastStart || lastStart.span || card.day !== lastStart.day || card.period !== lastPeriod + 1 ||
           card.period >= lastStart.period + span || calendarKey(card) !== calendarKey(lastStart)) {
         lastStart = card;
         starts.push(card);
@@ -357,7 +358,8 @@ export function relationSideMatchers(school, rel) {
     // Report once per occurrence, including when both periods of a double
     // are stored as rows. A move can be checked at its proposed destination.
     if (placed?.day === day && placed.period === period && !ownStarts.includes(placed)) return;
-    const atSlot = card => card.day === day && card.period === period;
+    const atSlot = (card, partner) => card.day === day && card.period === period
+      && occurrenceSpan(lesson, placed) === occurrenceSpan(partner, card);
     const sourceScope = parallelCalendarScope(school, lesson, placed);
     const failures = [];
     for (const partner of partners) {
@@ -365,7 +367,7 @@ export function relationSideMatchers(school, rel) {
       if (!expected) continue;
       const scopeOf = card => parallelCalendarScope(school, partner, card);
       const starts = parallelStarts(cards, partner.id, shape.span).filter(card => overlappingParallelScope(expected, scopeOf(card)));
-      const at = starts.filter(atSlot).map(scopeOf);
+      const at = starts.filter(card => atSlot(card, partner)).map(scopeOf);
       const slices = expected.map(axis => axis ? [...axis] : [null]);
       if (slices[0].every(week => slices[1].every(term => at.some(([weeks, terms]) =>
         (!weeks || week == null || weeks.has(week)) && (!terms || term == null || terms.has(term)))))) continue;
@@ -394,6 +396,9 @@ export function relationSideMatchers(school, rel) {
       Object.fromEntries((school.lessons || []).map(l => [l.id, l]));
     const lesson = lessonById[lessonId];
     if (!lesson) return result;
+    const placed = candidate || (school.cards || []).find(card =>
+      card.lessonId === lessonId && card.day === day && card.period === period);
+    const length = occurrenceSpan(lesson, placed);
 
     for (const rel of school.relations) {
       if (rel.disabled) continue;
@@ -418,8 +423,10 @@ export function relationSideMatchers(school, rel) {
         case "sameTime": {
           const others = placedMatching(school, rel, lessonMatches);
           for (const o of others) {
-            if (o.card.day === day && o.card.period === period &&
-                o.card.lessonId !== lessonId) {
+            const overlap = placed?.span || o.card.span
+              ? o.card.period < period + length && o.card.period + occurrenceSpan(o.lesson, o.card) > period
+              : o.card.period === period;
+            if (o.card.day === day && overlap && o.card.lessonId !== lessonId) {
               sink.push(`${meta.label} — another matched lesson already at this period`);
               break;
             }
@@ -544,8 +551,8 @@ export function relationSideMatchers(school, rel) {
               sink.push(`${meta.label} — sibling lesson is on a different day`);
               break;
             }
-            const end = period + (lesson.isLabDouble ? 2 : 1);
-            const otherEnd = o.card.period + (o.lesson.isLabDouble ? 2 : 1);
+            const end = period + length;
+            const otherEnd = o.card.period + occurrenceSpan(o.lesson, o.card);
             if ((isLeader && followers.includes(o.lesson.subjectId) && end > o.card.period) ||
                 (isFollower && leaders.includes(o.lesson.subjectId) && otherEnd > period)) {
               sink.push(`${meta.label} — leader must finish before the follower starts`);
@@ -606,7 +613,7 @@ export function relationSideMatchers(school, rel) {
           break;
         }
         case "position": {
-          const span = lesson.isLabDouble ? 2 : 1;
+          const span = length;
           for (const { periods } of lessonBells(school, lesson)) {
             let teachingMask = periods.length ? 0 : 255;
             for (const p of periods) {
@@ -637,20 +644,21 @@ export function relationSideMatchers(school, rel) {
           // at least the still-unplaced reserved demand free in the class.
           const reservedSubjects = new Set(rel.subjectids || []);
           if (!reservedSubjects.size || reservedSubjects.has(lesson.subjectId)) break;
-          const spanR = lesson.lessonLength || (lesson.isLabDouble ? 2 : 1);
+          const spanR = length;
           const classSetR = new Set(rel.classids || []);
           const slotsOf = (l) => {
             const rows = (school.cards || []).filter(c => c.lessonId === l.id);
             const byDay = new Map();
             for (const c of rows) {
               if (!byDay.has(c.day)) byDay.set(c.day, []);
-              byDay.get(c.day).push(c.period);
+              byDay.get(c.day).push(c);
             }
             const out = [];
             for (const [d, ps] of byDay) {
-              const lspan = Math.max(1, l.lessonLength || (l.isLabDouble ? 2 : 1));
-              if (lspan > 1 && ps.length === 1) for (let k = 0; k < lspan; k++) out.push(`${d}|${ps[0] + k}`);
-              else for (const p of ps) out.push(`${d}|${p}`);
+              for (const card of ps) {
+                const length = card.span || (ps.length === 1 ? occurrenceSpan(l, card) : 1);
+                for (let k = 0; k < length; k++) out.push(`${d}|${card.period + k}`);
+              }
             }
             return out;
           };

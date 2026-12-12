@@ -8,6 +8,7 @@
 // optimization. What we export here is the catalog: names, IDs, weights,
 // and human-readable descriptions.
 
+import { occurrenceSpan, remainingCardSpans, formatCardPatterns } from "./card_patterns.js";
 import { lessonBells } from './relation_enforcer.js';
 import { holidayBlockedCells, lessonSliceIndexes } from './time_off.js';
 
@@ -270,7 +271,7 @@ export function CKritSluzba(assignment, lessonsById, schoolData) {
     // A multi-period card (lab double) occupies period..period+len-1; mark
     // every occupied period, not just the start, so a supervision on the
     // second half is still caught.
-    const len = (l && (l.lessonLength || l.periodsPerCard || (l.isLabDouble ? 2 : 1))) || 1;
+    const len = occurrenceSpan(l, a);
     for (const tid of tids) {
       for (let ep = 0; ep < len; ep++) {
         taught.add(`${tid}|${a.day | 0}|${(a.period | 0) + ep}`);
@@ -308,7 +309,7 @@ export function CKritCourseGroup(assignment, lessonsById, schoolData) {
     if (!subjectSlots.has(subjectId)) subjectSlots.set(subjectId, []);
     // Span-aware (audit #14): a lab-double occupies the next period too, so
     // a course-group sibling at the tail sees the lesson as occupying it.
-    const len = (l && (l.lessonLength || l.periodsPerCard || (l.isLabDouble ? 2 : 1))) || 1;
+    const len = occurrenceSpan(l, a);
     for (let s = 0; s < len; s++) {
       subjectSlots.get(subjectId).push(`${a.day | 0}|${(a.period | 0) + s}`);
     }
@@ -365,7 +366,7 @@ export function CKritTriedny(assignment, lessonsById, schoolData) {
     const l = lookup && lookup.get(a.lessonId);
     // A multi-period card counts if ANY occupied period is the last one —
     // keying on the start period alone missed a double ending at lastPeriod.
-    const len = (l && (l.lessonLength || l.periodsPerCard || (l.isLabDouble ? 2 : 1))) || 1;
+    const len = occurrenceSpan(l, a);
     const start = a.period | 0;
     if (lastPeriod < start || lastPeriod >= start + len) continue;
     const tids = (l && l.teacherIds && l.teacherIds.length)
@@ -445,7 +446,7 @@ export function CKritVhodneNaSpojenie(assignment, lessonsById, schoolData) {
     if (!subjectId) continue;
     // Span-aware (audit #14): a lab double at (day, period) occupies the
     // next period as well; both must register in the same-subject bucket.
-    const len = (l && (l.lessonLength || l.periodsPerCard || (l.isLabDouble ? 2 : 1))) || 1;
+    const len = occurrenceSpan(l, a);
     for (let s = 0; s < len; s++) {
       const key = `${a.day | 0}|${(a.period | 0) + s}|${subjectId}`;
       if (!buckets.has(key)) buckets.set(key, []);
@@ -730,7 +731,7 @@ export function buildingTransferViolations(school) {
     if (!bid) continue;
     const startPos = posOf.get(c.period);
     if (startPos == null) continue;
-    const span = Math.max(1, lesson.lessonLength || (lesson.periodsPerCard | 0) || 1);
+    const span = occurrenceSpan(lesson, c);
     for (const tid of (lesson.teacherIds || [])) {
       const key = `${tid}|${c.day}`;
       if (!perTeacherDay.has(key)) perTeacherDay.set(key, []);
@@ -771,11 +772,11 @@ export function roomCapacityViolations(school) {
     if (!lesson || !c.classroomId) continue;
     const startPos = posOf.get(c.period);
     if (startPos == null) continue;
-    const span = Math.max(1, lesson.lessonLength || (lesson.periodsPerCard | 0) || 1);
+    const span = occurrenceSpan(lesson, c);
     // Per-period rows (imported doubles) already occupy each slot once;
     // a lone row of a multi-period lesson spans all its slots.
     const sameDayRows = (school.cards || []).filter(x => x.lessonId === c.lessonId && x.day === c.day).length;
-    const positions = (span > 1 && sameDayRows === 1)
+    const positions = (span > 1 && (c.span || sameDayRows === 1))
       ? Array.from({ length: span }, (_, k) => startPos + k)
       : [startPos];
     for (const p of positions) {
@@ -927,9 +928,9 @@ export function roomTierRelationViolations(school) {
       if (!lesson || !matched.includes(lesson) || !c.classroomId) continue;
       const tier = resolveRoomTier(school, lesson, c.classroomId);
       if (tier !== "emergency" && tier !== "optimal") continue;
-      const span = Math.max(1, lesson.lessonLength || (lesson.periodsPerCard | 0) || 1);
+      const span = occurrenceSpan(lesson, c);
       const sameDayRows = (school.cards || []).filter(x => x.lessonId === c.lessonId && x.day === c.day).length;
-      const positions = (span > 1 && sameDayRows === 1) ? span : 1;
+      const positions = (span > 1 && (c.span || sameDayRows === 1)) ? span : 1;
       for (const cid of (lesson.classIds || [])) {
         const rec = perClass.get(cid);
         if (!rec) continue;
@@ -974,7 +975,7 @@ export function roomTierRelationViolations(school) {
 // occupancy bitmasks. This is fine for editor sizes (≤ 2000 cards); avoids
 // the cost of maintaining a live solver state in the UI.
 // ---------------------------------------------------------------------------
-export function checkPlacement(school, lessonId, day, period, roomId) {
+export function checkPlacement(school, lessonId, day, period, roomId, candidate) {
   const result = { hard: [], soft: [] };
   if (!school) return result;
   // Imported SchoolData and solver results do not necessarily carry the UI's
@@ -1000,7 +1001,16 @@ export function checkPlacement(school, lessonId, day, period, roomId) {
   const myTeachers = new Set(lesson.teacherIds || []);
   const rid = roomId || lesson.preferredRoomId;
   const room = rid ? idx.classroomById[rid] : null;
-  const span = lesson.lessonLength || lesson.periodsPerCard || (lesson.isLabDouble ? 2 : 1);
+  const existingCard = candidate || (school.cards || []).find(c =>
+    c.lessonId === lessonId && c.day === day && c.period === period);
+  const span = occurrenceSpan(lesson, existingCard);
+  const explicit = !!(existingCard?.span || lesson.cardPatterns?.length);
+  if (lesson.cardPatterns?.length && existingCard && (school.cards || []).includes(existingCard)) {
+    const cards = school.cards.filter(c => c.lessonId === lessonId);
+    if (!lesson.cardPatterns.some(pattern => remainingCardSpans(pattern, cards) !== null)) {
+      result.hard.push(`${subjName} card lengths do not match ${formatCardPatterns(lesson.cardPatterns)}`);
+    }
+  }
   // A double is stored as one card PER PERIOD (aSc XML and solver output
   // alike). When the card being checked already sits here and its partner
   // card is next to it, it covers only its own period — spanning it again
@@ -1018,15 +1028,19 @@ export function checkPlacement(school, lessonId, day, period, roomId) {
     return _byLessonDay.get(lid + "|" + d) || new Set();
   };
   const mine = span > 1 ? sameDayPeriods(lessonId, day) : null;
-  const storedHalf = mine && mine.has(period) && (mine.has(period + 1) || mine.has(period - 1));
+  const storedHalf = !explicit && mine && mine.has(period) && (mine.has(period + 1) || mine.has(period - 1));
   const _periodsToCheck = storedHalf ? [period]
     : Array.from({ length: span }, (_, offset) => period + offset);
 
   // 1. Fixed-day / fixed-period mismatch (hard).
-  if (lesson.fixedDay != null && lesson.fixedDay !== day) {
+  const fixedOccurrence = !lesson.cardPatterns?.length || !(school.cards || []).some(c =>
+    c !== existingCard && c.lessonId === lessonId &&
+    (lesson.fixedDay == null || c.day === lesson.fixedDay) &&
+    (lesson.fixedPeriod == null || c.period === lesson.fixedPeriod));
+  if (fixedOccurrence && lesson.fixedDay != null && lesson.fixedDay !== day) {
     result.hard.push(`${subjName} is fixed to ${dayLabel(lesson.fixedDay)} (not ${dayLabel(day)})`);
   }
-  if (lesson.fixedPeriod != null && lesson.fixedPeriod !== period) {
+  if (fixedOccurrence && lesson.fixedPeriod != null && lesson.fixedPeriod !== period) {
     result.hard.push(`${subjName} is fixed to period ${lesson.fixedPeriod} (not P${period})`);
   }
 
@@ -1055,16 +1069,16 @@ export function checkPlacement(school, lessonId, day, period, roomId) {
 function _cardOccupies(idx, card, period) {
   if (card.period === period) return true;
   const other = idx && idx.lessonById && idx.lessonById[card.lessonId];
-  const span = other?.lessonLength || other?.periodsPerCard || (other?.isLabDouble ? 2 : 1);
+  const span = occurrenceSpan(other, card);
   if (span < 2) return false;
   // Per-period storage: the partner card speaks for its own period.
   const partner = sameDayPeriods(card.lessonId, card.day);
-  if (partner.has(card.period + 1) || partner.has(card.period - 1)) return false;
+  if (!card.span && (partner.has(card.period + 1) || partner.has(card.period - 1))) return false;
   if (period >= card.period && period < card.period + span) return true;
   return false;
 }
 const overlapping = (school.cards || []).filter(c => {
-  if (c.day !== day || c.lessonId === lessonId) return false;
+  if (c.day !== day || c === existingCard || (!explicit && c.lessonId === lessonId)) return false;
   // A single card occupies [c.period, c.period + (lab?1:0)).
   // Accept if ANY of our periods intersects it.
   for (const p of _periodsToCheck) {
@@ -1266,7 +1280,7 @@ const overlapping = (school.cards || []).filter(c => {
   // they are not flagged. Only fires for an already-placed candidate row
   // — a pending drag candidate has no rows yet and is handled by the
   // editor's block placement logic.
-  if (span > 1) {
+  if (span > 1 && !explicit) {
     const dayRows = sameDayPeriods(lessonId, day);
     if (dayRows.has(period)) {
       let totalRows = 0;
@@ -1364,8 +1378,8 @@ export function classEducationViolations(school) {
   for (const c of (school.cards || [])) {
     const lesson = lessonById.get(c.lessonId);
     if (!lesson) continue;
-    const span = Math.max(1, lesson.lessonLength || lesson.periodsPerCard || (lesson.isLabDouble ? 2 : 1));
-    const rows = (span > 1 && sameDayCount.get(`${c.lessonId}|${c.day}`) === 1)
+    const span = occurrenceSpan(lesson, c);
+    const rows = (span > 1 && (c.span || sameDayCount.get(`${c.lessonId}|${c.day}`) === 1))
       ? Array.from({ length: span }, (_, i) => c.period + i)
       : [c.period];
     for (const cid of (lesson.classIds || [])) {

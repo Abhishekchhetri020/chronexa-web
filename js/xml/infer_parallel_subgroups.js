@@ -50,6 +50,7 @@ export function inferParallelSubgroups(lessons, groups, cards, relations) {
 
   const candidates = [];
   for (const lesson of lessons) {
+    if (lesson.cardPatterns?.length) continue;
     const shape = parallelLessonShape(lesson);
     const signature = slotSignature(cardsByLesson.get(lesson.id), shape);
     if (!signature) continue;

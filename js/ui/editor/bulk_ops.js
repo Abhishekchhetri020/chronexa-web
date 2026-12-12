@@ -39,7 +39,7 @@ export function groupBlocks(cards, lessonsById) {
       const start = Number(sorted[i].period);
       const blockRows = [sorted[i]];
       let j = i + 1;
-      while (j < sorted.length && Number(sorted[j].period) === start + blockRows.length && blockRows.length < span) {
+      while (!sorted[i].span && j < sorted.length && !sorted[j].span && Number(sorted[j].period) === start + blockRows.length && blockRows.length < span) {
         blockRows.push(sorted[j]);
         j++;
       }
@@ -48,7 +48,7 @@ export function groupBlocks(cards, lessonsById) {
         lessonId, lesson,
         day: Number(day),
         start,
-        span: blockRows.length,
+        span: sorted[i].span || blockRows.length,
         rows: blockRows,
         locked: blockRows.some((r) => r.locked),
       });
@@ -121,9 +121,11 @@ function planMoves(school, cards, blocks, targetOf) {
   for (const c of cards || []) {
     if (moving.has(c)) continue;
     const lesson = lessonsById.get(c.lessonId);
-    const k = `${c.day}|${c.period}`;
-    if (!occ.has(k)) occ.set(k, []);
-    occ.get(k).push({ card: c, lesson, slices: slicesOf(lesson) });
+    for (let i = 0; i < (c.span || 1); i++) {
+      const k = `${c.day}|${c.period + i}`;
+      if (!occ.has(k)) occ.set(k, []);
+      occ.get(k).push({ card: c, lesson, slices: slicesOf(lesson) });
+    }
   }
   const planned = [];
   const skipped = [];

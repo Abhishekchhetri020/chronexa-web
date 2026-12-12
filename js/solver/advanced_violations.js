@@ -12,7 +12,8 @@
  * csp_solver.js (ADV_REL_TYPS / ADV_NO_PARAM / the pair set in buildModel).
  */
 import { popcount32 } from "./bitmask.js";
-import { normalizeApplyTo, compileTimeMap } from "./relation_enforcer.js";
+import { occurrenceSpan } from "./card_patterns.js";
+import { normalizeApplyTo, compileTimeMap, relationSideMatchers } from "./relation_enforcer.js";
 
 const ADV_GLOBAL_DEFAULT_TYPS = new Set([
   "a_15", "a_16", "a_36", "a_39", "a_43", "a_50", "a_51", "a_24", "a_25", "a_58", "a_79",
@@ -308,18 +309,31 @@ export function advancedViolations(school) {
   // of a multi-period lesson expands to its span (solver-applied shape);
   // per-period rows (imported doubles) contribute one position each.
   const rowsByLessonDay = new Map();
+  const occurrencesByLesson = new Map();
   for (const card of (school.cards || [])) {
     const lesson = lessonsById.get(card.lessonId);
     if (!lesson) continue;
     const pos = posOfPeriod.get(card.period);
     if (pos == null) continue;
+    if (card.span || lesson.cardPatterns?.length) {
+      const span = occurrenceSpan(lesson, card);
+      const positions = Array.from({ length: span }, (_, i) => posOfPeriod.get(card.period + i))
+        .filter(p => p != null);
+      const roomId = card.classroomId || lesson.preferredRoomId || (lesson.requiredRoomIds || [])[0] || null;
+      if (!occurrencesByLesson.has(lesson.id)) occurrencesByLesson.set(lesson.id, []);
+      occurrencesByLesson.get(lesson.id).push({
+        lessonId: lesson.id, lesson, day: card.day, positions,
+        startPos: pos, endPos: positions.at(-1), span, roomByPos: new Map(positions.map(p => [p, roomId])),
+        roomId, firstCard: card,
+      });
+      continue;
+    }
     const key = `${card.lessonId}|${card.day}`;
     if (!rowsByLessonDay.has(key)) rowsByLessonDay.set(key, []);
     rowsByLessonDay.get(key).push({
       pos, day: card.day, roomId: card.classroomId || null, card,
     });
   }
-  const occurrencesByLesson = new Map(); // lessonId -> occurrence[]
   for (const [key, rows] of rowsByLessonDay) {
     const lessonId = key.slice(0, key.lastIndexOf("|"));
     const lesson = lessonsById.get(lessonId);
@@ -373,8 +387,20 @@ export function advancedViolations(school) {
     if (!matched.length) continue;
     const flagOf = (l) => ((aIsAllSubjects || aSet.has(l.subjectId)) ? 1 : 0) | (bSet.has(l.subjectId) ? 2 : 0);
     const occs = [];
+    const { isA, isB } = relationSideMatchers(school, rel);
+    const hasB = (rel.subject2ids || []).length || (rel.class2ids || []).length || (rel.teacher2ids || []).length
+      || (rel.classroom2ids || []).length || Object.keys(rel.optionsB || {}).length;
     for (const l of matched) {
-      for (const o of (occurrencesByLesson.get(l.id) || [])) occs.push({ ...o, flag: flagOf(l) });
+      for (const o of (occurrencesByLesson.get(l.id) || [])) {
+        let flag = flagOf(l);
+        if (o.firstCard.span || l.cardPatterns?.length) {
+          const occurrence = { ...l, periodsPerCard: o.span };
+          const a = isA(occurrence);
+          const b = hasB ? isB(occurrence) : bSet.size ? bSet.has(l.subjectId) : ADV_PAIR_TYPS.has(typ) && a;
+          flag = (a ? 1 : 0) | (b ? 2 : 0);
+        }
+        if (flag) occs.push({ ...o, flag });
+      }
     }
     if (!occs.length) continue;
 
