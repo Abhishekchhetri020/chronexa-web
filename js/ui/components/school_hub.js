@@ -547,7 +547,7 @@ import "../entities/holidays.js";
 
     wrap.appendChild(section("Building-aware solving",
       row("Buildings affect solver",
-        toggle(!!s.buildingsAffectSolver, v => { setSetting("Save building solver setting", "buildingsAffectSolver", v); commit(); }),
+        toggle(s.buildingsAffectSolver !== false, v => { setSetting("Save building solver setting", "buildingsAffectSolver", v); commit(); }),
         "When ON, transfer-time + class-in-one-building rules apply"),
     ));
 

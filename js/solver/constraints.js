@@ -60,6 +60,8 @@ export const FAIL = Object.freeze({
   POSITION_BANNED: 35,
   DAY_PATTERN_BANNED: 36,
   SUBJECT_UNAVAILABLE: 37,
+  CLASS_BUILDING_CHANGE: 38,
+  ROOM_CAPACITY_EXCEEDED: 39,
 });
 
 /** Numeric ID → name string. */
@@ -102,6 +104,8 @@ export const FAIL_NAME = Object.freeze({
   35: "position_banned",
   36: "day_pattern_banned",
   37: "subject_unavailable",
+  38: "class_building_change",
+  39: "room_capacity_exceeded",
 });
 
 /** Catalog rows (UI uses these for the violations list). */
@@ -505,6 +509,288 @@ export function classGroupConflict(a, b) {
   return (a.mask & b.mask) !== 0;
 }
 
+// ─── Tier-1 shared helpers (buildings + room capacity) ─────────────────────
+// Used by checkPlacement below, relaxed_report.js, and imported by
+// csp_solver.js buildModel so scorer and verifier cannot drift apart.
+
+const _num = (v) => {
+  const n = parseInt(v, 10);
+  return Number.isFinite(n) ? n : undefined;
+};
+
+/** Student headcount for a lesson: explicit > groups > classes > 0. */
+export function lessonStudentCount(school, lesson) {
+  if (!lesson) return 0;
+  const direct = _num(lesson.studentCount) ?? _num(lesson.maxstudents) ?? _num(lesson.maxStudents);
+  if (direct != null) return direct;
+  const groupById = new Map((school.groups || []).map(g => [g.id, g]));
+  let sum = 0, any = false;
+  for (const gid of (lesson.groupIds || [])) {
+    const n = _num(groupById.get(gid)?.studentCount);
+    if (n != null) { sum += n; any = true; }
+  }
+  if (any && sum > 0) return sum;
+  const classById = new Map((school.classes || []).map(c => [c.id, c]));
+  sum = 0; any = false;
+  for (const cid of (lesson.classIds || [])) {
+    const n = _num(classById.get(cid)?.studentCount);
+    if (n != null) { sum += n; any = true; }
+  }
+  return any ? sum : 0;
+}
+
+/** Simultaneous lessons allowed in a room (default 1; shared rooms 99). */
+export function roomMaxConcurrentLessons(room) {
+  if (!room) return 1;
+  const explicit = _num(room.maxConcurrentLessons) ?? _num(room.constraints?.maxCardsPos);
+  if (explicit != null) return Math.max(1, explicit);
+  return room.isShared ? 99 : 1;
+}
+
+/** Student cap for concurrent lessons in a room (0 = unlimited). */
+export function roomMaxStudents(room) {
+  if (!room) return 0;
+  return _num(room.capacity) ?? _num(room.constraints?.maxStudentsPos) ?? 0;
+}
+
+export function buildingsAffectSolver(school) {
+  return !(school.settings && school.settings.buildingsAffectSolver === false);
+}
+
+export function distinctBuildingIds(school) {
+  const set = new Set();
+  for (const r of (school.classrooms || [])) {
+    const b = r.buildingId || r.buildingid;
+    if (b) set.add(b);
+  }
+  return set;
+}
+
+/** Required free periods when a teacher changes buildings (0 = none). */
+export function transferRequiredPeriods(school) {
+  if (!buildingsAffectSolver(school)) return 0;
+  const s = school.settings || {};
+  return Math.max(parseInt(s.minGapsBetweenBuildingChanges, 10) || 0,
+    parseInt(s.transferTimePeriods, 10) || 0);
+}
+
+function _toMin(t) {
+  if (typeof t === "number") return t;
+  const m = String(t || "").match(/^(\d{1,2}):(\d{2})$/);
+  return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : null;
+}
+
+/**
+ * Grid positions (0-based slots in bell order) whose break is sufficient
+ * for a building transfer. Sources: bell period entries marked
+ * sufficientForBuildingTransfer, and school.breaks[] entries mapped by
+ * their "a/b" index or start/end times onto the bell grid.
+ */
+export function transferBreakPositions(school, bellPeriods) {
+  const periods = (bellPeriods || (school.bell && school.bell.periods) || [])
+    .slice().sort((a, b) => (a.index || 0) - (b.index || 0));
+  const posByIndex = new Map(periods.map((p, i) => [p.index, i]));
+  const set = new Set();
+  for (const p of periods) {
+    if (p.isTeaching === false && p.sufficientForBuildingTransfer) set.add(posByIndex.get(p.index));
+  }
+  for (const b of (school.breaks || [])) {
+    if (!b.sufficientForBuildingTransfer) continue;
+    let g = null;
+    const m = String(b.index || "").match(/(\d+)\s*\/\s*(\d+)/);
+    if (m) {
+      const after = posByIndex.get(parseInt(m[2], 10));
+      if (after != null) g = after;
+    }
+    if (g == null) {
+      const n = parseInt(b.index, 10);
+      if (Number.isFinite(n) && posByIndex.has(n + 1)) g = posByIndex.get(n + 1);
+    }
+    if (g == null) {
+      const bs = _toMin(b.starttime), be = _toMin(b.endtime);
+      if (bs != null) {
+        for (let i = 1; i < periods.length; i++) {
+          const prevEnd = periods[i - 1].endMin ?? _toMin(periods[i - 1].endtime);
+          const curStart = periods[i].startMin ?? _toMin(periods[i].starttime);
+          if (prevEnd != null && curStart != null && bs >= prevEnd && (be == null || be <= curStart)) { g = i; break; }
+        }
+      }
+    }
+    if (g != null) set.add(g);
+  }
+  return set;
+}
+
+/** Prefix counts: prefix[x] = number of transfer breaks at grid positions < x. */
+export function transferBreakPrefixFor(school, ppd) {
+  const set = transferBreakPositions(school);
+  const prefix = new Uint8Array(ppd + 1);
+  for (let p = 0; p <= ppd; p++) {
+    let n = 0;
+    for (const g of set) if (g < p) n++;
+    prefix[p] = n;
+  }
+  return prefix;
+}
+
+/** Transfer breaks strictly between grid positions prevPos and curPos (prev/cur occupied). */
+export function transferBreaksBetween(prefix, prevPos, curPos) {
+  if (!prefix) return 0;
+  return prefix[curPos + 1] - prefix[prevPos + 1];
+}
+
+/** Prefix counts of teaching slots: prefix[x] = teaching slots at positions < x. */
+export function teachingPrefixFor(periods) {
+  const sorted = (periods || []).slice().sort((a, b) => (a.index || 0) - (b.index || 0));
+  const prefix = new Uint8Array(sorted.length + 1);
+  for (let i = 0; i < sorted.length; i++) {
+    prefix[i + 1] = prefix[i] + (sorted[i].isTeaching === false ? 0 : 1);
+  }
+  return prefix;
+}
+
+function _roomBuildingId(school, roomId) {
+  const rm = (school.classrooms || []).find(r => r.id === roomId);
+  return rm ? (rm.buildingId || rm.buildingid || null) : null;
+}
+function _buildingName(school, bid) {
+  return (school.buildings || []).find(b => b.id === bid)?.name || bid;
+}
+
+/** Classes using >1 building on one day while the rule is on. */
+export function classBuildingViolations(school) {
+  const out = [];
+  if (!school || !buildingsAffectSolver(school)) return out;
+  if (!(school.settings && school.settings.classInOneBuildingPerDay)) return out;
+  const lessonById = new Map((school.lessons || []).map(l => [l.id, l]));
+  const perClassDay = new Map();
+  for (const c of (school.cards || [])) {
+    const lesson = lessonById.get(c.lessonId);
+    if (!lesson) continue;
+    const bid = _roomBuildingId(school, c.classroomId);
+    if (!bid) continue;
+    for (const cid of (lesson.classIds || [])) {
+      const key = `${cid}|${c.day}`;
+      if (!perClassDay.has(key)) perClassDay.set(key, { buildings: new Set(), lessons: new Set() });
+      const rec = perClassDay.get(key);
+      rec.buildings.add(bid);
+      rec.lessons.add(lesson.id);
+    }
+  }
+  for (const [key, rec] of perClassDay) {
+    if (rec.buildings.size <= 1) continue;
+    const [cid, d] = key.split("|");
+    const cls = (school.classes || []).find(x => x.id === cid);
+    out.push({
+      kind: "building", rule: "Class in one building per day", entity: "class",
+      id: cid, name: cls?.name || cid, classId: cid, day: Number(d),
+      buildings: [...rec.buildings], lessonIds: [...rec.lessons], importance: "strict",
+    });
+  }
+  return out;
+}
+
+/** Teacher building transfers with insufficient effective gap. */
+export function buildingTransferViolations(school) {
+  const out = [];
+  const req = transferRequiredPeriods(school);
+  if (!req) return out;
+  const periods = ((school.bell && school.bell.periods) || []).slice().sort((a, b) => (a.index || 0) - (b.index || 0));
+  const posOf = new Map(periods.map((p, i) => [p.index, i]));
+  const ppd = Math.max(periods.length, ...periods.map(p => p.index || 0), 0);
+  const prefix = transferBreakPrefixFor(school, Math.max(ppd, 32));
+  const teachPrefix = teachingPrefixFor(periods);
+  const lessonById = new Map((school.lessons || []).map(l => [l.id, l]));
+  const perTeacherDay = new Map();
+  for (const c of (school.cards || [])) {
+    const lesson = lessonById.get(c.lessonId);
+    if (!lesson) continue;
+    const bid = _roomBuildingId(school, c.classroomId);
+    if (!bid) continue;
+    const startPos = posOf.get(c.period);
+    if (startPos == null) continue;
+    const span = Math.max(1, lesson.lessonLength || (lesson.periodsPerCard | 0) || 1);
+    for (const tid of (lesson.teacherIds || [])) {
+      const key = `${tid}|${c.day}`;
+      if (!perTeacherDay.has(key)) perTeacherDay.set(key, []);
+      perTeacherDay.get(key).push({ pos: startPos, endPos: startPos + span - 1, building: bid, lessonId: lesson.id });
+    }
+  }
+  for (const [key, occs] of perTeacherDay) {
+    occs.sort((a, b) => a.pos - b.pos);
+    const [tid, d] = key.split("|");
+    const tName = (school.teachers || []).find(t => t.id === tid)?.name || tid;
+    for (let i = 1; i < occs.length; i++) {
+      const prev = occs[i - 1], cur = occs[i];
+      if (cur.building === prev.building) continue;
+      const free = teachPrefix[cur.pos] - teachPrefix[prev.endPos + 1];
+      const breaks = transferBreaksBetween(prefix, prev.endPos, cur.pos);
+      const effective = free + breaks;
+      if (effective < req) {
+        out.push({
+          kind: "building", rule: "Building transfer", entity: "teacher", id: tid, name: tName,
+          limit: req, actual: effective, where: Number(d), importance: "normal",
+          fromBuilding: prev.building, toBuilding: cur.building, lessonIds: [prev.lessonId, cur.lessonId],
+        });
+      }
+    }
+  }
+  return out;
+}
+
+/** Rooms over their concurrent-lesson or student capacity at some slot. */
+export function roomCapacityViolations(school) {
+  const out = [];
+  const lessonById = new Map((school.lessons || []).map(l => [l.id, l]));
+  const periods = ((school.bell && school.bell.periods) || []).slice().sort((a, b) => (a.index || 0) - (b.index || 0));
+  const posOf = new Map(periods.map((p, i) => [p.index, i]));
+  const perSlot = new Map();
+  for (const c of (school.cards || [])) {
+    const lesson = lessonById.get(c.lessonId);
+    if (!lesson || !c.classroomId) continue;
+    const startPos = posOf.get(c.period);
+    if (startPos == null) continue;
+    const span = Math.max(1, lesson.lessonLength || (lesson.periodsPerCard | 0) || 1);
+    // Per-period rows (imported doubles) already occupy each slot once;
+    // a lone row of a multi-period lesson spans all its slots.
+    const sameDayRows = (school.cards || []).filter(x => x.lessonId === c.lessonId && x.day === c.day).length;
+    const positions = (span > 1 && sameDayRows === 1)
+      ? Array.from({ length: span }, (_, k) => startPos + k)
+      : [startPos];
+    for (const p of positions) {
+      const key = `${c.classroomId}|${c.day}|${p}`;
+      if (!perSlot.has(key)) perSlot.set(key, { count: 0, students: 0, lessons: new Set() });
+      const rec = perSlot.get(key);
+      rec.count++;
+      rec.students += lessonStudentCount(school, lesson);
+      rec.lessons.add(lesson.id);
+    }
+  }
+  const roomById = new Map((school.classrooms || []).map(r => [r.id, r]));
+  for (const [key, rec] of perSlot) {
+    const [roomId, d, p] = key.split("|");
+    const room = roomById.get(roomId);
+    if (!room) continue;
+    const maxConc = roomMaxConcurrentLessons(room);
+    const cap = roomMaxStudents(room);
+    if (rec.count > maxConc) {
+      out.push({
+        kind: "room", rule: "Max concurrent lessons", entity: "room", id: roomId,
+        name: room.name || roomId, limit: maxConc, actual: rec.count,
+        where: Number(d), period: Number(p), importance: "normal", lessonIds: [...rec.lessons],
+      });
+    }
+    if (cap > 0 && rec.students > cap) {
+      out.push({
+        kind: "room", rule: "Room capacity", entity: "room", id: roomId,
+        name: room.name || roomId, limit: cap, actual: rec.students,
+        where: Number(d), period: Number(p), importance: "normal", lessonIds: [...rec.lessons],
+      });
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // checkPlacement — per-cell hard/soft violation checker for the editor.
 //
@@ -672,18 +958,30 @@ const overlapping = (school.cards || []).filter(c => {
     if (flagged) continue;
   }
 
-  // 5. Room conflict + required-room-type (hard).
+  // 5. Room conflict + required-room-type (hard). Shared/capacity rooms
+  // (maxConcurrentLessons > 1) allow concurrent lessons up to the count
+  // cap and the summed-students cap instead of a blanket 1-per-slot lock.
   if (rid) {
-    for (const c of overlapping) {
-      const otherRid = c.classroomId || (idx.lessonById[c.lessonId] || {}).preferredRoomId;
-      if (otherRid === rid) {
-        const other = idx.lessonById[c.lessonId];
-        const otherSubj = other ? idx.subjectById[other.subjectId] : null;
-        const otherSubjName = otherSubj ? (otherSubj.name || otherSubj.abbr) : (other ? other.subjectId : "another lesson");
-        result.hard.push(
-          `Room ${room ? room.name : rid} is full — already hosts ${otherSubjName} (max 1 lesson per slot)`
-        );
-        break;
+    const roomRow = room || (idx.classroomById ? idx.classroomById[rid] : null);
+    const maxConc = roomMaxConcurrentLessons(roomRow);
+    const concurrent = overlapping.filter(c =>
+      (c.classroomId || (idx.lessonById[c.lessonId] || {}).preferredRoomId
+        || ((idx.lessonById[c.lessonId] || {}).requiredRoomIds || [])[0]) === rid);
+    if (concurrent.length >= maxConc) {
+      const other = idx.lessonById[concurrent[0].lessonId];
+      const otherSubj = other ? idx.subjectById[other.subjectId] : null;
+      const otherSubjName = otherSubj ? (otherSubj.name || otherSubj.abbr) : (other ? other.subjectId : "another lesson");
+      result.hard.push(
+        `Room ${room ? room.name : rid} is full — already hosts ${otherSubjName} (max ${maxConc} lesson${maxConc === 1 ? "" : "s"} per slot)`
+      );
+    } else {
+      const cap = roomMaxStudents(roomRow);
+      if (cap > 0) {
+        const students = concurrent.reduce((s, c) => s + lessonStudentCount(school, idx.lessonById[c.lessonId]), 0)
+          + lessonStudentCount(school, lesson);
+        if (students > cap) {
+          result.hard.push(`Room ${room ? room.name : rid} over capacity (${students}/${cap} students)`);
+        }
       }
     }
     if (lesson.requiredRoomType && room && room.roomType && room.roomType !== lesson.requiredRoomType) {
@@ -693,6 +991,31 @@ const overlapping = (school.cards || []).filter(c => {
     }
   } else if (lesson.requiredRoomType) {
     result.hard.push(`${subjName} needs a "${lesson.requiredRoomType}" room (none assigned)`);
+  }
+
+  // 5b. Class in one building per day (hard, when the rule is on): the
+  // candidate room's building must match every other building this class
+  // already uses today.
+  if (rid && buildingsAffectSolver(school) && school.settings && school.settings.classInOneBuildingPerDay) {
+    const candBuilding = (room && (room.buildingId || room.buildingid)) || null;
+    if (candBuilding) {
+      for (const c of (school.cards || [])) {
+        if (c.day !== day || c.lessonId === lessonId) continue;
+        const other = idx.lessonById[c.lessonId];
+        if (!other || !(other.classIds || []).some(x => myClasses.has(x))) continue;
+        const otherRid = c.classroomId || other.preferredRoomId || (other.requiredRoomIds || [])[0];
+        const otherRoom = otherRid && idx.classroomById ? idx.classroomById[otherRid] : null;
+        const otherBuilding = otherRoom ? (otherRoom.buildingId || otherRoom.buildingid || null) : null;
+        if (otherBuilding && otherBuilding !== candBuilding) {
+          const clsId = (other.classIds || []).find(x => myClasses.has(x));
+          const cls = idx.classById[clsId];
+          result.hard.push(
+            `Class ${cls ? cls.name : clsId} already uses ${_buildingName(school, otherBuilding)} on ${dayLabel(day)} (class must stay in one building all day)`
+          );
+          break;
+        }
+      }
+    }
   }
 
   // 6. Class-teacher last-period soft preference (CKritTriedny).

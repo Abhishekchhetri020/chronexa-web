@@ -6,6 +6,9 @@
 // school.cards as they are.
 
 import { check as checkRelation, TYPS } from "./relation_enforcer.js";
+import {
+  classBuildingViolations, buildingTransferViolations, roomCapacityViolations,
+} from "./constraints.js";
 
 export const IMPORTANCE_ORDER = ["strict", "high", "normal", "low"];
 
@@ -143,7 +146,8 @@ export function relaxedReport(school) {
     return known.has(c.lessonId) || !known.has(base) ? c : { ...c, lessonId: base };
   });
   school = { ...school, cards };
-  const items = [...relationViolations(school), ...limitViolations(school), ...subjectParallelViolations(school)];
+  const items = [...relationViolations(school), ...limitViolations(school), ...subjectParallelViolations(school),
+    ...classBuildingViolations(school), ...buildingTransferViolations(school), ...roomCapacityViolations(school)];
   const byImportance = Object.fromEntries(IMPORTANCE_ORDER.map((k) => [k, items.filter((i) => i.importance === k)]));
   return { total: items.length, items, byImportance };
 }

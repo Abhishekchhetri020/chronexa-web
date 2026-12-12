@@ -175,7 +175,11 @@ describe("constraint registry — helpers", () => {
     const dead = deadKeysByEntity();
     expect(dead.teacher).toContain("supervisionMinMinutes");
     expect(dead.class).toContain("maxneedspreparation");
-    expect(dead.classroom).toContain("maxCardsPos");
+    // maxCardsPos/maxStudentsPos are enforced by the JS CSP now (Tier-1
+    // shared-room capacity), so they are no longer dead keys.
+    expect(dead.classroom || []).not.toContain("maxCardsPos");
+    expect(isEnforced("classroom", "maxCardsPos")).toBe(true);
+    expect(isEnforced("classroom", "maxStudentsPos")).toBe(true);
   });
 
   it("enforcementHelp is silent for live keys and explains dead ones", () => {
@@ -191,7 +195,8 @@ describe("constraint registry — helpers", () => {
       classes: [{ id: "c1", name: "C1", constraints: { maxneedspreparation: 3, lunch_periodfrom: 4 } }],
       classrooms: [{ id: "r1", name: "R1", constraints: { maxCardsPos: 2 } }],
     });
-    expect(hit.map((h) => h.key).sort()).toEqual(["maxCardsPos", "maxneedspreparation", "supervisionMinCount"]);
+    // maxCardsPos is enforced now, so the dead-key audit no longer reports it.
+    expect(hit.map((h) => h.key).sort()).toEqual(["maxneedspreparation", "supervisionMinCount"]);
     expect(auditSchool({ teachers: [{ id: "t1", constraints: { teachers_maxgapsday: 1 } }] })).toEqual([]);
   });
 });

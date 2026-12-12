@@ -171,6 +171,8 @@ _global.parseTimetableXml = (function () {
         index: attr(b, "break") || undefined,
         starttime: attr(b, "starttime"),
         endtime:   attr(b, "endtime"),
+        sufficientForBuildingTransfer:
+          attr(b, "sufficientfortransfer") === "1" || attr(b, "transferbetweenbuildings") === "1" || undefined,
       });
     });
 
@@ -233,6 +235,19 @@ _global.parseTimetableXml = (function () {
       teacherById[obj.id] = obj;
     });
 
+    // --- Buildings ------------------------------------------------------------
+    const buildings = [];
+    xml.querySelectorAll("buildings > building").forEach(b => {
+      const id = attr(b, "id");
+      if (!id) return;
+      buildings.push({
+        id,
+        name: pickName(b),
+        short: attr(b, "short") || undefined,
+        color: attr(b, "color") || undefined,
+      });
+    });
+
     // --- Classrooms -----------------------------------------------------------
     const classrooms = [];
     const classroomById = Object.create(null);
@@ -248,6 +263,8 @@ _global.parseTimetableXml = (function () {
       };
       if (!obj.id) return;
       readAvailability(r, obj);
+      const maxCards = parseInt(obj.constraints?.maxCardsPos, 10);
+      if (Number.isFinite(maxCards) && maxCards > 0) obj.maxConcurrentLessons = maxCards;
       classrooms.push(obj);
       classroomById[obj.id] = obj;
     });
@@ -275,6 +292,7 @@ _global.parseTimetableXml = (function () {
         _classroomIds: (attr(c, "classroomids") || "").split(",").filter(Boolean),
         _teacherId: attr(c, "teacherid") || undefined,
         _grade: attr(c, "grade") || undefined,
+        studentCount: (() => { const n = parseInt(attr(c, "studentcount"), 10); return Number.isFinite(n) ? n : undefined; })(),
       };
       if (!obj.id) return;
       readAvailability(c, obj);
@@ -347,6 +365,7 @@ _global.parseTimetableXml = (function () {
         termsDefId: attr(l, "termsdefid") || undefined,
         seminarGroup: attr(l, "seminargroup") || undefined,
         _capacityRaw: attr(l, "capacity") || undefined,
+        studentCount: (() => { const n = parseInt(attr(l, "studentcount") || attr(l, "maxstudents"), 10); return Number.isFinite(n) ? n : undefined; })(),
       };
       if (!obj.id) return;
       lessons.push(obj);
@@ -403,6 +422,26 @@ _global.parseTimetableXml = (function () {
       node.localName === "relations" && node.getAttribute("parallel-reviewed") === "1");
     const parallelSubgroups = savedParallel ? { created: 0, nearMisses: [] }
       : inferParallelSubgroups(lessons, groups, cards, relations);
+
+    // Chronexa namespaced building settings (written by
+    // write_timetable_xml.js updateSettings): only keys actually present
+    // in the file appear, so absence keeps solver defaults.
+    const settings = {};
+    {
+      // localName scan (not a selector): escaped-colon selectors miss
+      // namespaced elements under jsdom, which the test env uses.
+      const cx = Array.from(xml.documentElement.children).find(el => el.localName === "settings");
+      if (cx) {
+        const asBool = (v) => v === "1" || v === "true" ? true : v === "0" || v === "false" ? false : undefined;
+        const ba = asBool(cx.getAttribute("buildingsaffectsolver"));
+        if (ba !== undefined) settings.buildingsAffectSolver = ba;
+        const co = asBool(cx.getAttribute("classinonebuildingperday"));
+        if (co !== undefined) settings.classInOneBuildingPerDay = co;
+        const tt = parseInt(cx.getAttribute("transfertimeperiods"), 10);
+        if (Number.isFinite(tt)) settings.transferTimePeriods = tt;
+      }
+    }
+    const hasSettings = Object.keys(settings).length > 0;
 
     // --- Viewer indexes (denormalised for grid rendering) --------------------
     const cardsByClass   = Object.create(null);
@@ -461,6 +500,7 @@ _global.parseTimetableXml = (function () {
       termsDefId: l.termsDefId,
       seminarGroup: l.seminarGroup,
       _capacityRaw: l._capacityRaw,
+      studentCount: l.studentCount,
     }));
     const cleanClasses = classes.map(c => ({
       id: c.id, name: c.name, short: c.short, sections: c.sections,
@@ -474,6 +514,7 @@ _global.parseTimetableXml = (function () {
       // this map silently dropped every field it did not name.
       constraints: c.constraints,
       timeOff: c.timeOff,
+      studentCount: c.studentCount,
     }));
 
     return {
@@ -488,6 +529,7 @@ _global.parseTimetableXml = (function () {
       daysPerWeek,
       bell: { periods },
       breaks,
+      buildings,
       teachers,
       classes: cleanClasses,
       classrooms,
@@ -496,6 +538,7 @@ _global.parseTimetableXml = (function () {
       groups,
       cards,
       relations,
+      ...(hasSettings ? { settings } : {}),
       daysDefs,
       weeksDefs,
       termsDefs,

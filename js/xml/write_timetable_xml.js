@@ -13,6 +13,7 @@ const tables = [
   })],
   ["breaks", "break", (s) => s.breaks, (b, index) => ({
     break: b.index ?? index + 1, name: b.name, short: b.printtext ?? b.name, starttime: b.starttime, endtime: b.endtime,
+    sufficientfortransfer: b.sufficientForBuildingTransfer ? "1" : undefined,
   })],
   ...["days", "weeks", "terms"].map((unit) => [
     unit + "defs", unit + "def", (s) => definitions(s, unit), (d) => ({
@@ -27,13 +28,16 @@ const tables = [
     email: t.email, mobile: t.mobile, partner_id: "", firstname: t.firstName ?? t.firstname,
     lastname: t.lastName ?? t.lastname,
   })],
+  ["buildings", "building", (s) => s.buildings, (b) => ({
+    id: b.id, name: b.name, short: b.short ?? b.name, color: b.color, partner_id: "",
+  })],
   ["classrooms", "classroom", (s) => s.classrooms, (r) => ({
     id: r.id, name: r.name, short: r.short ?? r.name, capacity: r.capacity ?? "*",
     buildingid: r.buildingId, partner_id: "",
   })],
   ["classes", "class", (s) => s.classes, (c) => ({
     id: c.id, name: c.name, short: c.short ?? c.name, classroomids: ids(c.classroomIds ?? c._classroomIds),
-    teacherid: c.teacherId ?? c._teacherId, grade: c._grade, partner_id: "",
+    teacherid: c.teacherId ?? c._teacherId, grade: c._grade, studentcount: c.studentCount ?? undefined, partner_id: "",
   })],
   ["groups", "group", (s) => s.groups, (g) => ({
     id: g.id, classid: g.classId ?? g.classid, name: g.name, entireclass: g.entireClass || g.entireclass ? "1" : "0",
@@ -47,7 +51,7 @@ const tables = [
     daysdefid: l.daysDefId ?? defaultDefinition(school, "days", /any/i),
     weeksdefid: l.weeksDefId ?? defaultDefinition(school, "weeks", /all/i),
     termsdefid: l.termsDefId ?? defaultDefinition(school, "terms", /year|yr/i),
-    seminargroup: l.seminarGroup, capacity: l.maxstudents ?? l._capacityRaw ?? "*", partner_id: "",
+    seminargroup: l.seminarGroup, capacity: l.maxstudents ?? l._capacityRaw ?? "*", studentcount: l.studentCount ?? undefined, partner_id: "",
   })],
 ];
 
@@ -171,6 +175,11 @@ function updateTimeOff(row, entity, before, school) {
 }
 
 function updateConstraints(row, entity, before) {
+  // Keep the aSc constraints spelling in sync with the top-level
+  // classroom concurrency cap so it round-trips through <constraints>.
+  if (entity.maxConcurrentLessons != null) {
+    entity.constraints = { ...(entity.constraints || {}), maxCardsPos: String(entity.maxConcurrentLessons) };
+  }
   const current = entity.constraints ?? {};
   const previous = before?.constraints ?? {};
   const keys = [...new Set([...Object.keys(current), ...Object.keys(previous)])];
@@ -373,6 +382,26 @@ function updateRelations(root, school, original) {
   root.appendChild(block);
 }
 
+function updateSettings(root, school, original) {
+  const pick = (s) => {
+    const v = (s && s.settings) || {};
+    const out = {};
+    if (v.buildingsAffectSolver !== undefined) out.buildingsaffectsolver = v.buildingsAffectSolver ? "1" : "0";
+    if (v.classInOneBuildingPerDay !== undefined) out.classinonebuildingperday = v.classInOneBuildingPerDay ? "1" : "0";
+    if (v.transferTimePeriods !== undefined) out.transfertimeperiods = String(v.transferTimePeriods);
+    return out;
+  };
+  const current = pick(school);
+  if (!Object.keys(current).length) return;
+  if (JSON.stringify(current) === JSON.stringify(pick(original))) return;
+  for (const element of Array.from(root.children)) {
+    if (element.localName === "settings" && [null, CX_NAMESPACE].includes(element.namespaceURI)) element.remove();
+  }
+  const block = root.ownerDocument.createElementNS(CX_NAMESPACE, "cx:settings");
+  for (const [k, val] of Object.entries(current)) block.setAttribute(k, val);
+  root.appendChild(block);
+}
+
 function updateSchoolName(root, schoolName) {
   const table = rowTable(root, "globals");
   const row = children(table, "global")[0] ?? root.ownerDocument.createElement("global");
@@ -397,6 +426,7 @@ export function writeTimetableXml(school, sourceText) {
   if (school.schoolName && school.schoolName !== original?.schoolName) updateSchoolName(root, school.schoolName);
   for (const spec of tables) updateTable(root, spec, data, original);
   updateCards(root, data, original);
+  updateSettings(root, data, original);
   updateRelations(root, data, original);
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
     new window.XMLSerializer().serializeToString(root) + "\n";

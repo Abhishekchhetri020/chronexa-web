@@ -19,7 +19,11 @@
 //
 // All hot loops use `(x | 0)` / typed arrays to stay in V8's fast path.
 
-import { DEFAULT_SOFT_WEIGHTS, FAIL, FAIL_NAME, Weight } from "./constraints.js";
+import {
+  DEFAULT_SOFT_WEIGHTS, FAIL, FAIL_NAME, Weight,
+  lessonStudentCount, roomMaxConcurrentLessons, roomMaxStudents as roomMaxStudentsCap,
+  buildingsAffectSolver, transferRequiredPeriods, transferBreakPrefixFor,
+} from "./constraints.js";
 
 // aSc advanced conditions (a_*) that Chronexa now enforces, scored because they
 // describe the SHAPE of a day/week rather than a single placement:
@@ -480,9 +484,12 @@ function buildModel(school, { relationTest = false } = {}) {
   const lessonClassFlat = [];
   const lessonClassGroupMask = []; // parallel to lessonClassFlat
   const lessonTeacherFlat = [];
+  const lessonStudents = new Int32Array(lessonCount);
+  const _srcLessonById = new Map((school.lessons || []).map(x => [x.id, x]));
 
   for (let i = 0; i < lessonCount; i++) {
     const l = expanded[i];
+    lessonStudents[i] = lessonStudentCount(school, _srcLessonById.get(l.srcId) || l);
     lessonAllowedDays[i] = l.allowedDays || 0;
     lessonWeekMask[i] = l.weekMask || 1;
     lessonTermMask[i] = l.termMask || 1;
@@ -676,20 +683,36 @@ function buildModel(school, { relationTest = false } = {}) {
   const buildingIdxById = Object.create(null);
   for (let b = 0; b < buildings.length; b++) buildingIdxById[buildings[b].id] = b;
   const classroomBuilding = new Int8Array(roomIds.length).fill(-1);
+  let buildingCount = buildings.length;
   for (let r = 0; r < roomIds.length; r++) {
     const rm = school.classrooms[r];
     const bid = rm && (rm.buildingId || rm.buildingid);
-    if (bid && buildingIdxById[bid] != null) classroomBuilding[r] = buildingIdxById[bid];
+    if (!bid) continue;
+    // Synthesize an index for buildingIds with no buildings[] row (e.g.
+    // incomplete XML) so building rules still see distinct buildings.
+    if (buildingIdxById[bid] == null) buildingIdxById[bid] = buildingCount++;
+    if (buildingIdxById[bid] < 127) classroomBuilding[r] = buildingIdxById[bid];
   }
-  const buildingCount = buildings.length;
+  const _bldgSettings = school.settings || {};
+  const classOneBuildingPerDay = buildingsAffectSolver(school)
+    && buildingCount >= 2 && buildingCount <= 30
+    && _bldgSettings.classInOneBuildingPerDay === true;
   const sset = (school.settings && typeof school.settings.maxBuildingChangesPerDay === "number")
     ? school.settings.maxBuildingChangesPerDay : -1;
   const maxBuildingChangesPerDay = sset | 0;
   // FET-port — "Min gaps between building changes": when a teacher
   // changes buildings mid-day, require at least N free periods between
   // them to walk over. Soft scorer below penalises adjacent changes.
-  const minGapsBetweenBuildingChanges =
-    ((school.settings && school.settings.minGapsBetweenBuildingChanges) | 0) || 0;
+  // transferTimePeriods (School Hub "Building transfer periods") is the
+  // same requirement under its aSc name; both settings feed one gate.
+  const minGapsBetweenBuildingChanges = transferRequiredPeriods(school);
+  const transferBreakPrefix = transferBreakPrefixFor(school, periodsPerDay);
+  const _bellByIndex = new Map(((school.bell && school.bell.periods) || []).map(p => [p.index, p]));
+  const teachingPrefix = new Uint8Array(periodsPerDay + 1);
+  for (let p = 0; p < periodsPerDay; p++) {
+    const bp = _bellByIndex.get(p + 1);
+    teachingPrefix[p + 1] = teachingPrefix[p] + (bp && bp.isTeaching === false ? 0 : 1);
+  }
   // FET-port — "Min resting hours for a teacher" (measured in periods).
   const minRestingPeriods =
     ((school.settings && school.settings.minRestingPeriods) | 0) || 0;
@@ -739,6 +762,18 @@ function buildModel(school, { relationTest = false } = {}) {
     subjectStartBan[i] = periodsToMask(sj.noStartPeriods ?? sj.constraints?.noStartPeriods);
     subjectEndBan[i]   = periodsToMask(sj.noEndPeriods ?? sj.constraints?.noEndPeriods);
   });
+  // Multi-lesson classroom capacity (aSc): per-room concurrent-lesson cap
+  // and summed-students cap. Defaults preserve the historical 1-per-slot
+  // lock (maxConcurrentLessons 1, students unlimited).
+  const roomMaxLessons = new Int16Array(roomIds.length);
+  const roomMaxStudents = new Int32Array(roomIds.length);
+  let hasSharedCapacityRooms = false;
+  for (let r = 0; r < roomIds.length; r++) {
+    const rm = school.classrooms && school.classrooms[r];
+    roomMaxLessons[r] = roomMaxConcurrentLessons(rm);
+    roomMaxStudents[r] = roomMaxStudentsCap(rm);
+    if (roomMaxLessons[r] > 1 || roomMaxStudents[r] > 0) hasSharedCapacityRooms = true;
+  }
   const teacherIntervalMaxDays = new Array(teacherIds.length);
   for (let t = 0; t < teacherIds.length; t++) {
     const tch = school.teachers[t];
@@ -1645,6 +1680,8 @@ function buildModel(school, { relationTest = false } = {}) {
     classKoncitNaraz,
     classManualnyBlok,
     classroomBuilding, buildingCount,
+    classOneBuildingPerDay, transferBreakPrefix, teachingPrefix,
+    roomMaxLessons, roomMaxStudents, lessonStudents, hasSharedCapacityRooms,
     maxBuildingChangesPerDay,
     minGapsBetweenBuildingChanges,
     minRestingPeriods,
@@ -1773,6 +1810,13 @@ function makeState(model) {
     // class is a conflict, which makes most real-world XML unsolvable.
     classGroupOcc: new Uint32Array(classCount * days * periodsPerDay),
     roomOcc: new Uint32Array(roomCount * days),
+    // Tier-1 buildings/rooms: per (class, day) building mask + refcounts
+    // (classInOneBuildingPerDay), and per (room, slot) concurrent-lesson
+    // counts + student sums (shared/capacity rooms).
+    classDayBldgMask: model.classOneBuildingPerDay ? new Uint32Array(classCount * days) : null,
+    classDayBldgCount: model.classOneBuildingPerDay ? new Int16Array(classCount * days * Math.max(1, model.buildingCount)) : null,
+    roomSlotCount: model.hasSharedCapacityRooms ? new Uint8Array(roomCount * totalSlots) : null,
+    roomSlotStudents: model.hasSharedCapacityRooms ? new Int32Array(roomCount * totalSlots) : null,
     teacherSliceOcc: model.multiSlice ? new Uint32Array(teacherCount * totalSlots) : null,
     roomSliceOcc: model.multiSlice ? new Uint32Array(roomCount * totalSlots) : null,
     classSliceGroupOcc: model.multiSlice ? new Uint32Array(model.sliceCount * classCount * totalSlots) : null,
@@ -2136,6 +2180,7 @@ function canPlace(model, state, lessonIdx, slot, roomIdx) {
     // The optional AssemblyScript accelerator predates n_9 and class-specific
     // edge masks. Keep these lessons on the complete JS constraint path.
     if (model.multiSlice || model.lessonMustFirstLast[lessonIdx] || model.lessonOrderedBefore[lessonIdx] || model.lessonOrderedAfter[lessonIdx]
+        || model.classOneBuildingPerDay || model.hasSharedCapacityRooms
         || (model.subjectMaxParallel && model.subjectMaxParallel[model.lessonSubject[lessonIdx]] > 0)
         || (model.subjectStartBan && (model.subjectStartBan[model.lessonSubject[lessonIdx]] || model.subjectEndBan[model.lessonSubject[lessonIdx]]))) {
       return _canPlaceJS(model, state, lessonIdx, slot, roomIdx);
@@ -2229,6 +2274,13 @@ function _canPlaceJS(model, state, lessonIdx, slot, roomIdx) {
   for (let k = 0; k < classCount; k++) {
     const c = model.lessonClassFlat[classStart + k];
     const cd = c * model.days + d;
+    if (model.classOneBuildingPerDay && roomIdx >= 0) {
+      const b = model.classroomBuilding[roomIdx];
+      if (b >= 0) {
+        const curMask = state.classDayBldgMask[cd];
+        if (curMask !== 0 && !(curMask & (1 << b))) return FAIL.CLASS_BUILDING_CHANGE;
+      }
+    }
     // Per-class bell schedule (Top-30 #3). Reject placements at periods
     // outside this class's bell — e.g. a primary class whose bell only
     // defines 6 periods can't take a card at period 8. Mask is built in
@@ -2302,7 +2354,18 @@ function _canPlaceJS(model, state, lessonIdx, slot, roomIdx) {
   }
 
   if (roomIdx >= 0) {
-    if (model.multiSlice) {
+    const maxConc = model.roomMaxLessons ? model.roomMaxLessons[roomIdx] : 1;
+    const capStudents = model.roomMaxStudents ? model.roomMaxStudents[roomIdx] : 0;
+    if (capStudents > 0 && model.lessonStudents && model.lessonStudents[lessonIdx] > capStudents) {
+      return FAIL.ROOM_CAPACITY_EXCEEDED;
+    }
+    if (maxConc > 1 && state.roomSlotCount) {
+      const rIdx = roomIdx * model.totalSlots + slot;
+      if (state.roomSlotCount[rIdx] >= maxConc) return FAIL.ROOM_CONFLICT;
+      if (capStudents > 0 && state.roomSlotStudents[rIdx] + model.lessonStudents[lessonIdx] > capStudents) {
+        return FAIL.ROOM_CAPACITY_EXCEEDED;
+      }
+    } else if (model.multiSlice) {
       if ((state.roomSliceOcc[roomIdx * model.totalSlots + slot] & sliceMask) !== 0) return FAIL.ROOM_CONFLICT;
     } else {
       const rd = roomIdx * model.days + d;
@@ -2528,6 +2591,13 @@ function canPlaceSecond(model, state, lessonIdx, slot, roomIdx) {
   for (let k = 0; k < classCount; k++) {
     const c = model.lessonClassFlat[classStart + k];
     const cd = c * model.days + d;
+    if (model.classOneBuildingPerDay && roomIdx >= 0) {
+      const b = model.classroomBuilding[roomIdx];
+      if (b >= 0) {
+        const curMask = state.classDayBldgMask[cd];
+        if (curMask !== 0 && !(curMask & (1 << b))) return FAIL.CLASS_BUILDING_CHANGE;
+      }
+    }
     if (model.classValidPeriodMask &&
         (model.classValidPeriodMask[c] & bit) === 0) {
       return FAIL.CLASS_BELL_PERIOD_INVALID;
@@ -2564,7 +2634,18 @@ function canPlaceSecond(model, state, lessonIdx, slot, roomIdx) {
     }
   }
   if (roomIdx >= 0) {
-    if (model.multiSlice) {
+    const maxConc = model.roomMaxLessons ? model.roomMaxLessons[roomIdx] : 1;
+    const capStudents = model.roomMaxStudents ? model.roomMaxStudents[roomIdx] : 0;
+    if (capStudents > 0 && model.lessonStudents && model.lessonStudents[lessonIdx] > capStudents) {
+      return FAIL.ROOM_CAPACITY_EXCEEDED;
+    }
+    if (maxConc > 1 && state.roomSlotCount) {
+      const rIdx = roomIdx * model.totalSlots + slot;
+      if (state.roomSlotCount[rIdx] >= maxConc) return FAIL.ROOM_CONFLICT;
+      if (capStudents > 0 && state.roomSlotStudents[rIdx] + model.lessonStudents[lessonIdx] > capStudents) {
+        return FAIL.ROOM_CAPACITY_EXCEEDED;
+      }
+    } else if (model.multiSlice) {
       if ((state.roomSliceOcc[roomIdx * model.totalSlots + slot] & sliceMask) !== 0) return FAIL.ROOM_CONFLICT;
     } else {
       const rd = roomIdx * model.days + d;
@@ -2795,6 +2876,14 @@ function applySingle(model, state, lessonIdx, slot, roomIdx) {
       }
     }
     state.classDayLoad[cd] += 1;
+    if (model.classOneBuildingPerDay && roomIdx >= 0) {
+      const b = model.classroomBuilding[roomIdx];
+      if (b >= 0) {
+        const bIdx = cd * model.buildingCount + b;
+        state.classDayBldgCount[bIdx]++;
+        state.classDayBldgMask[cd] = (state.classDayBldgMask[cd] | (1 << b)) >>> 0;
+      }
+    }
     const subjectKey = ((c * model.subjectCount) + subject) * model.days + d;
     const csKey = c * model.subjectCount + subject;
     state.classSubjectDayCount[subjectKey] += 1;
@@ -2811,11 +2900,19 @@ function applySingle(model, state, lessonIdx, slot, roomIdx) {
     }
   }
   if (roomIdx >= 0) {
-    if (model.multiSlice) {
-      state.roomSliceOcc[roomIdx * model.totalSlots + slot] = (state.roomSliceOcc[roomIdx * model.totalSlots + slot] | sliceMask) >>> 0;
-    }
     const rd = roomIdx * model.days + d;
-    state.roomOcc[rd] = (state.roomOcc[rd] | bit) >>> 0;
+    const maxConc = model.roomMaxLessons ? model.roomMaxLessons[roomIdx] : 1;
+    if (maxConc > 1 && state.roomSlotCount) {
+      const rIdx = roomIdx * model.totalSlots + slot;
+      state.roomSlotCount[rIdx]++;
+      state.roomSlotStudents[rIdx] += model.lessonStudents ? model.lessonStudents[lessonIdx] : 0;
+      if (state.roomSlotCount[rIdx] >= maxConc) state.roomOcc[rd] = (state.roomOcc[rd] | bit) >>> 0;
+    } else {
+      if (model.multiSlice) {
+        state.roomSliceOcc[roomIdx * model.totalSlots + slot] = (state.roomSliceOcc[roomIdx * model.totalSlots + slot] | sliceMask) >>> 0;
+      }
+      state.roomOcc[rd] = (state.roomOcc[rd] | bit) >>> 0;
+    }
     if (state.roomSlotOccupant) {
       state.roomSlotOccupant[roomIdx * model.totalSlots + slot] = lessonIdx;
     }
@@ -2921,6 +3018,16 @@ function removeSingle(model, state, lessonIdx, slot, roomIdx) {
       }
     }
     state.classDayLoad[cd] -= 1;
+    if (model.classOneBuildingPerDay && roomIdx >= 0) {
+      const b = model.classroomBuilding[roomIdx];
+      if (b >= 0) {
+        const bIdx = cd * model.buildingCount + b;
+        state.classDayBldgCount[bIdx] = Math.max(0, state.classDayBldgCount[bIdx] - 1);
+        if (state.classDayBldgCount[bIdx] === 0) {
+          state.classDayBldgMask[cd] = (state.classDayBldgMask[cd] & ~(1 << b)) >>> 0;
+        }
+      }
+    }
     const subjectKey = ((c * model.subjectCount) + subject) * model.days + d;
     const csKey = c * model.subjectCount + subject;
     state.classSubjectDayCount[subjectKey] -= 1;
@@ -2937,7 +3044,13 @@ function removeSingle(model, state, lessonIdx, slot, roomIdx) {
   }
   if (roomIdx >= 0) {
     const rd = roomIdx * model.days + d;
-    if (model.multiSlice) {
+    const maxConc = model.roomMaxLessons ? model.roomMaxLessons[roomIdx] : 1;
+    if (maxConc > 1 && state.roomSlotCount) {
+      const rIdx = roomIdx * model.totalSlots + slot;
+      state.roomSlotCount[rIdx] = Math.max(0, state.roomSlotCount[rIdx] - 1);
+      state.roomSlotStudents[rIdx] -= model.lessonStudents ? model.lessonStudents[lessonIdx] : 0;
+      if (state.roomSlotCount[rIdx] < maxConc) state.roomOcc[rd] = (state.roomOcc[rd] & ~bit) >>> 0;
+    } else if (model.multiSlice) {
       const rem = (state.roomSliceOcc[roomIdx * model.totalSlots + slot] & ~sliceMask) >>> 0;
       state.roomSliceOcc[roomIdx * model.totalSlots + slot] = rem;
       if (rem === 0) state.roomOcc[rd] = (state.roomOcc[rd] & ~bit) >>> 0;
@@ -3022,6 +3135,7 @@ function softScore(model, state) {
   s += classTeachingWindowPenalty(model, state) * (w[1] || 1);
   s += classBlockPreferencePenalty(model, state) * (w[1] || 1);
   s += teacherBuildingChangesPenalty(model, state) * (w[3] || 1);
+  s += classBuildingPenalty(model, state) * (w[3] || 1) * Weight.NEAR_HARD;
   s += lessonTagDailyCapPenalty(model, state) * (w[2] || 1);
   s += teacherMinRestingHoursPenalty(model, state) * (w[0] || 1);
   s += subjectTagRoomMismatchPenalty(model, state) * (w[3] || 1);
@@ -3379,6 +3493,21 @@ function teacherMinRestingHoursPenalty(model, state) {
 // painful if A and B are far). school.settings.maxBuildingChangesPerDay
 // caps the soft tolerance — changes beyond the cap are penalised heavier.
 // Reuses the teacher-room-stability soft weight (w[3]).
+/** Excess distinct buildings per (class, day) under the one-building rule.
+ *  canPlace rejects new violations outright; this scores states that
+ *  arrive via relaxation/manual drops so the search still steers away. */
+function classBuildingPenalty(model, state) {
+  if (!model.classOneBuildingPerDay || !state.classDayBldgMask) return 0;
+  let excess = 0;
+  const masks = state.classDayBldgMask;
+  for (let cd = 0; cd < masks.length; cd++) {
+    if (!masks[cd]) continue;
+    const n = popcount32(masks[cd] >>> 0);
+    if (n > 1) excess += n - 1;
+  }
+  return excess;
+}
+
 function teacherBuildingChangesPenalty(model, state) {
   if (model.scorerFlags && !model.scorerFlags.buildings) return 0;
   const roomBuilding = model.classroomBuilding;
@@ -3416,7 +3545,7 @@ function teacherBuildingChangesPenalty(model, state) {
   const minGaps = model.minGapsBetweenBuildingChanges | 0;
   for (let t = 0; t < tc; t++) {
     for (let d = 0; d < days; d++) {
-      let changes = 0, prev = -1, lastChangeAt = -1;
+      let changes = 0, prev = -1, prevP = -1;
       const base = (t * days + d) * ppd;
       for (let p = 0; p < ppd; p++) {
         const enc = grid[base + p];
@@ -3424,13 +3553,22 @@ function teacherBuildingChangesPenalty(model, state) {
         const b = enc - 2;
         if (prev >= 0 && b !== prev) {
           changes++;
-          if (lastChangeAt >= 0 && minGaps > 0) {
-            const gap = p - lastChangeAt;
-            if (gap < minGaps) penalty += (minGaps - gap) * 2;
+          if (minGaps > 0) {
+            // Effective transfer gap: free TEACHING periods between the
+            // two lessons PLUS any intervening break flagged sufficient
+            // for building transfer (aSc t231/u8762).
+            const free = model.teachingPrefix
+              ? model.teachingPrefix[p] - model.teachingPrefix[prevP + 1]
+              : p - prevP - 1;
+            const breaks = model.transferBreakPrefix
+              ? model.transferBreakPrefix[p + 1] - model.transferBreakPrefix[prevP + 1]
+              : 0;
+            const effective = free + breaks;
+            if (effective < minGaps) penalty += (minGaps - effective) * 2;
           }
-          lastChangeAt = p;
         }
         prev = b;
+        prevP = p;
       }
       if (changes > 0) {
         penalty += changes;
@@ -5453,6 +5591,10 @@ function materializeBestIntoState(model, state) {
   state.classOcc.fill(0);
   if (state.classGroupOcc) state.classGroupOcc.fill(0);
   state.roomOcc.fill(0);
+  if (state.classDayBldgMask) state.classDayBldgMask.fill(0);
+  if (state.classDayBldgCount) state.classDayBldgCount.fill(0);
+  if (state.roomSlotCount) state.roomSlotCount.fill(0);
+  if (state.roomSlotStudents) state.roomSlotStudents.fill(0);
   if (state.teacherSliceOcc) state.teacherSliceOcc.fill(0);
   if (state.roomSliceOcc) state.roomSliceOcc.fill(0);
   if (state.classSliceGroupOcc) state.classSliceGroupOcc.fill(0);
