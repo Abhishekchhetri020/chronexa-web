@@ -334,8 +334,8 @@ function updateCards(root, school, original) {
   }
 }
 
-const RELATION_LISTS = ["subjectids", "subject2ids", "classids", "lessonids"];
-const RELATION_FIELDS = ["typ", "importance", "positions", "param1", "totalPeriods", "combinations"];
+const RELATION_LISTS = ["subjectids", "subject2ids", "classids", "lessonids", "teacherids", "teacher2ids", "class2ids", "classroomids", "classroom2ids"];
+const RELATION_FIELDS = ["typ", "importance", "positions", "positions2", "param1", "param2", "totalPeriods", "combinations", "applyto", "filter", "filter2", "note", "optionsA", "optionsB"];
 
 function updateRelations(root, school, original) {
   const current = school.relations;
@@ -373,7 +373,10 @@ function updateRelations(root, school, original) {
       continue;
     }
     for (const field of RELATION_FIELDS) {
-      if (relation[field] != null) row.setAttribute(field, relation[field]);
+      if (relation[field] != null) {
+        const v = relation[field];
+        row.setAttribute(field, typeof v === "object" ? JSON.stringify(v) : v);
+      }
     }
     for (const field of RELATION_LISTS) {
       if (relation[field]?.length) row.setAttribute(field, ids(relation[field]));

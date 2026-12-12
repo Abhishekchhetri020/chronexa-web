@@ -37,7 +37,7 @@ import {
 // classids = classes to watch (empty = every class the lessons touch),
 // param1 = the limit. A row without a usable param1 is inert, as in aSc.
 // Types that carry no numeric limit — they are positional, not counted.
-export const ADV_NO_PARAM = new Set(["a_30", "a_34", "a_49", "a_55", "a_60", "a_76"]);
+export const ADV_NO_PARAM = new Set(["a_11", "a_30", "a_34", "a_49", "a_55", "a_60", "a_76"]);
 
 export const ADV_REL_TYPS = new Set([
   "a_1", "a_4", "a_5", "a_6", "a_22", "a_26", "a_27", "a_82", "a_83",
@@ -62,7 +62,10 @@ export const ADV_REL_TYPS = new Set([
 import { popcount32 } from "./bitmask.js";
 import { conditionalPeriods, timeOffMasks, unavailableInBlock } from "./time_off.js";
 import { createLearningForSchool, SolverLearning } from "./solver_learning.js";
-import { orderedSubjects, positionStartMask, relationLessonMatcher } from "./relation_enforcer.js";
+import {
+  orderedSubjects, positionStartMask, relationLessonMatcher,
+  normalizeApplyTo, compileTimeMap, relationSideMatchers,
+} from "./relation_enforcer.js";
 import { crossesParallelBreak, parallelBreakBoundaries, parallelMembers, validParallelShape } from "./parallel_subgroups.js";
 
 
@@ -1512,42 +1515,129 @@ function buildModel(school, { relationTest = false } = {}) {
       if (!ADV_NO_PARAM.has(typ)) continue;
       p1 = 0;
     }
-    const aSet = new Set((rel.subjectids || []).filter(Boolean));
-    let bSet = new Set((rel.subject2ids || []).filter(Boolean));
-    if (!bSet.size && aSet.size > 1) bSet = new Set(Array.from(aSet).slice(1, 2));
-    // In aSc an empty subject selection means ALL subjects — the normal
-    // default for teacher/classroom/gap rules. Pair types (those scored
-    // from separate A/B masks) keep the empty-means-absent behaviour:
-    // with no A set there is no A side to relate against.
+    // Meta controls: empty filter axes mean ALL (aSc wildcard rule);
+    // side B is independent when any B axis is specified. Legacy pair
+    // rows (both subjects in subjectids, no B axes) keep the historical
+    // second-subject-is-B fallback.
     const ADV_PAIR_TYPS = new Set([
       "a_1", "a_11", "a_14", "a_21", "a_22", "a_30", "a_34",
       "a_40", "a_41", "a_42", "a_49", "a_76", "a_82", "a_83",
     ]);
-    const aIsAllSubjects = !aSet.size && !ADV_PAIR_TYPS.has(typ);
-    const classSet = new Set((rel.classids || []).filter(Boolean));
+    const { isA: matchA, isB: matchB } = relationSideMatchers(school, rel);
+    const hasBSpec = (rel.subject2ids || []).filter(Boolean).length
+      || (rel.class2ids || []).length || (rel.teacher2ids || []).length
+      || (rel.classroom2ids || []).length
+      || (rel.optionsB && Object.keys(rel.optionsB).length);
+    const legacyB = (!hasBSpec && (rel.subjectids || []).filter(Boolean).length > 1)
+      ? new Set([rel.subjectids.filter(Boolean)[1]]) : null;
     const lessonIdxs = [];
     const flags = [];
     for (let i = 0; i < lessonCount; i++) {
       const L = expanded[i];
-      const cls = L.classIds || [];
-      if (classSet.size && !cls.some((c) => classSet.has(c))) continue;
-      const isA = aIsAllSubjects || aSet.has(L.subjectId);
-      const isB = bSet.has(L.subjectId);
-      if (!isA && !isB) continue;
+      const sideA = matchA(L);
+      let sideB = false;
+      if (hasBSpec) sideB = matchB(L);
+      else if (legacyB) sideB = legacyB.has(L.subjectId);
+      else if (ADV_PAIR_TYPS.has(typ)) sideB = sideA; // B mirrors A; time maps distinguish sides
+      if (!sideA && !sideB) continue;
       lessonIdxs.push(i);
-      flags.push((isA ? 1 : 0) | (isB ? 2 : 0));
+      flags.push((sideA ? 1 : 0) | (sideB ? 2 : 0));
     }
     if (!lessonIdxs.length) continue;
     const rawP2 = rel.param2;
     const p2 = rawP2 == null || rawP2 === "" ? null : parseInt(rawP2, 10);
+    const ADV_GLOBAL_DEFAULT_TYPS = new Set([
+      "a_15", "a_16", "a_36", "a_39", "a_43", "a_50", "a_51", "a_24", "a_25", "a_58", "a_79",
+    ]);
+    const applyto = normalizeApplyTo(rel.applyto)
+      || (ADV_GLOBAL_DEFAULT_TYPS.has(typ) ? "global" : typ === "a_84" ? "teachers" : "classes");
+    const impWeight = ({ strict: 400, high: 4, normal: 1, low: 0.25, optimize: 0.05 })[rel.importance] ?? 1;
     advRels.push({
       typ, p1, p2: Number.isNaN(p2) ? null : p2,
       importance: rel.importance || "normal",
+      applyto, impWeight,
+      timeMapA: compileTimeMap(rel.positions, days, periodsPerDay),
+      timeMapB: compileTimeMap(rel.positions2, days, periodsPerDay),
       lessonIdxs: Int32Array.from(lessonIdxs),
       flags: Uint8Array.from(flags),
       positions: rel.positions,
       classrooms: rel.classroomids || [],
     });
+  }
+
+  // ─── Apply-to bucket keys per (relation, expanded lesson) ──────────────
+  // Precomputed for every scope except "classrooms" (which depends on the
+  // assigned room and is resolved at score time in bucketsFor).
+  for (const rel of advRels) {
+    if (rel.applyto === "classrooms") continue;
+    const scope = rel.applyto;
+    const gradeOfIdx = (cIdx) => {
+      const cls = school.classes && school.classes[cIdx];
+      return String((cls && (cls.grade ?? cls._grade)) ?? "");
+    };
+    const map = new Map();
+    for (const i of rel.lessonIdxs) {
+      const L = expanded[i];
+      const cs = lessonClassStart[i], cc = lessonClassCount[i];
+      const classIdxs = [];
+      for (let j = 0; j < cc; j++) classIdxs.push(lessonClassFlat[cs + j]);
+      const classIdsOf = classIdxs.map(c => classIds[c]);
+      const teachersOf = (L.teacherIds || []).filter(t => !(rel.teacherids || []).length || rel.teacherids.includes(t));
+      const subj = L.subjectId;
+      let keys = [];
+      switch (scope) {
+        case "global": keys = [{ key: "G", label: "All" }]; break;
+        case "teachers": keys = teachersOf.map(t => ({ key: `t:${t}`, label: t })); break;
+        case "subjects": keys = [{ key: `s:${subj}`, label: subj }]; break;
+        case "subjects_classes": keys = classIdsOf.map(cid => ({ key: `${cid}:${subj}`, label: `${cid} ${subj}` })); break;
+        case "teachers_classes":
+          keys = teachersOf.flatMap(t => classIdsOf.map(cid => ({ key: `${t}:${cid}`, label: `${t} ${cid}` }))); break;
+        case "teachers_grades": {
+          const seen = new Set();
+          for (const t of teachersOf) for (const cIdx of classIdxs) {
+            const g = gradeOfIdx(cIdx), k = `${t}:${g}`;
+            if (!seen.has(k)) { seen.add(k); keys.push({ key: k, label: `${t} ${g}` }); }
+          }
+          break;
+        }
+        case "grades": {
+          const seen = new Set();
+          for (const cIdx of classIdxs) {
+            const g = gradeOfIdx(cIdx);
+            if (!seen.has(g)) { seen.add(g); keys.push({ key: `g:${g}`, label: g }); }
+          }
+          break;
+        }
+        case "groups": {
+          for (let j = 0; j < classIdxs.length; j++) {
+            const cid = classIdsOf[j];
+            const gids = (L.groupIds || []).filter(gid => groupById[gid] && groupById[gid].classId === cid);
+            if (gids.length) for (const gid of gids) keys.push({ key: `${cid}:${gid}`, label: `${cid} ${gid}` });
+            else keys.push({ key: `${cid}:__entire__`, label: `${cid} entire class` });
+          }
+          break;
+        }
+        case "students": {
+          const set = lessonStudentSets ? lessonStudentSets[i] : null;
+          keys = set ? [...set].map(si => ({ key: `st:${studentList[si].id}`, label: studentList[si].id })) : [];
+          break;
+        }
+        case "section_numbers": {
+          const sec = (_srcLessonById.get(L.srcId) || {}).sectionNumber ?? 0;
+          keys = [{ key: `sec:${sec}`, label: `Section ${sec}` }];
+          break;
+        }
+        case "subjects_section_numbers": {
+          const sec = (_srcLessonById.get(L.srcId) || {}).sectionNumber ?? 0;
+          keys = [{ key: `${subj}:${sec}`, label: `${subj} Section ${sec}` }];
+          break;
+        }
+        case "lessons": keys = [{ key: L.srcId, label: L.srcId }]; break;
+        default: keys = classIdsOf.map(cid => ({ key: `c:${cid}`, label: cid })); break;
+      }
+      map.set(i, keys);
+    }
+    rel.bucketKeysByLesson = map;
   }
 
   // ─── Reserve space (n_19) + emergency-room ban (a_71 strict) ───────────
@@ -1595,27 +1685,57 @@ function buildModel(school, { relationTest = false } = {}) {
   }
 
   // ─── a_60 "cards must only be placed on selected positions" ─────────────
-  // aSc marks arbitrary positions; Chronexa models the window (from..to,
-  // 1-based, inclusive) because that is what a timetable team actually asks
-  // for: "labs only in periods 3-6". 0 = no restriction for that lesson.
+  // 2D time map: every occupied slot must lie inside the compiled map for
+  // its day. Legacy uniform windows keep the fast single-mask path too.
   const lessonAllowedStart = new Uint32Array(lessonCount);
+  const lessonAllowedDayMasks = new Array(lessonCount).fill(null);
   for (const rel of advRels) {
     if (rel.typ !== "a_60") continue;
-    const pos = rel.positions;
-    if (!pos) continue;
-    let from, to;
-    if (typeof pos === "string" && /^\d+-\d+$/.test(pos)) {
-      [from, to] = pos.split("-").map((n) => parseInt(n, 10));
-    } else if (typeof pos === "object") {
-      from = parseInt(pos.from, 10);
-      to = parseInt(pos.to, 10);
+    let uniform = rel.timeMapA[0];
+    for (let d = 1; d < days; d++) if (rel.timeMapA[d] !== uniform) { uniform = -1; break; }
+    for (const i of rel.lessonIdxs) {
+      if (!lessonAllowedDayMasks[i]) lessonAllowedDayMasks[i] = Uint32Array.from(rel.timeMapA);
+      else for (let d = 0; d < days; d++) lessonAllowedDayMasks[i][d] &= rel.timeMapA[d];
+      if (uniform > 0 && rel.positions != null) lessonAllowedStart[i] |= uniform >>> 0;
     }
-    if (!Number.isFinite(from) || !Number.isFinite(to)) continue;
-    let mask = 0;
-    for (let p = Math.max(1, from); p <= Math.min(periodsPerDay, to); p++) mask |= 1 << (p - 1);
-    mask = mask >>> 0;
-    if (!mask) continue;
-    for (const i of rel.lessonIdxs) lessonAllowedStart[i] |= mask;
+  }
+
+  // Strict a_32/a_33 (param1 = 0 exceptions) promote to hard canPlace bans.
+  // Banned cells: bitstring positions are the checked (banned) cells;
+  // list/range positions name banned 1-based periods on every day.
+  const _bannedDayMasks = (pos) => {
+    if (typeof pos === "string" && /^[01]+$/.test(pos.trim()) && pos.trim().length >= periodsPerDay) {
+      return compileTimeMap(pos, days, periodsPerDay);
+    }
+    const out = new Uint32Array(Math.max(1, days));
+    const addPeriod = (n) => { if (Number.isFinite(n) && n >= 1 && n <= periodsPerDay) { const b = (1 << (n - 1)) >>> 0; for (let d = 0; d < days; d++) out[d] |= b; } };
+    if (Array.isArray(pos)) pos.forEach(v => addPeriod(parseInt(v, 10)));
+    else if (typeof pos === "string") {
+      for (const tokRaw of pos.split(",")) {
+        const tok = tokRaw.trim();
+        if (!tok) continue;
+        const range = tok.match(/^(\d+)\s*-\s*(\d+)$/);
+        if (range) { for (let p = parseInt(range[1], 10); p <= parseInt(range[2], 10); p++) addPeriod(p); }
+        else addPeriod(parseInt(tok, 10));
+      }
+    } else if (pos && typeof pos === "object") {
+      const from = parseInt(pos.from, 10), to = parseInt(pos.to, 10);
+      if (Number.isFinite(from) && Number.isFinite(to)) for (let p = from; p <= to; p++) addPeriod(p);
+    }
+    return out;
+  };
+  const lessonStrictStartBanDays = new Array(lessonCount).fill(null);
+  const lessonStrictEndBanDays = new Array(lessonCount).fill(null);
+  for (const rel of advRels) {
+    if (rel.typ !== "a_32" && rel.typ !== "a_33") continue;
+    const banned = _bannedDayMasks(rel.positions);
+    rel.bannedDayMasks = banned;
+    if (rel.p1 !== 0 || rel.importance !== "strict") continue;
+    const target = rel.typ === "a_32" ? lessonStrictStartBanDays : lessonStrictEndBanDays;
+    for (const i of rel.lessonIdxs) {
+      if (!target[i]) target[i] = Uint32Array.from(banned);
+      else for (let d = 0; d < days; d++) target[i][d] |= banned[d];
+    }
   }
 
   // ─── Lesson adjacency (neighbor lists) ──────────────────────────────────
@@ -1820,7 +1940,7 @@ function buildModel(school, { relationTest = false } = {}) {
     lessonSoftRelIdx,
     softRels,
     advRels,
-    lessonAllowedStart,
+    lessonAllowedStart, lessonAllowedDayMasks, lessonStrictStartBanDays, lessonStrictEndBanDays,
   };
 }
 
@@ -2271,6 +2391,8 @@ function canPlace(model, state, lessonIdx, slot, roomIdx) {
     if (model.multiSlice || model.lessonMustFirstLast[lessonIdx] || model.lessonOrderedBefore[lessonIdx] || model.lessonOrderedAfter[lessonIdx]
         || model.classOneBuildingPerDay || model.hasSharedCapacityRooms
         || (model.subjectMaxParallel && model.subjectMaxParallel[model.lessonSubject[lessonIdx]] > 0)
+        || (model.lessonAllowedDayMasks && model.lessonAllowedDayMasks[lessonIdx])
+        || (model.lessonStrictStartBanDays && model.lessonStrictStartBanDays[lessonIdx])
         || (model.subjectStartBan && (model.subjectStartBan[model.lessonSubject[lessonIdx]] || model.subjectEndBan[model.lessonSubject[lessonIdx]]))) {
       return _canPlaceJS(model, state, lessonIdx, slot, roomIdx);
     }
@@ -2301,10 +2423,18 @@ function _canPlaceJS(model, state, lessonIdx, slot, roomIdx) {
   const d = model.slotDay[slot];
   const p = model.slotPeriod[slot];
   const bit = (1 << p) >>> 0;
-  // aSc a_60 — these cards may only START on the marked positions.
-  if (model.lessonAllowedStart) {
+  // aSc a_60 — every occupied slot must lie inside the 2D time map.
+  if (model.lessonAllowedDayMasks) {
+    const adm = model.lessonAllowedDayMasks[lessonIdx];
+    if (adm && !(adm[d] & bit)) return FAIL.POSITION_BANNED;
+  } else if (model.lessonAllowedStart) {
     const allowed = model.lessonAllowedStart[lessonIdx];
     if (allowed && !(allowed & bit)) return FAIL.POSITION_BANNED;
+  }
+  // Strict a_32 (param1=0): start on a banned cell is hard-rejected.
+  if (model.lessonStrictStartBanDays) {
+    const sb = model.lessonStrictStartBanDays[lessonIdx];
+    if (sb && (sb[d] & bit)) return FAIL.POSITION_BANNED;
   }
   // aSc a_32 / a_33 — subject may not start (or end) on a banned period.
   if (model.subjectStartBan) {
@@ -2675,6 +2805,15 @@ function canPlaceSecond(model, state, lessonIdx, slot, roomIdx) {
   if (model.subjectEndBan) {
     const sj = model.lessonSubject[lessonIdx];
     if (sj >= 0 && (model.subjectEndBan[sj] & bit)) return FAIL.POSITION_BANNED;
+  }
+  // a_60 2D time map + strict a_33 end ban apply to this (second) slot too.
+  if (model.lessonAllowedDayMasks) {
+    const adm = model.lessonAllowedDayMasks[lessonIdx];
+    if (adm && !(adm[d] & bit)) return FAIL.POSITION_BANNED;
+  }
+  if (model.lessonStrictEndBanDays) {
+    const eb = model.lessonStrictEndBanDays[lessonIdx];
+    if (eb && (eb[d] & bit)) return FAIL.POSITION_BANNED;
   }
   const teacherStart = model.lessonTeacherStart[lessonIdx];
   const teacherCount = model.lessonTeacherCount[lessonIdx];
@@ -4108,71 +4247,96 @@ function longestRun(mask, ppd) {
 function advancedRelationPenalty(model, state) {
   const rels = model.advRels;
   if (!rels || !rels.length) return 0;
+  let total = 0;
+  for (let r = 0; r < rels.length; r++) {
+    total += advancedRelationPenaltyForRel(model, state, r) * (rels[r].impWeight ?? 1);
+  }
+  return total;
+}
+
+function advancedRelationPenaltyForRel(model, state, onlyIdx) {
+  const rels = model.advRels;
+  if (!rels || !rels.length) return 0;
   const ppd = model.periodsPerDay, days = model.days;
   let penalty = 0;
   for (let r = 0; r < rels.length; r++) {
+    if (r !== onlyIdx) continue;
     const rel = rels[r];
     const typ = rel.typ, p1 = rel.p1;
-    // class*days -> { all, A, B } period masks for the watched lessons.
+    // bucket|day -> { all, A, B } period masks for the watched lessons,
+    // gated per side by the relation's 2D time maps (aSc meta controls).
+    // Default applyto ("classes") reproduces the historical c*days+d keys.
     const masks = new Map();
-    // Per-class week view, needed by the day-sequencing rules below.
     const week = new Map();
-    const weekOf = (c) => {
-      let w = week.get(c);
-      if (!w) week.set(c, w = { dayMask: 0, dayMaskA: 0, dayMaskB: 0,
+    const weekOf = (bk) => {
+      let w = week.get(bk);
+      if (!w) week.set(bk, w = { dayMask: 0, dayMaskA: 0, dayMaskB: 0,
         minA: Infinity, maxA: -Infinity, minB: Infinity, maxB: -Infinity });
       return w;
     };
+    const bucketCache = new Map();
+    const bucketsFor = (i) => {
+      if (bucketCache.has(i)) return bucketCache.get(i);
+      let out;
+      if (rel.applyto === "classrooms") {
+        const r = state.lessonAssignedRoom ? state.lessonAssignedRoom[i] : -1;
+        out = r >= 0 ? [{ key: `r:${model.roomIds[r]}`, label: model.roomIds[r] }] : [];
+      } else {
+        out = (rel.bucketKeysByLesson && rel.bucketKeysByLesson.get(i)) || [];
+      }
+      bucketCache.set(i, out);
+      return out;
+    };
     const wantSubjects = typ === "a_54";
-    // a_56 needs to know WHICH subject sits in each period of the day.
     const subjAt = (typ === "a_56") ? new Map() : null;
-    // a_55 needs to know whether a 4-period block is two doubles.
     const spanAt = (typ === "a_55") ? new Map() : null;
-    const touch = (key, bit) => {
+    const touch = (key, bucket, day, label) => {
       let e = masks.get(key);
-      if (!e) masks.set(key, e = { all: 0, A: 0, B: 0, subj: wantSubjects ? new Set() : null });
-      e.all |= bit;
+      if (!e) masks.set(key, e = { bucket, day, label, all: 0, A: 0, B: 0, subj: wantSubjects ? new Set() : null, lessons: new Set() });
       return e;
     };
     for (let k = 0; k < rel.lessonIdxs.length; k++) {
       const i = rel.lessonIdxs[k];
       if (!state.lessonAssigned[i]) continue;
       const flag = rel.flags[k];
-      const cs = model.lessonClassStart[i], cc = model.lessonClassCount[i];
+      const buckets = bucketsFor(i);
+      if (!buckets.length) continue;
       for (const slot of _slotsOfLesson(model, state, i)) {
         const d = model.slotDay[slot];
         const bit = (1 << model.slotPeriod[slot]) >>> 0;
-        for (let j = 0; j < cc; j++) {
-          const c = model.lessonClassFlat[cs + j];
-          if (c < 0) continue;
-          const e = touch(c * days + d, bit);
-          if (flag & 1) e.A |= bit;
-          if (flag & 2) e.B |= bit;
+        const hitA = flag & 1 && (rel.timeMapA ? (rel.timeMapA[d] & bit) !== 0 : true);
+        const hitB = flag & 2 && (rel.timeMapB ? (rel.timeMapB[d] & bit) !== 0 : true);
+        if (!hitA && !hitB) continue;
+        for (const bkt of buckets) {
+          const key = `${bkt.key}|${d}`;
+          const e = touch(key, bkt.key, d, bkt.label);
+          e.all |= bit;
+          e.lessons.add(i);
+          if (hitA) e.A |= bit;
+          if (hitB) e.B |= bit;
           if (e.subj) e.subj.add(model.lessonSubject[i]);
           if (spanAt) {
-            const key = c * days + d;
             let row = spanAt.get(key);
             if (!row) spanAt.set(key, row = new Map());
             row.set(model.slotPeriod[slot],
               model.lessonSpan ? (model.lessonSpan[i] | 0) || 1 : 1);
           }
           if (subjAt) {
-            const key = c * days + d;
             let row = subjAt.get(key);
             if (!row) subjAt.set(key, row = new Map());
             row.set(model.slotPeriod[slot], model.lessonSubject[i]);
           }
           if (typ === "a_11" || typ === "a_20" || typ === "a_23" ||
               typ === "a_40" || typ === "a_41" || typ === "a_42" || typ === "a_77") {
-            const w = weekOf(c);
+            const w = weekOf(bkt.key);
             const slotIdx = d * ppd + model.slotPeriod[slot];
             w.dayMask |= (1 << d);
-            if (flag & 1) {
+            if (hitA) {
               w.dayMaskA |= (1 << d);
               if (slotIdx < w.minA) w.minA = slotIdx;
               if (slotIdx > w.maxA) w.maxA = slotIdx;
             }
-            if (flag & 2) {
+            if (hitB) {
               w.dayMaskB |= (1 << d);
               if (slotIdx < w.minB) w.minB = slotIdx;
               if (slotIdx > w.maxB) w.maxB = slotIdx;
@@ -4181,7 +4345,8 @@ function advancedRelationPenalty(model, state) {
         }
       }
     }
-    if (!masks.size) continue;
+    const maskList = [...masks.values()];
+    if (!masks.size && typ !== "a_72") continue;
 
     if (typ === "a_69" || typ === "a_70" || typ === "a_67" || typ === "a_68") {
       // aSc gap variants that also count the empty periods at the START (resp.
@@ -4197,7 +4362,7 @@ function advancedRelationPenalty(model, state) {
         if (byDay) {
           if (total > p1) penalty += total - p1;
         } else {
-          const c = Math.floor(key / days);
+          const c = e.bucket;
           weekGaps.set(c, (weekGaps.get(c) || 0) + total);
         }
       }
@@ -4224,7 +4389,7 @@ function advancedRelationPenalty(model, state) {
       const perClass = new Map();
       for (const [key, e] of masks) {
         if (!e.all) continue;
-        const c = Math.floor(key / days);
+        const c = e.bucket;
         perClass.set(c, (perClass.get(c) || 0) | e.all);
       }
       for (const [, periodMask] of perClass) {
@@ -4253,7 +4418,7 @@ function advancedRelationPenalty(model, state) {
         if (typ === "a_4") {
           if (total > p1) penalty += total - p1;
         } else if (typ === "a_5") {
-          const c = Math.floor(key / days);
+          const c = e.bucket;
           weekGaps.set(c, (weekGaps.get(c) || 0) + total);
         } else if (typ === "a_6") {
           const run = longestRun(e.all, ppd);
@@ -4283,17 +4448,33 @@ function advancedRelationPenalty(model, state) {
         if (i >= 0) roomIdxSet.add(i);
       }
       if (!roomIdxSet.size) continue;
-      let periods = 0;
+      const perBucket = new Map();
+      const expected50 = new Set();
       for (let k = 0; k < rel.lessonIdxs.length; k++) {
         const i = rel.lessonIdxs[k];
+        for (const bkt of bucketsFor(i)) expected50.add(bkt.key);
         if (!state.lessonAssigned[i]) continue;
         const room = state.lessonAssignedRoom ? state.lessonAssignedRoom[i] : -1;
         if (!roomIdxSet.has(room)) continue;
         // _slotsOfLesson is a generator: count, never read .length.
-        for (const _slot of _slotsOfLesson(model, state, i)) periods++;
+        let periods = 0;
+        for (const slot of _slotsOfLesson(model, state, i)) {
+          const d = model.slotDay[slot], bit = (1 << model.slotPeriod[slot]) >>> 0;
+          if (rel.timeMapA && !(rel.timeMapA[d] & bit)) continue;
+          periods++;
+        }
+        if (!periods) continue;
+        for (const bkt of bucketsFor(i)) perBucket.set(bkt.key, (perBucket.get(bkt.key) || 0) + periods);
       }
-      if (typ === "a_50" && periods > p1) penalty += periods - p1;
-      if (typ === "a_51" && periods < p1) penalty += p1 - periods;
+      if (typ === "a_50") {
+        for (const [, periods] of perBucket) if (periods > p1) penalty += periods - p1;
+      } else {
+        const buckets51 = expected50.size ? expected50 : new Set(perBucket.keys());
+        for (const bk of buckets51) {
+          const periods = perBucket.get(bk) || 0;
+          if (periods < p1) penalty += p1 - periods;
+        }
+      }
       continue;
     }
 
@@ -4301,28 +4482,35 @@ function advancedRelationPenalty(model, state) {
         typ === "a_39" || typ === "a_43") {
       // Room / building shape. a_24/a_58 count per DAY, a_25 per WEEK, and
       // a_39/a_43 count simultaneous users of one period.
-      const dayRooms = new Map();   // day -> Set(roomIdx)
+      const dayRooms = new Map();   // bucket|day -> Set(roomIdx)
       const dayBuildings = new Map();
-      const weekRooms = new Set();
-      const weekBuildings = new Set();
-      const slotCount = new Map();  // day*ppd+p -> count
+      const weekRooms = new Map();  // bucket -> Set(roomIdx)
+      const weekBuildings = new Map();
+      const slotCount = new Map();  // bucket|slot -> count/Set
+      const hitSlot = (slot) => {
+        if (!rel.timeMapA) return true;
+        const d = model.slotDay[slot], bit = (1 << model.slotPeriod[slot]) >>> 0;
+        return (rel.timeMapA[d] & bit) !== 0;
+      };
       for (let k = 0; k < rel.lessonIdxs.length; k++) {
         const i = rel.lessonIdxs[k];
         if (!state.lessonAssigned[i]) continue;
         const room = state.lessonAssignedRoom ? state.lessonAssignedRoom[i] : -1;
-        const slotsOf = _slotsOfLesson(model, state, i);
+        const slotsOf = [..._slotsOfLesson(model, state, i)].filter(hitSlot);
         if (typ === "a_39" || typ === "a_43") {
           if (typ === "a_39" && room < 0) continue;
           for (const slot of slotsOf) {
-            const key = slot;
-            if (typ === "a_39") {
-              let set = slotCount.get(key);
-              if (!set || typeof set === "number") slotCount.set(key, set = new Set());
-              set.add(room);
-            } else {
-              const c = model.lessonTeacherCount[i];
-              const prev = typeof slotCount.get(key) === "number" ? slotCount.get(key) : 0;
-              slotCount.set(key, prev + c);
+            for (const bkt of bucketsFor(i)) {
+              const key = `${bkt.key}|${slot}`;
+              if (typ === "a_39") {
+                let set = slotCount.get(key);
+                if (!set || typeof set === "number") slotCount.set(key, set = new Set());
+                set.add(room);
+              } else {
+                const c = model.lessonTeacherCount[i];
+                const prev = typeof slotCount.get(key) === "number" ? slotCount.get(key) : 0;
+                slotCount.set(key, prev + c);
+              }
             }
           }
           continue;
@@ -4330,29 +4518,37 @@ function advancedRelationPenalty(model, state) {
         if (room < 0) continue;
         for (const slot of slotsOf) {
           const d = model.slotDay[slot];
-          if (typ === "a_24" || typ === "a_25") {
-            let set = dayRooms.get(d);
-            if (!set) dayRooms.set(d, set = new Set());
-            set.add(room);
-            weekRooms.add(room);
-          } else {
-            const b = model.classroomBuilding ? model.classroomBuilding[room] : -1;
-            if (b < 0) continue;
-            let set = dayBuildings.get(d);
-            if (!set) dayBuildings.set(d, set = new Set());
-            set.add(b);
-            weekBuildings.add(b);
+          for (const bkt of bucketsFor(i)) {
+            if (typ === "a_24" || typ === "a_25") {
+              const dk = `${bkt.key}|${d}`;
+              let set = dayRooms.get(dk);
+              if (!set) dayRooms.set(dk, set = new Set());
+              set.add(room);
+              let wset = weekRooms.get(bkt.key);
+              if (!wset) weekRooms.set(bkt.key, wset = new Set());
+              wset.add(room);
+            } else {
+              const b = model.classroomBuilding ? model.classroomBuilding[room] : -1;
+              if (b < 0) continue;
+              const dk = `${bkt.key}|${d}`;
+              let set = dayBuildings.get(dk);
+              if (!set) dayBuildings.set(dk, set = new Set());
+              set.add(b);
+              let wset = weekBuildings.get(bkt.key);
+              if (!wset) weekBuildings.set(bkt.key, wset = new Set());
+              wset.add(b);
+            }
           }
         }
       }
       if (typ === "a_24") {
         for (const [, set] of dayRooms) if (set.size > p1) penalty += set.size - p1;
       } else if (typ === "a_25") {
-        if (weekRooms.size > p1) penalty += weekRooms.size - p1;
+        for (const [, set] of weekRooms) if (set.size > p1) penalty += set.size - p1;
       } else if (typ === "a_58") {
         for (const [, set] of dayBuildings) if (set.size > p1) penalty += set.size - p1;
       } else if (typ === "a_79") {
-        if (weekBuildings.size > p1) penalty += weekBuildings.size - p1;
+        for (const [, set] of weekBuildings) if (set.size > p1) penalty += set.size - p1;
       } else {
         for (const [, v] of slotCount) {
           const n = typeof v === "number" ? v : v.size;
@@ -4364,24 +4560,21 @@ function advancedRelationPenalty(model, state) {
 
     if (typ === "a_80") {
       // "Max different rooms per all weeks/terms": distinct classrooms
-      // used by each class across ALL weeks/terms combined (the multi-week
-      // analogue of a_25, which counts one week). Per class, not global.
-      const roomsByClass = new Map();
+      // used per bucket across ALL weeks/terms combined (the multi-week
+      // analogue of a_25, which counts one week).
+      const roomsByBucket = new Map();
       for (let k = 0; k < rel.lessonIdxs.length; k++) {
         const i = rel.lessonIdxs[k];
         if (!state.lessonAssigned[i]) continue;
         const room = state.lessonAssignedRoom ? state.lessonAssignedRoom[i] : -1;
         if (room < 0) continue;
-        const cs = model.lessonClassStart[i], cc = model.lessonClassCount[i];
-        for (let j = 0; j < cc; j++) {
-          const c = model.lessonClassFlat[cs + j];
-          if (c < 0) continue;
-          let set = roomsByClass.get(c);
-          if (!set) roomsByClass.set(c, set = new Set());
+        for (const bkt of bucketsFor(i)) {
+          let set = roomsByBucket.get(bkt.key);
+          if (!set) roomsByBucket.set(bkt.key, set = new Set());
           set.add(room);
         }
       }
-      for (const [, set] of roomsByClass) if (set.size > p1) penalty += set.size - p1;
+      for (const [, set] of roomsByBucket) if (set.size > p1) penalty += set.size - p1;
       continue;
     }
 
@@ -4391,8 +4584,8 @@ function advancedRelationPenalty(model, state) {
       const perClass = new Map(); // class -> Map(period -> dayMask)
       for (const [key, e] of masks) {
         if (!e.all) continue;
-        const c = Math.floor(key / days);
-        const d = key % days;
+        const c = e.bucket;
+        const d = e.day;
         let slots = perClass.get(c);
         if (!slots) perClass.set(c, slots = new Map());
         for (let p = 0; p < ppd; p++) {
@@ -4411,28 +4604,27 @@ function advancedRelationPenalty(model, state) {
 
     if (typ === "a_8") {
       // "Max days with lesson on the same period (per all weeks)": per
-      // (class, period), count distinct (week, day) pairs across ALL
+      // (bucket, period), count distinct (week, day) pairs across ALL
       // weeks the lesson runs in — the multi-week extension of a_7.
-      const byClassPeriod = new Map();   // class*ppd+period -> Set(week*days+day)
+      const byBucketPeriod = new Map();   // bucket|period -> Set(week*days+day)
       const wkCount8 = model.weekCount || 1;
       for (let k = 0; k < rel.lessonIdxs.length; k++) {
         const i = rel.lessonIdxs[k];
         if (!state.lessonAssigned[i]) continue;
         const wm = model.lessonWeekMask ? model.lessonWeekMask[i] : 1;
-        const cs = model.lessonClassStart[i], cc = model.lessonClassCount[i];
         for (const slot of _slotsOfLesson(model, state, i)) {
           const d = model.slotDay[slot], p = model.slotPeriod[slot];
-          for (let j = 0; j < cc; j++) {
-            const c = model.lessonClassFlat[cs + j];
-            if (c < 0) continue;
-            const key = c * ppd + p;
-            let set = byClassPeriod.get(key);
-            if (!set) byClassPeriod.set(key, set = new Set());
+          const bit = (1 << p) >>> 0;
+          if (rel.timeMapA && !(rel.timeMapA[d] & bit)) continue;
+          for (const bkt of bucketsFor(i)) {
+            const key = `${bkt.key}|${p}`;
+            let set = byBucketPeriod.get(key);
+            if (!set) byBucketPeriod.set(key, set = new Set());
             for (let w = 0; w < wkCount8; w++) if ((wm >>> w) & 1) set.add(w * days + d);
           }
         }
       }
-      for (const [, set] of byClassPeriod) if (set.size > p1) penalty += set.size - p1;
+      for (const [, set] of byBucketPeriod) if (set.size > p1) penalty += set.size - p1;
       continue;
     }
 
@@ -4475,10 +4667,10 @@ function advancedRelationPenalty(model, state) {
       const perClass = new Map(); // c -> { dayMask, periods }
       for (const [key, e] of masks) {
         if (!e.all) continue;
-        const c = Math.floor(key / days);
+        const c = e.bucket;
         let acc = perClass.get(c);
         if (!acc) perClass.set(c, acc = { dayMask: 0, periods: 0 });
-        acc.dayMask |= (1 << (key % days));
+        acc.dayMask |= (1 << e.day);
         acc.periods += popcount32(e.all >>> 0);
         if (typ === "a_3" || typ === "a_10") {
           const n = popcount32(e.all >>> 0);
@@ -4504,20 +4696,19 @@ function advancedRelationPenalty(model, state) {
       // max) used across all weeks, so part-time staff keep consistent
       // weekdays even in a 2-week cycle. Both walk placements with each
       // lesson's week mask (a_73 pattern), per class.
-      const distinctByClass = new Map();
+      const distinctByBucket = new Map();
       const wkCount74 = model.weekCount || 1;
       for (let k = 0; k < rel.lessonIdxs.length; k++) {
         const i = rel.lessonIdxs[k];
         if (!state.lessonAssigned[i]) continue;
         const wm = model.lessonWeekMask ? model.lessonWeekMask[i] : 1;
-        const cs = model.lessonClassStart[i], cc = model.lessonClassCount[i];
         for (const slot of _slotsOfLesson(model, state, i)) {
           const d = model.slotDay[slot];
-          for (let j = 0; j < cc; j++) {
-            const c = model.lessonClassFlat[cs + j];
-            if (c < 0) continue;
-            let set = distinctByClass.get(c);
-            if (!set) distinctByClass.set(c, set = new Set());
+          const bit = (1 << model.slotPeriod[slot]) >>> 0;
+          if (rel.timeMapA && !(rel.timeMapA[d] & bit)) continue;
+          for (const bkt of bucketsFor(i)) {
+            let set = distinctByBucket.get(bkt.key);
+            if (!set) distinctByBucket.set(bkt.key, set = new Set());
             for (let w = 0; w < wkCount74; w++) {
               if (!((wm >>> w) & 1)) continue;
               set.add(typ === "a_74" ? w * days + d : d);
@@ -4525,7 +4716,7 @@ function advancedRelationPenalty(model, state) {
           }
         }
       }
-      for (const [, set] of distinctByClass) if (set.size > p1) penalty += set.size - p1;
+      for (const [, set] of distinctByBucket) if (set.size > p1) penalty += set.size - p1;
       continue;
     }
 
@@ -4579,7 +4770,7 @@ function advancedRelationPenalty(model, state) {
         if (!e.all) continue;
         for (let p = 0; p < ppd; p++) {
           if (!(e.all & (1 << p))) continue;
-          const c = Math.floor(key / days), d = key % days;
+          const c = e.bucket, d = e.day;
           const slotKey = d * ppd + p;
           let set = perSlot.get(slotKey);
           if (!set) perSlot.set(slotKey, set = new Set());
@@ -4588,9 +4779,7 @@ function advancedRelationPenalty(model, state) {
       }
       const scoped = new Set();
       for (let k = 0; k < rel.lessonIdxs.length; k++) {
-        const i = rel.lessonIdxs[k];
-        const cs = model.lessonClassStart[i], cc = model.lessonClassCount[i];
-        for (let j = 0; j < cc; j++) scoped.add(model.lessonClassFlat[cs + j]);
+        for (const bkt of bucketsFor(rel.lessonIdxs[k])) scoped.add(bkt.key);
       }
       let together = 0;
       for (const [, set] of perSlot) if (set.size >= scoped.size) together += 1;
@@ -4626,31 +4815,15 @@ function advancedRelationPenalty(model, state) {
     }
 
     if (typ === "a_84") {
-      // Max consecutive periods (extended): a TEACHER fatigue rule — on
-      // days carrying at least `param2` periods the teacher's longest
-      // consecutive run may not exceed `param1`; lighter days are exempt.
-      // Scored per (teacher, day) by walking placements (the class masks
-      // above cannot see a teacher's run across classes).
-      const perTeacherDay = new Map();   // teacher*days+day -> period mask
-      for (let k = 0; k < rel.lessonIdxs.length; k++) {
-        const i = rel.lessonIdxs[k];
-        if (!state.lessonAssigned[i]) continue;
-        const ts = model.lessonTeacherStart[i], tc = model.lessonTeacherCount[i];
-        for (const slot of _slotsOfLesson(model, state, i)) {
-          const d = model.slotDay[slot];
-          const bit = (1 << model.slotPeriod[slot]) >>> 0;
-          for (let j = 0; j < tc; j++) {
-            const t = model.lessonTeacherFlat[ts + j];
-            if (t < 0) continue;
-            const key = t * days + d;
-            perTeacherDay.set(key, ((perTeacherDay.get(key) || 0) | bit) >>> 0);
-          }
-        }
-      }
-      for (const [, mask] of perTeacherDay) {
-        const n = popcount32(mask >>> 0);
+      // Max consecutive periods (extended): on days carrying at least
+      // `param2` periods the longest consecutive run per bucket may not
+      // exceed `param1`; lighter days are exempt. Default bucket is the
+      // teacher (fatigue rule); masks already carry teacher buckets.
+      for (const e of maskList) {
+        if (!e.all) continue;
+        const n = popcount32(e.all >>> 0);
         if (rel.p2 != null && n < rel.p2) continue;
-        const run = longestRun(mask, ppd);
+        const run = longestRun(e.all, ppd);
         if (run > p1) penalty += run - p1;
       }
       continue;
@@ -4662,11 +4835,11 @@ function advancedRelationPenalty(model, state) {
       const perClass = new Map();   // class -> { periods, days:Set }
       for (const [key, e] of masks) {
         if (!e.all) continue;
-        const c = Math.floor(key / days);
+        const c = e.bucket;
         let acc = perClass.get(c);
         if (!acc) perClass.set(c, acc = { periods: 0, dayMask: 0 });
         acc.periods += popcount32(e.all >>> 0);
-        acc.dayMask |= 1 << (key % days);
+        acc.dayMask |= 1 << e.day;
       }
       if (typ === "a_29") {
         // Every day counts, including the empty ones — the unexempted twin of
@@ -4678,7 +4851,7 @@ function advancedRelationPenalty(model, state) {
         }
         for (const c of perClass.keys()) {
           for (let d = 0; d < days; d++) {
-            const n = perDayCount.get(c * days + d) || 0;
+            const n = perDayCount.get(`${c}|${d}`) || 0;
             if (n < p1) penalty += p1 - n;
           }
         }
@@ -4692,63 +4865,61 @@ function advancedRelationPenalty(model, state) {
     }
 
     if (typ === "a_15" || typ === "a_16") {
-      // a_15 "Max cards on one period": no (day, period) slot may carry
-      // more than param1 watched cards. a_16 "Min cards on one period":
-      // at least param1 watched cards must share some one period
-      // (relation-wide twin of a_36, kept distinct per aSc numbering).
-      const perSlot = new Map();    // slot -> cards
+      // a_15 "Max cards on one period": no (bucket, day, period) slot may
+      // carry more than param1 watched cards. a_16 "Min cards on one
+      // period": per bucket, at least param1 watched cards must share
+      // some one period (relation-wide twin of a_36, kept per aSc numbering).
+      const perSlot = new Map();    // bucket|slot -> cards
+      const topByBucket = new Map();
       for (let k = 0; k < rel.lessonIdxs.length; k++) {
         const i = rel.lessonIdxs[k];
         if (!state.lessonAssigned[i]) continue;
         for (const slot of _slotsOfLesson(model, state, i)) {
-          perSlot.set(slot, (perSlot.get(slot) || 0) + 1);
+          const d = model.slotDay[slot], bit = (1 << model.slotPeriod[slot]) >>> 0;
+          if (rel.timeMapA && !(rel.timeMapA[d] & bit)) continue;
+          for (const bkt of bucketsFor(i)) {
+            const key = `${bkt.key}|${slot}`;
+            const n = (perSlot.get(key) || 0) + 1;
+            perSlot.set(key, n);
+            if (n > (topByBucket.get(bkt.key) || 0)) topByBucket.set(bkt.key, n);
+          }
         }
       }
       if (typ === "a_15") {
         for (const [, n] of perSlot) if (n > p1) penalty += n - p1;
       } else if (perSlot.size) {
-        let top = 0;
-        for (const [, n] of perSlot) if (n > top) top = n;
-        if (top < p1) penalty += (p1 - top) * 3;
+        const expected16 = new Set();
+        for (let k = 0; k < rel.lessonIdxs.length; k++) {
+          for (const bkt of bucketsFor(rel.lessonIdxs[k])) expected16.add(bkt.key);
+        }
+        for (const bk of expected16) {
+          const top = topByBucket.get(bk) || 0;
+          if (top < p1) penalty += (p1 - top) * 3;
+        }
       }
       continue;
     }
 
     if (typ === "a_32" || typ === "a_33") {
       // a_32 "Card can not start on selected positions" / a_33 "...can not
-      // end on selected positions": positions lists banned 1-based
-      // periods; param1 counts exceptions allowed before penalty accrues.
-      const banned = new Set();
-      const pos = rel.positions;
-      const addRange = (a, b) => { for (let p = a; p <= b; p++) banned.add(p); };
-      if (Array.isArray(pos)) {
-        for (const v of pos) { const n = parseInt(v, 10); if (Number.isFinite(n)) banned.add(n); }
-      } else if (typeof pos === "string") {
-        for (const tokRaw of pos.split(",")) {
-          const tok = tokRaw.trim();
-          if (!tok) continue;
-          const range = tok.match(/^(\d+)\s*-\s*(\d+)$/);
-          if (range) addRange(parseInt(range[1], 10), parseInt(range[2], 10));
-          else { const n = parseInt(tok, 10); if (Number.isFinite(n)) banned.add(n); }
-        }
-      } else if (pos && typeof pos === "object") {
-        const from = parseInt(pos.from, 10), to = parseInt(pos.to, 10);
-        if (Number.isFinite(from) && Number.isFinite(to)) addRange(from, to);
-      }
-      if (banned.size) {
+      // end on selected positions": checked time-map cells (or listed
+      // periods) are banned; param1 counts exceptions before penalty.
+      const bannedMasks = rel.bannedDayMasks;
+      if (bannedMasks) {
         let violations = 0;
         for (let k = 0; k < rel.lessonIdxs.length; k++) {
           const i = rel.lessonIdxs[k];
           if (!state.lessonAssigned[i]) continue;
           const span = model.lessonSpan ? (model.lessonSpan[i] | 0) || 1 : 1;
-          let startP = Infinity;
+          let startP = Infinity, endP = -Infinity, day0 = 0;
           for (const slot of _slotsOfLesson(model, state, i)) {
             const p = model.slotPeriod[slot];
-            if (p < startP) startP = p;
+            if (p < startP) { startP = p; day0 = model.slotDay[slot]; }
+            if (p > endP) endP = p;
           }
           if (!Number.isFinite(startP)) continue;
-          const probe = typ === "a_32" ? startP + 1 : startP + span;
-          if (banned.has(probe)) violations++;
+          const probePos = typ === "a_32" ? startP : endP;
+          if (bannedMasks[day0] & (1 << probePos)) violations++;
         }
         if (violations > p1) penalty += violations - p1;
       }
@@ -4756,22 +4927,35 @@ function advancedRelationPenalty(model, state) {
     }
 
     if (typ === "a_36") {
-      // At least N CARDS of the watched set must share one period (day+period),
-      // school-wide — the relation-wide twin of the subject minimum. Counting
+      // At least N CARDS of the watched set must share one period per
+      // bucket — the relation-wide twin of the subject minimum. Counting
       // distinct periods per (class, day) would cap at one card per class, so
       // this walks the placements instead of the masks.
-      const perSlot = new Map();    // day*ppd+period -> cards
+      const perSlot = new Map();    // bucket|slot -> cards
+      const topByBucket = new Map();
       for (let k = 0; k < rel.lessonIdxs.length; k++) {
         const i = rel.lessonIdxs[k];
         if (!state.lessonAssigned[i]) continue;
         for (const slot of _slotsOfLesson(model, state, i)) {
-          perSlot.set(slot, (perSlot.get(slot) || 0) + 1);
+          const d = model.slotDay[slot], bit = (1 << model.slotPeriod[slot]) >>> 0;
+          if (rel.timeMapA && !(rel.timeMapA[d] & bit)) continue;
+          for (const bkt of bucketsFor(i)) {
+            const key = `${bkt.key}|${slot}`;
+            const n = (perSlot.get(key) || 0) + 1;
+            perSlot.set(key, n);
+            if (n > (topByBucket.get(bkt.key) || 0)) topByBucket.set(bkt.key, n);
+          }
         }
       }
       if (perSlot.size) {
-        let top = 0;
-        for (const [, n] of perSlot) if (n > top) top = n;
-        if (top < p1) penalty += (p1 - top) * 3;
+        const expected36 = new Set();
+        for (let k = 0; k < rel.lessonIdxs.length; k++) {
+          for (const bkt of bucketsFor(rel.lessonIdxs[k])) expected36.add(bkt.key);
+        }
+        for (const bk of expected36) {
+          const top = topByBucket.get(bk) || 0;
+          if (top < p1) penalty += (p1 - top) * 3;
+        }
       }
       continue;
     }
@@ -4823,9 +5007,8 @@ function advancedRelationPenalty(model, state) {
     if (typ === "a_85" || typ === "a_81") {
       // a_85 = building transitions between consecutive periods;
       // a_81 = classroom transitions (a room swap inside one building counts).
-      // Changes are counted per CLASS per day (the students' day): keying
-      // the counter by day alone mixed every class's rooms into one row.
-      const perDay = new Map();     // class*days+day -> Map(period -> room/building)
+      // Changes are counted per bucket per day (default scope: per class).
+      const perDay = new Map();     // bucket|day -> Map(period -> room/building)
       for (let k = 0; k < rel.lessonIdxs.length; k++) {
         const i = rel.lessonIdxs[k];
         if (!state.lessonAssigned[i]) continue;
@@ -4834,13 +5017,12 @@ function advancedRelationPenalty(model, state) {
         const b = model.classroomBuilding ? model.classroomBuilding[room] : -1;
         const value = typ === "a_81" ? room : b;
         if (value < 0) continue;
-        const cs = model.lessonClassStart[i], cc = model.lessonClassCount[i];
         for (const slot of _slotsOfLesson(model, state, i)) {
           const d = model.slotDay[slot];
-          for (let j = 0; j < cc; j++) {
-            const c = model.lessonClassFlat[cs + j];
-            if (c < 0) continue;
-            const key = c * days + d;
+          const bit = (1 << model.slotPeriod[slot]) >>> 0;
+          if (rel.timeMapA && !(rel.timeMapA[d] & bit)) continue;
+          for (const bkt of bucketsFor(i)) {
+            const key = `${bkt.key}|${d}`;
             let row = perDay.get(key);
             if (!row) perDay.set(key, row = new Map());
             row.set(model.slotPeriod[slot], value);
@@ -4921,19 +5103,16 @@ function advancedRelationPenalty(model, state) {
 
     if (typ === "a_48") {
       // Max free weeks between cards per year (multi-week analogue of a_20).
-      const byClass = new Map();
+      const byBucket = new Map();
       for (let k = 0; k < rel.lessonIdxs.length; k++) {
         const i = rel.lessonIdxs[k];
         if (!state.lessonAssigned[i]) continue;
         const wm = model.lessonWeekMask ? model.lessonWeekMask[i] : 1;
-        const cs = model.lessonClassStart[i], cc = model.lessonClassCount[i];
-        for (let j = 0; j < cc; j++) {
-          const c = model.lessonClassFlat[cs + j];
-          if (c < 0) continue;
-          byClass.set(c, ((byClass.get(c) || 0) | wm) >>> 0);
+        for (const bkt of bucketsFor(i)) {
+          byBucket.set(bkt.key, ((byBucket.get(bkt.key) || 0) | wm) >>> 0);
         }
       }
-      for (const [, wMask] of byClass) {
+      for (const [, wMask] of byBucket) {
         if (!wMask) continue;
         const first = 31 - Math.clz32(wMask & -wMask);
         const last = 31 - Math.clz32(wMask);
@@ -4948,24 +5127,23 @@ function advancedRelationPenalty(model, state) {
     }
 
     if (typ === "a_57") {
-      // Max weeks/terms on one period: at any (class, day, period), count
+      // Max weeks/terms on one period: at any (bucket, day, period), count
       // distinct (week, term) slices occupied by the relation's lessons.
-      const byClassSlot = new Map();
+      const byBucketSlot = new Map();
       for (let k = 0; k < rel.lessonIdxs.length; k++) {
         const i = rel.lessonIdxs[k];
         if (!state.lessonAssigned[i]) continue;
         const sm = model.lessonSliceMask ? model.lessonSliceMask[i] : 1;
-        const cs = model.lessonClassStart[i], cc = model.lessonClassCount[i];
         for (const slot of _slotsOfLesson(model, state, i)) {
-          for (let j = 0; j < cc; j++) {
-            const c = model.lessonClassFlat[cs + j];
-            if (c < 0) continue;
-            const key = c * model.totalSlots + slot;
-            byClassSlot.set(key, ((byClassSlot.get(key) || 0) | sm) >>> 0);
+          const d = model.slotDay[slot], bit = (1 << model.slotPeriod[slot]) >>> 0;
+          if (rel.timeMapA && !(rel.timeMapA[d] & bit)) continue;
+          for (const bkt of bucketsFor(i)) {
+            const key = `${bkt.key}|${slot}`;
+            byBucketSlot.set(key, ((byBucketSlot.get(key) || 0) | sm) >>> 0);
           }
         }
       }
-      for (const [, sm] of byClassSlot) {
+      for (const [, sm] of byBucketSlot) {
         const cnt = popcount32(sm);
         if (cnt > p1) penalty += cnt - p1;
       }
@@ -4975,27 +5153,26 @@ function advancedRelationPenalty(model, state) {
     if (typ === "a_73") {
       // Max free days between cards per all weeks: unroll (week, day) onto a
       // linear timeline t = week * days + day across all active weeks.
-      const byClassDays = new Map();
+      const byBucketDays = new Map();
       const wkCount = model.weekCount || 1;
       for (let k = 0; k < rel.lessonIdxs.length; k++) {
         const i = rel.lessonIdxs[k];
         if (!state.lessonAssigned[i]) continue;
         const wm = model.lessonWeekMask ? model.lessonWeekMask[i] : 1;
-        const cs = model.lessonClassStart[i], cc = model.lessonClassCount[i];
         for (const slot of _slotsOfLesson(model, state, i)) {
           const d = model.slotDay[slot];
-          for (let j = 0; j < cc; j++) {
-            const c = model.lessonClassFlat[cs + j];
-            if (c < 0) continue;
-            let set = byClassDays.get(c);
-            if (!set) byClassDays.set(c, set = new Set());
+          const bit = (1 << model.slotPeriod[slot]) >>> 0;
+          if (rel.timeMapA && !(rel.timeMapA[d] & bit)) continue;
+          for (const bkt of bucketsFor(i)) {
+            let set = byBucketDays.get(bkt.key);
+            if (!set) byBucketDays.set(bkt.key, set = new Set());
             for (let w = 0; w < wkCount; w++) {
               if ((wm >>> w) & 1) set.add(w * days + d);
             }
           }
         }
       }
-      for (const [, set] of byClassDays) {
+      for (const [, set] of byBucketDays) {
         if (set.size < 2) continue;
         const sorted = Array.from(set).sort((a, b) => a - b);
         for (let idx = 1; idx < sorted.length; idx++) {
@@ -5038,29 +5215,30 @@ function advancedRelationPenalty(model, state) {
     }
 
     if (typ === "a_71" || typ === "a_72") {
-      // a_71: emergency-tier periods per class must not exceed param1.
-      // a_72: optimal-tier periods per class must reach param1 (buckets
-      // exist for every scoped class even with zero placements).
+      // a_71: emergency-tier periods per bucket must not exceed param1.
+      // a_72: optimal-tier periods per bucket must reach param1 (buckets
+      // exist for every scoped bucket even with zero placements).
       const wantTier = typ === "a_71" ? 3 : 0;
-      const perClass = new Map();   // classIdx -> tier periods
+      const perBucket = new Map();   // bucketKey -> tier periods
       const expected = new Set();
       for (let k = 0; k < rel.lessonIdxs.length; k++) {
         const i = rel.lessonIdxs[k];
-        const cs = model.lessonClassStart[i], cc = model.lessonClassCount[i];
-        for (let j = 0; j < cc; j++) expected.add(model.lessonClassFlat[cs + j]);
+        for (const bkt of bucketsFor(i)) expected.add(bkt.key);
         if (!state.lessonAssigned[i]) continue;
         const room = state.lessonAssignedRoom ? state.lessonAssignedRoom[i] : -1;
         if (room < 0 || !model.lessonRoomTierMap) continue;
         if (model.lessonRoomTierMap[i * model.roomCount + room] !== wantTier) continue;
         let periods = 0;
-        for (const _slot of _slotsOfLesson(model, state, i)) periods++;
-        for (let j = 0; j < cc; j++) {
-          const c = model.lessonClassFlat[cs + j];
-          perClass.set(c, (perClass.get(c) || 0) + periods);
+        for (const slot of _slotsOfLesson(model, state, i)) {
+          const d = model.slotDay[slot], bit = (1 << model.slotPeriod[slot]) >>> 0;
+          if (rel.timeMapA && !(rel.timeMapA[d] & bit)) continue;
+          periods++;
         }
+        if (!periods) continue;
+        for (const bkt of bucketsFor(i)) perBucket.set(bkt.key, (perBucket.get(bkt.key) || 0) + periods);
       }
-      for (const c of expected) {
-        const n = perClass.get(c) || 0;
+      for (const bk of expected) {
+        const n = perBucket.get(bk) || 0;
         if (typ === "a_71" && n > p1) penalty += n - p1;
         if (typ === "a_72" && n < p1) penalty += p1 - n;
       }

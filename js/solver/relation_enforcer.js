@@ -95,8 +95,181 @@ export function relationLessonMatcher(relation) {
   }
   const subjects = new Set([...(relation.subjectids || []), ...(relation.subject2ids || [])]);
   const classes = new Set(relation.classids || []);
+  const teachers = new Set(relation.teacherids || []);
+  const classrooms = new Set(relation.classroomids || []);
   return lesson => (!subjects.size || subjects.has(lesson.subjectId)) &&
-    (!classes.size || (lesson.classIds || []).some(id => classes.has(id)));
+    (!classes.size || (lesson.classIds || []).some(id => classes.has(id))) &&
+    (!teachers.size || (lesson.teacherIds || []).some(id => teachers.has(id))) &&
+    (!classrooms.size || !_lessonRooms(lesson).length || _lessonRooms(lesson).some(id => classrooms.has(id)));
+}
+
+function _lessonRooms(lesson) {
+  const rooms = new Set([
+    ...(lesson._lessonRoomIds || []),
+    ...(lesson.classroomIdsExpanded || []),
+    ...(lesson.requiredRoomIds || []),
+  ]);
+  if (lesson.preferredRoomId) rooms.add(lesson.preferredRoomId);
+  return [...rooms];
+}
+
+// ─── Advanced-relation meta controls (applyto / time maps / options) ───────
+
+export const APPLYTO_OPTIONS = [
+  { value: "teachers", label: "Apply to selected teachers" },
+  { value: "classes", label: "Apply to selected classes" },
+  { value: "global", label: "Apply globally" },
+  { value: "subjects_classes", label: "Apply to selected subjects in selected classes" },
+  { value: "classrooms", label: "(beta) Apply to selected classrooms" },
+  { value: "students", label: "Apply to students in selected classes" },
+  { value: "grades", label: "Apply to grades of selected classes" },
+  { value: "groups", label: "Apply to groups in selected classes" },
+  { value: "teachers_classes", label: "Apply to selected teachers' classes" },
+  { value: "teachers_grades", label: "Apply to selected teachers' grades" },
+  { value: "subjects", label: "Apply to selected subjects" },
+  { value: "section_numbers", label: "Apply to section numbers" },
+  { value: "subjects_section_numbers", label: "Apply to section numbers for each subject" },
+  { value: "classes_incl_empty_seminars", label: "Apply to selected classes(include seminars without students)" },
+  { value: "lessons", label: "Apply to lessons" },
+];
+
+const _APPLYTO_MAP = {
+  "teachers": "teachers", "apply to selected teachers": "teachers",
+  "classes": "classes", "apply to selected classes": "classes",
+  "global": "global", "apply globally": "global",
+  "subjects_classes": "subjects_classes",
+  "apply to selected subjects in selected classes": "subjects_classes",
+  "classrooms": "classrooms",
+  "(beta) apply to selected classrooms": "classrooms",
+  "apply to selected classrooms": "classrooms",
+  "students": "students", "apply to students in selected classes": "students",
+  "grades": "grades", "apply to grades of selected classes": "grades",
+  "groups": "groups", "apply to groups in selected classes": "groups",
+  "teachers_classes": "teachers_classes",
+  "apply to selected teachers' classes": "teachers_classes",
+  "teachers_grades": "teachers_grades",
+  "apply to selected teachers' grades": "teachers_grades",
+  "subjects": "subjects", "apply to selected subjects": "subjects",
+  "section_numbers": "section_numbers", "apply to section numbers": "section_numbers",
+  "subjects_section_numbers": "subjects_section_numbers",
+  "apply to section numbers for each subject": "subjects_section_numbers",
+  "classes_incl_empty_seminars": "classes_incl_empty_seminars",
+  "apply to selected classes(include seminars without students)": "classes_incl_empty_seminars",
+  "lessons": "lessons", "apply to lessons": "lessons",
+};
+
+/** Canonical applyto key for a raw UI/HAR/XML value, or null when unset/unknown. */
+export function normalizeApplyTo(val) {
+  if (val == null || val === "") return null;
+  return _APPLYTO_MAP[String(val).trim().toLowerCase()] || null;
+}
+
+/**
+ * Compile a positions value into per-day period bitmasks (Uint32Array(days),
+ * bit p = grid period p checked). Accepts: null/undefined/"" (all cells),
+ * {from,to} 1-based inclusive window (all days), a ppd-length bitstring
+ * (broadcast), or a days*ppd row-major bitstring.
+ */
+export function compileTimeMap(pos, days, ppd) {
+  const full = ppd >= 31 ? 0x7fffffff : (((1 << ppd) - 1) >>> 0);
+  const out = new Uint32Array(Math.max(1, days)).fill(full);
+  if (pos == null || pos === "") return out;
+  if (typeof pos === "object") {
+    const from = parseInt(pos.from, 10), to = parseInt(pos.to, 10);
+    if (!Number.isFinite(from) || !Number.isFinite(to)) return out;
+    let m = 0;
+    for (let p = Math.max(1, from); p <= Math.min(ppd, to); p++) m |= (1 << (p - 1));
+    out.fill(m >>> 0);
+    return out;
+  }
+  if (typeof pos === "string") {
+    const s = pos.trim();
+    if (!/^[01]+$/.test(s)) return out;
+    if (s.length <= ppd) {
+      let m = 0;
+      for (let p = 0; p < s.length; p++) if (s[p] === "1") m |= (1 << p);
+      out.fill(m >>> 0);
+      return out;
+    }
+    if (s.length >= days * ppd) {
+      for (let d = 0; d < days; d++) {
+        let m = 0;
+        for (let p = 0; p < ppd; p++) if (s[d * ppd + p] === "1") m |= (1 << p);
+        out[d] = m >>> 0;
+      }
+    }
+  }
+  return out;
+}
+
+function _calendarMask(school, lesson, kind) {
+  const own = kind === "week" ? lesson.weekMask : lesson.termMask;
+  if (own != null) return own >>> 0;
+  const defs = (kind === "week" ? school.weeksDefs : school.termsDefs) || [];
+  const defId = kind === "week" ? lesson.weeksDefId : lesson.termsDefId;
+  const def = defs.find(d => d && d.id === defId);
+  const raw = def
+    ? String(def.bits != null ? def.bits : (def.weeks != null ? def.weeks : (def.terms != null ? def.terms : ""))).trim()
+    : String((kind === "week" ? lesson.weeks : lesson.terms) || "").trim();
+  if (!raw) return 0x7fffffff;
+  let mask = 0;
+  for (const group of raw.split(",")) {
+    const g = group.trim();
+    for (let i = 0; i < g.length; i++) if (g[i] === "1") mask |= (1 << i);
+  }
+  return mask >>> 0;
+}
+
+function _optionsMatch(opts, lesson, school) {
+  if (!opts) return true;
+  const span = Math.max(1, lesson.periodsPerCard || lesson.lessonLength || (lesson.isLabDouble ? 2 : 1));
+  if (opts.lengths?.length) {
+    const ok = opts.lengths.some(n => n >= 3 ? span >= 3 : span === n);
+    if (!ok) return false;
+  }
+  const groups = lesson.groupIds || [];
+  if (opts.entireClassOnly && groups.length) return false;
+  if (opts.dividedOnly && !groups.length) return false;
+  if (opts.joinedOnly && !((lesson.classIds || []).length > 1)) return false;
+  if (opts.weekIds?.length) {
+    const want = opts.weekIds.reduce((m, w) => m | (1 << (w - 1)), 0);
+    if (!(_calendarMask(school, lesson, "week") & want)) return false;
+  }
+  if (opts.termIds?.length) {
+    const want = opts.termIds.reduce((m, t) => m | (1 << (t - 1)), 0);
+    if (!(_calendarMask(school, lesson, "term") & want)) return false;
+  }
+  return true;
+}
+
+/**
+ * Side A/B lesson matchers for an advanced relation. Empty filter lists
+ * are wildcards (All …) on every axis; optionsA/optionsB predicates apply
+ * per side. Works for source lessons and CSP expanded lessons alike.
+ */
+export function relationSideMatchers(school, rel) {
+  const side = (subjects, classes, teachers, classrooms, opts) => {
+    const S = new Set(subjects || []), C = new Set(classes || []);
+    const T = new Set(teachers || []), R = new Set(classrooms || []);
+    return (lesson) => {
+      if (!lesson) return false;
+      if (S.size && !S.has(lesson.subjectId)) return false;
+      if (C.size && !(lesson.classIds || []).some(id => C.has(id))) return false;
+      if (T.size && !(lesson.teacherIds || []).some(id => T.has(id))) return false;
+      // Classroom axis: a lesson declaring no rooms passes (any room);
+      // a_39/a_50-style watched-room sets still filter by assigned room
+      // at score time, not here.
+      if (R.size) {
+        const rooms = _lessonRooms(lesson);
+        if (rooms.length && !rooms.some(id => R.has(id))) return false;
+      }
+      return _optionsMatch(opts, lesson, school);
+    };
+  };
+  return {
+    isA: side(rel.subjectids, rel.classids, rel.teacherids, rel.classroomids, rel.optionsA),
+    isB: side(rel.subject2ids, rel.class2ids, rel.teacher2ids, rel.classroom2ids, rel.optionsB),
+  };
 }
 
   function namesOf(school, kind, ids) {
