@@ -74,6 +74,27 @@ import { rowMatcher } from "../editor/grid_actions.js";
           out.push({ severity: "soft", type: "relation", entity: cardLabel, message: msg, card, lesson });
       }
     }
+    // Advanced (a_*) relations: whole-schedule shape rules the per-card
+    // checks above cannot see. One row per violated relation instance,
+    // with the first contributing card attached for focus/suggest-fix.
+    if (window.RelationEnforcer?.advancedViolations) {
+      try {
+        for (const v of window.RelationEnforcer.advancedViolations(school)) {
+          const card = (school.cards || []).find(c => (v.lessonIds || []).includes(c.lessonId)) || null;
+          if (!card || !matches(card)) continue;
+          const lesson = lessonById[card.lessonId] || null;
+          const classNames = (v.classIds || []).map(id =>
+            school._idx?.classById?.[id]?.name || (school.classes || []).find(cls => cls.id === id)?.name
+          ).filter(Boolean);
+          const teacherNames = (v.teacherIds || []).map(id =>
+            (school.teachers || []).find(t => t.id === id)?.name
+          ).filter(Boolean);
+          const entity = [v.label, ...classNames, ...teacherNames,
+            v.day != null ? slotLabel(v.day, (v.period != null ? v.period + 1 : "")) : ""].filter(Boolean).join(" · ");
+          out.push({ severity: "hard", type: "relation", entity, message: v.message, card, lesson, advTyp: v.typ });
+        }
+      } catch (_) { /* advanced pass is additive; never break the panel */ }
+    }
     return out;
   }
 

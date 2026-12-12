@@ -16,6 +16,8 @@
  * Verbatim labels match Classic's wire.
  */
 
+import { advancedViolations } from "./advanced_violations.js";
+
 const TYPS = Object.freeze({
     n_0:  { label: "cannot follow",                                  binary: false, hard: true,  scope: "consecutive" },
     n_1:  { label: "cannot be the same day",                         binary: false, hard: true,  scope: "sameDay" },
@@ -397,9 +399,9 @@ export function relationLessonMatcher(relation) {
   return [...r.hard.map(s => `🚫 ${s}`), ...r.soft.map(s => `⚠️ ${s}`)];
 }
 
-export { TYPS, check, explain };
+export { TYPS, check, explain, advancedViolations };
 
 // Backward compat: UI code still uses window.RelationEnforcer
 if (typeof globalThis !== "undefined") {
-  globalThis.RelationEnforcer = { check, explain, TYPS };
+  globalThis.RelationEnforcer = { check, explain, TYPS, advancedViolations };
 }
