@@ -8360,7 +8360,11 @@ export function solve(school, options = {}) {
       // off unless explicitly requested via options.stagnationMs > 0.
       stagnationMs: options.stagnationMs != null
         ? (options.stagnationMs > 0 ? options.stagnationMs : -1)
-        : -1,
+        // Large schools only (wall-clock mode): once placement depth stops
+        // improving, remaining BT time is thrash — bail to repair/other
+        // branches. Demo-scale schools keep the historical always-off
+        // behaviour above (the p181 dead-zone regression was demo-scale).
+        : (nodeCap <= 0 && model.lessonCount >= 1000 ? 6000 : -1),
       stagnationBail: false,
       runMaxAssigned: state.assignedLessonCount,
       // Phase 1 (audit fix #1): recursion-safe per-depth candidate buffers.
