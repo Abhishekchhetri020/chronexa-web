@@ -189,6 +189,138 @@ export function slotLabel(school, slot) {
   return dayLabel(school, slot.day) + " · " + periodLabel(school, slot.period);
 }
 
+const ENTITY_COLLECTIONS = [
+  { key: "classes", label: "classes" },
+  { key: "lessons", label: "lessons" },
+  { key: "teachers", label: "teachers" },
+  { key: "subjects", label: "subjects" },
+  { key: "classrooms", label: "classrooms" },
+  { key: "relations", label: "relations", byContent: true },
+  { key: "groups", label: "groups" },
+  { key: "classroomsupervisions", label: "supervisions" },
+];
+
+function stableStringify(v) {
+  if (v == null || typeof v !== "object") return JSON.stringify(v);
+  if (Array.isArray(v)) return "[" + v.map(stableStringify).join(",") + "]";
+  return "{" + Object.keys(v).sort().map((k) => JSON.stringify(k) + ":" + stableStringify(v[k])).join(",") + "}";
+}
+
+function entityName(collKey, school, row) {
+  if (!row) return "?";
+  if (row.name || row.short) return String(row.name || row.short);
+  if (collKey === "lessons") return lessonLabel(school, row.id);
+  if (collKey === "relations") return String(row.typ || "relation");
+  return String(row.id || "?");
+}
+
+/**
+ * Entity-level diff between two schools (gap #17): per collection, ids
+ * added / removed / changed (same id, different content). Relations carry
+ * no stable id, so they diff by content hash multiset (a changed relation
+ * reads as one removed + one added).
+ */
+export function diffEntities(before, after) {
+  const out = {};
+  for (const coll of ENTITY_COLLECTIONS) {
+    const bList = (before && before[coll.key]) || [];
+    const aList = (after && after[coll.key]) || [];
+    const added = [], removed = [], changed = [];
+    if (coll.byContent) {
+      const countHashes = (list) => {
+        const m = new Map();
+        for (const r of list) {
+          const h = hashString(stableStringify(r));
+          m.set(h, (m.get(h) || 0) + 1);
+        }
+        return m;
+      };
+      const bH = countHashes(bList), aH = countHashes(aList);
+      const rowByHash = new Map();
+      for (const r of bList) rowByHash.set(hashString(stableStringify(r)), r);
+      for (const r of aList) rowByHash.set(hashString(stableStringify(r)), r);
+      for (const [h, n] of bH) {
+        const extra = n - (aH.get(h) || 0);
+        for (let i = 0; i < extra; i++) removed.push(rowByHash.get(h));
+      }
+      for (const [h, n] of aH) {
+        const extra = n - (bH.get(h) || 0);
+        for (let i = 0; i < extra; i++) added.push(rowByHash.get(h));
+      }
+    } else {
+      const bMap = new Map(bList.filter((r) => r && r.id != null).map((r) => [String(r.id), r]));
+      const aMap = new Map(aList.filter((r) => r && r.id != null).map((r) => [String(r.id), r]));
+      for (const [id, r] of aMap) if (!bMap.has(id)) added.push(r);
+      for (const [id, r] of bMap) {
+        if (!aMap.has(id)) removed.push(r);
+        else if (stableStringify(r) !== stableStringify(aMap.get(id))) changed.push({ id, before: r, after: aMap.get(id) });
+      }
+    }
+    out[coll.key] = { label: coll.label, added, removed, changed };
+  }
+  return out;
+}
+
+/** One-line itemised summary, e.g. "+4 classes, +172 lessons, 38 cards moved, 2 relations changed". */
+export function entitySummary(before, after, cardDiff) {
+  const ed = diffEntities(before, after);
+  const parts = [];
+  for (const coll of ENTITY_COLLECTIONS) {
+    const e = ed[coll.key];
+    if (e.added.length) parts.push(`+${e.added.length} ${e.label}`);
+    if (e.removed.length) parts.push(`-${e.removed.length} ${e.label}`);
+    if (e.changed.length) parts.push(`${e.changed.length} ${e.label} changed`);
+  }
+  const c = (cardDiff && cardDiff.counts) || {};
+  if (c.moved) parts.push(`${c.moved} cards moved`);
+  if (c.added) parts.push(`+${c.added} cards placed`);
+  if (c.removed) parts.push(`-${c.removed} cards removed`);
+  return parts.length ? parts.join(", ") : "No changes";
+}
+
+/**
+ * Per-cell placement diff for one class or teacher (gap #17 grid diff):
+ * cells keyed `${day}|${period}` with before/after lesson ids and a status.
+ */
+export function gridDiffForEntity(before, after, perspective, entityId) {
+  const belongs = (school, lesson) => {
+    if (!lesson) return false;
+    if (perspective === "teacher") return (lesson.teacherIds || []).includes(entityId);
+    return (lesson.classIds || []).includes(entityId);
+  };
+  const cellsOf = (school) => {
+    const lessonById = new Map(((school && school.lessons) || []).map((l) => [l.id, l]));
+    const cells = new Map();
+    for (const card of (school && school.cards) || []) {
+      const lesson = lessonById.get(card.lessonId);
+      if (!belongs(school, lesson)) continue;
+      const k = `${card.day}|${card.period}`;
+      if (!cells.has(k)) cells.set(k, []);
+      if (!cells.get(k).includes(card.lessonId)) cells.get(k).push(card.lessonId);
+    }
+    return cells;
+  };
+  const bCells = cellsOf(before), aCells = cellsOf(after);
+  const keys = new Set([...bCells.keys(), ...aCells.keys()]);
+  const days = Math.max(1, Math.min(7, parseInt((after && after.daysPerWeek) || (before && before.daysPerWeek) || 6, 10) || 6));
+  const bellPeriods = ((after && after.bell && after.bell.periods) || (before && before.bell && before.bell.periods) || [])
+    .filter((p) => p && p.isTeaching !== false)
+    .map((p) => Number(p.index))
+    .filter(Number.isFinite);
+  const periods = bellPeriods.length ? bellPeriods : [1, 2, 3, 4, 5, 6, 7, 8];
+  const cells = [];
+  for (const k of keys) {
+    const [day, period] = k.split("|").map(Number);
+    const b = bCells.get(k) || [], a = aCells.get(k) || [];
+    const same = b.length === a.length && b.every((x) => a.includes(x));
+    cells.push({
+      day, period, before: b, after: a,
+      status: same ? "same" : (b.length && a.length ? "changed" : (a.length ? "added" : "removed")),
+    });
+  }
+  return { days, periods, cells };
+}
+
 /** Human-readable diff: a count summary plus one line per change. */
 export function describeDiff(school, diff) {
   const d = diff || { moved: [], added: [], removed: [], counts: {} };
@@ -496,6 +628,18 @@ function ensureStyles() {
 .chrx-vh-preview-mount{border:1px solid var(--chrx-line,#e2e8f0);border-radius:8px;overflow:auto;max-height:62vh;background:var(--chrx-bg-tile,#f8fafc)}
 .chrx-vh-diff-summary{font-weight:600;color:var(--chrx-accent,#0d4f54)}
 .chrx-vh-diff-list{list-style:none;margin:6px 0 0;padding:0;font-size:13px}
+.chrx-vh-diff-controls,.chrx-vh-gridcontrols{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:8px 0;font-size:13px}
+.chrx-vh-entity{margin:6px 0;font-size:13px}
+.chrx-vh-entity summary{cursor:pointer;font-weight:600}
+.chrx-vh-grids{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px}
+.chrx-vh-gridwrap{flex:1 1 320px;min-width:280px}
+.chrx-vh-gridwrap h4{margin:4px 0;font-size:13px}
+.chrx-vh-grid{border-collapse:collapse;font-size:12px;width:100%}
+.chrx-vh-grid th,.chrx-vh-grid td{border:1px solid var(--chrx-line,#cbd5e1);padding:3px 6px;text-align:left;min-width:44px}
+.chrx-vh-cell.is-added{background:#dcfce7}
+.chrx-vh-cell.is-removed{background:#fee2e2}
+.chrx-vh-cell.is-changed{background:#fef9c3}
+.chrx-vh-legend{padding:1px 6px;border-radius:3px}
 .chrx-vh-diff__item{padding:6px 8px;border-left:3px solid var(--chrx-line,#cbd5e1);margin-bottom:4px;background:var(--chrx-bg-tile,#f8fafc);color:var(--chrx-fg,#0f172a)}
 .chrx-vh-diff__item--moved{border-left-color:var(--chrx-accent,#0d4f54)}
 .chrx-vh-diff__item--added{border-left-color:#059669}
@@ -589,19 +733,116 @@ async function showPreview(body, rec) {
   catch (e) { mount.innerHTML = '<div class="chrx-vh-empty">Preview failed: ' + esc(e.message) + "</div>"; }
 }
 
+function gridTableHtml(title, grid, side, school) {
+  const shortOf = (lessonId) => {
+    const lesson = findById(school.lessons, lessonId);
+    const subj = lesson ? findById(school.subjects, lesson.subjectId) : null;
+    return subj ? (subj.abbr || subj.name || lessonId) : String(lessonId);
+  };
+  const byKey = new Map(grid.cells.map((c) => [`${c.day}|${c.period}`, c]));
+  let html = `<div class="chrx-vh-gridwrap"><h4>${esc(title)}</h4><table class="chrx-vh-grid"><thead><tr><th></th>`;
+  for (let d = 0; d < grid.days; d++) html += `<th>${esc(dayLabel(school, d))}</th>`;
+  html += `</tr></thead><tbody>`;
+  for (const p of grid.periods) {
+    html += `<tr><th>${esc(periodLabel(school, p))}</th>`;
+    for (let d = 0; d < grid.days; d++) {
+      const cell = byKey.get(`${d}|${p}`);
+      const ids = cell ? cell[side] : [];
+      const status = cell ? cell.status : "same";
+      const cls = side === "after"
+        ? (status === "added" ? " is-added" : status === "changed" ? " is-changed" : "")
+        : (status === "removed" ? " is-removed" : status === "changed" ? " is-changed" : "");
+      html += `<td class="chrx-vh-cell${cls}">${ids.length ? ids.map(shortOf).map(esc).join(", ") : ""}</td>`;
+    }
+    html += `</tr>`;
+  }
+  return html + `</tbody></table></div>`;
+}
+
 async function showDiff(body, rec) {
+  const versions = await list().catch(() => []);
   const current = stripForBackup(window.APP.school) || {};
-  const diff = diffSchools(rec.payload, current);
-  const described = describeDiff(rec.payload, diff);
-  body.innerHTML = `<div class="chrx-vh-diff" data-vh-counts="${esc(described.summary)}">
+  const state = { fromId: rec.id, toId: "current", perspective: "class", entityId: "" };
+
+  const optionsHtml = (selected) => {
+    const opts = versions.map((v) =>
+      `<option value="${esc(v.id)}" ${v.id === selected ? "selected" : ""}>${esc(v.label || "Version")} · ${esc(new Date(v.ts).toLocaleString())}</option>`).join("");
+    return opts + `<option value="current" ${selected === "current" ? "selected" : ""}>Current timetable</option>`;
+  };
+
+  async function loadSide(id) {
+    if (id === "current") return { payload: current, label: "Current timetable" };
+    try { return await get(id); } catch (_) { return null; }
+  }
+
+  async function render() {
+    const fromRec = await loadSide(state.fromId);
+    const toRec = await loadSide(state.toId);
+    if (!fromRec || !toRec) { body.innerHTML = '<p class="chrx-vh-empty">That version is no longer stored.</p>'; return; }
+    const before = fromRec.payload || {}, after = toRec.payload || {};
+    const diff = diffSchools(before, after);
+    const described = describeDiff(after, diff);
+    const ed = diffEntities(before, after);
+    const summary = entitySummary(before, after, diff);
+    const entityDetails = ENTITY_COLLECTIONS.map((coll) => {
+      const e = ed[coll.key];
+      if (!e.added.length && !e.removed.length && !e.changed.length) return "";
+      const lines = [
+        ...e.added.map((r) => `<li>+ ${esc(entityName(coll.key, after, r))} added</li>`),
+        ...e.removed.map((r) => `<li>− ${esc(entityName(coll.key, before, r))} removed</li>`),
+        ...e.changed.map((c) => `<li>~ ${esc(entityName(coll.key, after, c.after))} changed</li>`),
+      ].join("");
+      return `<details class="chrx-vh-entity"><summary>${esc(e.label)} (+${e.added.length} −${e.removed.length} ~${e.changed.length})</summary><ul class="chrx-vh-diff-list">${lines}</ul></details>`;
+    }).join("");
+
+    const perspective = state.perspective;
+    const entityList = perspective === "teacher" ? (after.teachers || []) : (after.classes || []);
+    if (!state.entityId || !entityList.some((x) => x.id === state.entityId)) {
+      state.entityId = entityList[0] ? entityList[0].id : "";
+    }
+    const grid = state.entityId ? gridDiffForEntity(before, after, perspective, state.entityId) : null;
+
+    body.innerHTML = `<div class="chrx-vh-diff" data-vh-counts="${esc(summary)}">
       <div class="chrx-vh-diff-head">${versionHead("What changed")}</div>
-      <p class="chrx-vh-note">Comparing <em>${esc(rec.label)}</em> (${esc(new Date(rec.ts).toLocaleString())}) with the current timetable.
-        <span class="chrx-vh-diff-summary" data-vh-diff-summary>${esc(described.summary)}</span></p>
+      <div class="chrx-vh-diff-controls">
+        <label>From <select data-vh-from>${optionsHtml(state.fromId)}</select></label>
+        <label>To <select data-vh-to>${optionsHtml(state.toId)}</select></label>
+      </div>
+      <p class="chrx-vh-note"><span class="chrx-vh-diff-summary" data-vh-diff-summary>${esc(summary)}</span>
+        <span> · placements: ${esc(described.summary)}</span></p>
+      ${entityDetails}
       ${described.lines.length
         ? `<ul class="chrx-vh-diff-list">${described.lines.map((l) =>
             `<li class="chrx-vh-diff__item chrx-vh-diff__item--${l.kind}">${esc(l.text)}</li>`).join("")}</ul>`
         : '<p class="chrx-vh-empty">No lesson placements changed.</p>'}
+      <div class="chrx-vh-gridcontrols">
+        <label>Grid for
+          <select data-vh-perspective>
+            <option value="class" ${perspective === "class" ? "selected" : ""}>Class</option>
+            <option value="teacher" ${perspective === "teacher" ? "selected" : ""}>Teacher</option>
+          </select>
+        </label>
+        <select data-vh-entity>
+          ${entityList.map((x) => `<option value="${esc(x.id)}" ${x.id === state.entityId ? "selected" : ""}>${esc(x.name || x.id)}</option>`).join("")}
+        </select>
+      </div>
+      <div class="chrx-vh-grids" data-vh-grids>
+        ${grid ? gridTableHtml("Before", grid, "before", before) + gridTableHtml("After", grid, "after", after) : '<p class="chrx-vh-empty">No classes or teachers to compare.</p>'}
+      </div>
+      <p class="chrx-vh-note">After grid: <span class="chrx-vh-legend is-added">added</span> <span class="chrx-vh-legend is-changed">changed</span>; before grid: <span class="chrx-vh-legend is-removed">removed</span>.</p>
     </div>`;
+
+    const fromSel = body.querySelector("[data-vh-from]");
+    const toSel = body.querySelector("[data-vh-to]");
+    const perspSel = body.querySelector("[data-vh-perspective]");
+    const entSel = body.querySelector("[data-vh-entity]");
+    if (fromSel) fromSel.onchange = () => { state.fromId = fromSel.value; render(); };
+    if (toSel) toSel.onchange = () => { state.toId = toSel.value; render(); };
+    if (perspSel) perspSel.onchange = () => { state.perspective = perspSel.value; state.entityId = ""; render(); };
+    if (entSel) entSel.onchange = () => { state.entityId = entSel.value; render(); };
+  }
+
+  await render();
 }
 
 function openAppConfirm({ title, message, confirmLabel, danger }) {
@@ -729,7 +970,7 @@ const VersionHistory = {
   MAX_VERSIONS, MAX_TOTAL_BYTES, CHANGE_DEBOUNCE_MS,
   record, list, get, remove, clear, available, configure, currentStore,
   applyRestore, syncWorkspace, open,
-  hashString, planEvictions, diffSchools, describeDiff, stripForBackup,
+  hashString, planEvictions, diffSchools, describeDiff, diffEntities, entitySummary, gridDiffForEntity, stripForBackup,
   createMemoryAdapter, createIdbAdapter, createBackupStore,
 };
 
