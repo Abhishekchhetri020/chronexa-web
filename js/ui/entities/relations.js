@@ -1293,10 +1293,12 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
   }
 
   // ---------- List dialog ----------
-  function open() {
+  function open({ focusRelationId } = {}) {
     ensureRelations();
     D.open({
       entity:"relations", title:"Card relationships",
+      initialSelectedId: focusRelationId,
+      initialAction: focusRelationId != null ? "edit" : null,
       columns: columns(), rows: rowsOf(),
       getRows: rowsOf,
       rowCheckboxes: row => [row.label, row.subjects, row.classes, row.note].filter(Boolean).join(", "),
@@ -1354,7 +1356,7 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
   }
 
   global.EntityRelations = {
-    open, openWizard,
+    open, openWizard, summaryRow,
     // Introspection hooks: tests and support scripts read the same catalogue the
     // dialog renders, so a type added here cannot be invisible to verification.
     catalogue: TYP_CATALOGUE,
