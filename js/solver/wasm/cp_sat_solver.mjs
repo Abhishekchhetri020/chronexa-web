@@ -752,14 +752,20 @@ export async function buildAndSolve(school, options = {}) {
   const impFactorR3 = (rel) => ({ strict: 400, high: 4, normal: 1, low: 0.25, optimize: 0.05 })[rel.importance || 'normal'] ?? 1;
   const advWeight = (rel) => Math.max(1, Math.round(250 * impFactorR3(rel)));
   const boolOrCache = new Map();
+  const varIdMap = new WeakMap();
+  let varIdSeq = 0;
+  const varId = (v) => { if (!varIdMap.has(v)) varIdMap.set(v, varIdSeq++); return varIdMap.get(v); };
   const boolOrR3 = (vars, tag) => {
     const vs = (vars || []).filter(Boolean);
     if (!vs.length) return null;
     if (vs.length === 1) return vs[0];
-    if (boolOrCache.has(tag)) return boolOrCache.get(tag);
+    // Cache key includes the actual var set: tags alone collide across days
+    // (e.g. distinctBools reuses one tag per room for every day).
+    const key = `${tag}|${vs.map(varId).join(',')}`;
+    if (boolOrCache.has(key)) return boolOrCache.get(key);
     const b = m.newBoolVar(tag);
     m.addMaxEquality(b, vs);
-    boolOrCache.set(tag, b);
+    boolOrCache.set(key, b);
     return b;
   };
   // Apply-to bucket keys for one lesson (mirror of advanced_violations'
@@ -2227,7 +2233,7 @@ export async function buildAndSolve(school, options = {}) {
         const termsArr = perBucket.get(bk) || [];
         const expr = termsArr.length ? LinearExpr.sum(termsArr) : 0;
         if (typ === 'a_71') {
-          if (strict && p1 === 0) { if (termsArr.length) atMost(m, expr, 0); }
+          if (strict) { if (termsArr.length) atMost(m, expr, p1); }
           else if (termsArr.length) {
             const over = m.newIntVar(0, 10000, `adv_${tag}_over_${bk}`);
             atMost(m, expr.minus(over), p1);

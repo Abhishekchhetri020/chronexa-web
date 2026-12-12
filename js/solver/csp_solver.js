@@ -1644,6 +1644,27 @@ function buildModel(school, { relationTest = false } = {}) {
     rel.bucketKeysByLesson = map;
   }
 
+  // Strict a_22 / a_24 hard promotions for canPlace (parity with CP-SAT:
+  // strict caps are hard there; the JS scorer alone traded them off).
+  const strictA22ByLesson = new Map(); // idx -> [{rel, side}]
+  const strictA24ByLesson = new Map(); // idx -> [rel]
+  for (const rel of advRels) {
+    if (rel.importance !== "strict" || rel.applyto === "classrooms") continue;
+    if (rel.typ === "a_22") {
+      for (let k = 0; k < rel.lessonIdxs.length; k++) {
+        const i = rel.lessonIdxs[k];
+        if (!strictA22ByLesson.has(i)) strictA22ByLesson.set(i, []);
+        strictA22ByLesson.get(i).push({ rel, side: rel.flags[k] });
+      }
+    } else if (rel.typ === "a_24") {
+      for (let k = 0; k < rel.lessonIdxs.length; k++) {
+        const i = rel.lessonIdxs[k];
+        if (!strictA24ByLesson.has(i)) strictA24ByLesson.set(i, []);
+        strictA24ByLesson.get(i).push(rel);
+      }
+    }
+  }
+
   // ─── Reserve space (n_19) + emergency-room ban (a_71 strict) ───────────
   // n_19: non-reserved lessons may not consume the last free slots a
   // class needs for its reserved subjects (see canPlace + softScore).
@@ -1943,7 +1964,7 @@ function buildModel(school, { relationTest = false } = {}) {
     lessonPositionMask,
     lessonSoftRelIdx,
     softRels,
-    advRels,
+    advRels, strictA22ByLesson, strictA24ByLesson,
     lessonAllowedStart, lessonAllowedDayMasks, lessonStrictStartBanDays, lessonStrictEndBanDays,
   };
 }
@@ -2423,6 +2444,73 @@ function canPlace(model, state, lessonIdx, slot, roomIdx) {
   return _canPlaceJS(model, state, lessonIdx, slot, roomIdx);
 }
 
+// Strict a_22 (B may not start within param1+1 after A, same bucket-day) and
+// strict a_24 (distinct rooms per bucket-day <= param1) as hard canPlace bans,
+// mirroring the CP-SAT solvers' strict-hard encodings. Scorer semantics:
+// time-map-gated slots only; classrooms-scope relations are not promoted.
+function strictRelViolation(model, state, lessonIdx, slot, roomIdx) {
+  const d = model.slotDay[slot], p = model.slotPeriod[slot];
+  const spanOf = (i) => (model.lessonSpan ? (model.lessonSpan[i] | 0) || 1 : 1);
+  const entries22 = model.strictA22ByLesson ? model.strictA22ByLesson.get(lessonIdx) : null;
+  if (entries22) {
+    for (const { rel, side } of entries22) {
+      const mine = rel.bucketKeysByLesson && rel.bucketKeysByLesson.get(lessonIdx);
+      if (!mine || !mine.length) continue;
+      const myKeys = new Set(mine.map((b) => b.key));
+      const candA = (side & 1) !== 0, candB = (side & 2) !== 0;
+      for (let k = 0; k < rel.lessonIdxs.length; k++) {
+        const j = rel.lessonIdxs[k];
+        if (j === lessonIdx || !state.lessonAssigned[j]) continue;
+        const fj = rel.flags[k];
+        const otherAsA = (fj & 1) !== 0, otherAsB = (fj & 2) !== 0;
+        if (!(candB && otherAsA) && !(candA && otherAsB)) continue;
+        const sj = state.lessonAssignedSlot[j];
+        if (sj == null || sj < 0 || model.slotDay[sj] !== d) continue;
+        const theirs = rel.bucketKeysByLesson && rel.bucketKeysByLesson.get(j);
+        if (!theirs || !theirs.some((b) => myKeys.has(b.key))) continue;
+        const pj = model.slotPeriod[sj];
+        for (let pa = p; pa < p + spanOf(lessonIdx); pa++) {
+          for (let pb = pj; pb < pj + spanOf(j); pb++) {
+            if (candB && otherAsA) {
+              const diff = pa - pb;
+              if (diff >= 1 && diff <= rel.p1 + 1
+                && (rel.timeMapA[d] & (1 << pb)) && (rel.timeMapB[d] & (1 << pa))) return true;
+            }
+            if (candA && otherAsB) {
+              const diff = pb - pa;
+              if (diff >= 1 && diff <= rel.p1 + 1
+                && (rel.timeMapA[d] & (1 << pa)) && (rel.timeMapB[d] & (1 << pb))) return true;
+            }
+          }
+        }
+      }
+    }
+  }
+  const rels24 = model.strictA24ByLesson ? model.strictA24ByLesson.get(lessonIdx) : null;
+  if (rels24 && roomIdx != null && roomIdx >= 0) {
+    for (const rel of rels24) {
+      if (!(rel.timeMapA[d] & (1 << p))) continue; // candidate room uncounted by scorer
+      const mine = rel.bucketKeysByLesson && rel.bucketKeysByLesson.get(lessonIdx);
+      if (!mine || !mine.length) continue;
+      const myKeys = new Set(mine.map((b) => b.key));
+      const usedRooms = new Set();
+      for (let k = 0; k < rel.lessonIdxs.length; k++) {
+        const j = rel.lessonIdxs[k];
+        if (j === lessonIdx || !state.lessonAssigned[j]) continue;
+        const sj = state.lessonAssignedSlot[j];
+        if (sj == null || sj < 0 || model.slotDay[sj] !== d) continue;
+        const rj = state.lessonAssignedRoom ? state.lessonAssignedRoom[j] : -1;
+        if (rj == null || rj < 0) continue;
+        const theirs = rel.bucketKeysByLesson && rel.bucketKeysByLesson.get(j);
+        if (!theirs || !theirs.some((b) => myKeys.has(b.key))) continue;
+        if (rel.timeMapA[d] & (1 << model.slotPeriod[sj])) usedRooms.add(rj);
+      }
+      if (!usedRooms.has(roomIdx) && usedRooms.size >= rel.p1) return true;
+    }
+  }
+  return false;
+}
+
 function _canPlaceJS(model, state, lessonIdx, slot, roomIdx) {
   const d = model.slotDay[slot];
   const p = model.slotPeriod[slot];
@@ -2439,6 +2527,11 @@ function _canPlaceJS(model, state, lessonIdx, slot, roomIdx) {
   if (model.lessonStrictStartBanDays) {
     const sb = model.lessonStrictStartBanDays[lessonIdx];
     if (sb && (sb[d] & bit)) return FAIL.POSITION_BANNED;
+  }
+  // Strict a_22 / a_24 hard promotions (parity with CP-SAT strict handling).
+  if ((model.strictA22ByLesson && model.strictA22ByLesson.has(lessonIdx))
+      || (model.strictA24ByLesson && model.strictA24ByLesson.has(lessonIdx))) {
+    if (strictRelViolation(model, state, lessonIdx, slot, roomIdx)) return FAIL.POSITION_BANNED;
   }
   // aSc a_32 / a_33 — subject may not start (or end) on a banned period.
   if (model.subjectStartBan) {
