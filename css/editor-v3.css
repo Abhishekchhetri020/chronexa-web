@@ -1889,3 +1889,24 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
 .chrx-shell .chrx-pers-tab[aria-selected="true"] { background: var(--chrx-bg-tile); color: var(--chrx-accent, var(--chrx-fg)); border-color: var(--chrx-accent, var(--chrx-line)); }
 .chrx-shell .chrx-pers-tab:focus-visible { outline: 2px solid var(--chrx-accent, #0ea5e9); outline-offset: 1px; }
 @media (max-width: 767px) { .chrx-shell .chrx-pers-tabs { display: none; } }
+
+/* aSc: a firm line between days (cards already use the school's own subject
+   colours with dark ink through the classic skin). */
+.chrx-shell .chrx-day-head-group,
+.chrx-shell .chrx-day-body-group { border-right: 2px solid color-mix(in srgb, var(--chrx-fg, #111) 45%, transparent); }
+.chrx-shell .chrx-day-head-group:last-child,
+.chrx-shell .chrx-day-body-group:last-child { border-right: 0; }
+
+/* aSc's grid header is a thin two-line strip (day over period numbers). Hold a
+   compact 34px at every zoom level so rows start higher and get more height. */
+.chrx-shell .chrx-row-head,
+.chrx-shell .chrx-editor--compact .chrx-row.chrx-row-head,
+.chrx-shell .chrx-editor--zoom-far .chrx-row.chrx-row-head,
+.chrx-shell .chrx-editor--zoom-mid .chrx-row.chrx-row-head,
+.chrx-shell .chrx-editor--zoom-near .chrx-row.chrx-row-head { height: 34px; min-height: 34px; }
+.chrx-shell .chrx-h-day { font-size: 11.5px; padding: 4px 0 2px; }
+.chrx-shell .chrx-h-period,
+.chrx-shell .chrx-h.chrx-h-period { padding: 2px 0 4px; }
+.chrx-shell .chrx-pers-tabs { padding-top: 34px; }
+/* The overview bar's "23 classes · 7 periods" line repeats the stats beside it. */
+.chrx-shell .chrx-overview-bar .chrx-ob-sub { display: none; }
