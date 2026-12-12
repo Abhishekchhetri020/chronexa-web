@@ -420,6 +420,22 @@ _global.parseTimetableXml = (function () {
       if (r.hasAttribute("lessonids")) rel.lessonids = attr(r, "lessonids").split(",").filter(Boolean);
       const p1raw = r.getAttribute("param1");
       if (p1raw != null && p1raw !== "") { const pn = parseInt(p1raw, 10); if (Number.isFinite(pn)) rel.param1 = pn; }
+      const p2raw = r.getAttribute("param2");
+      if (p2raw != null && p2raw !== "") { const pn = parseInt(p2raw, 10); if (Number.isFinite(pn)) rel.param2 = pn; }
+      if (r.getAttribute("applyto")) rel.applyto = r.getAttribute("applyto");
+      if (r.getAttribute("positions2")) rel.positions2 = r.getAttribute("positions2");
+      if (r.getAttribute("filter")) rel.filter = r.getAttribute("filter");
+      if (r.getAttribute("filter2")) rel.filter2 = r.getAttribute("filter2");
+      if (r.getAttribute("note")) rel.note = r.getAttribute("note");
+      for (const key of ["optionsA", "optionsB"]) {
+        const raw = r.getAttribute(key.toLowerCase()) || r.getAttribute(key);
+        if (!raw) continue;
+        try { const v = JSON.parse(raw); if (v && typeof v === "object") rel[key] = v; } catch { /* keep raw out */ }
+      }
+      for (const key of ["teacherids", "teacher2ids", "class2ids", "classroomids", "classroom2ids"]) {
+        const v = r.getAttribute(key);
+        if (v) rel[key] = v.split(",").filter(Boolean);
+      }
       for (const key of ["totalPeriods", "combinations"]) {
         const v = r.getAttribute(key) || r.getAttribute(key.toLowerCase());
         if (v == null || v === "") continue;

@@ -12,8 +12,77 @@
  * csp_solver.js (ADV_REL_TYPS / ADV_NO_PARAM / the pair set in buildModel).
  */
 import { popcount32 } from "./bitmask.js";
+import { normalizeApplyTo, compileTimeMap } from "./relation_enforcer.js";
 
-const ADV_NO_PARAM = new Set(["a_30", "a_34", "a_49", "a_55", "a_60", "a_76"]);
+const ADV_GLOBAL_DEFAULT_TYPS = new Set([
+  "a_15", "a_16", "a_36", "a_39", "a_43", "a_50", "a_51", "a_24", "a_25", "a_58", "a_79",
+]);
+function _defaultApplyTo(typ) {
+  return ADV_GLOBAL_DEFAULT_TYPS.has(typ) ? "global" : typ === "a_84" ? "teachers" : "classes";
+}
+function _bucketsForOccurrence(school, rel, occ) {
+  const scope = rel.applyto || _defaultApplyTo(rel.typ || "");
+  const lesson = occ.lesson;
+  const classIdsOf = lesson.classIds || [];
+  const teachersOf = (lesson.teacherIds || []).filter(t => !(rel.teacherids || []).length || rel.teacherids.includes(t));
+  const subj = lesson.subjectId;
+  const gradeOf = (cid) => {
+    const cls = (school.classes || []).find(c => c.id === cid);
+    return String((cls && (cls.grade ?? cls._grade)) ?? "");
+  };
+  const classNameOf = (cid) => (school.classes || []).find(c => c.id === cid)?.name || cid;
+  const teacherNameOf = (tid) => (school.teachers || []).find(t => t.id === tid)?.name || tid;
+  const subjectNameOf = (sid) => (school.subjects || []).find(s => s.id === sid)?.name || sid;
+  switch (scope) {
+    case "global": return [{ key: "G", label: "All" }];
+    case "teachers": return teachersOf.map(t => ({ key: `t:${t}`, label: teacherNameOf(t) }));
+    case "subjects": return [{ key: `s:${subj}`, label: subjectNameOf(subj) }];
+    case "subjects_classes": return classIdsOf.map(cid => ({ key: `${cid}:${subj}`, label: `${classNameOf(cid)} ${subjectNameOf(subj)}` }));
+    case "teachers_classes": return teachersOf.flatMap(t => classIdsOf.map(cid => ({ key: `${t}:${cid}`, label: `${teacherNameOf(t)} · ${classNameOf(cid)}` })));
+    case "teachers_grades": {
+      const seen = new Set(), out = [];
+      for (const t of teachersOf) for (const cid of classIdsOf) {
+        const g = gradeOf(cid), k = `${t}:${g}`;
+        if (!seen.has(k)) { seen.add(k); out.push({ key: k, label: `${teacherNameOf(t)} · Grade ${g}` }); }
+      }
+      return out;
+    }
+    case "grades": {
+      const seen = new Set(), out = [];
+      for (const cid of classIdsOf) {
+        const g = gradeOf(cid);
+        if (!seen.has(g)) { seen.add(g); out.push({ key: `g:${g}`, label: `Grade ${g}` }); }
+      }
+      return out;
+    }
+    case "groups": {
+      const out = [];
+      const groupById = new Map((school.groups || []).map(g => [g.id, g]));
+      for (const cid of classIdsOf) {
+        const gids = (lesson.groupIds || []).filter(gid => groupById.get(gid)?.classId === cid);
+        if (gids.length) for (const gid of gids) out.push({ key: `${cid}:${gid}`, label: `${classNameOf(cid)} ${groupById.get(gid)?.name || gid}` });
+        else out.push({ key: `${cid}:__entire__`, label: `${classNameOf(cid)} entire class` });
+      }
+      return out;
+    }
+    case "classrooms":
+      return occ.roomId ? [{ key: `r:${occ.roomId}`, label: (school.classrooms || []).find(r => r.id === occ.roomId)?.name || occ.roomId }] : [];
+    case "students":
+      return (lesson.studentIds || []).map(sid => ({ key: `st:${sid}`, label: sid }));
+    case "section_numbers": {
+      const sec = lesson.sectionNumber ?? 0;
+      return [{ key: `sec:${sec}`, label: `Section ${sec}` }];
+    }
+    case "subjects_section_numbers": {
+      const sec = lesson.sectionNumber ?? 0;
+      return [{ key: `${subj}:${sec}`, label: `${subjectNameOf(subj)} Section ${sec}` }];
+    }
+    case "lessons": return [{ key: lesson.id, label: subjectNameOf(subj) }];
+    default: return classIdsOf.map(cid => ({ key: cid, label: classNameOf(cid) }));
+  }
+}
+
+const ADV_NO_PARAM = new Set(["a_11", "a_30", "a_34", "a_49", "a_55", "a_60", "a_76"]);
 const ADV_PAIR_TYPS = new Set([
   "a_1", "a_11", "a_14", "a_21", "a_22", "a_30", "a_34",
   "a_40", "a_41", "a_42", "a_49", "a_76", "a_82", "a_83",
@@ -309,47 +378,61 @@ export function advancedViolations(school) {
     const allLessonIds = [...new Set(occs.map(o => o.lessonId))];
     const allClassIds = [...new Set(occs.flatMap(o => o.lesson.classIds || []))];
     const allTeacherIds = [...new Set(occs.flatMap(o => o.lesson.teacherIds || []))];
+    // Bucket key -> display label, for aggregate branches that loop by bucket.
+    const bucketLabels = new Map();
+    for (const o of occs) for (const bkt of _bucketsForOccurrence(school, rel, o)) if (!bucketLabels.has(bkt.key)) bucketLabels.set(bkt.key, bkt.label);
+    for (const l of matched) for (const bkt of _bucketsForOccurrence(school, rel, { lesson: l, roomId: null })) if (!bucketLabels.has(bkt.key)) bucketLabels.set(bkt.key, bkt.label);
+    const bucketLabel = (k) => bucketLabels.get(k) || k;
 
     // Per (class, day) masks, mirroring scoreAdvanced's build.
     const masks = new Map();
     const weekView = new Map();
     const spanAt = typ === "a_55" ? new Map() : null;
     const subjAt = typ === "a_56" ? new Map() : null;
-    const touch = (key) => {
+    const touch = (key, bucket, day, label) => {
       let e = masks.get(key);
-      if (!e) masks.set(key, e = { all: 0, A: 0, B: 0, subj: new Set(), lessons: new Set() });
+      if (!e) masks.set(key, e = { bucket, day, label, all: 0, A: 0, B: 0, subj: new Set(), lessons: new Set(), classIds: new Set() });
       return e;
     };
-    const weekOf = (cid) => {
-      let w = weekView.get(cid);
-      if (!w) weekView.set(cid, w = { dayMask: 0, dayMaskA: 0, dayMaskB: 0, minA: Infinity, maxA: -Infinity, minB: Infinity, maxB: -Infinity, lessons: new Set() });
+    const weekOf = (bk) => {
+      let w = weekView.get(bk);
+      if (!w) weekView.set(bk, w = { dayMask: 0, dayMaskA: 0, dayMaskB: 0, minA: Infinity, maxA: -Infinity, minB: Infinity, maxB: -Infinity, lessons: new Set() });
       return w;
     };
+    const timeMapA = compileTimeMap(rel.positions, days, ppd);
+    const timeMapB = compileTimeMap(rel.positions2, days, ppd);
     for (const o of occs) {
-      for (const cid of (o.lesson.classIds || [])) {
-        const e = touch(`${cid}|${o.day}`);
-        e.lessons.add(o.lessonId);
-        for (const p of o.positions) {
-          const bit = (1 << p) >>> 0;
+      const buckets = _bucketsForOccurrence(school, rel, o);
+      if (!buckets.length) continue;
+      for (const p of o.positions) {
+        const bit = (1 << p) >>> 0;
+        const hitA = (o.flag & 1) && (timeMapA[o.day] & bit) !== 0;
+        const hitB = (o.flag & 2) && (timeMapB[o.day] & bit) !== 0;
+        if (!hitA && !hitB) continue;
+        for (const bkt of buckets) {
+          const key = `${bkt.key}|${o.day}`;
+          const e = touch(key, bkt.key, o.day, bkt.label);
+          e.lessons.add(o.lessonId);
+          for (const cid of (o.lesson.classIds || [])) e.classIds.add(cid);
           e.all |= bit;
-          if (o.flag & 1) e.A |= bit;
-          if (o.flag & 2) e.B |= bit;
+          if (hitA) e.A |= bit;
+          if (hitB) e.B |= bit;
           e.subj.add(o.lesson.subjectId);
           if (spanAt || subjAt) {
-            const m = (spanAt || subjAt).get(`${cid}|${o.day}`) || new Map();
-            (spanAt || subjAt).set(`${cid}|${o.day}`, m);
+            const m = (spanAt || subjAt).get(key) || new Map();
+            (spanAt || subjAt).set(key, m);
             m.set(p, spanAt ? o.span : o.lesson.subjectId);
           }
-          const w = weekOf(cid);
+          const w = weekOf(bkt.key);
           w.lessons.add(o.lessonId);
           const slotIdx = o.day * ppd + p;
           w.dayMask |= (1 << o.day);
-          if (o.flag & 1) {
+          if (hitA) {
             w.dayMaskA |= (1 << o.day);
             if (slotIdx < w.minA) w.minA = slotIdx;
             if (slotIdx > w.maxA) w.maxA = slotIdx;
           }
-          if (o.flag & 2) {
+          if (hitB) {
             w.dayMaskB |= (1 << o.day);
             if (slotIdx < w.minB) w.minB = slotIdx;
             if (slotIdx > w.maxB) w.maxB = slotIdx;
@@ -357,38 +440,36 @@ export function advancedViolations(school) {
         }
       }
     }
-    const maskList = [...masks.entries()].map(([key, e]) => {
-      const [cid, d] = key.split("|");
-      return { cid, d: Number(d), e };
-    });
+    const maskList = [...masks.values()]
+      .map(e => ({ cid: e.bucket, label: e.label, d: e.day, e }));
 
     if (typ === "a_69" || typ === "a_70" || typ === "a_67" || typ === "a_68") {
       const byDay = typ === "a_69" || typ === "a_70";
       const countStart = typ === "a_69" || typ === "a_67";
       const countEnd = typ === "a_70" || typ === "a_68";
       const weekGaps = new Map();
-      for (const { cid, d, e } of maskList) {
+      for (const { cid, label, d, e } of maskList) {
         if (!e.all) continue;
         const g = gapLengths(e.all, ppd, countStart, countEnd);
         const total = g.internal.reduce((a, b) => a + b, 0) + g.lead + g.trail;
         if (byDay) {
-          if (total > p1) emit(`${className(cid)} on ${DAY_NAMES[d] || d} has ${total} gaps (max ${p1})`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
+          if (total > p1) emit(`${label} on ${DAY_NAMES[d] || d} has ${total} gaps (max ${p1})`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
         } else {
           weekGaps.set(cid, (weekGaps.get(cid) || 0) + total);
         }
       }
-      if (!byDay) for (const [cid, total] of weekGaps) if (total > p1) emit(`${className(cid)} has ${total} gaps across the week (max ${p1})`, { classIds: [cid], lessonIds: allLessonIds.filter(id => (lessonsById.get(id).classIds || []).includes(cid)) });
+      if (!byDay) for (const [cid, total] of weekGaps) if (total > p1) emit(`${bucketLabel(cid)} has ${total} gaps across the week (max ${p1})`, { classIds: [cid], lessonIds: allLessonIds.filter(id => (lessonsById.get(id).classIds || []).includes(cid)) });
       continue;
     }
 
     if (typ === "a_18" || typ === "a_19") {
-      for (const { cid, d, e } of maskList) {
+      for (const { cid, label, d, e } of maskList) {
         if (!e.all) continue;
         const first = 31 - Math.clz32(e.all & -e.all);
         const last = 31 - Math.clz32(e.all);
         const span = last - first + 1;
-        if (typ === "a_18" && span < p1) emit(`${className(cid)} on ${DAY_NAMES[d] || d} spans only ${span} periods (min ${p1})`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
-        if (typ === "a_19" && span > p1) emit(`${className(cid)} on ${DAY_NAMES[d] || d} spans ${span} periods (max ${p1})`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
+        if (typ === "a_18" && span < p1) emit(`${label} on ${DAY_NAMES[d] || d} spans only ${span} periods (min ${p1})`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
+        if (typ === "a_19" && span > p1) emit(`${label} on ${DAY_NAMES[d] || d} spans ${span} periods (max ${p1})`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
       }
       continue;
     }
@@ -401,15 +482,15 @@ export function advancedViolations(school) {
       }
       for (const [cid, periodMask] of perClass) {
         const used = popcount32(periodMask >>> 0);
-        if (used > p1) emit(`${className(cid)} uses ${used} different period numbers (max ${p1})`, { classIds: [cid], lessonIds: allLessonIds.filter(id => (lessonsById.get(id).classIds || []).includes(cid)) });
+        if (used > p1) emit(`${bucketLabel(cid)} uses ${used} different period numbers (max ${p1})`, { classIds: [cid], lessonIds: allLessonIds.filter(id => (lessonsById.get(id).classIds || []).includes(cid)) });
       }
       continue;
     }
 
     if (typ === "a_21") {
-      for (const { cid, d, e } of maskList) {
+      for (const { cid, label, d, e } of maskList) {
         if (e.A && e.B && (e.A & e.B)) {
-          for (let p = 0; p < ppd; p++) if ((e.A & e.B) & (1 << p)) emit(`A and B both run on ${DAY_NAMES[d] || d} ${periodLabel(p)} for ${className(cid)}`, { lessonIds: [...e.lessons], classIds: [cid], day: d, period: p });
+          for (let p = 0; p < ppd; p++) if ((e.A & e.B) & (1 << p)) emit(`A and B both run on ${DAY_NAMES[d] || d} ${periodLabel(p)} for ${label}`, { lessonIds: [...e.lessons], classIds: [cid], day: d, period: p });
         }
       }
       continue;
@@ -417,95 +498,133 @@ export function advancedViolations(school) {
 
     if (typ === "a_4" || typ === "a_5" || typ === "a_6" || typ === "a_26" || typ === "a_27") {
       const weekGaps = new Map();
-      for (const { cid, d, e } of maskList) {
+      for (const { cid, label, d, e } of maskList) {
         if (!e.all) continue;
         const runs = internalGapRuns(e.all, ppd);
         const total = runs.reduce((a, b) => a + b, 0);
         if (typ === "a_4") {
-          if (total > p1) emit(`${className(cid)} on ${DAY_NAMES[d] || d} has ${total} gap periods (max ${p1})`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
+          if (total > p1) emit(`${label} on ${DAY_NAMES[d] || d} has ${total} gap periods (max ${p1})`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
         } else if (typ === "a_5") {
           weekGaps.set(cid, (weekGaps.get(cid) || 0) + total);
         } else if (typ === "a_6") {
           const run = longestRun(e.all, ppd);
-          if (run > p1) emit(`${className(cid)} on ${DAY_NAMES[d] || d} has a run of ${run} consecutive periods (max ${p1})`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
+          if (run > p1) emit(`${label} on ${DAY_NAMES[d] || d} has a run of ${run} consecutive periods (max ${p1})`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
         } else if (typ === "a_26") {
-          for (const len of runs) if (len < p1) emit(`${className(cid)} on ${DAY_NAMES[d] || d} has a gap of ${len} period(s) (min ${p1})`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
+          for (const len of runs) if (len < p1) emit(`${label} on ${DAY_NAMES[d] || d} has a gap of ${len} period(s) (min ${p1})`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
         } else if (typ === "a_27") {
-          for (const len of runs) if (len > p1) emit(`${className(cid)} on ${DAY_NAMES[d] || d} has a gap of ${len} periods (max ${p1})`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
+          for (const len of runs) if (len > p1) emit(`${label} on ${DAY_NAMES[d] || d} has a gap of ${len} periods (max ${p1})`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
         }
       }
-      if (typ === "a_5") for (const [cid, total] of weekGaps) if (total > p1) emit(`${className(cid)} has ${total} gap periods across the week (max ${p1})`, { classIds: [cid], lessonIds: allLessonIds.filter(id => (lessonsById.get(id).classIds || []).includes(cid)) });
+      if (typ === "a_5") for (const [cid, total] of weekGaps) if (total > p1) emit(`${bucketLabel(cid)} has ${total} gap periods across the week (max ${p1})`, { classIds: [cid], lessonIds: allLessonIds.filter(id => (lessonsById.get(id).classIds || []).includes(cid)) });
       continue;
     }
 
     if (typ === "a_50" || typ === "a_51") {
       const roomSet = new Set((rel.classroomids || rel.classrooms || []).filter(Boolean));
       if (!roomSet.size) continue;
-      let periods = 0;
-      const hit = [];
+      const perBucket = new Map();   // bk -> {label, n, lessons, classIds}
+      const expected = new Map();    // bk -> label (incl. zero-placement buckets)
+      for (const l of matched) for (const bkt of _bucketsForOccurrence(school, rel, { lesson: l, roomId: null })) if (!expected.has(bkt.key)) expected.set(bkt.key, bkt.label);
       for (const o of occs) {
         if (!o.roomId || !roomSet.has(o.roomId)) continue;
-        periods += o.positions.length;
-        hit.push(o.lessonId);
+        let n = 0;
+        for (const p of o.positions) {
+          const bit = (1 << p) >>> 0;
+          if (!(timeMapA[o.day] & bit)) continue;
+          n++;
+        }
+        if (!n) continue;
+        for (const bkt of _bucketsForOccurrence(school, rel, o)) {
+          if (!expected.has(bkt.key)) expected.set(bkt.key, bkt.label);
+          let rec = perBucket.get(bkt.key);
+          if (!rec) perBucket.set(bkt.key, rec = { label: bkt.label, n: 0, lessons: new Set(), classIds: new Set() });
+          rec.n += n;
+          rec.lessons.add(o.lessonId);
+          for (const cid of (o.lesson.classIds || [])) rec.classIds.add(cid);
+        }
       }
-      if (typ === "a_50" && periods > p1) emit(`${periods} periods in the selected classrooms (max ${p1})`, { lessonIds: [...new Set(hit)], classIds: allClassIds, teacherIds: allTeacherIds });
-      if (typ === "a_51" && periods < p1) emit(`only ${periods} periods in the selected classrooms (min ${p1})`, { lessonIds: allLessonIds, classIds: allClassIds, teacherIds: allTeacherIds });
+      if (typ === "a_50") {
+        for (const [, rec] of perBucket) if (rec.n > p1) emit(`${rec.n} periods in the selected classrooms for ${rec.label} (max ${p1})`, { lessonIds: [...rec.lessons], classIds: [...rec.classIds], teacherIds: allTeacherIds });
+      } else {
+        for (const [bk, bl] of expected) {
+          const rec = perBucket.get(bk);
+          const n = rec ? rec.n : 0;
+          if (n < p1) emit(`only ${n} periods in the selected classrooms for ${bl} (min ${p1})`, { lessonIds: rec ? [...rec.lessons] : allLessonIds, classIds: rec ? [...rec.classIds] : allClassIds, teacherIds: allTeacherIds });
+        }
+      }
       continue;
     }
 
     if (typ === "a_24" || typ === "a_25" || typ === "a_58" || typ === "a_79" ||
         typ === "a_39" || typ === "a_43") {
-      const dayRooms = new Map();
-      const dayBuildings = new Map();
-      const weekRooms = new Set();
-      const weekBuildings = new Set();
-      const slotCount = new Map();
+      const dayRooms = new Map();        // bk|day -> {label, set, lessons}
+      const dayBuildings = new Map();    // bk|day -> {label, set, lessons}
+      const weekRooms = new Map();       // bk -> {label, set, lessons}
+      const weekBuildings = new Map();   // bk -> {label, set, lessons}
+      const slotCount = new Map();       // bk|day|p -> {label, n|set, lessons}
+      const gated = (o, p) => (timeMapA[o.day] & ((1 << p) >>> 0)) !== 0;
+      const recFor = (map, key, label) => {
+        let r = map.get(key);
+        if (!r) map.set(key, r = { label, set: new Set(), lessons: new Set(), classIds: new Set() });
+        return r;
+      };
       for (const o of occs) {
+        const buckets = _bucketsForOccurrence(school, rel, o);
         if (typ === "a_39" || typ === "a_43") {
+          if (typ === "a_39" && !o.roomId) continue;
           for (const p of o.positions) {
-            const key = `${o.day}|${p}`;
-            if (typ === "a_39") {
-              if (!o.roomId) continue;
-              let set = slotCount.get(key);
-              if (!set) slotCount.set(key, set = new Set());
-              set.add(o.roomId);
-            } else {
-              slotCount.set(key, (slotCount.get(key) || 0) + (o.lesson.teacherIds || []).length);
+            if (!gated(o, p)) continue;
+            for (const bkt of buckets) {
+              const key = `${bkt.key}|${o.day}|${p}`;
+              let r = slotCount.get(key);
+              if (!r) slotCount.set(key, r = { label: bkt.label, n: 0, set: new Set(), lessons: new Set(), classIds: new Set() });
+              if (typ === "a_39") r.set.add(o.roomId);
+              else r.n += (o.lesson.teacherIds || []).length;
+              r.lessons.add(o.lessonId);
+              for (const cid of (o.lesson.classIds || [])) r.classIds.add(cid);
             }
           }
           continue;
         }
         if (!o.roomId) continue;
         for (const p of o.positions) {
-          if (typ === "a_24" || typ === "a_25") {
-            let set = dayRooms.get(o.day);
-            if (!set) dayRooms.set(o.day, set = new Set());
-            set.add(o.roomId);
-            weekRooms.add(o.roomId);
-          } else {
-            const b = buildingOfRoom.get(o.roomId);
-            if (!b) continue;
-            let set = dayBuildings.get(o.day);
-            if (!set) dayBuildings.set(o.day, set = new Set());
-            set.add(b);
-            weekBuildings.add(b);
+          if (!gated(o, p)) continue;
+          for (const bkt of buckets) {
+            if (typ === "a_24" || typ === "a_25") {
+              const rd = recFor(dayRooms, `${bkt.key}|${o.day}`, bkt.label);
+              rd.set.add(o.roomId); rd.lessons.add(o.lessonId);
+              for (const cid of (o.lesson.classIds || [])) rd.classIds.add(cid);
+              const rw = recFor(weekRooms, bkt.key, bkt.label);
+              rw.set.add(o.roomId); rw.lessons.add(o.lessonId);
+              for (const cid of (o.lesson.classIds || [])) rw.classIds.add(cid);
+            } else {
+              const b = buildingOfRoom.get(o.roomId);
+              if (!b) continue;
+              const bd = recFor(dayBuildings, `${bkt.key}|${o.day}`, bkt.label);
+              bd.set.add(b); bd.lessons.add(o.lessonId);
+              for (const cid of (o.lesson.classIds || [])) bd.classIds.add(cid);
+              const bw = recFor(weekBuildings, bkt.key, bkt.label);
+              bw.set.add(b); bw.lessons.add(o.lessonId);
+              for (const cid of (o.lesson.classIds || [])) bw.classIds.add(cid);
+            }
           }
         }
       }
       if (typ === "a_24") {
-        for (const [d, set] of dayRooms) if (set.size > p1) emit(`${set.size} different rooms used on ${DAY_NAMES[d] || d} (max ${p1})`, { lessonIds: allLessonIds, classIds: allClassIds, day: d });
+        for (const [key, r] of dayRooms) if (r.set.size > p1) { const d = Number(key.split("|").pop()); emit(`${r.set.size} different rooms used on ${DAY_NAMES[d] || d} for ${r.label} (max ${p1})`, { lessonIds: [...r.lessons], classIds: [...r.classIds], day: d }); }
       } else if (typ === "a_25") {
-        if (weekRooms.size > p1) emit(`${weekRooms.size} different rooms used across the week (max ${p1})`, { lessonIds: allLessonIds, classIds: allClassIds });
+        for (const [, r] of weekRooms) if (r.set.size > p1) emit(`${r.set.size} different rooms used across the week for ${r.label} (max ${p1})`, { lessonIds: [...r.lessons], classIds: [...r.classIds] });
       } else if (typ === "a_58") {
-        for (const [d, set] of dayBuildings) if (set.size > p1) emit(`${set.size} different buildings used on ${DAY_NAMES[d] || d} (max ${p1})`, { lessonIds: allLessonIds, classIds: allClassIds, day: d });
+        for (const [key, r] of dayBuildings) if (r.set.size > p1) { const d = Number(key.split("|").pop()); emit(`${r.set.size} different buildings used on ${DAY_NAMES[d] || d} for ${r.label} (max ${p1})`, { lessonIds: [...r.lessons], classIds: [...r.classIds], day: d }); }
       } else if (typ === "a_79") {
-        if (weekBuildings.size > p1) emit(`${weekBuildings.size} different buildings used across the week (max ${p1})`, { lessonIds: allLessonIds, classIds: allClassIds });
+        for (const [, r] of weekBuildings) if (r.set.size > p1) emit(`${r.set.size} different buildings used across the week for ${r.label} (max ${p1})`, { lessonIds: [...r.lessons], classIds: [...r.classIds] });
       } else {
-        for (const [key, v] of slotCount) {
-          const n = typeof v === "number" ? v : v.size;
+        for (const [key, r] of slotCount) {
+          const n = typ === "a_39" ? r.set.size : r.n;
           if (n > p1) {
-            const [d, p] = key.split("|").map(Number);
-            emit(`${n} ${typ === "a_39" ? "classrooms" : "teachers"} active on ${DAY_NAMES[d] || d} ${periodLabel(p)} (max ${p1})`, { lessonIds: allLessonIds, classIds: allClassIds, day: d, period: p });
+            const parts = key.split("|");
+            const d = Number(parts[parts.length - 2]), p = Number(parts[parts.length - 1]);
+            emit(`${n} ${typ === "a_39" ? "classrooms" : "teachers"} active on ${DAY_NAMES[d] || d} ${periodLabel(p)} for ${r.label} (max ${p1})`, { lessonIds: [...r.lessons], classIds: [...r.classIds], day: d, period: p });
           }
         }
       }
@@ -513,22 +632,24 @@ export function advancedViolations(school) {
     }
 
     if (typ === "a_80") {
-      const roomsByClass = new Map();
+      const roomsByBucket = new Map();
       for (const o of occs) {
         if (!o.roomId) continue;
-        for (const cid of (o.lesson.classIds || [])) {
-          let set = roomsByClass.get(cid);
-          if (!set) roomsByClass.set(cid, set = new Set());
-          set.add(o.roomId);
+        for (const bkt of _bucketsForOccurrence(school, rel, o)) {
+          let rec = roomsByBucket.get(bkt.key);
+          if (!rec) roomsByBucket.set(bkt.key, rec = { label: bkt.label, set: new Set(), lessons: new Set(), classIds: new Set() });
+          rec.set.add(o.roomId);
+          rec.lessons.add(o.lessonId);
+          for (const cid of (o.lesson.classIds || [])) rec.classIds.add(cid);
         }
       }
-      for (const [cid, set] of roomsByClass) if (set.size > p1) emit(`${className(cid)} uses ${set.size} different rooms across all weeks/terms (max ${p1}): ${[...set].map(roomName).join(", ")}`, { classIds: [cid], lessonIds: allLessonIds.filter(id => (lessonsById.get(id).classIds || []).includes(cid)) });
+      for (const [, rec] of roomsByBucket) if (rec.set.size > p1) emit(`${rec.label} uses ${rec.set.size} different rooms across all weeks/terms (max ${p1}): ${[...rec.set].map(roomName).join(", ")}`, { classIds: [...rec.classIds], lessonIds: [...rec.lessons] });
       continue;
     }
 
     if (typ === "a_7") {
       const perClass = new Map();
-      for (const { cid, d, e } of maskList) {
+      for (const { cid, label, d, e } of maskList) {
         if (!e.all) continue;
         let slots = perClass.get(cid);
         if (!slots) perClass.set(cid, slots = new Map());
@@ -540,52 +661,53 @@ export function advancedViolations(school) {
       for (const [cid, slots] of perClass) {
         for (const [p, dayMask] of slots) {
           const used = popcount32(dayMask >>> 0);
-          if (used > p1) emit(`${className(cid)} has a lesson on ${periodLabel(p)} on ${used} days (max ${p1})`, { classIds: [cid], day: null, period: p, lessonIds: allLessonIds.filter(id => (lessonsById.get(id).classIds || []).includes(cid)) });
+          if (used > p1) emit(`${bucketLabel(cid)} has a lesson on ${periodLabel(p)} on ${used} days (max ${p1})`, { classIds: [cid], day: null, period: p, lessonIds: allLessonIds.filter(id => (lessonsById.get(id).classIds || []).includes(cid)) });
         }
       }
       continue;
     }
 
     if (typ === "a_8") {
-      const byClassPeriod = new Map();
+      const byBucketPeriod = new Map();
       for (const o of occs) {
         const wm = weekMaskOf(o.lesson);
         for (const p of o.positions) {
-          for (const cid of (o.lesson.classIds || [])) {
-            const key = `${cid}|${p}`;
-            let set = byClassPeriod.get(key);
-            if (!set) byClassPeriod.set(key, set = new Set());
-            for (let w = 0; w < weekCount; w++) if ((wm >>> w) & 1) set.add(w * days + o.day);
+          const bit = (1 << p) >>> 0;
+          if (!(timeMapA[o.day] & bit)) continue;
+          for (const bkt of _bucketsForOccurrence(school, rel, o)) {
+            const key = `${bkt.key}|${p}`;
+            let rec = byBucketPeriod.get(key);
+            if (!rec) byBucketPeriod.set(key, rec = { label: bkt.label, p, set: new Set(), lessons: new Set(), classIds: new Set() });
+            rec.lessons.add(o.lessonId);
+            for (const cid of (o.lesson.classIds || [])) rec.classIds.add(cid);
+            for (let w = 0; w < weekCount; w++) if ((wm >>> w) & 1) rec.set.add(w * days + o.day);
           }
         }
       }
-      for (const [key, set] of byClassPeriod) {
-        if (set.size > p1) {
-          const [cid, p] = key.split("|");
-          emit(`${className(cid)} has a lesson on ${periodLabel(Number(p))} on ${set.size} days across all weeks (max ${p1})`, { classIds: [cid], period: Number(p), lessonIds: allLessonIds.filter(id => (lessonsById.get(id).classIds || []).includes(cid)) });
-        }
+      for (const [, rec] of byBucketPeriod) {
+        if (rec.set.size > p1) emit(`${rec.label} has a lesson on ${periodLabel(rec.p)} on ${rec.set.size} days across all weeks (max ${p1})`, { classIds: [...rec.classIds], period: rec.p, lessonIds: [...rec.lessons] });
       }
       continue;
     }
 
     if (typ === "a_30") {
-      for (const { cid, d, e } of maskList) {
+      for (const { cid, label, d, e } of maskList) {
         if (!e.A) continue;
         if (!e.B) {
-          emit(`A lesson runs on ${DAY_NAMES[d] || d} for ${className(cid)} with no B lesson that day`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
+          emit(`A lesson runs on ${DAY_NAMES[d] || d} for ${label} with no B lesson that day`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
           continue;
         }
         for (let p = 0; p < ppd; p++) {
           if (!(e.A & (1 << p))) continue;
           const laterB = e.B & ~((1 << (p + 1)) - 1);
-          if (!laterB) emit(`A lesson on ${DAY_NAMES[d] || d} ${periodLabel(p)} for ${className(cid)} has no B lesson after it that day`, { lessonIds: [...e.lessons], classIds: [cid], day: d, period: p });
+          if (!laterB) emit(`A lesson on ${DAY_NAMES[d] || d} ${periodLabel(p)} for ${label} has no B lesson after it that day`, { lessonIds: [...e.lessons], classIds: [cid], day: d, period: p });
         }
       }
       continue;
     }
 
     if (typ === "a_34") {
-      for (const { cid, d, e } of maskList) {
+      for (const { cid, label, d, e } of maskList) {
         if (!e.A || !e.B) continue;
         const firstA = 31 - Math.clz32(e.A & -e.A);
         const lastA = 31 - Math.clz32(e.A);
@@ -593,7 +715,7 @@ export function advancedViolations(school) {
         const lastB = 31 - Math.clz32(e.B);
         const aFullyBefore = lastA < firstB;
         const bFullyBefore = lastB < firstA;
-        if (!aFullyBefore && !bFullyBefore) emit(`A and B interleave on ${DAY_NAMES[d] || d} for ${className(cid)}`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
+        if (!aFullyBefore && !bFullyBefore) emit(`A and B interleave on ${DAY_NAMES[d] || d} for ${label}`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
       }
       continue;
     }
@@ -601,7 +723,7 @@ export function advancedViolations(school) {
     if (typ === "a_0" || typ === "a_9" || typ === "a_3" ||
         typ === "a_10" || typ === "a_12" || typ === "a_13") {
       const perClass = new Map();
-      for (const { cid, d, e } of maskList) {
+      for (const { cid, label, d, e } of maskList) {
         if (!e.all) continue;
         let acc = perClass.get(cid);
         if (!acc) perClass.set(cid, acc = { dayMask: 0, periods: 0, lessons: new Set() });
@@ -610,50 +732,54 @@ export function advancedViolations(school) {
         acc.periods += popcount32(e.all >>> 0);
         if (typ === "a_3" || typ === "a_10") {
           const n = popcount32(e.all >>> 0);
-          if (typ === "a_3" && n < p1) emit(`${className(cid)} has only ${n} periods on ${DAY_NAMES[d] || d} (min ${p1})`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
-          if (typ === "a_10" && n > p1) emit(`${className(cid)} has ${n} periods on ${DAY_NAMES[d] || d} (max ${p1})`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
+          if (typ === "a_3" && n < p1) emit(`${label} has only ${n} periods on ${DAY_NAMES[d] || d} (min ${p1})`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
+          if (typ === "a_10" && n > p1) emit(`${label} has ${n} periods on ${DAY_NAMES[d] || d} (max ${p1})`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
         }
       }
       for (const [cid, acc] of perClass) {
         const usedDays = popcount32(acc.dayMask >>> 0);
-        if (typ === "a_0" && usedDays > p1) emit(`${className(cid)} runs on ${usedDays} days (max ${p1})`, { classIds: [cid], lessonIds: [...acc.lessons] });
-        if (typ === "a_9" && usedDays < p1) emit(`${className(cid)} runs on only ${usedDays} days (min ${p1})`, { classIds: [cid], lessonIds: [...acc.lessons] });
-        if (typ === "a_12" && acc.periods < p1) emit(`${className(cid)} has only ${acc.periods} periods in the week (min ${p1})`, { classIds: [cid], lessonIds: [...acc.lessons] });
-        if (typ === "a_13" && acc.periods > p1) emit(`${className(cid)} has ${acc.periods} periods in the week (max ${p1})`, { classIds: [cid], lessonIds: [...acc.lessons] });
+        if (typ === "a_0" && usedDays > p1) emit(`${bucketLabel(cid)} runs on ${usedDays} days (max ${p1})`, { classIds: [cid], lessonIds: [...acc.lessons] });
+        if (typ === "a_9" && usedDays < p1) emit(`${bucketLabel(cid)} runs on only ${usedDays} days (min ${p1})`, { classIds: [cid], lessonIds: [...acc.lessons] });
+        if (typ === "a_12" && acc.periods < p1) emit(`${bucketLabel(cid)} has only ${acc.periods} periods in the week (min ${p1})`, { classIds: [cid], lessonIds: [...acc.lessons] });
+        if (typ === "a_13" && acc.periods > p1) emit(`${bucketLabel(cid)} has ${acc.periods} periods in the week (max ${p1})`, { classIds: [cid], lessonIds: [...acc.lessons] });
       }
       continue;
     }
 
     if (typ === "a_74" || typ === "a_78") {
-      const distinctByClass = new Map();
+      const distinctByBucket = new Map();
       for (const o of occs) {
         const wm = weekMaskOf(o.lesson);
-        for (const cid of (o.lesson.classIds || [])) {
-          let set = distinctByClass.get(cid);
-          if (!set) distinctByClass.set(cid, set = new Set());
+        const gatedAny = o.positions.some(p => (timeMapA[o.day] & ((1 << p) >>> 0)) !== 0);
+        if (!gatedAny) continue;
+        for (const bkt of _bucketsForOccurrence(school, rel, o)) {
+          let rec = distinctByBucket.get(bkt.key);
+          if (!rec) distinctByBucket.set(bkt.key, rec = { label: bkt.label, set: new Set(), lessons: new Set(), classIds: new Set() });
+          rec.lessons.add(o.lessonId);
+          for (const cid of (o.lesson.classIds || [])) rec.classIds.add(cid);
           for (let w = 0; w < weekCount; w++) {
             if (!((wm >>> w) & 1)) continue;
-            set.add(typ === "a_74" ? w * days + o.day : o.day);
+            rec.set.add(typ === "a_74" ? w * days + o.day : o.day);
           }
         }
       }
-      for (const [cid, set] of distinctByClass) {
-        if (set.size > p1) emit(typ === "a_74"
-          ? `${className(cid)} runs on ${set.size} days across all weeks (max ${p1})`
-          : `${className(cid)} uses ${set.size} different weekdays across all weeks (max ${p1})`,
-          { classIds: [cid], lessonIds: allLessonIds.filter(id => (lessonsById.get(id).classIds || []).includes(cid)) });
+      for (const [, rec] of distinctByBucket) {
+        if (rec.set.size > p1) emit(typ === "a_74"
+          ? `${rec.label} runs on ${rec.set.size} days across all weeks (max ${p1})`
+          : `${rec.label} uses ${rec.set.size} different weekdays across all weeks (max ${p1})`,
+          { classIds: [...rec.classIds], lessonIds: [...rec.lessons] });
       }
       continue;
     }
 
     if (typ === "a_14") {
       const bad = [];
-      for (const { cid, d, e } of maskList) {
+      for (const { cid, label, d, e } of maskList) {
         if (!e.A && !e.B) continue;
         if (e.A !== e.B) bad.push({ cid, d, e });
       }
       bad.slice(p1).forEach(({ cid, d, e }) =>
-        emit(`A and B positions differ on ${DAY_NAMES[d] || d} for ${className(cid)} (${bad.length} differing days, ${p1} allowed)`, { lessonIds: [...e.lessons], classIds: [cid], day: d }));
+        emit(`A and B positions differ on ${DAY_NAMES[d] || d} for ${bucketLabel(cid)} (${bad.length} differing days, ${p1} allowed)`, { lessonIds: [...e.lessons], classIds: [cid], day: d }));
       continue;
     }
 
@@ -669,7 +795,7 @@ export function advancedViolations(school) {
               && row.get(start) !== undefined;
             if (!fourAsTwoDoubles) {
               const [cid55, d55] = key.split("|");
-              emit(`Run of ${run} consecutive periods for ${className(cid55)} on ${DAY_NAMES[Number(d55)] || d55} exceeds the 3-or-two-doubles rule`, { classIds: [cid55], day: Number(d55) });
+              emit(`Run of ${run} consecutive periods for ${bucketLabel(cid55)} on ${DAY_NAMES[Number(d55)] || d55} exceeds the 3-or-two-doubles rule`, { classIds: [cid55], day: Number(d55) });
             }
           }
         };
@@ -683,25 +809,15 @@ export function advancedViolations(school) {
     }
 
     if (typ === "a_84") {
-      const perTeacherDay = new Map();
-      for (const o of occs) {
-        for (const p of o.positions) {
-          for (const tid of (o.lesson.teacherIds || [])) {
-            const key = `${tid}|${o.day}`;
-            if (!perTeacherDay.has(key)) perTeacherDay.set(key, { mask: 0, lessons: new Set() });
-            const rec = perTeacherDay.get(key);
-            rec.mask = (rec.mask | (1 << p)) >>> 0;
-            rec.lessons.add(o.lessonId);
-          }
-        }
-      }
-      for (const [key, rec] of perTeacherDay) {
-        const n = popcount32(rec.mask >>> 0);
+      // Per bucket-day masks (default scope is teachers: fatigue rule).
+      for (const { cid, label, d, e } of maskList) {
+        if (!e.all) continue;
+        const n = popcount32(e.all >>> 0);
         if (p2v != null && n < p2v) continue;
-        const run = longestRun(rec.mask, ppd);
+        const run = longestRun(e.all, ppd);
         if (run > p1) {
-          const [tid, d] = key.split("|");
-          emit(`${teacherName(tid)} has a run of ${run} consecutive periods on ${DAY_NAMES[Number(d)] || d} (max ${p1})`, { lessonIds: [...rec.lessons], teacherIds: [tid], day: Number(d), classIds: allClassIds });
+          const tids = [...new Set([...e.lessons].flatMap(id => lessonsById.get(id)?.teacherIds || []))];
+          emit(`${label} has a run of ${run} consecutive periods on ${DAY_NAMES[d] || d} (max ${p1})`, { lessonIds: [...e.lessons], teacherIds: tids, day: d, classIds: [...e.classIds] });
         }
       }
       continue;
@@ -709,7 +825,7 @@ export function advancedViolations(school) {
 
     if (typ === "a_29" || typ === "a_31" || typ === "a_38") {
       const perClass = new Map();
-      for (const { cid, d, e } of maskList) {
+      for (const { cid, label, d, e } of maskList) {
         if (!e.all) continue;
         let acc = perClass.get(cid);
         if (!acc) perClass.set(cid, acc = { periods: 0, dayMask: 0, lessons: new Set(), perDay: new Map() });
@@ -722,11 +838,11 @@ export function advancedViolations(school) {
         if (typ === "a_29") {
           for (let d = 0; d < days; d++) {
             const n = acc.perDay.get(d) || 0;
-            if (n < p1) emit(`${className(cid)} has only ${n} periods on ${DAY_NAMES[d] || d} (min ${p1} every day)`, { classIds: [cid], day: d, lessonIds: [...acc.lessons] });
+            if (n < p1) emit(`${bucketLabel(cid)} has only ${n} periods on ${DAY_NAMES[d] || d} (min ${p1} every day)`, { classIds: [cid], day: d, lessonIds: [...acc.lessons] });
           }
         } else {
-          if (typ === "a_31" && acc.periods > p1) emit(`${className(cid)} has ${acc.periods} periods across all weeks/terms (max ${p1})`, { classIds: [cid], lessonIds: [...acc.lessons] });
-          if (typ === "a_38" && acc.periods < p1) emit(`${className(cid)} has only ${acc.periods} periods across all weeks/terms (min ${p1})`, { classIds: [cid], lessonIds: [...acc.lessons] });
+          if (typ === "a_31" && acc.periods > p1) emit(`${bucketLabel(cid)} has ${acc.periods} periods across all weeks/terms (max ${p1})`, { classIds: [cid], lessonIds: [...acc.lessons] });
+          if (typ === "a_38" && acc.periods < p1) emit(`${bucketLabel(cid)} has only ${acc.periods} periods across all weeks/terms (min ${p1})`, { classIds: [cid], lessonIds: [...acc.lessons] });
         }
       }
       continue;
@@ -734,58 +850,73 @@ export function advancedViolations(school) {
 
     if (typ === "a_15" || typ === "a_16" || typ === "a_36") {
       const perSlot = new Map();
+      const topByBucket = new Map();
       for (const o of occs) {
         for (const p of o.positions) {
-          const key = `${o.day}|${p}`;
-          if (!perSlot.has(key)) perSlot.set(key, { n: 0, lessons: new Set() });
-          const rec = perSlot.get(key);
-          rec.n++;
-          rec.lessons.add(o.lessonId);
+          const bit = (1 << p) >>> 0;
+          if (timeMapA[o.day] !== undefined && !(timeMapA[o.day] & bit)) continue;
+          for (const bkt of _bucketsForOccurrence(school, rel, o)) {
+            const key = `${bkt.key}|${o.day}|${p}`;
+            if (!perSlot.has(key)) perSlot.set(key, { n: 0, lessons: new Set(), label: bkt.label });
+            const rec = perSlot.get(key);
+            rec.n++;
+            rec.lessons.add(o.lessonId);
+            if (rec.n > (topByBucket.get(bkt.key)?.top || 0)) topByBucket.set(bkt.key, { top: rec.n, key });
+          }
         }
       }
       if (typ === "a_15") {
         for (const [key, rec] of perSlot) {
           if (rec.n > p1) {
-            const [d, p] = key.split("|").map(Number);
-            emit(`${rec.n} cards share ${DAY_NAMES[d] || d} ${periodLabel(p)} (max ${p1})`, { lessonIds: [...rec.lessons], classIds: allClassIds, teacherIds: allTeacherIds, day: d, period: p });
+            const [, d, p] = key.split("|");
+            emit(`${rec.n} cards share ${DAY_NAMES[Number(d)] || d} ${periodLabel(Number(p))} for ${rec.label} (max ${p1})`, { lessonIds: [...rec.lessons], classIds: allClassIds, teacherIds: allTeacherIds, day: Number(d), period: Number(p) });
           }
         }
       } else if (perSlot.size) {
-        let top = 0, topKey = null;
-        for (const [key, rec] of perSlot) if (rec.n > top) { top = rec.n; topKey = key; }
-        if (top < p1) {
-          const [d, p] = topKey.split("|").map(Number);
-          emit(`at most ${top} card(s) share one period (min ${p1} together; best ${DAY_NAMES[d] || d} ${periodLabel(p)})`, { lessonIds: allLessonIds, classIds: allClassIds, teacherIds: allTeacherIds, day: d, period: p });
+        const expected = new Set();
+        for (const o of occs) for (const bkt of _bucketsForOccurrence(school, rel, o)) expected.add(bkt.key);
+        for (const bk of expected) {
+          const topRec = topByBucket.get(bk);
+          const top = topRec ? topRec.top : 0;
+          if (top < p1) {
+            const [, d, p] = (topRec ? topRec.key : `${bk}|0|0`).split("|");
+            emit(`at most ${top} card(s) share one period for ${bk} (min ${p1} together; best ${DAY_NAMES[Number(d)] || d} ${periodLabel(Number(p))})`, { lessonIds: allLessonIds, classIds: allClassIds, teacherIds: allTeacherIds, day: Number(d), period: Number(p) });
+          }
         }
       }
       continue;
     }
 
     if (typ === "a_32" || typ === "a_33") {
-      const banned = new Set();
-      const pos = rel.positions;
-      const addRange = (a, b) => { for (let p = a; p <= b; p++) banned.add(p); };
-      if (Array.isArray(pos)) {
-        for (const v of pos) { const n = parseInt(v, 10); if (Number.isFinite(n)) banned.add(n); }
-      } else if (typeof pos === "string") {
-        for (const tokRaw of pos.split(",")) {
-          const tok = tokRaw.trim();
-          if (!tok) continue;
-          const range = tok.match(/^(\d+)\s*-\s*(\d+)$/);
-          if (range) addRange(parseInt(range[1], 10), parseInt(range[2], 10));
-          else { const n = parseInt(tok, 10); if (Number.isFinite(n)) banned.add(n); }
+      // Banned cells: bitstring positions are the checked (banned) cells;
+      // list/range positions name banned 1-based periods on every day.
+      const bannedMasks = (() => {
+        const pos = rel.positions;
+        if (typeof pos === "string" && /^[01]+$/.test(pos.trim()) && pos.trim().length >= ppd) {
+          return compileTimeMap(pos, days, ppd);
         }
-      } else if (pos && typeof pos === "object") {
-        const from = parseInt(pos.from, 10), to = parseInt(pos.to, 10);
-        if (Number.isFinite(from) && Number.isFinite(to)) addRange(from, to);
-      }
-      if (banned.size) {
+        const out = new Uint32Array(Math.max(1, days));
+        const addPeriod = (n) => { if (Number.isFinite(n) && n >= 1 && n <= ppd) { const b = (1 << (n - 1)) >>> 0; for (let d = 0; d < days; d++) out[d] |= b; } };
+        if (Array.isArray(pos)) pos.forEach(v => addPeriod(parseInt(v, 10)));
+        else if (typeof pos === "string") {
+          for (const tokRaw of pos.split(",")) {
+            const tok = tokRaw.trim();
+            if (!tok) continue;
+            const range = tok.match(/^(\d+)\s*-\s*(\d+)$/);
+            if (range) { for (let p = parseInt(range[1], 10); p <= parseInt(range[2], 10); p++) addPeriod(p); }
+            else addPeriod(parseInt(tok, 10));
+          }
+        } else if (pos && typeof pos === "object") {
+          const from = parseInt(pos.from, 10), to = parseInt(pos.to, 10);
+          if (Number.isFinite(from) && Number.isFinite(to)) for (let p = from; p <= to; p++) addPeriod(p);
+        }
+        return out;
+      })();
+      if (bannedMasks.some(m => m)) {
         const hits = [];
         for (const o of occs) {
-          const startNum = (bellPeriods[o.startPos] ? bellPeriods[o.startPos].index : o.startPos + 1);
-          const endNum = (bellPeriods[o.endPos] ? bellPeriods[o.endPos].index : o.endPos + 1);
-          const probe = typ === "a_32" ? startNum : endNum;
-          if (banned.has(probe)) hits.push(o);
+          const probePos = typ === "a_32" ? o.startPos : o.endPos;
+          if (bannedMasks[o.day] & (1 << probePos)) hits.push(o);
         }
         hits.slice(p1).forEach(o =>
           emit(`${subjectName(o.lesson.subjectId)} ${typ === "a_32" ? "starts" : "ends"} on banned ${typ === "a_32" ? "start" : "end"} period ${periodLabel(typ === "a_32" ? o.startPos : o.endPos)} on ${DAY_NAMES[o.day] || o.day} (${hits.length} banned, ${p1} allowed)`,
@@ -796,7 +927,7 @@ export function advancedViolations(school) {
 
     if (typ === "a_59") {
       const perSlot = new Map();
-      for (const { cid, d, e } of maskList) {
+      for (const { cid, label, d, e } of maskList) {
         if (!e.all) continue;
         for (let p = 0; p < ppd; p++) {
           if (!(e.all & (1 << p))) continue;
@@ -815,12 +946,12 @@ export function advancedViolations(school) {
     }
 
     if (typ === "a_75") {
-      for (const { cid, d, e } of maskList) {
+      for (const { cid, label, d, e } of maskList) {
         if (!e.all) continue;
         let prev = -1;
         for (let p = 0; p < ppd; p++) {
           if (!(e.all & (1 << p))) continue;
-          if (prev >= 0 && p - prev < p1) emit(`${className(cid)} lessons on ${DAY_NAMES[d] || d} are only ${p - prev} period(s) apart (${periodLabel(prev)} and ${periodLabel(p)}, min ${p1})`, { lessonIds: [...e.lessons], classIds: [cid], day: d, period: p });
+          if (prev >= 0 && p - prev < p1) emit(`${label} lessons on ${DAY_NAMES[d] || d} are only ${p - prev} period(s) apart (${periodLabel(prev)} and ${periodLabel(p)}, min ${p1})`, { lessonIds: [...e.lessons], classIds: [cid], day: d, period: p });
           prev = p;
         }
       }
@@ -833,20 +964,20 @@ export function advancedViolations(school) {
         for (let d = 0; d < days; d++) if ((w.dayMask >> d) & 1) used.push(d);
         for (let i = 1; i < used.length; i++) {
           const free = used[i] - used[i - 1] - 1;
-          if (free < p1) emit(`${className(cid)} has only ${free} free day(s) between ${DAY_NAMES[used[i - 1]]} and ${DAY_NAMES[used[i]]} (min ${p1})`, { classIds: [cid], day: used[i], lessonIds: [...w.lessons] });
+          if (free < p1) emit(`${bucketLabel(cid)} has only ${free} free day(s) between ${DAY_NAMES[used[i - 1]]} and ${DAY_NAMES[used[i]]} (min ${p1})`, { classIds: [cid], day: used[i], lessonIds: [...w.lessons] });
         }
       }
       continue;
     }
 
     if (typ === "a_49") {
-      for (const { cid, d, e } of maskList) {
+      for (const { cid, label, d, e } of maskList) {
         if (!e.A) continue;
         const first = 31 - Math.clz32(e.A & -e.A);
         const last = 31 - Math.clz32(e.A);
         for (let p = first + 1; p < last; p++) {
           if (e.A & (1 << p)) continue;
-          if (!(e.B & (1 << p))) emit(`gap at ${DAY_NAMES[d] || d} ${periodLabel(p)} for ${className(cid)} is not filled by B`, { lessonIds: [...e.lessons], classIds: [cid], day: d, period: p });
+          if (!(e.B & (1 << p))) emit(`gap at ${DAY_NAMES[d] || d} ${periodLabel(p)} for ${label} is not filled by B`, { lessonIds: [...e.lessons], classIds: [cid], day: d, period: p });
         }
       }
       continue;
@@ -867,17 +998,17 @@ export function advancedViolations(school) {
         }
         if (best > p1) {
           const [cid, d] = key.split("|");
-          emit(`run of ${best} consecutive periods with different subjects for ${className(cid)} on ${DAY_NAMES[Number(d)] || d} (max ${p1})`, { lessonIds: allLessonIds.filter(id => (lessonsById.get(id).classIds || []).includes(cid)), classIds: [cid], day: Number(d) });
+          emit(`run of ${best} consecutive periods with different subjects for ${bucketLabel(cid)} on ${DAY_NAMES[Number(d)] || d} (max ${p1})`, { lessonIds: allLessonIds.filter(id => (lessonsById.get(id).classIds || []).includes(cid)), classIds: [cid], day: Number(d) });
         }
       }
       continue;
     }
 
     if (typ === "a_76") {
-      for (const { cid, d, e } of maskList) {
+      for (const { cid, label, d, e } of maskList) {
         if (!e.A || !e.B) continue;
         const adjacent = (e.A << 1) & e.B | (e.B << 1) & e.A;
-        for (let p = 0; p < ppd; p++) if ((adjacent >>> 0) & (1 << p)) emit(`A and B are adjacent on ${DAY_NAMES[d] || d} around ${periodLabel(p)} for ${className(cid)}`, { lessonIds: [...e.lessons], classIds: [cid], day: d, period: p });
+        for (let p = 0; p < ppd; p++) if ((adjacent >>> 0) & (1 << p)) emit(`A and B are adjacent on ${DAY_NAMES[d] || d} around ${periodLabel(p)} for ${label}`, { lessonIds: [...e.lessons], classIds: [cid], day: d, period: p });
       }
       continue;
     }
@@ -908,25 +1039,25 @@ export function advancedViolations(school) {
         if (changes > p1) {
           const [cid, d] = key.split("|");
           changeAt.slice(0, changes - p1).forEach(p =>
-            emit(`${className(cid)} changes ${typ === "a_81" ? "classroom" : "building"} ${changes} time(s) on ${DAY_NAMES[Number(d)] || d} (max ${p1}; change at ${periodLabel(p)})`, { classIds: [cid], day: Number(d), period: p, lessonIds: allLessonIds.filter(id => (lessonsById.get(id).classIds || []).includes(cid)) }));
+            emit(`${bucketLabel(cid)} changes ${typ === "a_81" ? "classroom" : "building"} ${changes} time(s) on ${DAY_NAMES[Number(d)] || d} (max ${p1}; change at ${periodLabel(p)})`, { classIds: [cid], day: Number(d), period: p, lessonIds: allLessonIds.filter(id => (lessonsById.get(id).classIds || []).includes(cid)) }));
         }
       }
       continue;
     }
 
     if (typ === "a_54") {
-      for (const { cid, d, e } of maskList) {
+      for (const { cid, label, d, e } of maskList) {
         if (!e.subj || !e.subj.size) continue;
-        if (e.subj.size > p1) emit(`${className(cid)} has ${e.subj.size} different subjects on ${DAY_NAMES[d] || d} (max ${p1}): ${[...e.subj].map(subjectName).join(", ")}`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
+        if (e.subj.size > p1) emit(`${label} has ${e.subj.size} different subjects on ${DAY_NAMES[d] || d} (max ${p1}): ${[...e.subj].map(subjectName).join(", ")}`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
       }
       continue;
     }
 
     if (typ === "a_37") {
-      for (const { cid, d, e } of maskList) {
+      for (const { cid, label, d, e } of maskList) {
         if (!e.all) continue;
         const run = longestRun(e.all, ppd);
-        if (run > p1) emit(`${className(cid)} on ${DAY_NAMES[d] || d} has a combined run of ${run} consecutive periods (max ${p1})`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
+        if (run > p1) emit(`${label} on ${DAY_NAMES[d] || d} has a combined run of ${run} consecutive periods (max ${p1})`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
       }
       continue;
     }
@@ -934,21 +1065,26 @@ export function advancedViolations(school) {
     if (typ === "a_11") {
       for (const [cid, w] of weekView) {
         for (let d = 0; d + 1 < days; d++) {
-          if ((w.dayMaskA >> d) & 1 && (w.dayMaskB >> (d + 1)) & 1) emit(`A on ${DAY_NAMES[d]} is followed by B on ${DAY_NAMES[d + 1]} for ${className(cid)}`, { classIds: [cid], day: d + 1, lessonIds: [...w.lessons] });
+          if ((w.dayMaskA >> d) & 1 && (w.dayMaskB >> (d + 1)) & 1) emit(`A on ${DAY_NAMES[d]} is followed by B on ${DAY_NAMES[d + 1]} for ${bucketLabel(cid)}`, { classIds: [cid], day: d + 1, lessonIds: [...w.lessons] });
         }
       }
       continue;
     }
 
     if (typ === "a_48") {
-      const byClass = new Map();
+      const byBucket = new Map();
       for (const o of occs) {
         const wm = weekMaskOf(o.lesson);
-        for (const cid of (o.lesson.classIds || [])) {
-          byClass.set(cid, ((byClass.get(cid) || 0) | wm) >>> 0);
+        for (const bkt of _bucketsForOccurrence(school, rel, o)) {
+          let rec = byBucket.get(bkt.key);
+          if (!rec) byBucket.set(bkt.key, rec = { label: bkt.label, wMask: 0, lessons: new Set(), classIds: new Set() });
+          rec.wMask = (rec.wMask | wm) >>> 0;
+          rec.lessons.add(o.lessonId);
+          for (const cid of (o.lesson.classIds || [])) rec.classIds.add(cid);
         }
       }
-      for (const [cid, wMask] of byClass) {
+      for (const [, rec] of byBucket) {
+        const wMask = rec.wMask;
         if (!wMask) continue;
         const first = 31 - Math.clz32(wMask & -wMask);
         const last = 31 - Math.clz32(wMask);
@@ -956,51 +1092,62 @@ export function advancedViolations(school) {
         for (let w = first; w <= last; w++) {
           if ((wMask >>> w) & 1) { run = 0; continue; }
           run++;
-          if (run > p1) emit(`${className(cid)} has a run of ${run} free weeks (max ${p1}; around week ${w + 1})`, { classIds: [cid], lessonIds: allLessonIds.filter(id => (lessonsById.get(id).classIds || []).includes(cid)) });
+          if (run > p1) emit(`${rec.label} has a run of ${run} free weeks (max ${p1}; around week ${w + 1})`, { classIds: [...rec.classIds], lessonIds: [...rec.lessons] });
         }
       }
       continue;
     }
 
     if (typ === "a_57") {
-      const byClassSlot = new Map();
+      const byBucketSlot = new Map();
       for (const o of occs) {
         const sm = sliceMaskOf(o.lesson);
         for (const p of o.positions) {
-          for (const cid of (o.lesson.classIds || [])) {
-            const key = `${cid}|${o.day}|${p}`;
-            byClassSlot.set(key, ((byClassSlot.get(key) || 0) | sm) >>> 0);
+          const bit = (1 << p) >>> 0;
+          if (!(timeMapA[o.day] & bit)) continue;
+          for (const bkt of _bucketsForOccurrence(school, rel, o)) {
+            const key = `${bkt.key}|${o.day}|${p}`;
+            let rec = byBucketSlot.get(key);
+            if (!rec) byBucketSlot.set(key, rec = { label: bkt.label, sm: 0, lessons: new Set(), classIds: new Set() });
+            rec.sm = (rec.sm | sm) >>> 0;
+            rec.lessons.add(o.lessonId);
+            for (const cid of (o.lesson.classIds || [])) rec.classIds.add(cid);
           }
         }
       }
-      for (const [key, sm] of byClassSlot) {
-        const cnt = popcount32(sm);
+      for (const [key, rec] of byBucketSlot) {
+        const cnt = popcount32(rec.sm);
         if (cnt > p1) {
-          const [cid, d, p] = key.split("|");
-          emit(`${className(cid)} ${DAY_NAMES[Number(d)] || d} ${periodLabel(Number(p))} is used in ${cnt} weeks/terms (max ${p1})`, { classIds: [cid], day: Number(d), period: Number(p), lessonIds: allLessonIds.filter(id => (lessonsById.get(id).classIds || []).includes(cid)) });
+          const parts = key.split("|");
+          const d = Number(parts[parts.length - 2]), p = Number(parts[parts.length - 1]);
+          emit(`${rec.label} ${DAY_NAMES[d] || d} ${periodLabel(p)} is used in ${cnt} weeks/terms (max ${p1})`, { classIds: [...rec.classIds], day: d, period: p, lessonIds: [...rec.lessons] });
         }
       }
       continue;
     }
 
     if (typ === "a_73") {
-      const byClassDays = new Map();
+      const byBucketDays = new Map();
       for (const o of occs) {
         const wm = weekMaskOf(o.lesson);
-        for (const cid of (o.lesson.classIds || [])) {
-          let set = byClassDays.get(cid);
-          if (!set) byClassDays.set(cid, set = new Set());
-          for (let w = 0; w < weekCount; w++) if ((wm >>> w) & 1) set.add(w * days + o.day);
+        const gatedAny = o.positions.some(p => (timeMapA[o.day] & ((1 << p) >>> 0)) !== 0);
+        if (!gatedAny) continue;
+        for (const bkt of _bucketsForOccurrence(school, rel, o)) {
+          let rec = byBucketDays.get(bkt.key);
+          if (!rec) byBucketDays.set(bkt.key, rec = { label: bkt.label, set: new Set(), lessons: new Set(), classIds: new Set() });
+          rec.lessons.add(o.lessonId);
+          for (const cid of (o.lesson.classIds || [])) rec.classIds.add(cid);
+          for (let w = 0; w < weekCount; w++) if ((wm >>> w) & 1) rec.set.add(w * days + o.day);
         }
       }
-      for (const [cid, set] of byClassDays) {
-        if (set.size < 2) continue;
-        const sorted = Array.from(set).sort((a, b) => a - b);
+      for (const [, rec] of byBucketDays) {
+        if (rec.set.size < 2) continue;
+        const sorted = Array.from(rec.set).sort((a, b) => a - b);
         for (let idx = 1; idx < sorted.length; idx++) {
           const gap = sorted[idx] - sorted[idx - 1] - 1;
           if (gap > p1) {
             const d = sorted[idx] % days;
-            emit(`${className(cid)} has ${gap} free days between cards across weeks (max ${p1}; before ${DAY_NAMES[d] || d})`, { classIds: [cid], day: d, lessonIds: allLessonIds.filter(id => (lessonsById.get(id).classIds || []).includes(cid)) });
+            emit(`${rec.label} has ${gap} free days between cards across weeks (max ${p1}; before ${DAY_NAMES[d] || d})`, { classIds: [...rec.classIds], day: d, lessonIds: [...rec.lessons] });
           }
         }
       }
@@ -1008,11 +1155,11 @@ export function advancedViolations(school) {
     }
 
     if (typ === "a_40") {
-      for (const { cid, d, e } of maskList) {
+      for (const { cid, label, d, e } of maskList) {
         if (!e.A || !e.B) continue;
         const firstB = 31 - Math.clz32(e.B & -e.B);
         const lastA = 31 - Math.clz32(e.A);
-        if (lastA > firstB) emit(`an A lesson falls after a B lesson on ${DAY_NAMES[d] || d} for ${className(cid)}`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
+        if (lastA > firstB) emit(`an A lesson falls after a B lesson on ${DAY_NAMES[d] || d} for ${label}`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
       }
       continue;
     }
@@ -1020,7 +1167,7 @@ export function advancedViolations(school) {
     if (typ === "a_41") {
       for (const [cid, w] of weekView) {
         if (w.minA === Infinity || w.minB === Infinity) continue;
-        if (w.maxA > w.minB) emit(`an A lesson falls after a B lesson in the week for ${className(cid)}`, { classIds: [cid], lessonIds: [...w.lessons] });
+        if (w.maxA > w.minB) emit(`an A lesson falls after a B lesson in the week for ${bucketLabel(cid)}`, { classIds: [cid], lessonIds: [...w.lessons] });
       }
       continue;
     }
@@ -1030,7 +1177,7 @@ export function advancedViolations(school) {
         if (!w.dayMaskA || !w.dayMaskB) continue;
         const firstB = 31 - Math.clz32(w.dayMaskB & -w.dayMaskB);
         const lastA = 31 - Math.clz32(w.dayMaskA);
-        if (lastA > firstB) emit(`an A day falls after a B day in the week for ${className(cid)}`, { classIds: [cid], lessonIds: [...w.lessons] });
+        if (lastA > firstB) emit(`an A day falls after a B day in the week for ${bucketLabel(cid)}`, { classIds: [cid], lessonIds: [...w.lessons] });
       }
       continue;
     }
@@ -1041,7 +1188,7 @@ export function advancedViolations(school) {
         for (let d = 0; d < days; d++) {
           if ((w.dayMask >> d) & 1) { run++; if (run > best) best = run; } else run = 0;
         }
-        if (best > p1) emit(`${className(cid)} runs on ${best} consecutive days (max ${p1})`, { classIds: [cid], lessonIds: [...w.lessons] });
+        if (best > p1) emit(`${bucketLabel(cid)} runs on ${best} consecutive days (max ${p1})`, { classIds: [cid], lessonIds: [...w.lessons] });
       }
       continue;
     }
@@ -1055,7 +1202,7 @@ export function advancedViolations(school) {
         for (let d = first; d <= last; d++) {
           if ((w.dayMask >> d) & 1) { run = 0; continue; }
           run++;
-          if (run > p1) emit(`${className(cid)} has a run of ${run} free days between cards (max ${p1}; around ${DAY_NAMES[d] || d})`, { classIds: [cid], day: d, lessonIds: [...w.lessons] });
+          if (run > p1) emit(`${bucketLabel(cid)} has a run of ${run} free days between cards (max ${p1}; around ${DAY_NAMES[d] || d})`, { classIds: [cid], day: d, lessonIds: [...w.lessons] });
         }
       }
       continue;
@@ -1079,27 +1226,34 @@ export function advancedViolations(school) {
     }
 
     if (typ === "a_71" || typ === "a_72") {
-      // Per-class buckets (self-contained form until applyto scopes land):
-      // a_71 caps emergency-tier periods/week, a_72 floors optimal-tier
-      // periods/week including zero-placement buckets.
+      // Per bucket: a_71 caps emergency-tier periods/week, a_72 floors
+      // optimal-tier periods/week including zero-placement buckets.
       const wantTier = typ === "a_71" ? "emergency" : "optimal";
-      const expected = new Set();
-      for (const l of matched) for (const cid of (l.classIds || [])) expected.add(cid);
-      const perClass = new Map();
+      const expected = new Map();
+      for (const l of matched) for (const bkt of _bucketsForOccurrence(school, rel, { lesson: l, roomId: null })) if (!expected.has(bkt.key)) expected.set(bkt.key, bkt.label);
+      const perBucket = new Map();
       for (const o of occs) {
         if (!o.roomId || _resolveRoomTierName(school, o.lesson, o.roomId) !== wantTier) continue;
-        for (const cid of (o.lesson.classIds || [])) {
-          if (!perClass.has(cid)) perClass.set(cid, { n: 0, lessons: new Set() });
-          const rec = perClass.get(cid);
-          rec.n += o.positions.length;
+        let n = 0;
+        for (const p of o.positions) {
+          if (!(timeMapA[o.day] & ((1 << p) >>> 0))) continue;
+          n++;
+        }
+        if (!n) continue;
+        for (const bkt of _bucketsForOccurrence(school, rel, o)) {
+          if (!expected.has(bkt.key)) expected.set(bkt.key, bkt.label);
+          let rec = perBucket.get(bkt.key);
+          if (!rec) perBucket.set(bkt.key, rec = { n: 0, lessons: new Set(), classIds: new Set() });
+          rec.n += n;
           rec.lessons.add(o.lessonId);
+          for (const cid of (o.lesson.classIds || [])) rec.classIds.add(cid);
         }
       }
-      for (const cid of expected) {
-        const rec = perClass.get(cid);
+      for (const [bk, bl] of expected) {
+        const rec = perBucket.get(bk);
         const n = rec ? rec.n : 0;
-        if (typ === "a_71" && n > p1) emit(`${className(cid)} has ${n} periods in emergency classrooms (max ${p1})`, { classIds: [cid], lessonIds: rec ? [...rec.lessons] : [] });
-        if (typ === "a_72" && n < p1) emit(`${className(cid)} has only ${n} periods in optimal classrooms (min ${p1})`, { classIds: [cid], lessonIds: rec ? [...rec.lessons] : allLessonIds.filter(id => (lessonsById.get(id)?.classIds || []).includes(cid)) });
+        if (typ === "a_71" && n > p1) emit(`${bl} has ${n} periods in emergency classrooms (max ${p1})`, { classIds: rec ? [...rec.classIds] : [], lessonIds: rec ? [...rec.lessons] : [] });
+        if (typ === "a_72" && n < p1) emit(`${bl} has only ${n} periods in optimal classrooms (min ${p1})`, { classIds: rec ? [...rec.classIds] : allClassIds, lessonIds: rec ? [...rec.lessons] : allLessonIds });
       }
       continue;
     }
@@ -1108,15 +1262,15 @@ export function advancedViolations(school) {
     if (typ === "a_1") {
       let violations = 0;
       const badDays = [];
-      for (const { cid, d, e } of maskList) {
+      for (const { cid, label, d, e } of maskList) {
         if (e.A && e.B) { violations++; badDays.push({ cid, d, e }); }
       }
       badDays.slice(p1).forEach(({ cid, d, e }) =>
-        emit(`A and B run on the same day (${DAY_NAMES[d] || d}) for ${className(cid)} (${violations} such days, ${p1} allowed)`, { lessonIds: [...e.lessons], classIds: [cid], day: d }));
+        emit(`A and B run on the same day (${DAY_NAMES[d] || d}) for ${label} (${violations} such days, ${p1} allowed)`, { lessonIds: [...e.lessons], classIds: [cid], day: d }));
       continue;
     }
     if (typ === "a_22" || typ === "a_82" || typ === "a_83") {
-      for (const { cid, d, e } of maskList) {
+      for (const { cid, label, d, e } of maskList) {
         if (!e.A || !e.B) continue;
         const firstA = 31 - Math.clz32(e.A & -e.A);
         const lastA = 31 - Math.clz32(e.A);
@@ -1126,13 +1280,13 @@ export function advancedViolations(school) {
           for (let pa = firstA; pa <= lastA; pa++) {
             if (!(e.A & (1 << pa))) continue;
             for (let pb = nextSetBit(e.B, pa + 1); pb >= 0 && pb < ppd; pb = nextSetBit(e.B, pb + 1)) {
-              if (pb - pa <= p1 + 1) emit(`B starts ${pb - pa} period(s) after A on ${DAY_NAMES[d] || d} ${periodLabel(pb)} for ${className(cid)} (needs more than ${p1} empty period(s) between)`, { lessonIds: [...e.lessons], classIds: [cid], day: d, period: pb });
+              if (pb - pa <= p1 + 1) emit(`B starts ${pb - pa} period(s) after A on ${DAY_NAMES[d] || d} ${periodLabel(pb)} for ${label} (needs more than ${p1} empty period(s) between)`, { lessonIds: [...e.lessons], classIds: [cid], day: d, period: pb });
             }
           }
         } else if (typ === "a_82") {
-          if (!(firstA < lastB)) emit(`no A lesson before a B lesson on ${DAY_NAMES[d] || d} for ${className(cid)}`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
+          if (!(firstA < lastB)) emit(`no A lesson before a B lesson on ${DAY_NAMES[d] || d} for ${label}`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
         } else if (typ === "a_83") {
-          if (!(lastB > firstA)) emit(`no B lesson after an A lesson on ${DAY_NAMES[d] || d} for ${className(cid)}`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
+          if (!(lastB > firstA)) emit(`no B lesson after an A lesson on ${DAY_NAMES[d] || d} for ${label}`, { lessonIds: [...e.lessons], classIds: [cid], day: d });
         }
       }
       continue;

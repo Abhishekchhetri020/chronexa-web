@@ -10,6 +10,7 @@ import {
   classBuildingViolations, buildingTransferViolations, roomCapacityViolations,
   emergencyRoomViolations, roomTierRelationViolations,
 } from "./constraints.js";
+import { advancedViolations } from "./advanced_violations.js";
 
 export const IMPORTANCE_ORDER = ["strict", "high", "normal", "low"];
 
@@ -200,9 +201,13 @@ export function relaxedReport(school) {
     return known.has(c.lessonId) || !known.has(base) ? c : { ...c, lessonId: base };
   });
   school = { ...school, cards };
+  const advItems = advancedViolations(school).map(v => ({
+    kind: "relation", typ: v.typ, label: v.label, importance: v.importance || "normal",
+    count: 1, examples: [{ lessonId: v.lessonIds[0], day: v.day, period: v.period, message: v.message }],
+  })).filter(i => i.importance !== "optimize");
   const items = [...relationViolations(school), ...limitViolations(school), ...subjectParallelViolations(school),
     ...classBuildingViolations(school), ...buildingTransferViolations(school), ...roomCapacityViolations(school),
-    ...emergencyRoomViolations(school), ...roomTierRelationViolations(school), ...reserveSpaceViolations(school)];
+    ...emergencyRoomViolations(school), ...reserveSpaceViolations(school), ...advItems];
   const byImportance = Object.fromEntries(IMPORTANCE_ORDER.map((k) => [k, items.filter((i) => i.importance === k)]));
   return { total: items.length, items, byImportance };
 }

@@ -23,12 +23,14 @@ function isolationLimitation(school, relation, lessons) {
   if (!meta?.hard || relation.importance === "optimize") {
     return "This relationship type or importance is not supported by the isolation test.";
   }
-  if (relation.teacherids?.length || relation.classroomids?.length || relation.filter ||
-      relation.filter2 || relation.applyto || relation.positions2 || relation.param1 != null ||
+  if (relation.filter || relation.filter2 || relation.param1 != null ||
       relation.param2 != null || (relation.positions &&
         (relation.typ !== "n_16" || !["first", "last"].includes(relation.positions)))) {
     return "This relationship uses scope or position settings the isolation test cannot check.";
   }
+  // applyto / teacherids / classroomids / positions2 are now honored by
+  // the CSP scope matching (relationSideMatchers) the isolation search
+  // shares, so they no longer block the test.
   if (!lessons.length) return "No lessons match this relationship.";
   if (relation.typ === "n_18" && !validParallelShape(relation, lessons)) {
     return "Parallel subgroups need at least two lessons with equal occurrence counts and periods per card.";
