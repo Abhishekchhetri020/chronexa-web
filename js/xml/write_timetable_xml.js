@@ -22,6 +22,7 @@ const tables = [
   ]),
   ["subjects", "subject", (s) => s.subjects, (s) => ({
     id: s.id, name: s.name, short: s.abbr ?? s.short ?? s.name, partner_id: "",
+    roomtiers: s.roomTiers ? JSON.stringify(s.roomTiers) : undefined,
   })],
   ["teachers", "teacher", (s) => s.teachers, (t) => ({
     id: t.id, name: t.name, short: t.abbr ?? t.short ?? t.name, gender: t.gender, color: t.color,
@@ -51,7 +52,8 @@ const tables = [
     daysdefid: l.daysDefId ?? defaultDefinition(school, "days", /any/i),
     weeksdefid: l.weeksDefId ?? defaultDefinition(school, "weeks", /all/i),
     termsdefid: l.termsDefId ?? defaultDefinition(school, "terms", /year|yr/i),
-    seminargroup: l.seminarGroup, capacity: l.maxstudents ?? l._capacityRaw ?? "*", studentcount: l.studentCount ?? undefined, partner_id: "",
+    seminargroup: l.seminarGroup, capacity: l.maxstudents ?? l._capacityRaw ?? "*", studentcount: l.studentCount ?? undefined,
+    roomtiers: l.roomTiers ? JSON.stringify(l.roomTiers) : undefined, partner_id: "",
   })],
 ];
 
@@ -333,7 +335,7 @@ function updateCards(root, school, original) {
 }
 
 const RELATION_LISTS = ["subjectids", "subject2ids", "classids", "lessonids"];
-const RELATION_FIELDS = ["typ", "importance", "positions"];
+const RELATION_FIELDS = ["typ", "importance", "positions", "param1", "totalPeriods", "combinations"];
 
 function updateRelations(root, school, original) {
   const current = school.relations;

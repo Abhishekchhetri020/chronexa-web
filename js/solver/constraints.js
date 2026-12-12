@@ -62,6 +62,8 @@ export const FAIL = Object.freeze({
   SUBJECT_UNAVAILABLE: 37,
   CLASS_BUILDING_CHANGE: 38,
   ROOM_CAPACITY_EXCEEDED: 39,
+  RELATION_RESERVE_SPACE: 40,
+  RELATION_EMERGENCY_ROOM_BANNED: 41,
 });
 
 /** Numeric ID → name string. */
@@ -106,6 +108,8 @@ export const FAIL_NAME = Object.freeze({
   37: "subject_unavailable",
   38: "class_building_change",
   39: "room_capacity_exceeded",
+  40: "relation_reserve_space",
+  41: "relation_emergency_room_banned",
 });
 
 /** Catalog rows (UI uses these for the violations list). */
@@ -791,6 +795,155 @@ export function roomCapacityViolations(school) {
   return out;
 }
 
+// ─── Classroom preference tiers (Optimal/Normal/Bad/Emergency) ────────────
+
+export const ROOM_TIER = Object.freeze({ optimal: 0, normal: 1, bad: 2, emergency: 3 });
+const _TIER_NAMES = ["optimal", "normal", "bad", "emergency"];
+
+function _tierValue(v) {
+  if (typeof v === "number" && Number.isFinite(v)) return Math.max(0, Math.min(3, v | 0));
+  const i = _TIER_NAMES.indexOf(String(v || "").toLowerCase());
+  return i >= 0 ? i : undefined;
+}
+
+/**
+ * Resolved roomId → tier index for a lesson (lesson.roomTiers, else
+ * subject.roomTiers, macros @home/@teacher/@shared/@subject expanded).
+ * Rooms not named default to normal at resolve time.
+ */
+export function expandRoomTiers(school, lesson) {
+  const out = new Map();
+  if (!school || !lesson) return out;
+  const subject = (school.subjects || []).find(s => s.id === lesson.subjectId);
+  const declared = (lesson.roomTiers && Object.keys(lesson.roomTiers).length)
+    ? lesson.roomTiers : (subject && subject.roomTiers) || {};
+  const classById = new Map((school.classes || []).map(c => [c.id, c]));
+  const teacherById = new Map((school.teachers || []).map(t => [t.id, t]));
+  const allRooms = school.classrooms || [];
+  const add = (roomId, tier) => { if (roomId && tier != null) out.set(roomId, tier); };
+  for (const [key, raw] of Object.entries(declared)) {
+    const tier = _tierValue(raw);
+    if (tier == null) continue;
+    if (key === "@home") {
+      for (const cid of (lesson.classIds || [])) {
+        const c = classById.get(cid);
+        (c && (c.classroomIds || c._classroomIds) || []).forEach(id => add(id, tier));
+      }
+    } else if (key === "@teacher") {
+      for (const tid of (lesson.teacherIds || [])) {
+        const t = teacherById.get(tid);
+        (t && t.classroomIds || []).forEach(id => add(id, tier));
+      }
+    } else if (key === "@shared") {
+      allRooms.filter(rm => rm.isShared).forEach(rm => add(rm.id, tier));
+    } else if (key === "@subject") {
+      allRooms.filter(rm => (rm.allowedSubjectIds || []).includes(lesson.subjectId)).forEach(rm => add(rm.id, tier));
+    } else {
+      add(key, tier);
+    }
+  }
+  return out;
+}
+
+/** Tier name ("optimal"|"normal"|"bad"|"emergency") for a lesson in a room. */
+export function resolveRoomTier(school, lesson, roomId) {
+  if (!roomId || !lesson) return "normal";
+  const expanded = expandRoomTiers(school, lesson);
+  if (expanded.has(roomId)) return _TIER_NAMES[expanded.get(roomId)];
+  // Legacy: a lone preferred room among several candidates reads as the
+  // lesson's optimal room (only when tiers are not declared at all).
+  const declared = (lesson.roomTiers && Object.keys(lesson.roomTiers).length)
+    || (school.subjects || []).find(s => s.id === lesson.subjectId)?.roomTiers;
+  if (!declared && roomId === lesson.preferredRoomId
+      && (((lesson._lessonRoomIds || []).length > 1) || ((lesson.classroomIdsExpanded || []).length > 1))) {
+    return "optimal";
+  }
+  return "normal";
+}
+
+/** Emergency-tier placements, for the relaxed report / verification. */
+export function emergencyRoomViolations(school) {
+  const out = [];
+  if (!school) return out;
+  const lessonById = new Map((school.lessons || []).map(l => [l.id, l]));
+  for (const c of (school.cards || [])) {
+    const lesson = lessonById.get(c.lessonId);
+    if (!lesson || !c.classroomId) continue;
+    if (resolveRoomTier(school, lesson, c.classroomId) !== "emergency") continue;
+    out.push({
+      kind: "roomTier", tier: "emergency", rule: "Placed in Emergency classroom",
+      lessonId: lesson.id, classroomId: c.classroomId, day: c.day, period: c.period,
+      importance: "normal",
+      message: `${(school.subjects || []).find(s => s.id === lesson.subjectId)?.name || lesson.subjectId} placed in emergency classroom ${(school.classrooms || []).find(r => r.id === c.classroomId)?.name || c.classroomId}`,
+    });
+  }
+  return out;
+}
+
+/**
+ * a_71/a_72 evaluation over placed cards (per-class buckets, the
+ * self-contained form until the meta-controls scopes land): emergency
+ * periods over param1, optimal periods under param1.
+ */
+export function roomTierRelationViolations(school) {
+  const out = [];
+  if (!school) return out;
+  const lessonById = new Map((school.lessons || []).map(l => [l.id, l]));
+  const periods = ((school.bell && school.bell.periods) || []).slice().sort((a, b) => (a.index || 0) - (b.index || 0));
+  const posOf = new Map(periods.map((p, i) => [p.index, i]));
+  for (const rel of (school.relations || [])) {
+    if (!rel || rel.disabled || (rel.typ !== "a_71" && rel.typ !== "a_72")) continue;
+    const p1 = parseInt(rel.param1, 10);
+    if (!Number.isFinite(p1) || p1 < 0) continue;
+    const subjSet = new Set(rel.subjectids || []);
+    const classSet = new Set(rel.classids || []);
+    const matched = (school.lessons || []).filter(l =>
+      (!subjSet.size || subjSet.has(l.subjectId)) &&
+      (!classSet.size || (l.classIds || []).some(c => classSet.has(c))));
+    if (!matched.length) continue;
+    const perClass = new Map();
+    for (const l of matched) for (const cid of (l.classIds || [])) {
+      if (!perClass.has(cid)) perClass.set(cid, { emergency: 0, optimal: 0, lessons: new Set() });
+    }
+    for (const c of (school.cards || [])) {
+      const lesson = lessonById.get(c.lessonId);
+      if (!lesson || !matched.includes(lesson) || !c.classroomId) continue;
+      const tier = resolveRoomTier(school, lesson, c.classroomId);
+      if (tier !== "emergency" && tier !== "optimal") continue;
+      const span = Math.max(1, lesson.lessonLength || (lesson.periodsPerCard | 0) || 1);
+      const sameDayRows = (school.cards || []).filter(x => x.lessonId === c.lessonId && x.day === c.day).length;
+      const positions = (span > 1 && sameDayRows === 1) ? span : 1;
+      for (const cid of (lesson.classIds || [])) {
+        const rec = perClass.get(cid);
+        if (!rec) continue;
+        rec.lessons.add(lesson.id);
+        if (tier === "emergency") rec.emergency += positions;
+        else rec.optimal += positions;
+      }
+    }
+    for (const [cid, rec] of perClass) {
+      const cls = (school.classes || []).find(x => x.id === cid);
+      if (rel.typ === "a_71" && rec.emergency > p1) {
+        out.push({
+          kind: "relation", typ: "a_71", label: "Max periods per week in emergency classrooms",
+          importance: rel.importance || "normal", count: rec.emergency - p1,
+          examples: [`Class ${cls?.name || cid}: ${rec.emergency} emergency periods (max ${p1})`],
+          classId: cid, lessonIds: [...rec.lessons],
+        });
+      }
+      if (rel.typ === "a_72" && rec.optimal < p1) {
+        out.push({
+          kind: "relation", typ: "a_72", label: "Min periods per week in optimal classrooms",
+          importance: rel.importance || "normal", count: p1 - rec.optimal,
+          examples: [`Class ${cls?.name || cid}: ${rec.optimal} optimal periods (min ${p1})`],
+          classId: cid, lessonIds: [...rec.lessons],
+        });
+      }
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // checkPlacement — per-cell hard/soft violation checker for the editor.
 //
@@ -983,6 +1136,12 @@ const overlapping = (school.cards || []).filter(c => {
           result.hard.push(`Room ${room ? room.name : rid} over capacity (${students}/${cap} students)`);
         }
       }
+    }
+    const tierName = resolveRoomTier(school, lesson, rid);
+    if (tierName === "emergency") {
+      result.soft.push(`Classroom ${(room && room.name) || rid} is marked Emergency (relaxation)`);
+    } else if (tierName === "bad") {
+      result.soft.push(`Classroom ${(room && room.name) || rid} is marked Bad for this lesson`);
     }
     if (lesson.requiredRoomType && room && room.roomType && room.roomType !== lesson.requiredRoomType) {
       result.hard.push(

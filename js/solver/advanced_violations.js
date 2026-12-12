@@ -27,7 +27,7 @@ const SCORED_TYPS = new Set([
   "a_24", "a_25", "a_39", "a_43", "a_58",
   "a_50", "a_51",
   "a_29", "a_31", "a_38", "a_36", "a_49", "a_56", "a_76", "a_85", "a_15", "a_16",
-  "a_14", "a_55", "a_59", "a_75", "a_77", "a_78", "a_79", "a_80", "a_81", "a_84",
+  "a_14", "a_55", "a_59", "a_75", "a_77", "a_78", "a_79", "a_80", "a_81", "a_84", "a_71", "a_72",
 ]);
 
 const LABELS = {
@@ -71,7 +71,62 @@ const LABELS = {
   a_81: "Max classroom changes per day", a_82: "There must be at least one A before B in a day",
   a_83: "There must be at least one B after A in a day", a_84: "Max consecutive periods (extended)",
   a_85: "Max building changes per day",
+  a_71: "Max periods per week in emergency classrooms",
+  a_72: "Min periods per week in optimal classrooms",
 };
+
+// ─── Room tiers (mirrors constraints.js expandRoomTiers/resolveRoomTier) ───
+const _TIER_NAMES = ["optimal", "normal", "bad", "emergency"];
+function _tierValue(v) {
+  if (typeof v === "number" && Number.isFinite(v)) return Math.max(0, Math.min(3, v | 0));
+  const i = _TIER_NAMES.indexOf(String(v || "").toLowerCase());
+  return i >= 0 ? i : undefined;
+}
+function _expandRoomTiers(school, lesson) {
+  const out = new Map();
+  if (!school || !lesson) return out;
+  const subject = (school.subjects || []).find(s => s.id === lesson.subjectId);
+  const declared = (lesson.roomTiers && Object.keys(lesson.roomTiers).length)
+    ? lesson.roomTiers : (subject && subject.roomTiers) || {};
+  const classById = new Map((school.classes || []).map(c => [c.id, c]));
+  const teacherById = new Map((school.teachers || []).map(t => [t.id, t]));
+  const allRooms = school.classrooms || [];
+  const add = (roomId, tier) => { if (roomId && tier != null) out.set(roomId, tier); };
+  for (const [key, raw] of Object.entries(declared)) {
+    const tier = _tierValue(raw);
+    if (tier == null) continue;
+    if (key === "@home") {
+      for (const cid of (lesson.classIds || [])) {
+        const c = classById.get(cid);
+        (c && (c.classroomIds || c._classroomIds) || []).forEach(id => add(id, tier));
+      }
+    } else if (key === "@teacher") {
+      for (const tid of (lesson.teacherIds || [])) {
+        const t = teacherById.get(tid);
+        (t && t.classroomIds || []).forEach(id => add(id, tier));
+      }
+    } else if (key === "@shared") {
+      allRooms.filter(rm => rm.isShared).forEach(rm => add(rm.id, tier));
+    } else if (key === "@subject") {
+      allRooms.filter(rm => (rm.allowedSubjectIds || []).includes(lesson.subjectId)).forEach(rm => add(rm.id, tier));
+    } else {
+      add(key, tier);
+    }
+  }
+  return out;
+}
+function _resolveRoomTierName(school, lesson, roomId) {
+  if (!roomId || !lesson) return "normal";
+  const expanded = _expandRoomTiers(school, lesson);
+  if (expanded.has(roomId)) return _TIER_NAMES[expanded.get(roomId)];
+  const declared = (lesson.roomTiers && Object.keys(lesson.roomTiers).length)
+    || (school.subjects || []).find(s => s.id === lesson.subjectId)?.roomTiers;
+  if (!declared && roomId === lesson.preferredRoomId
+      && (((lesson._lessonRoomIds || []).length > 1) || ((lesson.classroomIdsExpanded || []).length > 1))) {
+    return "optimal";
+  }
+  return "normal";
+}
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -1019,6 +1074,32 @@ export function advancedViolations(school) {
           const startNum = bellPeriods[o.startPos] ? bellPeriods[o.startPos].index : o.startPos + 1;
           if (startNum < from || startNum > to) emit(`${subjectName(o.lesson.subjectId)} starts at ${periodLabel(o.startPos)} on ${DAY_NAMES[o.day] || o.day}, outside the allowed positions ${from}–${to}`, { lessonIds: [o.lessonId], classIds: o.lesson.classIds || [], teacherIds: o.lesson.teacherIds || [], day: o.day, period: o.startPos });
         }
+      }
+      continue;
+    }
+
+    if (typ === "a_71" || typ === "a_72") {
+      // Per-class buckets (self-contained form until applyto scopes land):
+      // a_71 caps emergency-tier periods/week, a_72 floors optimal-tier
+      // periods/week including zero-placement buckets.
+      const wantTier = typ === "a_71" ? "emergency" : "optimal";
+      const expected = new Set();
+      for (const l of matched) for (const cid of (l.classIds || [])) expected.add(cid);
+      const perClass = new Map();
+      for (const o of occs) {
+        if (!o.roomId || _resolveRoomTierName(school, o.lesson, o.roomId) !== wantTier) continue;
+        for (const cid of (o.lesson.classIds || [])) {
+          if (!perClass.has(cid)) perClass.set(cid, { n: 0, lessons: new Set() });
+          const rec = perClass.get(cid);
+          rec.n += o.positions.length;
+          rec.lessons.add(o.lessonId);
+        }
+      }
+      for (const cid of expected) {
+        const rec = perClass.get(cid);
+        const n = rec ? rec.n : 0;
+        if (typ === "a_71" && n > p1) emit(`${className(cid)} has ${n} periods in emergency classrooms (max ${p1})`, { classIds: [cid], lessonIds: rec ? [...rec.lessons] : [] });
+        if (typ === "a_72" && n < p1) emit(`${className(cid)} has only ${n} periods in optimal classrooms (min ${p1})`, { classIds: [cid], lessonIds: rec ? [...rec.lessons] : allLessonIds.filter(id => (lessonsById.get(id)?.classIds || []).includes(cid)) });
       }
       continue;
     }

@@ -8,6 +8,7 @@
 import { check as checkRelation, TYPS } from "./relation_enforcer.js";
 import {
   classBuildingViolations, buildingTransferViolations, roomCapacityViolations,
+  emergencyRoomViolations, roomTierRelationViolations,
 } from "./constraints.js";
 
 export const IMPORTANCE_ORDER = ["strict", "high", "normal", "low"];
@@ -137,6 +138,59 @@ export function subjectParallelViolations(school) {
   return out;
 }
 
+/** n_19 reserve-space shortfalls: free class slots below unplaced reserved demand. */
+export function reserveSpaceViolations(school) {
+  const out = [];
+  const lessonById = new Map((school.lessons || []).map(l => [l.id, l]));
+  const perDaySpan = (l) => Math.max(1, l.lessonLength || (l.periodsPerCard | 0) || 1);
+  for (const rel of (school.relations || [])) {
+    if (!rel || rel.disabled || rel.typ !== "n_19") continue;
+    const subjSet = new Set(rel.subjectids || []);
+    if (!subjSet.size) continue;
+    const classSet = new Set(rel.classids || []);
+    const classIds = (school.classes || []).map(c => c.id).filter(cid => !classSet.size || classSet.has(cid));
+    for (const cid of classIds) {
+      let demand = parseInt(rel.totalPeriods, 10);
+      if (!Number.isFinite(demand) || demand <= 0) {
+        demand = 0;
+        for (const l of (school.lessons || [])) {
+          if (subjSet.has(l.subjectId) && (l.classIds || []).includes(cid)) demand += Number(l.periodsPerWeek) || 0;
+        }
+      }
+      if (!demand) continue;
+      let reservedPlaced = 0;
+      const occupied = new Set();
+      for (const c of (school.cards || [])) {
+        const l = lessonById.get(c.lessonId);
+        if (!l || !(l.classIds || []).includes(cid)) continue;
+        const sameDayRows = (school.cards || []).filter(x => x.lessonId === c.lessonId && x.day === c.day).length;
+        const span = perDaySpan(l);
+        const positions = (span > 1 && sameDayRows === 1)
+          ? Array.from({ length: span }, (_, k) => c.period + k)
+          : [c.period];
+        for (const p of positions) {
+          occupied.add(`${c.day}|${p}`);
+          if (subjSet.has(l.subjectId)) reservedPlaced++;
+        }
+      }
+      const teaching = ((school.bell && school.bell.periods) || []).filter(p => p.isTeaching !== false).length;
+      const usable = teaching * (school.daysPerWeek || 6);
+      const free = usable - occupied.size;
+      const rem = Math.max(0, demand - reservedPlaced);
+      if (free < rem) {
+        const cls = (school.classes || []).find(x => x.id === cid);
+        out.push({
+          kind: "relation", id: rel.id, typ: "n_19",
+          label: "Reserve space for selected subjects",
+          importance: rel.importance || "normal", count: rem - free,
+          examples: [`Class ${cls?.name || cid}: ${free + reservedPlaced} free/reserved slots, needed ${demand}`],
+        });
+      }
+    }
+  }
+  return out;
+}
+
 /** Everything the current timetable relaxes, grouped by importance. */
 export function relaxedReport(school) {
   // Solver output can carry expanded ids ("<lesson>#2"); score against the lesson.
@@ -147,7 +201,8 @@ export function relaxedReport(school) {
   });
   school = { ...school, cards };
   const items = [...relationViolations(school), ...limitViolations(school), ...subjectParallelViolations(school),
-    ...classBuildingViolations(school), ...buildingTransferViolations(school), ...roomCapacityViolations(school)];
+    ...classBuildingViolations(school), ...buildingTransferViolations(school), ...roomCapacityViolations(school),
+    ...emergencyRoomViolations(school), ...roomTierRelationViolations(school), ...reserveSpaceViolations(school)];
   const byImportance = Object.fromEntries(IMPORTANCE_ORDER.map((k) => [k, items.filter((i) => i.importance === k)]));
   return { total: items.length, items, byImportance };
 }

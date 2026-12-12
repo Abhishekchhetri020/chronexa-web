@@ -100,6 +100,32 @@ describe("advancedViolations — required types", () => {
     expect(vs[0].teacherIds).toEqual(["t1"]);
   });
 
+  it("a_71/a_72 room-tier relations: emergency cap and optimal minimum per class", () => {
+    const mk = (roomId, typ, param1) => {
+      const s = school({
+        lessons: [{ id: "L1", subjectId: "sA", teacherIds: ["t1"], classIds: ["c1"], periodsPerWeek: 2, groupIds: [], _lessonRoomIds: ["r_opt", "r_emg"], roomTiers: { r_opt: "optimal", r_emg: "emergency" } }],
+        cards: [
+          { lessonId: "L1", day: 0, period: 1, classroomId: roomId },
+          { lessonId: "L1", day: 1, period: 1, classroomId: roomId },
+        ],
+        relations: [{ typ, subjectids: ["sA"], classids: ["c1"], param1 }],
+      });
+      s.classrooms = [{ id: "r_opt", name: "Smart" }, { id: "r_emg", name: "Hall" }];
+      return s;
+    };
+    // Two emergency periods against a cap of 1.
+    const over = byTyp(advancedViolations(mk("r_emg", "a_71", 1)), "a_71");
+    expect(over).toHaveLength(1);
+    expect(over[0].message).toMatch(/emergency classrooms/);
+    // Same placements in the optimal room satisfy a_71=1 and a_72=2.
+    expect(byTyp(advancedViolations(mk("r_opt", "a_71", 1)), "a_71")).toEqual([]);
+    expect(byTyp(advancedViolations(mk("r_opt", "a_72", 2)), "a_72")).toEqual([]);
+    // Emergency placements leave the optimal minimum unmet.
+    const under = byTyp(advancedViolations(mk("r_emg", "a_72", 2)), "a_72");
+    expect(under).toHaveLength(1);
+    expect(under[0].message).toMatch(/optimal classrooms/);
+  });
+
   it("clean case: a school satisfying its advanced relations reports nothing", () => {
     const s = school({
       lessons: [L("LA", "sA", ["t1"], ["c1"]), L("LB", "sB", ["t2"], ["c1"])],

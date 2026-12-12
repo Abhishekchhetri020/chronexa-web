@@ -21,7 +21,7 @@
 
 import {
   DEFAULT_SOFT_WEIGHTS, FAIL, FAIL_NAME, Weight,
-  lessonStudentCount, roomMaxConcurrentLessons, roomMaxStudents as roomMaxStudentsCap,
+  lessonStudentCount, roomMaxConcurrentLessons, roomMaxStudents as roomMaxStudentsCap, expandRoomTiers,
   buildingsAffectSolver, transferRequiredPeriods, transferBreakPrefixFor,
 } from "./constraints.js";
 
@@ -57,7 +57,7 @@ export const ADV_REL_TYPS = new Set([
   // gap filling, distinct-subject runs, unordered adjacency, building changes
   "a_29", "a_31", "a_38", "a_36", "a_49", "a_56", "a_76", "a_85", "a_15", "a_16",
   // last buildable group: symmetry, block shapes, simultaneity, distances
-  "a_14", "a_55", "a_59", "a_75", "a_77", "a_78", "a_79", "a_80", "a_81", "a_84",
+  "a_14", "a_55", "a_59", "a_75", "a_77", "a_78", "a_79", "a_80", "a_81", "a_84", "a_71", "a_72",
 ]);
 import { popcount32 } from "./bitmask.js";
 import { conditionalPeriods, timeOffMasks, unavailableInBlock } from "./time_off.js";
@@ -329,6 +329,7 @@ function buildModel(school, { relationTest = false } = {}) {
     return out;
   };
 
+  const _srcLessonById = new Map((school.lessons || []).map(x => [x.id, x]));
   const expanded = [];
   for (const l of school.lessons) {
     const periodsPerCard = l.periodsPerCard || (l.isLabDouble ? 2 : 1) || 1;
@@ -385,6 +386,16 @@ function buildModel(school, { relationTest = false } = {}) {
         requiredRoomType: l.requiredRoomType || null,
         preferredRoomId: l.preferredRoomId || null,
         requiredRoomIds: (Array.isArray(l.requiredRoomIds) && l.requiredRoomIds.length) ? l.requiredRoomIds.slice() : undefined,
+        roomTiers: (() => {
+          // Tier-sorted candidates: merge tier-named rooms into the
+          // allowed set so a room named only in roomTiers is eligible —
+          // unless a hard requiredRoomIds pin already fixed the set.
+          const tm = expandRoomTiers(school, _srcLessonById.get(l.srcId) || l);
+          if (!(Array.isArray(l.requiredRoomIds) && l.requiredRoomIds.length)) {
+            for (const rid of tm.keys()) if (!allowedRoomIds.includes(rid)) allowedRoomIds.push(rid);
+          }
+          return Object.fromEntries(tm);
+        })(),
         allowedRoomIds,
         fixedRoomId,
         fixedDay,
@@ -485,7 +496,6 @@ function buildModel(school, { relationTest = false } = {}) {
   const lessonClassGroupMask = []; // parallel to lessonClassFlat
   const lessonTeacherFlat = [];
   const lessonStudents = new Int32Array(lessonCount);
-  const _srcLessonById = new Map((school.lessons || []).map(x => [x.id, x]));
 
   for (let i = 0; i < lessonCount; i++) {
     const l = expanded[i];
@@ -552,6 +562,30 @@ function buildModel(school, { relationTest = false } = {}) {
         lessonFixedSlot[i] = d * periodsPerDay + p;
       }
     }
+  }
+
+  // Room preference tiers per expanded lesson (default normal=1).
+  const lessonRoomTierMap = new Uint8Array(lessonCount * Math.max(1, roomIds.length)).fill(1);
+  const lessonHasOptimalRoom = new Uint8Array(lessonCount);
+  for (let i = 0; i < lessonCount; i++) {
+    const tiers = expanded[i].roomTiers || {};
+    let hasOpt = false;
+    for (const [rid, tv] of Object.entries(tiers)) {
+      const rx = roomIdx.get(rid);
+      if (rx != null) {
+        lessonRoomTierMap[i * roomIds.length + rx] = tv;
+        if (tv === 0) hasOpt = true;
+      }
+    }
+    if (!Object.keys(tiers).length) {
+      const src = _srcLessonById.get(expanded[i].srcId);
+      if (src && src.preferredRoomId
+          && (((src._lessonRoomIds || []).length > 1) || ((expanded[i].allowedRoomIds || []).length > 1))) {
+        const rx = roomIdx.get(src.preferredRoomId);
+        if (rx != null) { lessonRoomTierMap[i * roomIds.length + rx] = 0; hasOpt = true; }
+      }
+    }
+    lessonHasOptimalRoom[i] = hasOpt ? 1 : 0;
   }
 
   const { available: teacherAvailabilityMask, conditional: teacherConditionalMask } =
@@ -926,6 +960,12 @@ function buildModel(school, { relationTest = false } = {}) {
         const rx = roomIdx.get(l.fixedRoomId);
         roomCands = rx == null ? [] : [rx];
       }
+    }
+    // Tier-sorted candidates: Optimal rooms are tried before Normal/Bad/
+    // Emergency so the search prefers them under contention (stable sort).
+    if (roomCands.length > 1) {
+      roomCands.sort((a, b) =>
+        ((a >= 0 ? lessonRoomTierMap[i * roomIds.length + a] : 1) - (b >= 0 ? lessonRoomTierMap[i * roomIds.length + b] : 1)));
     }
     lessonRoomCands[i] = roomCands;
 
@@ -1502,11 +1542,56 @@ function buildModel(school, { relationTest = false } = {}) {
     const p2 = rawP2 == null || rawP2 === "" ? null : parseInt(rawP2, 10);
     advRels.push({
       typ, p1, p2: Number.isNaN(p2) ? null : p2,
+      importance: rel.importance || "normal",
       lessonIdxs: Int32Array.from(lessonIdxs),
       flags: Uint8Array.from(flags),
       positions: rel.positions,
       classrooms: rel.classroomids || [],
     });
+  }
+
+  // ─── Reserve space (n_19) + emergency-room ban (a_71 strict) ───────────
+  // n_19: non-reserved lessons may not consume the last free slots a
+  // class needs for its reserved subjects (see canPlace + softScore).
+  const reserveRules = [];
+  for (const rel of (school.relations || [])) {
+    if (!rel || rel.disabled || rel.typ !== "n_19") continue;
+    if (rel.importance === "optimize") continue;
+    const subjSet = new Set((rel.subjectids || []).filter(Boolean));
+    if (!subjSet.size) continue;
+    const classSet = (rel.classids && rel.classids.length) ? new Set(rel.classids) : null;
+    const classIdxs = [];
+    for (let c = 0; c < classIds.length; c++) if (!classSet || classSet.has(classIds[c])) classIdxs.push(c);
+    const reservedLessonIdx = new Set();
+    const demandByClass = new Int32Array(classIds.length);
+    for (let i = 0; i < lessonCount; i++) {
+      if (!subjSet.has(expanded[i].subjectId)) continue;
+      const cs = lessonClassStart[i], cc = lessonClassCount[i];
+      let scoped = false;
+      for (let j = 0; j < cc; j++) {
+        const c = lessonClassFlat[cs + j];
+        if (classIdxs.includes(c)) { scoped = true; demandByClass[c] += lessonSpan[i]; }
+      }
+      if (scoped) reservedLessonIdx.add(i);
+    }
+    const numericTotal = parseInt(rel.totalPeriods, 10);
+    if (Number.isFinite(numericTotal) && numericTotal > 0) {
+      for (const c of classIdxs) demandByClass[c] = numericTotal;
+    }
+    const usableByClass = new Int32Array(classIds.length);
+    for (const c of classIdxs) {
+      usableByClass[c] = popcount32(classValidPeriodMask[c] >>> 0) * days;
+    }
+    reserveRules.push({
+      subjSet, classIdxs, reservedLessonIdx, demandByClass, usableByClass,
+      importance: rel.importance || "normal",
+    });
+  }
+  const emergencyBannedLessons = new Set();
+  for (const r of advRels) {
+    if (r.typ === "a_71" && r.p1 === 0 && r.importance === "strict") {
+      for (const i of r.lessonIdxs) emergencyBannedLessons.add(i);
+    }
   }
 
   // ─── a_60 "cards must only be placed on selected positions" ─────────────
@@ -1681,6 +1766,7 @@ function buildModel(school, { relationTest = false } = {}) {
     classManualnyBlok,
     classroomBuilding, buildingCount,
     classOneBuildingPerDay, transferBreakPrefix, teachingPrefix,
+    lessonRoomTierMap, lessonHasOptimalRoom, reserveRules, emergencyBannedLessons,
     roomMaxLessons, roomMaxStudents, lessonStudents, hasSharedCapacityRooms,
     maxBuildingChangesPerDay,
     minGapsBetweenBuildingChanges,
@@ -1817,6 +1903,9 @@ function makeState(model) {
     classDayBldgCount: model.classOneBuildingPerDay ? new Int16Array(classCount * days * Math.max(1, model.buildingCount)) : null,
     roomSlotCount: model.hasSharedCapacityRooms ? new Uint8Array(roomCount * totalSlots) : null,
     roomSlotStudents: model.hasSharedCapacityRooms ? new Int32Array(roomCount * totalSlots) : null,
+    // Reserve-space (n_19) counters, only when rules exist.
+    classReservedPlaced: (model.reserveRules && model.reserveRules.length) ? new Int32Array(model.reserveRules.length * classCount) : null,
+    classSlotPlaced: (model.reserveRules && model.reserveRules.length) ? new Int32Array(classCount) : null,
     teacherSliceOcc: model.multiSlice ? new Uint32Array(teacherCount * totalSlots) : null,
     roomSliceOcc: model.multiSlice ? new Uint32Array(roomCount * totalSlots) : null,
     classSliceGroupOcc: model.multiSlice ? new Uint32Array(model.sliceCount * classCount * totalSlots) : null,
@@ -2281,6 +2370,18 @@ function _canPlaceJS(model, state, lessonIdx, slot, roomIdx) {
         if (curMask !== 0 && !(curMask & (1 << b))) return FAIL.CLASS_BUILDING_CHANGE;
       }
     }
+    if (model.reserveRules && state.classSlotPlaced) {
+      const spanR = model.lessonSpan ? model.lessonSpan[lessonIdx] : 1;
+      for (let r = 0; r < model.reserveRules.length; r++) {
+        const rule = model.reserveRules[r];
+        if (!rule.classIdxs.includes(c)) continue;
+        if (rule.reservedLessonIdx.has(lessonIdx)) continue;
+        const rem = Math.max(0, rule.demandByClass[c] - state.classReservedPlaced[r * model.classCount + c]);
+        if (rem <= 0) continue;
+        const freeAfter = rule.usableByClass[c] - (state.classSlotPlaced[c] + spanR);
+        if (freeAfter < rem && rule.importance === "strict") return FAIL.RELATION_RESERVE_SPACE;
+      }
+    }
     // Per-class bell schedule (Top-30 #3). Reject placements at periods
     // outside this class's bell — e.g. a primary class whose bell only
     // defines 6 periods can't take a card at period 8. Mask is built in
@@ -2354,6 +2455,10 @@ function _canPlaceJS(model, state, lessonIdx, slot, roomIdx) {
   }
 
   if (roomIdx >= 0) {
+    if (model.emergencyBannedLessons && model.emergencyBannedLessons.has(lessonIdx)
+        && model.lessonRoomTierMap && model.lessonRoomTierMap[lessonIdx * model.roomCount + roomIdx] === 3) {
+      return FAIL.RELATION_EMERGENCY_ROOM_BANNED;
+    }
     const maxConc = model.roomMaxLessons ? model.roomMaxLessons[roomIdx] : 1;
     const capStudents = model.roomMaxStudents ? model.roomMaxStudents[roomIdx] : 0;
     if (capStudents > 0 && model.lessonStudents && model.lessonStudents[lessonIdx] > capStudents) {
@@ -2634,6 +2739,10 @@ function canPlaceSecond(model, state, lessonIdx, slot, roomIdx) {
     }
   }
   if (roomIdx >= 0) {
+    if (model.emergencyBannedLessons && model.emergencyBannedLessons.has(lessonIdx)
+        && model.lessonRoomTierMap && model.lessonRoomTierMap[lessonIdx * model.roomCount + roomIdx] === 3) {
+      return FAIL.RELATION_EMERGENCY_ROOM_BANNED;
+    }
     const maxConc = model.roomMaxLessons ? model.roomMaxLessons[roomIdx] : 1;
     const capStudents = model.roomMaxStudents ? model.roomMaxStudents[roomIdx] : 0;
     if (capStudents > 0 && model.lessonStudents && model.lessonStudents[lessonIdx] > capStudents) {
@@ -2876,6 +2985,15 @@ function applySingle(model, state, lessonIdx, slot, roomIdx) {
       }
     }
     state.classDayLoad[cd] += 1;
+    if (state.classSlotPlaced) {
+      state.classSlotPlaced[c] += 1;
+      for (let r = 0; r < model.reserveRules.length; r++) {
+        const rule = model.reserveRules[r];
+        if (rule.reservedLessonIdx.has(lessonIdx) && rule.classIdxs.includes(c)) {
+          state.classReservedPlaced[r * model.classCount + c] += 1;
+        }
+      }
+    }
     if (model.classOneBuildingPerDay && roomIdx >= 0) {
       const b = model.classroomBuilding[roomIdx];
       if (b >= 0) {
@@ -3018,6 +3136,16 @@ function removeSingle(model, state, lessonIdx, slot, roomIdx) {
       }
     }
     state.classDayLoad[cd] -= 1;
+    if (state.classSlotPlaced) {
+      state.classSlotPlaced[c] = Math.max(0, state.classSlotPlaced[c] - 1);
+      for (let r = 0; r < model.reserveRules.length; r++) {
+        const rule = model.reserveRules[r];
+        if (rule.reservedLessonIdx.has(lessonIdx) && rule.classIdxs.includes(c)) {
+          const rIdx = r * model.classCount + c;
+          state.classReservedPlaced[rIdx] = Math.max(0, state.classReservedPlaced[rIdx] - 1);
+        }
+      }
+    }
     if (model.classOneBuildingPerDay && roomIdx >= 0) {
       const b = model.classroomBuilding[roomIdx];
       if (b >= 0) {
@@ -3135,6 +3263,8 @@ function softScore(model, state) {
   s += classTeachingWindowPenalty(model, state) * (w[1] || 1);
   s += classBlockPreferencePenalty(model, state) * (w[1] || 1);
   s += teacherBuildingChangesPenalty(model, state) * (w[3] || 1);
+  s += roomTierPenalty(model, state) * (w[4] || 1);
+  s += reserveSpacePenalty(model, state) * (w[8] || 1);
   s += classBuildingPenalty(model, state) * (w[3] || 1) * Weight.NEAR_HARD;
   s += lessonTagDailyCapPenalty(model, state) * (w[2] || 1);
   s += teacherMinRestingHoursPenalty(model, state) * (w[0] || 1);
@@ -3506,6 +3636,43 @@ function classBuildingPenalty(model, state) {
     if (n > 1) excess += n - 1;
   }
   return excess;
+}
+
+/** Room-tier preference cost: Optimal 0, Normal +2 (only when the lesson
+ *  has an Optimal candidate), Bad +25, Emergency +400 per placed card. */
+function roomTierPenalty(model, state) {
+  if (!model.lessonRoomTierMap) return 0;
+  const rc = model.roomCount;
+  let p = 0;
+  for (let i = 0; i < model.lessonCount; i++) {
+    if (!state.lessonAssigned[i]) continue;
+    const r = state.lessonAssignedRoom[i];
+    if (r < 0) continue;
+    const t = model.lessonRoomTierMap[i * rc + r];
+    if (t === 3) p += 400;
+    else if (t === 2) p += 25;
+    else if (t === 1 && model.lessonHasOptimalRoom && model.lessonHasOptimalRoom[i]) p += 2;
+  }
+  return p;
+}
+
+/** Reserve-space (n_19) soft deficit: reserved demand left unplaceable
+ *  because non-reserved lessons consumed the class's free slots. */
+function reserveSpacePenalty(model, state) {
+  if (!model.reserveRules || !model.reserveRules.length || !state.classSlotPlaced) return 0;
+  let p = 0;
+  for (let r = 0; r < model.reserveRules.length; r++) {
+    const rule = model.reserveRules[r];
+    const impW = rule.importance === "strict" ? Weight.NEAR_HARD
+      : rule.importance === "high" ? Weight.HIGH_SOFT : 1;
+    for (const c of rule.classIdxs) {
+      const rem = Math.max(0, rule.demandByClass[c] - state.classReservedPlaced[r * model.classCount + c]);
+      if (rem <= 0) continue;
+      const freeNow = rule.usableByClass[c] - state.classSlotPlaced[c];
+      if (freeNow < rem) p += (rem - freeNow) * impW;
+    }
+  }
+  return p;
 }
 
 function teacherBuildingChangesPenalty(model, state) {
@@ -4870,6 +5037,36 @@ function advancedRelationPenalty(model, state) {
       continue;
     }
 
+    if (typ === "a_71" || typ === "a_72") {
+      // a_71: emergency-tier periods per class must not exceed param1.
+      // a_72: optimal-tier periods per class must reach param1 (buckets
+      // exist for every scoped class even with zero placements).
+      const wantTier = typ === "a_71" ? 3 : 0;
+      const perClass = new Map();   // classIdx -> tier periods
+      const expected = new Set();
+      for (let k = 0; k < rel.lessonIdxs.length; k++) {
+        const i = rel.lessonIdxs[k];
+        const cs = model.lessonClassStart[i], cc = model.lessonClassCount[i];
+        for (let j = 0; j < cc; j++) expected.add(model.lessonClassFlat[cs + j]);
+        if (!state.lessonAssigned[i]) continue;
+        const room = state.lessonAssignedRoom ? state.lessonAssignedRoom[i] : -1;
+        if (room < 0 || !model.lessonRoomTierMap) continue;
+        if (model.lessonRoomTierMap[i * model.roomCount + room] !== wantTier) continue;
+        let periods = 0;
+        for (const _slot of _slotsOfLesson(model, state, i)) periods++;
+        for (let j = 0; j < cc; j++) {
+          const c = model.lessonClassFlat[cs + j];
+          perClass.set(c, (perClass.get(c) || 0) + periods);
+        }
+      }
+      for (const c of expected) {
+        const n = perClass.get(c) || 0;
+        if (typ === "a_71" && n > p1) penalty += n - p1;
+        if (typ === "a_72" && n < p1) penalty += p1 - n;
+      }
+      continue;
+    }
+
     // Ordering family — needs both sides.
     for (const [, e] of masks) {
       if (!e.all) continue;
@@ -5595,6 +5792,8 @@ function materializeBestIntoState(model, state) {
   if (state.classDayBldgCount) state.classDayBldgCount.fill(0);
   if (state.roomSlotCount) state.roomSlotCount.fill(0);
   if (state.roomSlotStudents) state.roomSlotStudents.fill(0);
+  if (state.classReservedPlaced) state.classReservedPlaced.fill(0);
+  if (state.classSlotPlaced) state.classSlotPlaced.fill(0);
   if (state.teacherSliceOcc) state.teacherSliceOcc.fill(0);
   if (state.roomSliceOcc) state.roomSliceOcc.fill(0);
   if (state.classSliceGroupOcc) state.classSliceGroupOcc.fill(0);
