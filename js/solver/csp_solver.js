@@ -1253,9 +1253,88 @@ function buildModel(school, { relationTest = false } = {}) {
     }
   }
 
+  // ── Day skeleton (construction-order lever, soft-spread imports) ──
+  // Before any period placement, deal each (classes, subject) group's
+  // occurrences round-robin across its usable days: the day with the
+  // lowest (subject count, class load, teacher load) wins. The skeleton
+  // only steers candidate order (gaplessCandidatePref penalises off-
+  // skeleton days) — backtracking remains free to spill when a day cannot
+  // pack, so placed counts are never sacrificed for the skeleton.
+  const lessonTargetDay = new Int32Array(lessonCount).fill(-1);
+  if (_softSpreadForImports) {
+    const subjDayCount = new Int32Array(classIds.length * subjectIds.length * days);
+    const classDayLoad = new Int32Array(classIds.length * days);
+    const teacherDayLoad = new Int32Array(teacherIds.length * days);
+    const groups = new Map();
+    for (let i = 0; i < lessonCount; i++) {
+      const cs = lessonClassStart[i], cn = lessonClassCount[i];
+      let key = lessonSubject[i] + "|";
+      for (let k = 0; k < cn; k++) key += lessonClassFlat[cs + k] + ",";
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(i);
+    }
+    for (const occs of groups.values()) {
+      for (const i of occs) {
+        const span = lessonSpan[i] || 1;
+        const subj = lessonSubject[i];
+        const cs = lessonClassStart[i], cn = lessonClassCount[i];
+        const ts = lessonTeacherStart[i], tn = lessonTeacherCount[i];
+        const allowedMask = lessonAllowedDays[i];
+        let bestDay = -1, bestScore = null;
+        // Capacity-filtered pass first (teacher available-periods that day,
+        // class periods that day), then the unfiltered scoring as fallback
+        // so a skeleton day always exists when the lesson has any usable day.
+        for (let pass = 0; pass < 2 && bestDay < 0; pass++) {
+        for (let d = 0; d < days; d++) {
+          if (allowedMask && !((allowedMask >>> d) & 1)) continue;
+          let teacherOk = true;
+          for (let k = 0; k < tn; k++) {
+            const tIdx = lessonTeacherFlat[ts + k];
+            const tMask = teacherAvailabilityMask[tIdx * days + d] | 0;
+            if (tMask === 0) { teacherOk = false; break; }
+            if (pass === 0 && teacherDayLoad[tIdx * days + d] + span > popcount32(tMask)) { teacherOk = false; break; }
+          }
+          if (!teacherOk) continue;
+          if (pass === 0) {
+            let classFull = false;
+            for (let k = 0; k < cn; k++) {
+              if (classDayLoad[lessonClassFlat[cs + k] * days + d] + span > periodsPerDay) { classFull = true; break; }
+            }
+            if (classFull) continue;
+          }
+          let subjSum = 0, classSum = 0;
+          for (let k = 0; k < cn; k++) {
+            const c = lessonClassFlat[cs + k];
+            subjSum += subjDayCount[((c * subjectIds.length) + subj) * days + d];
+            classSum += classDayLoad[c * days + d];
+          }
+          let teacherSum = 0;
+          for (let k = 0; k < tn; k++) teacherSum += teacherDayLoad[lessonTeacherFlat[ts + k] * days + d];
+          const score = [subjSum, classSum, teacherSum, d];
+          if (bestScore === null
+            || score[0] < bestScore[0]
+            || (score[0] === bestScore[0] && (score[1] < bestScore[1]
+              || (score[1] === bestScore[1] && (score[2] < bestScore[2]
+                || (score[2] === bestScore[2] && score[3] < bestScore[3])))))) {
+            bestScore = score; bestDay = d;
+          }
+        }
+        } // end capacity passes
+        if (bestDay < 0) continue; // no usable day: leave unrestricted
+        lessonTargetDay[i] = bestDay;
+        for (let k = 0; k < cn; k++) {
+          const c = lessonClassFlat[cs + k];
+          subjDayCount[((c * subjectIds.length) + subj) * days + bestDay] += span;
+          classDayLoad[c * days + bestDay] += span;
+        }
+        for (let k = 0; k < tn; k++) teacherDayLoad[lessonTeacherFlat[ts + k] * days + bestDay] += span;
+      }
+    }
+  }
+
   // Soft weights — start from defaults, then apply per-school overrides
   // from school.settings.solverParams (Tier-A port: the Parameters
-  // dialog's sliders now actually reach the solver). Sliders are 0..100;
+  // dialog's sliders now actually reaches the solver). Sliders are 0..100;
   // 50 = baseline (no change), 0 = effectively off, 100 = double weight.
   const w = Object.assign({}, DEFAULT_SOFT_WEIGHTS);
   const sp = (school.settings && school.settings.solverParams) || {};
@@ -1985,7 +2064,7 @@ function buildModel(school, { relationTest = false } = {}) {
     lessonClassGroupMask: Uint32Array.from(lessonClassGroupMask),
     classGroupCount, classFullGroupMask,
     lessonTeacherStart, lessonTeacherCount, lessonTeacherFlat: Int32Array.from(lessonTeacherFlat),
-    lessonSubject, lessonLabDouble, lessonSpan, lessonFixedSlot, lessonAllowedDays, lessonHardLock,
+    lessonSubject, lessonLabDouble, lessonSpan, lessonFixedSlot, lessonAllowedDays, lessonHardLock, lessonTargetDay,
     weekCount, termCount, sliceCount, multiSlice, lessonWeekMask, lessonTermMask, lessonSliceMask,
     lessonCandidateStart, lessonCandidateCount,
     candidateSlot: candidateSlotArr, candidateRoom: candidateRoomArr,
@@ -5706,8 +5785,23 @@ function selectByMrvDegree(model, state, unassigned, unassignedCount, seed, dept
     // them. Each extra class/teacher beyond 1 counts as 2 fewer domain slots.
     const jointBoost = (Math.max(0, model.lessonClassCount[l] - 1) +
                         Math.max(0, model.lessonTeacherCount[l] - 1)) * 2;
+    // Subject-day round-robin (spread schools): prioritise lessons whose
+    // (class, subject) is behind its even-share of placements so far, so
+    // multi-period subjects spread across days instead of bunching late.
+    let rrBonus = 0;
+    if (model.scorerFlags && model.scorerFlags.spreadPref && model._sessionsByClassSubject
+        && state.classSubjectTotalPlaced && model.lessonCount > 0) {
+      const c0 = model.lessonClassFlat[model.lessonClassStart[l]];
+      const pair = c0 * model.subjectCount + model.lessonSubject[l];
+      const total = model._sessionsByClassSubject[pair];
+      if (total > 0) {
+        const deficit = total * (state.assignedLessonCount / model.lessonCount)
+          - state.classSubjectTotalPlaced[pair];
+        if (deficit > 0) rrBonus = Math.min(6, deficit * 0.75);
+      }
+    }
     // Combined score: MRV (domain) - learned_priority_bonus - joint_boost + degree tiebreak
-    const score = dom - learnedPriority * 0.5 - jointBoost;
+    const score = dom - learnedPriority * 0.5 - jointBoost - rrBonus;
     const tie = mix32tie(seed, depth, l);
     const better =
       score < bestScore ||
@@ -5794,6 +5888,12 @@ function softRelationPref(model, state, lessonIdx, slot) {
 // scorers' terms so the greedy order steers toward them.
 function gaplessCandidatePref(model, state, lessonIdx, slot) {
   const day = model.slotDay[slot];
+  // Day-skeleton steer: off-assigned-day slots sort after every in-skeleton
+  // candidate (soft restriction — backtracking may still spill there).
+  if (model.scorerFlags && model.scorerFlags.spreadPref && model.lessonTargetDay) {
+    const td = model.lessonTargetDay[lessonIdx];
+    if (td >= 0 && day !== td) return 1500;
+  }
   const p0 = model.slotPeriod[slot];
   const span = model.lessonSpan ? model.lessonSpan[lessonIdx] : 1;
   let addMask = 0;
