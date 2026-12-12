@@ -64,6 +64,7 @@ export const ADV_REL_TYPS = new Set([
 ]);
 import { popcount32 } from "./bitmask.js";
 import { conditionalPeriods, timeOffMasks, unavailableInBlock, holidayBlockedCells } from "./time_off.js";
+import { studentIndexesForLesson } from "./student_blocks.js";
 import { createLearningForSchool, SolverLearning } from "./solver_learning.js";
 import {
   orderedSubjects, positionStartMask, relationLessonMatcher,
@@ -854,6 +855,33 @@ function buildModel(school, { relationTest = false } = {}) {
     const subjId = expanded[i].subjectId;
     const enrolled = enrollBySubject[subjId];
     lessonStudentSets[i] = enrolled && enrolled.length ? enrolled.slice() : null;
+  }
+  // Option-block hard student clashes (gap #16): when school.optionBlocks is
+  // configured, a student may not be double-booked — proper tagging requires
+  // the student's class to match the lesson's classes. Partner lists keep
+  // the canPlace scan proportional to shared-student lessons only.
+  const studentHardEnabled = Array.isArray(school.optionBlocks) && school.optionBlocks.length > 0;
+  const lessonStudentHard = studentHardEnabled
+    ? expanded.map((l) => { const idxs = studentIndexesForLesson(school, l); return idxs.length ? new Set(idxs) : null; })
+    : new Array(lessonCount).fill(null);
+  const studentHardPartners = studentHardEnabled
+    ? lessonStudentHard.map(() => [])
+    : null;
+  if (studentHardEnabled) {
+    const byStudent = new Map();
+    lessonStudentHard.forEach((set, li) => {
+      if (!set) return;
+      for (const si of set) {
+        if (!byStudent.has(si)) byStudent.set(si, []);
+        byStudent.get(si).push(li);
+      }
+    });
+    lessonStudentHard.forEach((set, li) => {
+      if (!set) return;
+      const partners = new Set();
+      for (const si of set) for (const other of byStudent.get(si) || []) if (other !== li) partners.add(other);
+      studentHardPartners[li] = [...partners];
+    });
   }
 
   // FET-port — lesson activity tags + per-tag daily caps. Each lesson
@@ -1943,7 +1971,7 @@ function buildModel(school, { relationTest = false } = {}) {
     schoolMode, afternoonStartsAt,
     teacherIntervalMaxDays,
     supervisionCriteria,
-    studentElectiveSets, lessonStudentSets,
+    studentElectiveSets, lessonStudentSets, lessonStudentHard, studentHardPartners, studentHardEnabled,
     subjectDailyLimit,
     subjectDailyMin,
     _sessionsByClassSubject,
@@ -2591,6 +2619,24 @@ function _canPlaceJS(model, state, lessonIdx, slot, roomIdx) {
   // this weekday may not be placed that day.
   if (model.lessonHolidayBlocked && model.lessonHolidayBlocked[lessonIdx * model.days + d]) {
     return FAIL.HOLIDAY_BLOCKED;
+  }
+
+  // Option-block student hard ban (gap #16): no student double-booked.
+  if (model.studentHardEnabled && model.studentHardPartners) {
+    const partners = model.studentHardPartners[lessonIdx];
+    if (partners && partners.length) {
+      const spanI = model.lessonSpan ? (model.lessonSpan[lessonIdx] | 0) || 1 : 1;
+      const mySlices = model.multiSlice ? model.lessonSliceMask[lessonIdx] : -1;
+      for (const j of partners) {
+        if (!state.lessonAssigned[j]) continue;
+        if (model.multiSlice && !(mySlices & model.lessonSliceMask[j])) continue;
+        const sj = state.lessonAssignedSlot[j];
+        if (sj == null || sj < 0 || model.slotDay[sj] !== d) continue;
+        const pj = model.slotPeriod[sj];
+        const spanJ = model.lessonSpan ? (model.lessonSpan[j] | 0) || 1 : 1;
+        if (p < pj + spanJ && pj < p + spanI) return FAIL.STUDENT_CONFLICT;
+      }
+    }
   }
 
   const sliceMask = model.multiSlice ? model.lessonSliceMask[lessonIdx] : 1;

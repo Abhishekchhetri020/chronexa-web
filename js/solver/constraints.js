@@ -66,6 +66,7 @@ export const FAIL = Object.freeze({
   RELATION_RESERVE_SPACE: 40,
   RELATION_EMERGENCY_ROOM_BANNED: 41,
   HOLIDAY_BLOCKED: 42,
+  STUDENT_CONFLICT: 43,
 });
 
 /** Numeric ID → name string. */
@@ -113,6 +114,7 @@ export const FAIL_NAME = Object.freeze({
   40: "relation_reserve_space",
   41: "relation_emergency_room_banned",
   42: "holiday_blocked",
+  43: "student_conflict",
 });
 
 /** Catalog rows (UI uses these for the violations list). */

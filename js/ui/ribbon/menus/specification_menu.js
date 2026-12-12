@@ -41,6 +41,8 @@ import "../../state.js";
           run: () => fire("app:open-entity", { kind: "students" }) },
         { icon: "📑", label: "Elective enrollment…", disabled: !has(),
           run: () => fire("app:open-entity", { kind: "studentsubjects" }) },
+        { icon: "🧩", label: "Option blocks…",       disabled: !has(),
+          run: () => fire("app:open-entity", { kind: "optionblocks" }) },
         { icon: "🛡", label: "Supervision criteria…", disabled: !has(),
           run: () => fire("app:supervision-criteria") },
         { icon: "🏷", label: "Tag daily caps…", disabled: !has(),

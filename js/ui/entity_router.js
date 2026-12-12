@@ -77,6 +77,7 @@ import "./entities/custom_fields.js";
     "supervision-criteria": () => window.SupervisionCriteria && window.SupervisionCriteria.open(),
     "students":         () => window.EntityStudents        && window.EntityStudents.open(),
     "studentsubjects":  () => window.EntityStudentSubjects && window.EntityStudentSubjects.open(),
+    "optionblocks":     () => window.EntityOptionBlocks    && window.EntityOptionBlocks.open(),
   };
 
   function openStub(title, body) {

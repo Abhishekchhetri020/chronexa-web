@@ -413,6 +413,44 @@ def main():
     assert all(c["day"] != 0 for c in out["assignment"] if c["lessonId"] == "A"), out["assignment"]
     print("PASS Gap5 term-scoped holiday")
 
+    # Gap #16: 60-student elective fixture solved with zero student clashes.
+    from solver_cpsat import _build_option_blocks_py, _student_clashes_py
+    electives = ["phy", "chem", "bio", "cs", "acc", "geo"]
+    combos = [["phy", "cs", "geo"], ["chem", "bio", "acc"], ["phy", "bio", "acc"],
+              ["chem", "cs", "geo"], ["phy", "chem", "geo"], ["bio", "cs", "acc"],
+              ["phy", "bio", "geo"], ["chem", "cs", "acc"]]
+    s = {
+        "daysPerWeek": 5, "periodsPerDay": 8,
+        "bell": {"id": "b8", "periods": [{"index": i} for i in range(1, 9)]},
+        "subjects": [{"id": "mat"}, {"id": "eng"}] + [{"id": e} for e in electives],
+        "teachers": ([{"id": f"core{i}", "subjects": ["mat", "eng"]} for i in range(1, 5)]
+                     + [{"id": f"{e}-{sfx}", "subjects": [e]} for e in electives for sfx in ("a", "b")]),
+        "classes": [{"id": "c1"}, {"id": "c2"}],
+        "classrooms": [{"id": "r1"}],
+        "lessons": [], "students": [], "studentSubjects": [], "relations": [], "cards": [],
+    }
+    for ci, cid in enumerate(("c1", "c2")):
+        s["lessons"].append({"id": f"{cid}-mat", "subjectId": "mat",
+                             "teacherIds": [f"core{ci * 2 + 1}"], "classIds": [cid], "periodsPerWeek": 4})
+        s["lessons"].append({"id": f"{cid}-eng", "subjectId": "eng",
+                             "teacherIds": [f"core{ci * 2 + 2}"], "classIds": [cid], "periodsPerWeek": 4})
+        for e in electives:
+            s["lessons"].append({"id": f"{cid}-{e}", "subjectId": e,
+                                 "teacherIds": [f"{e}-{'a' if ci == 0 else 'b'}"],
+                                 "classIds": [cid], "periodsPerWeek": 2})
+    for n in range(60):
+        cid = "c1" if n < 30 else "c2"
+        s["students"].append({"id": f"s{n + 1}", "firstName": f"Student{n + 1}", "classId": cid})
+        for e in combos[n % len(combos)]:
+            s["studentSubjects"].append({"id": f"e{n}-{e}", "studentId": f"s{n + 1}", "subjectId": e})
+    s["optionBlocks"] = _build_option_blocks_py(s)
+    assert s["optionBlocks"], "expected built blocks"
+    out = solve(s, tl=60)
+    total = sum(int(L["periodsPerWeek"]) for L in s["lessons"])
+    assert out["stats"]["placed"] >= int(total * 0.95), out["stats"]
+    assert _student_clashes_py(s, out["assignment"]) == []
+    print("PASS Gap16 elective fixture zero clashes (python)")
+
     # Unsupported (seminar-only, unscored) type is reported, not silently ignored.
     s = base_school()
     s["relations"] = [{"typ": "a_2", "subjectids": ["a"], "classids": ["ca"], "param1": 2}]

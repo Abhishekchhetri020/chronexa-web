@@ -31,11 +31,20 @@ import "./custom_fields.js";
   function rows() {
     const cMap = classMap();
     const cfList = (window.CustomFields && window.CustomFields.getFields(window.APP?.school, "students")) || [];
+    const schoolNow = window.APP.school || {};
+    const subjById = new Map((schoolNow.subjects || []).map(s => [s.id, s.name || s.abbr || s.id]));
+    const chosenByStudent = new Map();
+    for (const e of schoolNow.studentSubjects || []) {
+      if (!e || e.studentId == null || e.subjectId == null) continue;
+      if (!chosenByStudent.has(e.studentId)) chosenByStudent.set(e.studentId, []);
+      chosenByStudent.get(e.studentId).push(subjById.get(e.subjectId) || e.subjectId);
+    }
     return ensure().map(st => {
       const rowObj = {
         id: st.id,
         name: ((st.firstName || "") + " " + (st.lastName || "")).trim() || "(unnamed)",
         classLabel: (cMap[st.classId] && (cMap[st.classId].abbr || cMap[st.classId].name)) || "",
+        subjects: (chosenByStudent.get(st.id) || []).join(", "),
         gender: st.gender || "",
         email: st.email || "",
         _ref: st,
@@ -51,6 +60,7 @@ import "./custom_fields.js";
     const cols = [
       { key: "name",       label: "Name" },
       { key: "classLabel", label: "Class" },
+      { key: "subjects",   label: "Chosen subjects" },
       { key: "gender",     label: "Gender" },
       { key: "email",      label: "Email" },
     ];
