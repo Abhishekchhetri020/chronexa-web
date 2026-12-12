@@ -1,0 +1,1775 @@
+{
+ "schoolName": "Parity Benchmark School (synthetic)",
+ "daysPerWeek": 6,
+ "bell": {
+  "id": "bell8",
+  "periods": [
+   {
+    "index": 1,
+    "label": "P1",
+    "isTeaching": true
+   },
+   {
+    "index": 2,
+    "label": "P2",
+    "isTeaching": true
+   },
+   {
+    "index": 3,
+    "label": "P3",
+    "isTeaching": true
+   },
+   {
+    "index": 4,
+    "label": "P4",
+    "isTeaching": true
+   },
+   {
+    "index": 5,
+    "label": "P5",
+    "isTeaching": true
+   },
+   {
+    "index": 6,
+    "label": "P6",
+    "isTeaching": true
+   },
+   {
+    "index": 7,
+    "label": "P7",
+    "isTeaching": true
+   },
+   {
+    "index": 8,
+    "label": "P8",
+    "isTeaching": true
+   }
+  ]
+ },
+ "bells": [
+  {
+   "id": "bell8",
+   "periods": [
+    {
+     "index": 1,
+     "label": "P1",
+     "isTeaching": true
+    },
+    {
+     "index": 2,
+     "label": "P2",
+     "isTeaching": true
+    },
+    {
+     "index": 3,
+     "label": "P3",
+     "isTeaching": true
+    },
+    {
+     "index": 4,
+     "label": "P4",
+     "isTeaching": true
+    },
+    {
+     "index": 5,
+     "label": "P5",
+     "isTeaching": true
+    },
+    {
+     "index": 6,
+     "label": "P6",
+     "isTeaching": true
+    },
+    {
+     "index": 7,
+     "label": "P7",
+     "isTeaching": true
+    },
+    {
+     "index": 8,
+     "label": "P8",
+     "isTeaching": true
+    }
+   ]
+  }
+ ],
+ "subjects": [
+  {
+   "id": "mat",
+   "name": "Mathematics"
+  },
+  {
+   "id": "eng",
+   "name": "English"
+  },
+  {
+   "id": "sci",
+   "name": "Science"
+  },
+  {
+   "id": "soc",
+   "name": "Social Studies"
+  },
+  {
+   "id": "art",
+   "name": "Art"
+  },
+  {
+   "id": "pe",
+   "name": "Physical Education"
+  }
+ ],
+ "teachers": [
+  {
+   "id": "t01",
+   "name": "Teacher 01",
+   "subjects": [
+    "mat"
+   ],
+   "timeOff": {}
+  },
+  {
+   "id": "t02",
+   "name": "Teacher 02",
+   "subjects": [
+    "mat"
+   ],
+   "timeOff": {}
+  },
+  {
+   "id": "t03",
+   "name": "Teacher 03",
+   "subjects": [
+    "mat"
+   ],
+   "timeOff": {}
+  },
+  {
+   "id": "t04",
+   "name": "Teacher 04",
+   "subjects": [
+    "mat"
+   ],
+   "timeOff": {}
+  },
+  {
+   "id": "t05",
+   "name": "Teacher 05",
+   "subjects": [
+    "eng"
+   ],
+   "timeOff": {}
+  },
+  {
+   "id": "t06",
+   "name": "Teacher 06",
+   "subjects": [
+    "eng"
+   ],
+   "timeOff": {}
+  },
+  {
+   "id": "t07",
+   "name": "Teacher 07",
+   "subjects": [
+    "eng"
+   ],
+   "timeOff": {}
+  },
+  {
+   "id": "t08",
+   "name": "Teacher 08",
+   "subjects": [
+    "eng"
+   ],
+   "timeOff": {}
+  },
+  {
+   "id": "t09",
+   "name": "Teacher 09",
+   "subjects": [
+    "sci"
+   ],
+   "timeOff": {}
+  },
+  {
+   "id": "t10",
+   "name": "Teacher 10",
+   "subjects": [
+    "sci"
+   ],
+   "timeOff": {}
+  },
+  {
+   "id": "t11",
+   "name": "Teacher 11",
+   "subjects": [
+    "sci"
+   ],
+   "timeOff": {}
+  },
+  {
+   "id": "t12",
+   "name": "Teacher 12",
+   "subjects": [
+    "sci"
+   ],
+   "timeOff": {}
+  },
+  {
+   "id": "t13",
+   "name": "Teacher 13",
+   "subjects": [
+    "soc"
+   ],
+   "timeOff": {}
+  },
+  {
+   "id": "t14",
+   "name": "Teacher 14",
+   "subjects": [
+    "soc"
+   ],
+   "timeOff": {}
+  },
+  {
+   "id": "t15",
+   "name": "Teacher 15",
+   "subjects": [
+    "soc"
+   ],
+   "timeOff": {}
+  },
+  {
+   "id": "t16",
+   "name": "Teacher 16",
+   "subjects": [
+    "soc"
+   ],
+   "timeOff": {}
+  },
+  {
+   "id": "t17",
+   "name": "Teacher 17",
+   "subjects": [
+    "art"
+   ],
+   "timeOff": {}
+  },
+  {
+   "id": "t18",
+   "name": "Teacher 18",
+   "subjects": [
+    "art"
+   ],
+   "timeOff": {}
+  },
+  {
+   "id": "t19",
+   "name": "Teacher 19",
+   "subjects": [
+    "pe"
+   ],
+   "timeOff": {}
+  },
+  {
+   "id": "t20",
+   "name": "Teacher 20",
+   "subjects": [
+    "pe"
+   ],
+   "timeOff": {}
+  }
+ ],
+ "classes": [
+  {
+   "id": "c01",
+   "name": "5B",
+   "grade": "5",
+   "bellId": "bell8"
+  },
+  {
+   "id": "c02",
+   "name": "5A",
+   "grade": "5",
+   "bellId": "bell8"
+  },
+  {
+   "id": "c03",
+   "name": "6B",
+   "grade": "6",
+   "bellId": "bell8"
+  },
+  {
+   "id": "c04",
+   "name": "6A",
+   "grade": "6",
+   "bellId": "bell8"
+  },
+  {
+   "id": "c05",
+   "name": "7B",
+   "grade": "7",
+   "bellId": "bell8"
+  },
+  {
+   "id": "c06",
+   "name": "7A",
+   "grade": "7",
+   "bellId": "bell8"
+  },
+  {
+   "id": "c07",
+   "name": "8B",
+   "grade": "8",
+   "bellId": "bell8"
+  },
+  {
+   "id": "c08",
+   "name": "8A",
+   "grade": "8",
+   "bellId": "bell8"
+  },
+  {
+   "id": "c09",
+   "name": "9B",
+   "grade": "9",
+   "bellId": "bell8"
+  },
+  {
+   "id": "c10",
+   "name": "9A",
+   "grade": "9",
+   "bellId": "bell8"
+  }
+ ],
+ "classrooms": [
+  {
+   "id": "r01",
+   "name": "Room 1",
+   "buildingId": "b1",
+   "tags": []
+  },
+  {
+   "id": "r02",
+   "name": "Room 2",
+   "buildingId": "b1",
+   "tags": []
+  },
+  {
+   "id": "r03",
+   "name": "Room 3",
+   "buildingId": "b1",
+   "tags": []
+  },
+  {
+   "id": "r04",
+   "name": "Room 4",
+   "buildingId": "b1",
+   "tags": []
+  },
+  {
+   "id": "r05",
+   "name": "Room 5",
+   "buildingId": "b1",
+   "tags": []
+  },
+  {
+   "id": "r06",
+   "name": "Room 6",
+   "buildingId": "b1",
+   "tags": []
+  },
+  {
+   "id": "r07",
+   "name": "Room 7",
+   "buildingId": "b1",
+   "tags": []
+  },
+  {
+   "id": "r08",
+   "name": "Room 8",
+   "buildingId": "b1",
+   "tags": []
+  },
+  {
+   "id": "r09",
+   "name": "Room 9",
+   "buildingId": "b2",
+   "tags": []
+  },
+  {
+   "id": "r10",
+   "name": "Room 10",
+   "buildingId": "b2",
+   "tags": []
+  },
+  {
+   "id": "r11",
+   "name": "Science Lab",
+   "buildingId": "b1",
+   "tags": [
+    "lab"
+   ]
+  },
+  {
+   "id": "r12",
+   "name": "Gym",
+   "buildingId": "b2",
+   "tags": [
+    "gym"
+   ]
+  }
+ ],
+ "groups": [
+  {
+   "id": "g01a",
+   "classId": "c01",
+   "divisionTag": 1,
+   "entireClass": false
+  },
+  {
+   "id": "g01b",
+   "classId": "c01",
+   "divisionTag": 2,
+   "entireClass": false
+  },
+  {
+   "id": "g02a",
+   "classId": "c02",
+   "divisionTag": 1,
+   "entireClass": false
+  },
+  {
+   "id": "g02b",
+   "classId": "c02",
+   "divisionTag": 2,
+   "entireClass": false
+  }
+ ],
+ "lessons": [
+  {
+   "id": "c01-mat",
+   "subjectId": "mat",
+   "teacherIds": [
+    "t01"
+   ],
+   "classIds": [
+    "c01"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r01"
+   ]
+  },
+  {
+   "id": "c01-eng",
+   "subjectId": "eng",
+   "teacherIds": [
+    "t05"
+   ],
+   "classIds": [
+    "c01"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r01"
+   ]
+  },
+  {
+   "id": "c01-sci",
+   "subjectId": "sci",
+   "teacherIds": [
+    "t09"
+   ],
+   "classIds": [
+    "c01"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 2,
+   "isLabDouble": true,
+   "requiredRoomIds": [
+    "r11",
+    "r01",
+    "r12"
+   ],
+   "roomTiers": {
+    "r11": "optimal",
+    "r01": "normal",
+    "r12": "emergency"
+   },
+   "groupIds": [
+    "g01a"
+   ]
+  },
+  {
+   "id": "c01-soc",
+   "subjectId": "soc",
+   "teacherIds": [
+    "t13"
+   ],
+   "classIds": [
+    "c01"
+   ],
+   "periodsPerWeek": 3,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r01"
+   ]
+  },
+  {
+   "id": "c01-art",
+   "subjectId": "art",
+   "teacherIds": [
+    "t17"
+   ],
+   "classIds": [
+    "c01"
+   ],
+   "periodsPerWeek": 1,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r01"
+   ]
+  },
+  {
+   "id": "c01-pe",
+   "subjectId": "pe",
+   "teacherIds": [
+    "t19"
+   ],
+   "classIds": [
+    "c01"
+   ],
+   "periodsPerWeek": 2,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r12",
+    "r01"
+   ]
+  },
+  {
+   "id": "c02-mat",
+   "subjectId": "mat",
+   "teacherIds": [
+    "t02"
+   ],
+   "classIds": [
+    "c02"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r02"
+   ]
+  },
+  {
+   "id": "c02-eng",
+   "subjectId": "eng",
+   "teacherIds": [
+    "t06"
+   ],
+   "classIds": [
+    "c02"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r02"
+   ]
+  },
+  {
+   "id": "c02-sci",
+   "subjectId": "sci",
+   "teacherIds": [
+    "t10"
+   ],
+   "classIds": [
+    "c02"
+   ],
+   "periodsPerWeek": 3,
+   "periodsPerCard": 1,
+   "isLabDouble": false,
+   "requiredRoomIds": [
+    "r11",
+    "r02",
+    "r12"
+   ],
+   "roomTiers": {
+    "r11": "optimal",
+    "r02": "normal",
+    "r12": "emergency"
+   }
+  },
+  {
+   "id": "c02-soc",
+   "subjectId": "soc",
+   "teacherIds": [
+    "t14"
+   ],
+   "classIds": [
+    "c02"
+   ],
+   "periodsPerWeek": 3,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r02"
+   ]
+  },
+  {
+   "id": "c02-art",
+   "subjectId": "art",
+   "teacherIds": [
+    "t18"
+   ],
+   "classIds": [
+    "c02"
+   ],
+   "periodsPerWeek": 1,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r02"
+   ]
+  },
+  {
+   "id": "c02-pe",
+   "subjectId": "pe",
+   "teacherIds": [
+    "t20"
+   ],
+   "classIds": [
+    "c02"
+   ],
+   "periodsPerWeek": 2,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r12",
+    "r02"
+   ]
+  },
+  {
+   "id": "c03-mat",
+   "subjectId": "mat",
+   "teacherIds": [
+    "t03"
+   ],
+   "classIds": [
+    "c03"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r03"
+   ]
+  },
+  {
+   "id": "c03-eng",
+   "subjectId": "eng",
+   "teacherIds": [
+    "t07"
+   ],
+   "classIds": [
+    "c03"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r03"
+   ]
+  },
+  {
+   "id": "c03-sci",
+   "subjectId": "sci",
+   "teacherIds": [
+    "t11"
+   ],
+   "classIds": [
+    "c03"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 2,
+   "isLabDouble": true,
+   "requiredRoomIds": [
+    "r11",
+    "r03",
+    "r12"
+   ],
+   "roomTiers": {
+    "r11": "optimal",
+    "r03": "normal",
+    "r12": "emergency"
+   }
+  },
+  {
+   "id": "c03-soc",
+   "subjectId": "soc",
+   "teacherIds": [
+    "t15"
+   ],
+   "classIds": [
+    "c03"
+   ],
+   "periodsPerWeek": 3,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r03"
+   ]
+  },
+  {
+   "id": "c03-art",
+   "subjectId": "art",
+   "teacherIds": [
+    "t17"
+   ],
+   "classIds": [
+    "c03"
+   ],
+   "periodsPerWeek": 1,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r03"
+   ]
+  },
+  {
+   "id": "c03-pe",
+   "subjectId": "pe",
+   "teacherIds": [
+    "t19"
+   ],
+   "classIds": [
+    "c03"
+   ],
+   "periodsPerWeek": 2,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r12",
+    "r03"
+   ]
+  },
+  {
+   "id": "c04-mat",
+   "subjectId": "mat",
+   "teacherIds": [
+    "t04"
+   ],
+   "classIds": [
+    "c04"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r04"
+   ]
+  },
+  {
+   "id": "c04-eng",
+   "subjectId": "eng",
+   "teacherIds": [
+    "t08"
+   ],
+   "classIds": [
+    "c04"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r04"
+   ]
+  },
+  {
+   "id": "c04-sci",
+   "subjectId": "sci",
+   "teacherIds": [
+    "t12"
+   ],
+   "classIds": [
+    "c04"
+   ],
+   "periodsPerWeek": 3,
+   "periodsPerCard": 1,
+   "isLabDouble": false,
+   "requiredRoomIds": [
+    "r11",
+    "r04",
+    "r12"
+   ],
+   "roomTiers": {
+    "r11": "optimal",
+    "r04": "normal",
+    "r12": "emergency"
+   }
+  },
+  {
+   "id": "c04-soc",
+   "subjectId": "soc",
+   "teacherIds": [
+    "t16"
+   ],
+   "classIds": [
+    "c04"
+   ],
+   "periodsPerWeek": 3,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r04"
+   ]
+  },
+  {
+   "id": "c04-art",
+   "subjectId": "art",
+   "teacherIds": [
+    "t18"
+   ],
+   "classIds": [
+    "c04"
+   ],
+   "periodsPerWeek": 1,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r04"
+   ]
+  },
+  {
+   "id": "c04-pe",
+   "subjectId": "pe",
+   "teacherIds": [
+    "t20"
+   ],
+   "classIds": [
+    "c04"
+   ],
+   "periodsPerWeek": 2,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r12",
+    "r04"
+   ]
+  },
+  {
+   "id": "c05-mat",
+   "subjectId": "mat",
+   "teacherIds": [
+    "t01"
+   ],
+   "classIds": [
+    "c05"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r05"
+   ]
+  },
+  {
+   "id": "c05-eng",
+   "subjectId": "eng",
+   "teacherIds": [
+    "t05"
+   ],
+   "classIds": [
+    "c05"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r05"
+   ]
+  },
+  {
+   "id": "c05-sci",
+   "subjectId": "sci",
+   "teacherIds": [
+    "t09"
+   ],
+   "classIds": [
+    "c05"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 2,
+   "isLabDouble": true,
+   "requiredRoomIds": [
+    "r11",
+    "r05",
+    "r12"
+   ],
+   "roomTiers": {
+    "r11": "optimal",
+    "r05": "normal",
+    "r12": "emergency"
+   }
+  },
+  {
+   "id": "c05-soc",
+   "subjectId": "soc",
+   "teacherIds": [
+    "t13"
+   ],
+   "classIds": [
+    "c05"
+   ],
+   "periodsPerWeek": 3,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r05"
+   ]
+  },
+  {
+   "id": "c05-art",
+   "subjectId": "art",
+   "teacherIds": [
+    "t17"
+   ],
+   "classIds": [
+    "c05"
+   ],
+   "periodsPerWeek": 1,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r05"
+   ]
+  },
+  {
+   "id": "c05-pe",
+   "subjectId": "pe",
+   "teacherIds": [
+    "t19"
+   ],
+   "classIds": [
+    "c05"
+   ],
+   "periodsPerWeek": 2,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r12",
+    "r05"
+   ]
+  },
+  {
+   "id": "c06-mat",
+   "subjectId": "mat",
+   "teacherIds": [
+    "t02"
+   ],
+   "classIds": [
+    "c06"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r06"
+   ]
+  },
+  {
+   "id": "c06-eng",
+   "subjectId": "eng",
+   "teacherIds": [
+    "t06"
+   ],
+   "classIds": [
+    "c06"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r06"
+   ]
+  },
+  {
+   "id": "c06-sci",
+   "subjectId": "sci",
+   "teacherIds": [
+    "t10"
+   ],
+   "classIds": [
+    "c06"
+   ],
+   "periodsPerWeek": 3,
+   "periodsPerCard": 1,
+   "isLabDouble": false,
+   "requiredRoomIds": [
+    "r11",
+    "r06",
+    "r12"
+   ],
+   "roomTiers": {
+    "r11": "optimal",
+    "r06": "normal",
+    "r12": "emergency"
+   }
+  },
+  {
+   "id": "c06-soc",
+   "subjectId": "soc",
+   "teacherIds": [
+    "t14"
+   ],
+   "classIds": [
+    "c06"
+   ],
+   "periodsPerWeek": 3,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r06"
+   ]
+  },
+  {
+   "id": "c06-art",
+   "subjectId": "art",
+   "teacherIds": [
+    "t18"
+   ],
+   "classIds": [
+    "c06"
+   ],
+   "periodsPerWeek": 1,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r06"
+   ]
+  },
+  {
+   "id": "c06-pe",
+   "subjectId": "pe",
+   "teacherIds": [
+    "t20"
+   ],
+   "classIds": [
+    "c06"
+   ],
+   "periodsPerWeek": 2,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r12",
+    "r06"
+   ]
+  },
+  {
+   "id": "c07-mat",
+   "subjectId": "mat",
+   "teacherIds": [
+    "t03"
+   ],
+   "classIds": [
+    "c07"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r07"
+   ]
+  },
+  {
+   "id": "c07-eng",
+   "subjectId": "eng",
+   "teacherIds": [
+    "t07"
+   ],
+   "classIds": [
+    "c07"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r07"
+   ]
+  },
+  {
+   "id": "c07-sci",
+   "subjectId": "sci",
+   "teacherIds": [
+    "t11"
+   ],
+   "classIds": [
+    "c07"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 2,
+   "isLabDouble": true,
+   "requiredRoomIds": [
+    "r11",
+    "r07",
+    "r12"
+   ],
+   "roomTiers": {
+    "r11": "optimal",
+    "r07": "normal",
+    "r12": "emergency"
+   }
+  },
+  {
+   "id": "c07-soc",
+   "subjectId": "soc",
+   "teacherIds": [
+    "t15"
+   ],
+   "classIds": [
+    "c07"
+   ],
+   "periodsPerWeek": 3,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r07"
+   ]
+  },
+  {
+   "id": "c07-art",
+   "subjectId": "art",
+   "teacherIds": [
+    "t17"
+   ],
+   "classIds": [
+    "c07"
+   ],
+   "periodsPerWeek": 1,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r07"
+   ]
+  },
+  {
+   "id": "c07-pe",
+   "subjectId": "pe",
+   "teacherIds": [
+    "t19"
+   ],
+   "classIds": [
+    "c07"
+   ],
+   "periodsPerWeek": 2,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r12",
+    "r07"
+   ]
+  },
+  {
+   "id": "c08-mat",
+   "subjectId": "mat",
+   "teacherIds": [
+    "t04"
+   ],
+   "classIds": [
+    "c08"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r08"
+   ]
+  },
+  {
+   "id": "c08-eng",
+   "subjectId": "eng",
+   "teacherIds": [
+    "t08"
+   ],
+   "classIds": [
+    "c08"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r08"
+   ]
+  },
+  {
+   "id": "c08-sci",
+   "subjectId": "sci",
+   "teacherIds": [
+    "t12"
+   ],
+   "classIds": [
+    "c08"
+   ],
+   "periodsPerWeek": 3,
+   "periodsPerCard": 1,
+   "isLabDouble": false,
+   "requiredRoomIds": [
+    "r11",
+    "r08",
+    "r12"
+   ],
+   "roomTiers": {
+    "r11": "optimal",
+    "r08": "normal",
+    "r12": "emergency"
+   }
+  },
+  {
+   "id": "c08-soc",
+   "subjectId": "soc",
+   "teacherIds": [
+    "t16"
+   ],
+   "classIds": [
+    "c08"
+   ],
+   "periodsPerWeek": 3,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r08"
+   ]
+  },
+  {
+   "id": "c08-art",
+   "subjectId": "art",
+   "teacherIds": [
+    "t18"
+   ],
+   "classIds": [
+    "c08"
+   ],
+   "periodsPerWeek": 1,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r08"
+   ]
+  },
+  {
+   "id": "c08-pe",
+   "subjectId": "pe",
+   "teacherIds": [
+    "t20"
+   ],
+   "classIds": [
+    "c08"
+   ],
+   "periodsPerWeek": 2,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r12",
+    "r08"
+   ]
+  },
+  {
+   "id": "c09-mat",
+   "subjectId": "mat",
+   "teacherIds": [
+    "t01"
+   ],
+   "classIds": [
+    "c09"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r09"
+   ]
+  },
+  {
+   "id": "c09-eng",
+   "subjectId": "eng",
+   "teacherIds": [
+    "t05"
+   ],
+   "classIds": [
+    "c09"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r09"
+   ]
+  },
+  {
+   "id": "c09-sci",
+   "subjectId": "sci",
+   "teacherIds": [
+    "t09"
+   ],
+   "classIds": [
+    "c09"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 2,
+   "isLabDouble": true,
+   "requiredRoomIds": [
+    "r11",
+    "r09",
+    "r12"
+   ],
+   "roomTiers": {
+    "r11": "optimal",
+    "r09": "normal",
+    "r12": "emergency"
+   }
+  },
+  {
+   "id": "c09-soc",
+   "subjectId": "soc",
+   "teacherIds": [
+    "t13"
+   ],
+   "classIds": [
+    "c09"
+   ],
+   "periodsPerWeek": 3,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r09"
+   ]
+  },
+  {
+   "id": "c09-art",
+   "subjectId": "art",
+   "teacherIds": [
+    "t17"
+   ],
+   "classIds": [
+    "c09"
+   ],
+   "periodsPerWeek": 1,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r09"
+   ]
+  },
+  {
+   "id": "c09-pe",
+   "subjectId": "pe",
+   "teacherIds": [
+    "t19"
+   ],
+   "classIds": [
+    "c09"
+   ],
+   "periodsPerWeek": 2,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r12",
+    "r09"
+   ]
+  },
+  {
+   "id": "c10-mat",
+   "subjectId": "mat",
+   "teacherIds": [
+    "t02"
+   ],
+   "classIds": [
+    "c10"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r10"
+   ]
+  },
+  {
+   "id": "c10-eng",
+   "subjectId": "eng",
+   "teacherIds": [
+    "t06"
+   ],
+   "classIds": [
+    "c10"
+   ],
+   "periodsPerWeek": 4,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r10"
+   ]
+  },
+  {
+   "id": "c10-sci",
+   "subjectId": "sci",
+   "teacherIds": [
+    "t10"
+   ],
+   "classIds": [
+    "c10"
+   ],
+   "periodsPerWeek": 3,
+   "periodsPerCard": 1,
+   "isLabDouble": false,
+   "requiredRoomIds": [
+    "r11",
+    "r10",
+    "r12"
+   ],
+   "roomTiers": {
+    "r11": "optimal",
+    "r10": "normal",
+    "r12": "emergency"
+   }
+  },
+  {
+   "id": "c10-soc",
+   "subjectId": "soc",
+   "teacherIds": [
+    "t14"
+   ],
+   "classIds": [
+    "c10"
+   ],
+   "periodsPerWeek": 3,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r10"
+   ]
+  },
+  {
+   "id": "c10-art",
+   "subjectId": "art",
+   "teacherIds": [
+    "t18"
+   ],
+   "classIds": [
+    "c10"
+   ],
+   "periodsPerWeek": 1,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r10"
+   ]
+  },
+  {
+   "id": "c10-pe",
+   "subjectId": "pe",
+   "teacherIds": [
+    "t20"
+   ],
+   "classIds": [
+    "c10"
+   ],
+   "periodsPerWeek": 2,
+   "periodsPerCard": 1,
+   "requiredRoomIds": [
+    "r12",
+    "r10"
+   ]
+  }
+ ],
+ "relations": [
+  {
+   "id": "s01",
+   "typ": "a_10",
+   "subjectids": [
+    "mat"
+   ],
+   "param1": 3,
+   "importance": "strict"
+  },
+  {
+   "id": "s02",
+   "typ": "a_7",
+   "subjectids": [
+    "mat"
+   ],
+   "param1": 4,
+   "importance": "strict"
+  },
+  {
+   "id": "s03",
+   "typ": "a_22",
+   "subjectids": [
+    "mat",
+    "eng"
+   ],
+   "classids": [
+    "c01",
+    "c02",
+    "c03"
+   ],
+   "param1": 0,
+   "importance": "strict"
+  },
+  {
+   "id": "s04",
+   "typ": "a_32",
+   "subjectids": [
+    "mat"
+   ],
+   "param1": 0,
+   "importance": "strict",
+   "positions": [
+    8
+   ]
+  },
+  {
+   "id": "s05",
+   "typ": "a_84",
+   "subjectids": [
+    "mat"
+   ],
+   "param1": 3,
+   "importance": "strict"
+  },
+  {
+   "id": "s06",
+   "typ": "a_71",
+   "subjectids": [
+    "sci"
+   ],
+   "param1": 1,
+   "importance": "strict"
+  },
+  {
+   "id": "s07",
+   "typ": "a_24",
+   "subjectids": [
+    "mat",
+    "eng",
+    "sci",
+    "soc",
+    "art",
+    "pe"
+   ],
+   "param1": 2,
+   "importance": "strict",
+   "applyto": "classes"
+  },
+  {
+   "id": "s08",
+   "typ": "a_63",
+   "subjectids": [
+    "mat"
+   ],
+   "classids": [
+    "c01",
+    "c02"
+   ],
+   "param1": 1,
+   "importance": "strict"
+  },
+  {
+   "id": "s09",
+   "typ": "n_0",
+   "subjectids": [
+    "mat"
+   ],
+   "subject2ids": [
+    "eng"
+   ],
+   "classids": [
+    "c04",
+    "c05"
+   ],
+   "importance": "strict"
+  },
+  {
+   "id": "s10",
+   "typ": "a_1",
+   "subjectids": [
+    "mat",
+    "art"
+   ],
+   "classids": [
+    "c06"
+   ],
+   "param1": 1,
+   "importance": "strict"
+  },
+  {
+   "id": "n01",
+   "typ": "a_36",
+   "param1": 2,
+   "importance": "normal"
+  },
+  {
+   "id": "n02",
+   "typ": "a_13",
+   "subjectids": [
+    "mat"
+   ],
+   "param1": 4,
+   "importance": "normal"
+  },
+  {
+   "id": "n03",
+   "typ": "a_3",
+   "subjectids": [
+    "eng"
+   ],
+   "param1": 1,
+   "importance": "normal"
+  },
+  {
+   "id": "n04",
+   "typ": "a_5",
+   "subjectids": [
+    "mat"
+   ],
+   "param1": 6,
+   "importance": "normal"
+  },
+  {
+   "id": "n05",
+   "typ": "a_6",
+   "subjectids": [
+    "mat",
+    "eng"
+   ],
+   "param1": 3,
+   "importance": "normal"
+  },
+  {
+   "id": "n06",
+   "typ": "a_18",
+   "subjectids": [
+    "soc"
+   ],
+   "param1": 2,
+   "importance": "normal"
+  },
+  {
+   "id": "n07",
+   "typ": "a_50",
+   "subjectids": [
+    "sci"
+   ],
+   "classroomids": [
+    "r11"
+   ],
+   "param1": 2,
+   "importance": "normal"
+  },
+  {
+   "id": "n08",
+   "typ": "a_72",
+   "subjectids": [
+    "sci"
+   ],
+   "param1": 2,
+   "importance": "normal"
+  },
+  {
+   "id": "n09",
+   "typ": "a_81",
+   "subjectids": [
+    "sci"
+   ],
+   "param1": 2,
+   "importance": "normal"
+  },
+  {
+   "id": "n10",
+   "typ": "a_85",
+   "subjectids": [
+    "sci"
+   ],
+   "param1": 2,
+   "importance": "normal"
+  },
+  {
+   "id": "n11",
+   "typ": "a_54",
+   "subjectids": [
+    "mat",
+    "eng",
+    "soc"
+   ],
+   "param1": 3,
+   "importance": "normal"
+  },
+  {
+   "id": "n12",
+   "typ": "a_64",
+   "subjectids": [
+    "mat"
+   ],
+   "classids": [
+    "c07",
+    "c08"
+   ],
+   "param1": 2,
+   "importance": "normal"
+  },
+  {
+   "id": "n13",
+   "typ": "a_86",
+   "subjectids": [
+    "mat"
+   ],
+   "param1": 1,
+   "importance": "normal"
+  },
+  {
+   "id": "n14",
+   "typ": "a_15",
+   "subjectids": [
+    "pe"
+   ],
+   "param1": 3,
+   "importance": "normal"
+  },
+  {
+   "id": "n15",
+   "typ": "a_77",
+   "subjectids": [
+    "pe"
+   ],
+   "param1": 1,
+   "importance": "normal"
+  },
+  {
+   "id": "n16",
+   "typ": "a_20",
+   "subjectids": [
+    "mat"
+   ],
+   "param1": 1,
+   "importance": "normal"
+  },
+  {
+   "id": "n17",
+   "typ": "a_57",
+   "subjectids": [
+    "eng"
+   ],
+   "param1": 1,
+   "importance": "normal"
+  },
+  {
+   "id": "n18",
+   "typ": "n_19",
+   "subjectids": [
+    "art"
+   ],
+   "classids": [
+    "c09",
+    "c10"
+   ],
+   "totalPeriods": 6,
+   "importance": "normal"
+  },
+  {
+   "id": "n19",
+   "typ": "n_3",
+   "subjectids": [
+    "mat"
+   ],
+   "classids": [
+    "c10"
+   ],
+   "importance": "normal"
+  },
+  {
+   "id": "n20",
+   "typ": "a_61",
+   "subjectids": [
+    "pe"
+   ],
+   "classids": [
+    "c01",
+    "c02",
+    "c03"
+   ],
+   "param1": 2,
+   "importance": "normal"
+  },
+  {
+   "id": "n21",
+   "typ": "a_28",
+   "subjectids": [
+    "eng"
+   ],
+   "param1": 8,
+   "importance": "normal"
+  }
+ ],
+ "cards": [],
+ "settings": {}
+}
