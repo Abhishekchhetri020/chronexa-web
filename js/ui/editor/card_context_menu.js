@@ -2,7 +2,9 @@
 import "../state.js";
 import "./grid_canvas.js";
 import "./card_in_hand.js";
-import { mergeSinglesToDouble } from "./grid_actions.js";
+import { occurrenceSpan } from "../../solver/card_patterns.js";
+import { lessonSliceIndexes } from "../../solver/time_off.js";
+import { allowedRooms, mergeSinglesToDouble } from "./grid_actions.js";
 
 /* Right-click context menu on placed cards (chrx-vkarta).
  *
@@ -259,6 +261,53 @@ import { mergeSinglesToDouble } from "./grid_actions.js";
     window.dispatchEvent(new CustomEvent("app:verify", { detail: { card } }));
   }
 
+  function classroomMenu(button, school, lesson, card) {
+    const sub = document.createElement("div");
+    sub.className = "chrx-classroom-menu";
+    sub.hidden = true;
+    button.setAttribute("aria-expanded", "false");
+    button.after(sub);
+    const rooms = lesson.requiredRoomIds?.length ? lesson.requiredRoomIds : allowedRooms(lesson);
+    const current = card.classroomId || lesson.preferredRoomId;
+    const slices = new Set(lessonSliceIndexes(school, lesson));
+    const busy = new Set();
+    for (const other of school.cards) {
+      if (other === card || other.day !== card.day) continue;
+      const l = school._idx.lessonById[other.lessonId];
+      if (!l || other.period >= card.period + occurrenceSpan(lesson, card) ||
+          card.period >= other.period + occurrenceSpan(l, other)) continue;
+      if (lessonSliceIndexes(school, l).some(s => slices.has(s))) busy.add(other.classroomId || l.preferredRoomId);
+    }
+    const choices = [...new Set(rooms)].map(id => school._idx.classroomById[id]).filter(Boolean)
+      .sort((a,b) => Number(busy.has(a.id)) - Number(busy.has(b.id)) || a.name.localeCompare(b.name));
+    if (!choices.length) sub.textContent = "No allowed classrooms";
+    for (const room of choices) {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.textContent = (room.id === current ? "✓ " : "") + room.name + (busy.has(room.id) ? " · Busy" : "");
+      item.disabled = busy.has(room.id) || room.id === current;
+      item.onclick = () => {
+        close();
+        window.APP.mutate("Change classroom", () => { card.classroomId = room.id; });
+        rerender();
+      };
+      sub.append(item);
+    }
+    function show() {
+      const rect = button.getBoundingClientRect();
+      sub.hidden = false;
+      button.setAttribute("aria-expanded", "true");
+      sub.style.left = Math.max(4, rect.right + sub.offsetWidth < innerWidth ? rect.right : rect.left - sub.offsetWidth) + "px";
+      sub.style.top = Math.max(4, Math.min(rect.top, innerHeight - sub.offsetHeight - 8)) + "px";
+    }
+    button.onmouseenter = button.onclick = show;
+    menu.addEventListener("mouseover", e => {
+      if (button.contains(e.target) || sub.contains(e.target) || !e.target.closest("button")) return;
+      sub.hidden = true;
+      button.setAttribute("aria-expanded", "false");
+    });
+  }
+
   function open(lessonId, day, period, x, y, clickedRowKey) {
     close();
     const S = window.APP && window.APP.school;
@@ -294,6 +343,7 @@ import { mergeSinglesToDouble } from "./grid_actions.js";
      isLocked
        ? { icon: "🔓", label: "Unlock",   run: () => unlockCard(lessonId, day, period) }
        : { icon: "🔒", label: "Lock",     run: () => lockCard(lessonId, day, period) },
+      { icon: "▦", label: "Classroom ›", rooms: true },
       { icon: "🧹", label: "Delete row",   run: () => clearRowCards(lessonId, day, period, clickedRowKey) },
       { icon: "⧉", label: "Merge with next period into a double", run: () => mergeDouble(lessonId, day, period) },
      { sep: true },
@@ -330,6 +380,7 @@ import { mergeSinglesToDouble } from "./grid_actions.js";
       btn.innerHTML = '<span style="width:16px;text-align:center;font-size:13px">' + (it.icon || "") + '</span><span>' + it.label + '</span>';
       btn.onclick = () => { close(); try { it.run(); } catch (e) { console.error("[card-ctx]", e); } };
       menu.appendChild(btn);
+      if (it.rooms && card && lesson) classroomMenu(btn, S, lesson, card);
     }
 
     // Position with viewport clamp

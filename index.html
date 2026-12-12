@@ -435,6 +435,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
       <button id="editor-undo" class="chrx-history-tool" type="button" data-icon="undo" aria-label="Undo" title="Nothing to undo" disabled><span class="chrx-tool__label">Undo</span></button>
       <button id="editor-redo" class="chrx-history-tool" type="button" data-icon="redo" aria-label="Redo" title="Nothing to redo" disabled><span class="chrx-tool__label">Redo</span></button>
       <span id="editor-unplaced-count" style="white-space:nowrap;">No lessons yet</span>
+      <button type="button" data-editor-menu="view" aria-haspopup="menu" aria-expanded="false">View ▾</button>
+      <button type="button" data-editor-menu="options" aria-haspopup="menu" aria-expanded="false">Options ▾</button>
       <button id="editor-lesson-grid" type="button" data-icon="table" title="Open the class × subject lesson matrix"><span class="chrx-tool__label">Lessons</span></button>
       <button id="editor-perspective" type="button" data-icon="rows" title="Rows: class / teacher / room / subject / student / supervision"><span class="chrx-tool__label">By Class</span></button>
       <button id="editor-color-by" type="button" data-icon="palette" title="Card colour: subject / teacher / class / room / building"><span class="chrx-tool__label">Colour: Subject</span></button>
@@ -461,6 +463,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
     <!-- The actual editor mounts here. CSS keeps editor-root taller; pending-strip-root sticks below. -->
     <div id="editor-root" class="bg-white border border-slate-200 rounded shadow-sm overflow-x-auto" style="min-height:500px"></div>
+    <aside id="related-timetables" aria-label="Related timetables" hidden></aside>
 
     <div id="editor-lower" class="chrx-editor-lower mt-3">
       <div id="editor-inspector-root" class="chrx-editor-inspector" aria-label="Editor inspector"></div>

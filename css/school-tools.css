@@ -1,0 +1,37 @@
+.chrx-school-dialog, .chrx-classroom-menu, #related-timetables {
+  color: var(--chrx-fg);
+  background: var(--chrx-bg-elev);
+  border: 1px solid var(--chrx-line);
+  font: 14px var(--chrx-font-sans);
+}
+.chrx-school-dialog, .chrx-classroom-menu {
+  border-radius: 12px;
+  box-shadow: var(--chrx-shadow-sheet);
+}
+.chrx-school-dialog { margin: auto; padding: 22px; max-width: min(92vw, 680px); }
+.chrx-school-dialog::backdrop { background: #15192466; }
+.chrx-school-dialog h2 { font-size: 18px; font-weight: 600; }
+.chrx-school-dialog p { margin: 12px 0; }
+.chrx-school-dialog [role="alert"] { color: var(--chrx-red, #c04632); }
+.chrx-school-dialog footer, .school-pair { display: flex; gap: 16px; justify-content: flex-end; }
+.school-pair select { flex: 1; padding: 8px; border: 1px solid var(--chrx-line); background: var(--chrx-bg-tile); }
+.chrx-classroom-menu { position: fixed; max-height: 60vh; overflow: auto; padding: 6px; min-width: 180px; }
+.chrx-classroom-menu button { display: block; padding: 6px 12px; width: 100%; text-align: left; }
+.chrx-classroom-menu button:disabled { opacity: .6; }
+.chrx-classroom-menu button:enabled:hover { background: var(--chrx-bg-tile); }
+#related-timetables:not([hidden]) {
+  flex: none; display: flex; gap: 14px; align-items: flex-start;
+  max-height: 31vh; overflow: auto; padding: 8px; font-size: 11px;
+}
+#related-timetables button { position: sticky; left: 0; top: 0; background: var(--chrx-bg-elev); font-size: 18px; padding: 0 6px; }
+#related-timetables caption { text-align: left; font-weight: 600; margin-bottom: 4px; }
+#related-timetables :is(th,td) {
+  border: 1px solid var(--chrx-line); padding: 2px 4px; text-align: center;
+  white-space: nowrap; max-width: 6ch; text-overflow: ellipsis; overflow: hidden;
+}
+#related-timetables th { background: var(--chrx-bg-tile); }
+#related-timetables [aria-current] { outline: 2px solid var(--chrx-accent); outline-offset: -2px; }
+.chrx-subject-picture { display: none; pointer-events: none; object-fit: contain; }
+:is(.chrx-vkarta--zoom-near, .chrx-picture-zoom .chrx-vkarta) .chrx-subject-picture {
+  display: block; width: 100%; height: 48%; min-height: 0;
+}
