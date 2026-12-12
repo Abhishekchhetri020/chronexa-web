@@ -6,6 +6,11 @@
   <title>Page not found — Chronexa</title>
   <meta name="description" content="This page could not be found. Return to Chronexa to build and edit your school timetable.">
   <meta name="theme-color" content="#0d4f54">
+  <script>
+    // GitHub Pages serves this file at the missing URL, even for nested paths.
+    const home = location.pathname.startsWith("/chronexa-web/") ? "/chronexa-web/" : "/";
+    if (location.pathname !== home) location.replace(home);
+  </script>
   <link rel="icon" type="image/svg+xml" href="/chronexa-web/assets/icon.svg">
   <link rel="icon" type="image/png" href="/chronexa-web/assets/icon-192.png">
   <style>
