@@ -93,7 +93,7 @@ export function openBulkGroupRename(kind, refresh) {
       preview.appendChild(D.el("p", {}, from && to ? "No matching names to change." : "Enter both names to preview changes."));
       return;
     }
-    const classes = new Set(changes.map(row => row.cls));
+    const classes = new Set(changes.map(row => row.classId));
     preview.appendChild(D.el("p", {}, `${changes.length} ${noun}${changes.length === 1 ? "" : "s"} in ${classes.size} class${classes.size === 1 ? "" : "es"}`));
     const list = D.el("ul", {});
     for (const row of changes) {
