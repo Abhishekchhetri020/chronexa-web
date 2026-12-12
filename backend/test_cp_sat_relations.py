@@ -257,11 +257,90 @@ def main():
     assert tb - ta - 1 >= 2, (ta, tb)
     print("PASS a_86 strict")
 
-    # Unsupported type is reported, not silently ignored.
+    # R3b freq/gaps: a_13 (max periods/week=2, strict) + a_4 (max gaps/day=1).
     s = base_school()
-    s["relations"] = [{"typ": "a_6", "subjectids": ["a"], "classids": ["ca"], "param1": 2}]
+    s["relations"] = [
+        {"typ": "a_13", "subjectids": ["a"], "classids": ["ca"], "param1": 2, "importance": "strict"},
+        {"typ": "a_4", "subjectids": ["a"], "classids": ["ca"], "param1": 1, "importance": "strict"},
+    ]
     out = solve(s)
-    assert out["stats"].get("unenforcedRelations") == ["a_6"], out["stats"]
+    assert len(of(out, "A")) <= 2
+    by_day = {}
+    for c in of(out, "A"):
+        by_day.setdefault(c["day"], set()).add(c["period"])
+    for ps in by_day.values():
+        gaps = (max(ps) - min(ps) + 1) - len(ps) if len(ps) >= 2 else 0
+        assert gaps <= 1, ps
+    print("PASS R3b a_13+a_4")
+
+    # R3b pair: a_21 (not same period) + a_40 (A before B each day).
+    s = base_school()
+    s["lessons"][1]["classIds"] = ["ca"]
+    s["relations"] = [
+        {"typ": "a_21", "subjectids": ["a", "b"], "classids": ["ca"], "importance": "strict"},
+        {"typ": "a_40", "subjectids": ["a", "b"], "classids": ["ca"], "importance": "strict"},
+    ]
+    out = solve(s)
+    a_cells = {(c["day"], c["period"]) for c in of(out, "A")}
+    b_cells = {(c["day"], c["period"]) for c in of(out, "B")}
+    assert not (a_cells & b_cells)
+    for d in range(3):
+        pa = [p for dd, p in a_cells if dd == d]
+        pb = [p for dd, p in b_cells if dd == d]
+        if pa and pb:
+            assert max(pa) < min(pb), (d, pa, pb)
+    print("PASS R3b a_21+a_40")
+
+    # R3b rooms: a_24 (<=1 room/day) + a_50 (<=1 period in r1).
+    s = base_school()
+    s["lessons"][0]["requiredRoomIds"] = ["r1", "r2", "r3"]
+    s["relations"] = [
+        {"typ": "a_24", "subjectids": ["a"], "classids": ["ca"], "param1": 1, "importance": "strict"},
+        {"typ": "a_50", "subjectids": ["a"], "classids": ["ca"], "classroomids": ["r1"],
+         "param1": 1, "importance": "strict"},
+    ]
+    out = solve(s)
+    rooms_by_day = {}
+    for c in of(out, "A"):
+        rooms_by_day.setdefault(c["day"], set()).add(c["classroomId"])
+    assert all(len(v) <= 1 for v in rooms_by_day.values()), rooms_by_day
+    assert sum(1 for c in of(out, "A") if c["classroomId"] == "r1") <= 1
+    print("PASS R3b a_24+a_50")
+
+    # R3b multiweek: a_73 (max 1 free day between cards) + a_8 (same period <=2 days).
+    s = base_school()
+    s["lessons"][0]["periodsPerWeek"] = 2
+    s["relations"] = [
+        {"typ": "a_73", "subjectids": ["a"], "classids": ["ca"], "param1": 1, "importance": "strict"},
+        {"typ": "a_8", "subjectids": ["a"], "classids": ["ca"], "param1": 2, "importance": "strict"},
+    ]
+    out = solve(s)
+    used_days = sorted({c["day"] for c in of(out, "A")})
+    for i in range(1, len(used_days)):
+        assert used_days[i] - used_days[i - 1] - 1 <= 1, used_days
+    per_period = Counter(c["period"] for c in of(out, "A"))
+    assert all(v <= 2 for v in per_period.values())
+    print("PASS R3b a_73+a_8")
+
+    # R3b misc: a_54 (<=1 distinct subject per day for ca).
+    s = base_school()
+    s["lessons"][1]["classIds"] = ["ca"]
+    s["relations"] = [
+        {"typ": "a_54", "subjectids": ["a", "b"], "classids": ["ca"], "param1": 1, "importance": "strict"},
+    ]
+    out = solve(s)
+    subj_by_day = {}
+    les_subj = {L["id"]: L["subjectId"] for L in s["lessons"]}
+    for c in out["assignment"]:
+        subj_by_day.setdefault(c["day"], set()).add(les_subj[c["lessonId"]])
+    assert all(len(v) <= 1 for v in subj_by_day.values()), subj_by_day
+    print("PASS R3b a_54")
+
+    # Unsupported (seminar-only, unscored) type is reported, not silently ignored.
+    s = base_school()
+    s["relations"] = [{"typ": "a_2", "subjectids": ["a"], "classids": ["ca"], "param1": 2}]
+    out = solve(s)
+    assert out["stats"].get("unenforcedRelations") == ["a_2"], out["stats"]
     assert "Not enforced by Cloud mode" in out["stats"]["unenforcedNote"]
     print("PASS unenforced reporting")
 

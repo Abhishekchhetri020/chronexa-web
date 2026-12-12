@@ -727,7 +727,13 @@ export async function buildAndSolve(school, options = {}) {
   // stats.unenforcedRelations instead of being silently ignored.
   const advSoftTerms = [];
   const enforcedTyps = new Set([...ENCODE_TYPS, 'n_3', 'n_4', 'n_11', 'n_14', 'n_15', 'n_17', 'n_19', 'a_32', 'a_33', 'a_60']);
-  const ADV_ENCODE_TYPS = new Set(['a_0', 'a_7', 'a_10', 'a_22', 'a_28', 'a_32', 'a_33', 'a_36', 'a_61', 'a_63', 'a_64', 'a_71', 'a_72', 'a_81', 'a_84', 'a_85', 'a_86']);
+  const ADV_ENCODE_TYPS = new Set(['a_0', 'a_7', 'a_10', 'a_22', 'a_28', 'a_32', 'a_33', 'a_36', 'a_61', 'a_63', 'a_64', 'a_71', 'a_72', 'a_81', 'a_84', 'a_85', 'a_86',
+    // R3b: every remaining scored a_* type
+    'a_1', 'a_3', 'a_4', 'a_5', 'a_6', 'a_8', 'a_9', 'a_11', 'a_12', 'a_13', 'a_14', 'a_15', 'a_16',
+    'a_17', 'a_18', 'a_19', 'a_20', 'a_21', 'a_23', 'a_24', 'a_25', 'a_26', 'a_27', 'a_29', 'a_30',
+    'a_31', 'a_34', 'a_37', 'a_38', 'a_39', 'a_40', 'a_41', 'a_42', 'a_43', 'a_48', 'a_49', 'a_50',
+    'a_51', 'a_54', 'a_55', 'a_56', 'a_57', 'a_58', 'a_59', 'a_67', 'a_68', 'a_69', 'a_70', 'a_73',
+    'a_74', 'a_75', 'a_76', 'a_77', 'a_78', 'a_79', 'a_80', 'a_82', 'a_83']);
   const ADV_GLOBAL_DEFAULT_TYPS_R3 = new Set(['a_15', 'a_16', 'a_36', 'a_39', 'a_43', 'a_50', 'a_51', 'a_24', 'a_25', 'a_58', 'a_79']);
   const ADV_PAIR_TYPS_R3 = new Set(['a_1', 'a_11', 'a_14', 'a_21', 'a_22', 'a_30', 'a_34', 'a_40', 'a_41', 'a_42', 'a_49', 'a_76', 'a_82', 'a_83']);
   const bellObjR3 = (() => {
@@ -920,6 +926,59 @@ export async function buildAndSolve(school, options = {}) {
       return [...s];
     };
     const tag = `${typ}_${(rel.id || advVarSeq++)}`;
+    // ── R3b shared mask helpers (per-bucket period bools over bell positions)
+    const expectedBksAll = () => {
+      const s = new Set();
+      for (const L of RA) for (const bk of bucketKeysForLesson(rel, L, null)) s.add(bk);
+      return [...s];
+    };
+    const pBoolsOf = (cells, bk, d, side) => {
+      const mm = new Map();
+      for (const p of periods) {
+        const b = cellBool(cells, bk, d, p, `${tag}_${side}`);
+        if (b) mm.set(posOfP(p), b);
+      }
+      return mm;
+    };
+    const dayAnyBool = (cells, bk, d, side) => {
+      const vs = [];
+      for (const p of periods) { const v = cells.get(`${bk}|${d}|${p}`); if (v) vs.push(...v); }
+      return boolOrR3(vs, `advb_${tag}_${side}_day_${bk}_${d}`);
+    };
+    const cellsAllFor = () => buildCells(sideAll, gateA);
+    // Internal-gap bools for one bucket-day (occupied before AND after, empty here).
+    const internalGapBools = (pbools) => {
+      const out = [];
+      const poss = [...pbools.keys()].sort((a, b) => a - b);
+      for (let pos = 0; pos < ppdBellR3; pos++) {
+        if (pbools.has(pos)) continue;
+        const before = poss.filter((q) => q < pos), after = poss.filter((q) => q > pos);
+        if (!before.length || !after.length) continue;
+        const gb = m.newBoolVar(`adv_${tag}_igap_${advVarSeq++}`);
+        const bB = boolOrR3(before.map((q) => pbools.get(q)), `advb_${tag}_igb_${advVarSeq}`);
+        const aB = boolOrR3(after.map((q) => pbools.get(q)), `advb_${tag}_iga_${advVarSeq}`);
+        atLeast(m, gb, LinearExpr.sum([bB, aB]).minus(1));
+        out.push(gb);
+      }
+      return out;
+    };
+    // All-occupied window bool over consecutive integer positions (nulls break it).
+    const windowAllBool = (boolsArr, tag2) => {
+      if (!boolsArr.length || boolsArr.some((b) => !b)) return null;
+      const wb = m.newBoolVar(`adv_${tag}_${tag2}_${advVarSeq++}`);
+      atLeast(m, wb, LinearExpr.sum(boolsArr).minus(boolsArr.length - 1));
+      return wb;
+    };
+    const notBool = (b, tag2) => {
+      if (!b) return null;
+      const nb = m.newBoolVar(`adv_${tag}_${tag2}_${advVarSeq++}`);
+      m.addEquality(sum([nb, b]), 1);
+      return nb;
+    };
+    // Penalise (or hard-forbid) a weighted var per violation bool.
+    const penalizeEach = (bools) => {
+      for (const b of bools) { if (b) advSoftTerms.push([weight, b]); }
+    };
     if (typ === 'a_0' || typ === 'a_7' || typ === 'a_10') {
       const cells = buildCells(sideAll, gateA);
       const bks = bucketsOf(cells);
@@ -1280,6 +1339,860 @@ export async function buildAndSolve(school, options = {}) {
       }
       enforcedTyps.add(typ);
       return;
+    }
+    // ── R3b frequency / gaps / span family (single-side mask counting) ──────
+    if (['a_3', 'a_4', 'a_5', 'a_6', 'a_9', 'a_12', 'a_13', 'a_17', 'a_18', 'a_19',
+         'a_26', 'a_27', 'a_29', 'a_31', 'a_37', 'a_38', 'a_67', 'a_68', 'a_69', 'a_70', 'a_75'].includes(typ)) {
+      const cells = buildCells(sideAll, gateA);
+      const bks = typ === 'a_29' ? expectedBksAll() : [...new Set([...bucketsOf(cells), ...expectedBksAll()])];
+      const deficitOn = (exprVars, cap, tag2, gateAny) => {
+        // deficit >= cap - sum(exprVars) [- ppd*(1-gateAny)]
+        const deficit = m.newIntVar(0, Math.max(1, cap), `adv_${tag}_${tag2}_${advVarSeq++}`);
+        const terms = [term(deficit, 1), ...exprVars.map((v) => (typeof v === 'number' ? term(v, 1) : v))];
+        if (gateAny) terms.push(term(gateAny, -ppdBellR3));
+        atLeast(m, LinearExpr.sum(terms), cap - (gateAny ? ppdBellR3 : 0));
+        advSoftTerms.push([weight, deficit]);
+      };
+      for (const bk of bks) {
+        const dayMaps = days.map((d) => pBoolsOf(cells, bk, d, 'S'));
+        const counts = dayMaps.map((mm) => [...mm.values()]);
+        const totalVars = counts.flat();
+        if (typ === 'a_3' || typ === 'a_29') {
+          for (let di = 0; di < days.length; di++) {
+            const anyB = counts[di].length ? boolOrR3(counts[di], `advb_${tag}_any_${bk}_${di}`) : null;
+            if (typ === 'a_3' && !anyB) continue;
+            deficitOn(counts[di], p1, `d${bk}_${di}`, typ === 'a_3' ? anyB : null);
+          }
+        } else if (typ === 'a_9') {
+          const dbs = days.map((d, di) => counts[di].length ? boolOrR3(counts[di], `advb_${tag}_day_${bk}_${di}`) : null).filter(Boolean);
+          deficitOn(dbs, p1, `days_${bk}`, null);
+        } else if (typ === 'a_12' || typ === 'a_38' || typ === 'a_31') {
+          if (typ === 'a_31') penalizeOverR3(totalVars, p1, weight, strict, `${tag}_tot`);
+          else deficitOn(totalVars, p1, `tot_${bk}`, null);
+        } else if (typ === 'a_13') {
+          penalizeOverR3(totalVars, p1, weight, strict, `${tag}_tot`);
+        } else if (typ === 'a_17') {
+          const perPos = new Map();
+          for (const mm of dayMaps) for (const [pos, b] of mm) {
+            if (!perPos.has(pos)) perPos.set(pos, []);
+            perPos.get(pos).push(b);
+          }
+          const bs = [...perPos.entries()].map(([pos, vs]) => boolOrR3(vs, `advb_${tag}_pos_${bk}_${pos}`)).filter(Boolean);
+          penalizeOverR3(bs, p1, weight, strict, `${tag}_pos`);
+        } else if (typ === 'a_4') {
+          for (let di = 0; di < days.length; di++) penalizeOverR3(internalGapBools(dayMaps[di]), p1, weight, strict, `${tag}_g4`);
+        } else if (typ === 'a_5') {
+          const allGaps = dayMaps.flatMap((mm) => internalGapBools(mm));
+          penalizeOverR3(allGaps, p1, weight, strict, `${tag}_g5`);
+        } else if (typ === 'a_26' || typ === 'a_27') {
+          for (let di = 0; di < days.length; di++) {
+            const mm = dayMaps[di];
+            const poss = [...mm.keys()].sort((a, b) => a - b);
+            for (let i = 1; i < poss.length; i++) {
+              const len = poss[i] - poss[i - 1] - 1;
+              if (len <= 0) continue;
+              const gb = m.newBoolVar(`adv_${tag}_grun_${bk}_${di}_${poss[i]}`);
+              atLeast(m, gb, LinearExpr.sum([mm.get(poss[i - 1]), mm.get(poss[i])]).minus(1));
+              // penalised by run-length weight below via a scaled term
+              advSoftTerms.push([weight * (typ === 'a_26' ? Math.max(0, p1 - len) : Math.max(0, len - p1)), gb]);
+            }
+          }
+        } else if (typ === 'a_6' || typ === 'a_37') {
+          for (let di = 0; di < days.length; di++) {
+            const mm = dayMaps[di];
+            const R = m.newIntVar(0, ppdBellR3, `adv_${tag}_run_${bk}_${di}`);
+            for (let s = 0; s < ppdBellR3; s++) {
+              const win = [];
+              for (let e = s; e < ppdBellR3; e++) {
+                const b = mm.get(e);
+                if (!b) break;
+                win.push(b);
+                atLeast(m, R, sum(win));
+              }
+            }
+            const over = m.newIntVar(0, ppdBellR3, `adv_${tag}_runover_${bk}_${di}`);
+            atLeast(m, LinearExpr.sum([term(over, 1), term(R, -1)]), -p1);
+            if (strict) m.addEquality(over, 0);
+            else advSoftTerms.push([weight, over]);
+          }
+        } else if (typ === 'a_18' || typ === 'a_19') {
+          for (let di = 0; di < days.length; di++) {
+            const mm = dayMaps[di];
+            if (!mm.size) continue;
+            const poss = [...mm.keys()].sort((a, b) => a - b);
+            const firstV = m.newIntVar(0, ppdBellR3, `adv_${tag}_first_${bk}_${di}`);
+            const lastV = m.newIntVar(0, ppdBellR3, `adv_${tag}_last_${bk}_${di}`);
+            // span = lastPos - firstPos + 1 over occupied extremes (exact
+            // first/last-occupied reification below).
+            const fbTerms = [], lbTerms = [];
+            for (const pos of poss) {
+              const prevs = poss.filter((q) => q < pos).map((q) => mm.get(q));
+              const nexts = poss.filter((q) => q > pos).map((q) => mm.get(q));
+              const fb = m.newBoolVar(`adv_${tag}_fb_${bk}_${di}_${pos}`);
+              const lb = m.newBoolVar(`adv_${tag}_lb_${bk}_${di}_${pos}`);
+              const prevAny = prevs.length ? boolOrR3(prevs, `advb_${tag}_prev_${bk}_${di}_${pos}`) : null;
+              const nextAny = nexts.length ? boolOrR3(nexts, `advb_${tag}_next_${bk}_${di}_${pos}`) : null;
+              atLeast(m, fb, LinearExpr.sum([mm.get(pos), ...(prevAny ? neg([prevAny]) : [])]).minus(0));
+              atMost(m, LinearExpr.sum([fb, ...(prevAny ? [prevAny] : [])]), 1);
+              atMost(m, LinearExpr.sum([fb, ...neg([mm.get(pos)])]), 0);
+              atLeast(m, lb, LinearExpr.sum([mm.get(pos), ...(nextAny ? neg([nextAny]) : [])]).minus(0));
+              atMost(m, LinearExpr.sum([lb, ...(nextAny ? [nextAny] : [])]), 1);
+              atMost(m, LinearExpr.sum([lb, ...neg([mm.get(pos)])]), 0);
+              fbTerms.push(term(fb, pos)); lbTerms.push(term(lb, pos));
+            }
+            m.addEquality(firstV, LinearExpr.sum(fbTerms.length ? fbTerms : [term(firstV, 0)]));
+            m.addEquality(lastV, LinearExpr.sum(lbTerms.length ? lbTerms : [term(lastV, 0)]));
+            const anyB = boolOrR3(poss.map((q) => mm.get(q)), `advb_${tag}_spanany_${bk}_${di}`);
+            if (typ === 'a_19') {
+              const over = m.newIntVar(0, ppdBellR3, `adv_${tag}_spanover_${bk}_${di}`);
+              atLeast(m, LinearExpr.sum([term(over, 1), firstV, term(lastV, -1), term(anyB, -ppdBellR3)]), 1 - p1 - ppdBellR3);
+              if (strict) m.addEquality(over, 0);
+              else advSoftTerms.push([weight, over]);
+            } else {
+              const deficit = m.newIntVar(0, Math.max(1, p1), `adv_${tag}_spandef_${bk}_${di}`);
+              atLeast(m, LinearExpr.sum([term(deficit, 1), lastV, term(firstV, -1), term(anyB, -ppdBellR3)]), p1 - 1 - ppdBellR3);
+              advSoftTerms.push([weight, deficit]);
+            }
+          }
+        } else if (typ === 'a_75') {
+          for (let di = 0; di < days.length; di++) {
+            const mm = dayMaps[di];
+            const poss = [...mm.keys()].sort((a, b) => a - b);
+            for (let i = 0; i < poss.length; i++) for (let j = i + 1; j < poss.length; j++) {
+              if (poss[j] - poss[i] >= p1) break;
+              const between = poss.slice(i + 1, j).map((q) => mm.get(q));
+              const vb = m.newBoolVar(`adv_${tag}_near_${bk}_${di}_${poss[i]}_${poss[j]}`);
+              atLeast(m, vb, LinearExpr.sum([mm.get(poss[i]), mm.get(poss[j]), ...neg(between)]).minus(1));
+              if (strict) m.addEquality(vb, 0);
+              else advSoftTerms.push([weight, vb]);
+            }
+          }
+        } else if (typ === 'a_67' || typ === 'a_68' || typ === 'a_69' || typ === 'a_70') {
+          const byDay = typ === 'a_69' || typ === 'a_70';
+          const countLead = typ === 'a_69' || typ === 'a_67';
+          const gapVarsByBucket = [];
+          for (let di = 0; di < days.length; di++) {
+            const mm = dayMaps[di];
+            if (!mm.size) continue;
+            const poss = [...mm.keys()].sort((a, b) => a - b);
+            const edgeBools = [];
+            if (countLead) {
+              for (let pos = 0; pos < poss[0]; pos++) {
+                const eb = m.newBoolVar(`adv_${tag}_lead_${bk}_${di}_${pos}`);
+                const afterAny = boolOrR3(poss.map((q) => mm.get(q)), `advb_${tag}_la_${bk}_${di}`);
+                atLeast(m, eb, afterAny);
+                edgeBools.push(eb);
+              }
+            } else {
+              for (let pos = poss[poss.length - 1] + 1; pos < ppdBellR3; pos++) {
+                const eb = m.newBoolVar(`adv_${tag}_trail_${bk}_${di}_${pos}`);
+                const beforeAny = boolOrR3(poss.map((q) => mm.get(q)), `advb_${tag}_ta_${bk}_${di}`);
+                atLeast(m, eb, beforeAny);
+                edgeBools.push(eb);
+              }
+            }
+            if (byDay) penalizeOverR3(edgeBools, p1, weight, strict, `${tag}_edge`);
+            else gapVarsByBucket.push(...edgeBools);
+          }
+          if (!byDay) penalizeOverR3(gapVarsByBucket, p1, weight, strict, `${tag}_edge`);
+        }
+      }
+      enforcedTyps.add(typ);
+      return;
+    }
+    // ── R3b pair family (A/B same-day and ordering) ─────────────────────────
+    if (['a_1', 'a_11', 'a_14', 'a_21', 'a_30', 'a_34', 'a_40', 'a_41', 'a_42', 'a_49', 'a_76', 'a_82', 'a_83'].includes(typ)) {
+      const cellsA = buildCells(RA, gateA);
+      const cellsB = buildCells(RB, gateB);
+      const bks = [...new Set([...bucketsOf(cellsA), ...bucketsOf(cellsB), ...expectedBksAll()])];
+      const pairProhibit = (x, y, tag2) => {
+        if (strict) { atMost(m, sum([x, y]), 1); return; }
+        const pb = m.newBoolVar(`adv_${tag}_${tag2}_${advVarSeq++}`);
+        atLeast(m, pb, LinearExpr.sum([x, y]).minus(1));
+        advSoftTerms.push([weight, pb]);
+      };
+      for (const bk of bks) {
+        const diffDaysBk = [];
+        const dayA = days.map((d) => dayAnyBool(cellsA, bk, d, 'A'));
+        const dayB = days.map((d) => dayAnyBool(cellsB, bk, d, 'B'));
+        if (typ === 'a_1') {
+          const both = [];
+          for (let di = 0; di < days.length; di++) {
+            if (!dayA[di] || !dayB[di]) continue;
+            const bb = m.newBoolVar(`adv_${tag}_both_${bk}_${di}`);
+            atLeast(m, bb, LinearExpr.sum([dayA[di], dayB[di]]).minus(1));
+            both.push(bb);
+          }
+          penalizeOverR3(both, p1, weight, strict, `${tag}_both`);
+        } else if (typ === 'a_11') {
+          for (let di = 0; di + 1 < days.length; di++) {
+            if (dayA[di] && dayB[di + 1]) pairProhibit(dayA[di], dayB[di + 1], `nxt_${bk}_${di}`);
+          }
+        } else if (typ === 'a_42') {
+          const viol = m.newBoolVar(`adv_${tag}_viol_${bk}`);
+          for (let d1 = 0; d1 < days.length; d1++) for (let d2 = d1 + 1; d2 < days.length; d2++) {
+            if (dayB[d1] && dayA[d2]) atLeast(m, viol, LinearExpr.sum([dayB[d1], dayA[d2]]).minus(1));
+          }
+          if (strict) m.addEquality(viol, 0); else advSoftTerms.push([weight, viol]);
+        } else if (typ === 'a_41') {
+          // slots in week order (day, bellPos)
+          const viol = m.newBoolVar(`adv_${tag}_viol_${bk}`);
+          const slotB = [];
+          for (let di = 0; di < days.length; di++) {
+            const mmB = pBoolsOf(cellsB, bk, days[di], 'B');
+            const mmA = pBoolsOf(cellsA, bk, days[di], 'A');
+            for (const pos of [...mmA.keys()].sort((a, b) => a - b)) {
+              const beforeB = boolOrR3(slotB, `advb_${tag}_pb_${bk}_${di}_${pos}`);
+              if (mmA.get(pos) && beforeB) atLeast(m, viol, LinearExpr.sum([mmA.get(pos), beforeB]).minus(1));
+              void pos;
+            }
+            for (const b of mmB.values()) slotB.push(b);
+            // also A after B within same day: handled by next-day prefix; same-day pairs:
+            const possB = [...mmB.keys()].sort((a, b) => a - b);
+            for (const pos of [...mmA.keys()].sort((a, b) => a - b)) {
+              const beforeSame = possB.filter((q) => q < pos).map((q) => mmB.get(q));
+              const bb = beforeSame.length ? boolOrR3(beforeSame, `advb_${tag}_ps_${bk}_${di}_${pos}`) : null;
+              if (bb && mmA.get(pos)) atLeast(m, viol, LinearExpr.sum([mmA.get(pos), bb]).minus(1));
+            }
+          }
+          if (strict) m.addEquality(viol, 0); else advSoftTerms.push([weight, viol]);
+        }
+        // per-day pair types
+        for (let di = 0; di < days.length; di++) {
+          const d = days[di];
+          const mmA = pBoolsOf(cellsA, bk, d, 'A');
+          const mmB = pBoolsOf(cellsB, bk, d, 'B');
+          const poss = [...new Set([...mmA.keys(), ...mmB.keys()])].sort((a, b) => a - b);
+          if (typ === 'a_14') {
+            const diff = m.newBoolVar(`adv_${tag}_diff_${bk}_${di}`);
+            for (const pos of poss) {
+              const ba = mmA.get(pos), bb2 = mmB.get(pos);
+              if (ba && bb2) {
+                atLeast(m, diff, LinearExpr.sum([ba, term(bb2, -1)]));
+                atLeast(m, diff, LinearExpr.sum([bb2, term(ba, -1)]));
+              } else if (ba) atLeast(m, diff, ba);
+              else if (bb2) atLeast(m, diff, bb2);
+            }
+            diffDaysBk.push(diff);
+          } else if (typ === 'a_21') {
+            for (const pos of poss) {
+              const ba = mmA.get(pos), bb2 = mmB.get(pos);
+              if (ba && bb2) pairProhibit(ba, bb2, `same_${bk}_${di}_${pos}`);
+            }
+          } else if (typ === 'a_30') {
+            for (const pos of poss) {
+              const ba = mmA.get(pos);
+              if (!ba) continue;
+              const laterB = poss.filter((q) => q > pos && mmB.get(q)).map((q) => mmB.get(q));
+              if (strict) atMost(m, LinearExpr.sum([ba, ...neg(laterB)]), 0);
+              else {
+                const vb = m.newBoolVar(`adv_${tag}_nob_${bk}_${di}_${pos}`);
+                atLeast(m, vb, LinearExpr.sum([ba, ...neg(laterB)]).minus(0));
+                advSoftTerms.push([weight, vb]);
+              }
+            }
+          } else if (typ === 'a_34' || typ === 'a_40') {
+            const viol = m.newBoolVar(`adv_${tag}_viol_${bk}_${di}`);
+            for (let i = 0; i < poss.length; i++) for (let j = i + 1; j < poss.length; j++) {
+              const p = poss[i], q = poss[j];
+              if (typ === 'a_40') {
+                if (mmB.get(p) && mmA.get(q)) atLeast(m, viol, LinearExpr.sum([mmB.get(p), mmA.get(q)]).minus(1));
+              } else {
+                const terms4 = [mmA.get(p), mmB.get(q), mmB.get(p), mmA.get(q)].filter(Boolean);
+                if (terms4.length === 4) atLeast(m, viol, LinearExpr.sum(terms4).minus(3));
+              }
+            }
+            if (strict) m.addEquality(viol, 0); else advSoftTerms.push([weight, viol]);
+          } else if (typ === 'a_49') {
+            const gaps = internalGapBools(mmA);
+            const gapPoss = [];
+            {
+              const allPoss = [...mmA.keys()].sort((a, b) => a - b);
+              for (let pos = 0; pos < ppdBellR3; pos++) {
+                if (mmA.has(pos)) continue;
+                if (allPoss.some((q) => q < pos) && allPoss.some((q) => q > pos)) gapPoss.push(pos);
+              }
+            }
+            for (let gi = 0; gi < gaps.length; gi++) {
+              const pos = gapPoss[gi];
+              const bb2 = mmB.get(pos);
+              if (strict) { if (bb2) atMost(m, LinearExpr.sum([gaps[gi], ...neg([bb2])]), 0); else m.addEquality(gaps[gi], 0); }
+              else {
+                const vb = m.newBoolVar(`adv_${tag}_unfill_${bk}_${di}_${pos}`);
+                atLeast(m, vb, LinearExpr.sum([gaps[gi], ...(bb2 ? neg([bb2]) : [])]).minus(0));
+                advSoftTerms.push([weight, vb]);
+              }
+            }
+          } else if (typ === 'a_76') {
+            for (let pos = 0; pos + 1 < ppdBellR3; pos++) {
+              const a1 = mmA.get(pos), b1 = mmB.get(pos), a2 = mmA.get(pos + 1), b2 = mmB.get(pos + 1);
+              if (a1 && b2) pairProhibit(a1, b2, `adj1_${bk}_${di}_${pos}`);
+              if (b1 && a2) pairProhibit(b1, a2, `adj2_${bk}_${di}_${pos}`);
+            }
+          } else if (typ === 'a_82' || typ === 'a_83') {
+            const ba = dayA[di], bb2 = dayB[di];
+            if (!ba || !bb2) continue;
+            const pairBools = [];
+            for (let i = 0; i < poss.length; i++) for (let j = i + 1; j < poss.length; j++) {
+              const A1 = mmA.get(poss[i]), B2 = mmB.get(poss[j]);
+              if (!A1 || !B2) continue;
+              const pb = m.newBoolVar(`adv_${tag}_ord_${bk}_${di}_${poss[i]}_${poss[j]}`);
+              atLeast(m, pb, LinearExpr.sum([A1, B2]).minus(1));
+              atMost(m, LinearExpr.sum([pb, ...neg([A1])]), 0);
+              atMost(m, LinearExpr.sum([pb, ...neg([B2])]), 0);
+              pairBools.push(pb);
+            }
+            if (strict) atLeast(m, LinearExpr.sum([...pairBools.map((v) => term(v, 1)), term(ba, -1), term(bb2, -1)]), -1);
+            else {
+              const vb = m.newBoolVar(`adv_${tag}_noord_${bk}_${di}`);
+              atLeast(m, vb, LinearExpr.sum([term(ba, 1), term(bb2, 1), ...pairBools.map((v) => term(v, -1))]).minus(1));
+              advSoftTerms.push([weight, vb]);
+            }
+          }
+        }
+        if (typ === 'a_14') penalizeOverR3(diffDaysBk, p1, weight, strict, `${tag}_diff`);
+      }
+      enforcedTyps.add(typ);
+      return;
+    }
+    // ── R3b rooms / buildings family ─────────────────────────────────────────
+    if (['a_15', 'a_16', 'a_24', 'a_25', 'a_39', 'a_43', 'a_50', 'a_51', 'a_58', 'a_79', 'a_80'].includes(typ)) {
+      const cells = buildCells(sideAll, gateA);
+      const bks = [...new Set([...bucketsOf(cells), ...expectedBksAll()])];
+      const roomSet50 = new Set((rel.classroomids || []).filter(Boolean));
+      const buildRoomCells = () => {
+        const roomCells = new Map(), bldCells = new Map(), teachCells = new Map();
+        for (const L of RA) {
+          for (const ci of (lessonCards.get(L.id) || [])) {
+            const card = cards[ci];
+            for (const [skey, avar] of assign[ci]) {
+              const start = skey.split(',').map(Number);
+              const covered = cover(card, start).filter(([d, p]) => gateA(d, p));
+              if (!covered.length) continue;
+              for (const r of card.rooms) {
+                const yv = yroom.get(`${ci}|${skey}|${r}`);
+                if (!yv) continue;
+                const rIdx = rIdxOf.get(r);
+                const bld = rIdx != null && jm.classroomBuilding ? jm.classroomBuilding[rIdx] : -1;
+                for (const [d, p] of covered) {
+                  for (const bk of bucketKeysForLesson(rel, L, r)) {
+                    const rk = `${bk}|${d}|${p}|${r}`;
+                    if (!roomCells.has(rk)) roomCells.set(rk, []);
+                    roomCells.get(rk).push(yv);
+                    if (bld != null && bld >= 0) {
+                      const bkk = `${bk}|${d}|${p}|${bld}`;
+                      if (!bldCells.has(bkk)) bldCells.set(bkk, []);
+                      bldCells.get(bkk).push(yv);
+                    }
+                  }
+                }
+              }
+              for (const [d, p] of covered) {
+                for (const bk of bucketKeysForLesson(rel, L, null)) {
+                  for (const t of card.teachers) {
+                    const tk = `${bk}|${d}|${p}|${t}`;
+                    if (!teachCells.has(tk)) teachCells.set(tk, []);
+                    teachCells.get(tk).push(avar);
+                  }
+                }
+              }
+            }
+          }
+        }
+        return { roomCells, bldCells, teachCells };
+      };
+      const distinctBools = (mapCells, bk, keyFn) => {
+        const byKey = new Map();
+        for (const key of mapCells.keys()) {
+          const parts = key.split('|');
+          if (parts[0] !== bk) continue;
+          const kk = keyFn(parts);
+          if (kk == null) continue;
+          if (!byKey.has(kk)) byKey.set(kk, []);
+          byKey.get(kk).push(...mapCells.get(key));
+        }
+        return [...byKey.entries()].map(([kk, vs]) => boolOrR3(vs, `advb_${tag}_${bk}_${kk.replace(/[^A-Za-z0-9_-]/g, '_')}`)).filter(Boolean);
+      };
+      if (typ === 'a_15' || typ === 'a_16') {
+        for (const bk of bks) {
+          if (typ === 'a_15') {
+            for (const d of days) for (const p of periods) {
+              const vs = cells.get(`${bk}|${d}|${p}`) || [];
+              if (vs.length > p1) penalizeOverR3(vs, p1, weight, strict, `${tag}_cap`);
+            }
+          } else {
+            let maxSlot = 0;
+            const slotSums = [];
+            for (const d of days) for (const p of periods) {
+              const vs = cells.get(`${bk}|${d}|${p}`) || [];
+              maxSlot = Math.max(maxSlot, vs.length);
+              slotSums.push(sum(vs));
+            }
+            const top = m.newIntVar(0, Math.max(p1, maxSlot, 1), `adv_${tag}_top_${bk}`);
+            for (const ss of slotSums) atLeast(m, top, ss);
+            const deficit = m.newIntVar(0, Math.max(0, p1), `adv_${tag}_def_${bk}`);
+            atLeast(m, LinearExpr.sum([deficit, top]), p1);
+            advSoftTerms.push([weight * 3, deficit]);
+          }
+        }
+        enforcedTyps.add(typ);
+        return;
+      }
+      if (typ === 'a_50' || typ === 'a_51') {
+        const perBucket = new Map();
+        const expected50 = new Map();
+        for (const L of RA) for (const bk of bucketKeysForLesson(rel, L, null)) if (!expected50.has(bk)) expected50.set(bk, bk);
+        for (const L of RA) {
+          for (const ci of (lessonCards.get(L.id) || [])) {
+            const card = cards[ci];
+            for (const [skey, avar] of assign[ci]) {
+              const start = skey.split(',').map(Number);
+              let gatedCover = 0;
+              for (const [d, p] of cover(card, start)) if (gateA(d, p)) gatedCover++;
+              if (!gatedCover) continue;
+              for (const r of card.rooms) {
+                if (!roomSet50.has(r)) continue;
+                const yv = yroom.get(`${ci}|${skey}|${r}`);
+                if (!yv) continue;
+                for (const bk of bucketKeysForLesson(rel, L, r)) {
+                  if (!expected50.has(bk)) expected50.set(bk, bk);
+                  if (!perBucket.has(bk)) perBucket.set(bk, []);
+                  perBucket.get(bk).push(term(yv, gatedCover));
+                }
+              }
+            }
+          }
+        }
+        for (const bk of expected50.keys()) {
+          const termsArr = perBucket.get(bk) || [];
+          const expr = termsArr.length ? LinearExpr.sum(termsArr) : 0;
+          if (typ === 'a_50') {
+            if (strict) atMost(m, expr, p1);
+            else if (termsArr.length) {
+              const over = m.newIntVar(0, 10000, `adv_${tag}_over_${bk}`);
+              atMost(m, expr.minus(over), p1);
+              advSoftTerms.push([weight, over]);
+            }
+          } else {
+            const deficit = m.newIntVar(0, Math.max(1, p1), `adv_${tag}_def_${bk}`);
+            if (termsArr.length) atLeast(m, LinearExpr.sum([deficit, expr]), p1);
+            else m.addEquality(deficit, p1);
+            advSoftTerms.push([weight, deficit]);
+          }
+        }
+        enforcedTyps.add(typ);
+        return;
+      }
+      const { roomCells, bldCells, teachCells } = buildRoomCells();
+      const hasBld = jm.classroomBuilding && jm.buildingCount > 1;
+      if ((typ === 'a_58' || typ === 'a_79') && !hasBld) { enforcedTyps.add(typ); return; }
+      for (const bk of bks) {
+        if (typ === 'a_24') {
+          for (const d of days) {
+            const bs = distinctBools(roomCells, bk, (parts) => (Number(parts[1]) === d ? parts[3] : null));
+            penalizeOverR3(bs, p1, weight, strict, `${tag}_r24`);
+          }
+        } else if (typ === 'a_25' || typ === 'a_80') {
+          const bs = distinctBools(roomCells, bk, (parts) => parts[3]);
+          penalizeOverR3(bs, p1, weight, strict, `${tag}_r25`);
+        } else if (typ === 'a_58') {
+          for (const d of days) {
+            const bs = distinctBools(bldCells, bk, (parts) => (Number(parts[1]) === d ? parts[3] : null));
+            penalizeOverR3(bs, p1, weight, strict, `${tag}_b58`);
+          }
+        } else if (typ === 'a_79') {
+          const bs = distinctBools(bldCells, bk, (parts) => parts[3]);
+          penalizeOverR3(bs, p1, weight, strict, `${tag}_b79`);
+        } else if (typ === 'a_39') {
+          for (const d of days) for (const p of periods) {
+            const bs = distinctBools(roomCells, bk, (parts) => (Number(parts[1]) === d && Number(parts[2]) === p ? parts[3] : null));
+            penalizeOverR3(bs, p1, weight, strict, `${tag}_r39`);
+          }
+        } else if (typ === 'a_43') {
+          // distinct teachers at the slot (csp counts per-card teacher load;
+          // distinct-teacher count is the aSc reading and matches violations)
+          for (const d of days) for (const p of periods) {
+            const bs = distinctBools(teachCells, bk, (parts) => (Number(parts[1]) === d && Number(parts[2]) === p ? parts[3] : null));
+            penalizeOverR3(bs, p1, weight, strict, `${tag}_t43`);
+          }
+        }
+      }
+      enforcedTyps.add(typ);
+      return;
+    }
+    // ── R3b multi-week / misc family ─────────────────────────────────────────
+    if (['a_8', 'a_20', 'a_23', 'a_48', 'a_54', 'a_55', 'a_56', 'a_57', 'a_59', 'a_73', 'a_74', 'a_77', 'a_78'].includes(typ)) {
+      const cells = buildCells(sideAll, gateA);
+      const bks = [...new Set([...bucketsOf(cells), ...expectedBksAll()])];
+      const wkC = jm.weekCount || 1;
+      const weekBitsOf = (card) => {
+        const bits = card.weeks || '1';
+        const out = [];
+        for (let w = 0; w < wkC; w++) if (bits[w] === '1' || wkC === 1) out.push(w);
+        return out.length ? out : [0];
+      };
+      // usedWD[bk] : Map(t -> vars[]) over unrolled t = w*ndays+d (gated slots)
+      const buildUsedWD = () => {
+        const used = new Map();
+        for (const L of RA) {
+          const lbks = bucketKeysForLesson(rel, L, null);
+          if (!lbks.length) continue;
+          for (const ci of (lessonCards.get(L.id) || [])) {
+            const card = cards[ci];
+            const wbs = weekBitsOf(card);
+            for (const [skey, avar] of assign[ci]) {
+              const start = skey.split(',').map(Number);
+              for (const [d, p] of cover(card, start)) {
+                if (!gateA(d, p)) continue;
+                for (const w of wbs) {
+                  const t = w * ndays + d;
+                  for (const bk of lbks) {
+                    if (!used.has(bk)) used.set(bk, new Map());
+                    const mm = used.get(bk);
+                    if (!mm.has(t)) mm.set(t, []);
+                    mm.get(t).push(avar);
+                  }
+                }
+              }
+            }
+          }
+        }
+        return used;
+      };
+      const unusedWindowBools = (boolsByT, totalT, tag2) => {
+        // windows of p1+1 consecutive unused t strictly between used ones
+        const out = [];
+        if (p1 < 0) return out;
+        const L = p1 + 1;
+        const usedArr = [];
+        for (let t = 0; t < totalT; t++) usedArr.push(boolsByT.get(t) || null);
+        const unused = usedArr.map((b, t) => (b ? notBool(b, `${tag2}_u${t}`) : null));
+        for (let s = 0; s + L <= totalT; s++) {
+          const win = [];
+          let ok = true;
+          for (let k = 0; k < L; k++) {
+            const u = usedArr[s + k] === null ? null : unused[s + k];
+            if (usedArr[s + k]) { ok = false; break; }
+            win.push(u);
+          }
+          if (!ok) continue;
+          const beforeAny = boolOrR3(usedArr.slice(0, s).filter(Boolean), `advb_${tag}_${tag2}b_${s}`);
+          const afterAny = boolOrR3(usedArr.slice(s + L).filter(Boolean), `advb_${tag}_${tag2}a_${s}`);
+          if (!beforeAny || !afterAny) continue;
+          const wb = m.newBoolVar(`adv_${tag}_${tag2}_${s}`);
+          const winVars = win.filter(Boolean);
+          atLeast(m, wb, LinearExpr.sum([...winVars, beforeAny, afterAny]).minus(winVars.length + 1));
+          out.push(wb);
+        }
+        return out;
+      };
+      if (typ === 'a_54') {
+        const subjects = [...new Set(RA.map((L) => L.subjectId))];
+        for (const bk of bks) for (const d of days) {
+          const bs = [];
+          for (const subj of subjects) {
+            const vs = [];
+            for (const L of RA) {
+              if (L.subjectId !== subj) continue;
+              for (const p of periods) { const v = cells.get(`${bk}|${d}|${p}`); if (v) vs.push(...v); }
+            }
+            const b = boolOrR3(vs, `advb_${tag}_${bk}_${d}_${subj}`);
+            if (b) bs.push(b);
+          }
+          penalizeOverR3(bs, p1, weight, strict, `${tag}_subj`);
+        }
+        enforcedTyps.add(typ);
+        return;
+      }
+      if (typ === 'a_55') {
+        // windows of 4 consecutive occupied periods are violations unless the
+        // run is exactly two doubles (span>=2 starting at pos and pos+2);
+        // any 5 consecutive occupied is always a violation.
+        const start2Of = (bk, d, pos) => {
+          const p = bellAllR3[pos] && bellAllR3[pos].index;
+          if (p == null) return null;
+          const vs = [];
+          for (const L of RA) {
+            if (!bucketKeysForLesson(rel, L, null).includes(bk)) continue;
+            for (const ci of (lessonCards.get(L.id) || [])) {
+              const card = cards[ci];
+              if (card.length < 2) continue;
+              const avar = assign[ci].get(`${d},${p}`);
+              if (avar) vs.push(avar);
+            }
+          }
+          return boolOrR3(vs, `advb_${tag}_s2_${bk}_${d}_${pos}`);
+        };
+        for (const bk of bks) for (const d of days) {
+          const mm = pBoolsOf(cells, bk, d, 'S');
+          for (let s = 0; s + 4 <= ppdBellR3; s++) {
+            const occ4 = [mm.get(s), mm.get(s + 1), mm.get(s + 2), mm.get(s + 3)];
+            if (occ4.some((b) => !b)) continue;
+            const s0 = start2Of(bk, d, s), s2 = start2Of(bk, d, s + 2);
+            const vb = m.newBoolVar(`adv_${tag}_run4_${bk}_${d}_${s}`);
+            atLeast(m, vb, LinearExpr.sum([...occ4, ...(s0 ? neg([s0]) : []), ...(s2 ? neg([s2]) : [])]).minus(3));
+            if (strict) m.addEquality(vb, 0); else advSoftTerms.push([weight, vb]);
+          }
+          for (let s = 0; s + 5 <= ppdBellR3; s++) {
+            const occ5 = [mm.get(s), mm.get(s + 1), mm.get(s + 2), mm.get(s + 3), mm.get(s + 4)];
+            if (occ5.some((b) => !b)) continue;
+            const vb = m.newBoolVar(`adv_${tag}_run5_${bk}_${d}_${s}`);
+            atLeast(m, vb, LinearExpr.sum(occ5).minus(4));
+            if (strict) m.addEquality(vb, 0); else advSoftTerms.push([weight, vb]);
+          }
+        }
+        enforcedTyps.add(typ);
+        return;
+      }
+      if (typ === 'a_56') {
+        const subjects = [...new Set(RA.map((L) => L.subjectId))];
+        const Lwin = Math.max(2, p1 + 1);
+        let work = 0;
+        for (const bk of bks) work += days.length * Math.max(0, ppdBellR3 - Lwin + 1) * (Lwin * (Lwin - 1) / 2) * subjects.length * subjects.length;
+        if (subjects.length <= 12 && work <= 40000) {
+          const occSubj = (bk, d, pos, subj) => {
+            const p = bellAllR3[pos] && bellAllR3[pos].index;
+            if (p == null) return null;
+            const vs = [];
+            for (const L of RA) {
+              if (L.subjectId !== subj) continue;
+              if (!bucketKeysForLesson(rel, L, null).includes(bk)) continue;
+              const v = cells.get(`${bk}|${d}|${p}`);
+              if (v) vs.push(...v);
+            }
+            return boolOrR3(vs, `advb_${tag}_os_${bk}_${d}_${pos}_${subj}`);
+          };
+          for (const bk of bks) for (const d of days) {
+            for (let s = 0; s + Lwin <= ppdBellR3; s++) {
+              const occs = [];
+              let ok = true;
+              for (let k = 0; k < Lwin; k++) {
+                const anyB = boolOrR3(subjects.map((sj) => occSubj(bk, d, s + k, sj)).filter(Boolean), `advb_${tag}_any_${bk}_${d}_${s + k}`);
+                if (!anyB) { ok = false; break; }
+                occs.push(anyB);
+              }
+              if (!ok) continue;
+              const diffTerms = [];
+              for (let i = 0; i < Lwin; i++) for (let j = i + 1; j < Lwin; j++) {
+                for (const s1 of subjects) for (const s2 of subjects) {
+                  if (s1 === s2) continue;
+                  const b1 = occSubj(bk, d, s + i, s1), b2 = occSubj(bk, d, s + j, s2);
+                  if (!b1 || !b2) continue;
+                  const db = m.newBoolVar(`adv_${tag}_diff_${bk}_${d}_${s}_${i}_${j}`);
+                  atLeast(m, db, LinearExpr.sum([b1, b2]).minus(1));
+                  atMost(m, LinearExpr.sum([db, ...neg([b1])]), 0);
+                  atMost(m, LinearExpr.sum([db, ...neg([b2])]), 0);
+                  diffTerms.push(db);
+                }
+              }
+              const pairs = Lwin * (Lwin - 1) / 2;
+              const vb = m.newBoolVar(`adv_${tag}_run_${bk}_${d}_${s}`);
+              atLeast(m, vb, LinearExpr.sum([...occs, ...diffTerms]).minus(Lwin + pairs - 1));
+              if (strict) m.addEquality(vb, 0); else advSoftTerms.push([weight, vb]);
+            }
+          }
+          enforcedTyps.add(typ);
+        }
+        return;
+      }
+      if (typ === 'a_59') {
+        const scoped = expectedBksAll();
+        if (scoped.length) {
+          const together = [];
+          for (const d of days) for (const p of periods) {
+            const bs = [];
+            for (const bk of scoped) {
+              const b = cellBool(cells, bk, d, p, `${tag}_S`);
+              if (b) bs.push(b);
+            }
+            if (bs.length < scoped.length) continue;
+            const tb = m.newBoolVar(`adv_${tag}_tog_${d}_${p}`);
+            atLeast(m, tb, LinearExpr.sum(bs).minus(scoped.length - 1));
+            together.push(tb);
+          }
+          const deficit = m.newIntVar(0, Math.max(1, p1), `adv_${tag}_def`);
+          atLeast(m, LinearExpr.sum([deficit, ...together.map((v) => term(v, 1))]), p1);
+          advSoftTerms.push([weight * 3, deficit]);
+        }
+        enforcedTyps.add(typ);
+        return;
+      }
+      const usedWD = buildUsedWD();
+      const tBoolsOf = (bk) => {
+        const mm = usedWD.get(bk) || new Map();
+        const out = new Map();
+        for (const [t, vs] of mm) { const b = boolOrR3(vs, `advb_${tag}_${bk}_t${t}`); if (b) out.set(t, b); }
+        return out;
+      };
+      if (typ === 'a_8') {
+        // per (bucket, period): distinct (week, day) count
+        const byPos = new Map(); // bk|pos -> Map(t -> vars[])
+        for (const L of RA) {
+          const lbks = bucketKeysForLesson(rel, L, null);
+          const wbs = weekBitsOf({ weeks: (jm.lessons[jsLessonIndex.get(L.id)] || {}).weeksBits });
+          for (const ci of (lessonCards.get(L.id) || [])) {
+            const card = cards[ci];
+            for (const [skey, avar] of assign[ci]) {
+              const start = skey.split(',').map(Number);
+              for (const [d, p] of cover(card, start)) {
+                if (!gateA(d, p)) continue;
+                for (const bk of lbks) {
+                  const key = `${bk}|${posOfP(p)}`;
+                  if (!byPos.has(key)) byPos.set(key, new Map());
+                  const mm = byPos.get(key);
+                  for (const w of wbs) {
+                    const t = w * ndays + d;
+                    if (!mm.has(t)) mm.set(t, []);
+                    mm.get(t).push(avar);
+                  }
+                }
+              }
+            }
+          }
+        }
+        for (const [key, mm] of byPos) {
+          const bs = [...mm.entries()].map(([t, vs]) => boolOrR3(vs, `advb_${tag}_${key.replace(/[^A-Za-z0-9_-]/g, '_')}_t${t}`)).filter(Boolean);
+          penalizeOverR3(bs, p1, weight, strict, `${tag}_a8`);
+        }
+        enforcedTyps.add(typ);
+        return;
+      }
+      if (typ === 'a_74' || typ === 'a_78') {
+        for (const bk of bks) {
+          const tb = tBoolsOf(bk);
+          let bs;
+          if (typ === 'a_74') bs = [...tb.values()];
+          else {
+            const byDay = new Map();
+            for (const [t, b] of tb) {
+              const dd = t % ndays;
+              if (!byDay.has(dd)) byDay.set(dd, []);
+              byDay.get(dd).push(b);
+            }
+            bs = [...byDay.entries()].map(([dd, vs]) => boolOrR3(vs, `advb_${tag}_${bk}_wd${dd}`)).filter(Boolean);
+          }
+          penalizeOverR3(bs, p1, weight, strict, `${tag}_wd`);
+        }
+        enforcedTyps.add(typ);
+        return;
+      }
+      if (typ === 'a_77') {
+        for (const bk of bks) {
+          const tb = tBoolsOf(bk);
+          for (let w = 0; w < wkC; w++) {
+            for (let d = 0; d < ndays; d++) {
+              const b1 = tb.get(w * ndays + d);
+              if (!b1) continue;
+              for (let delta = 1; delta <= p1; delta++) {
+                if (d + delta >= ndays) break;
+                const b2 = tb.get(w * ndays + d + delta);
+                if (!b2) continue;
+                if (strict) atMost(m, sum([b1, b2]), 1);
+                else {
+                  const pb = m.newBoolVar(`adv_${tag}_pair_${bk}_${w}_${d}_${delta}`);
+                  atLeast(m, pb, LinearExpr.sum([b1, b2]).minus(1));
+                  advSoftTerms.push([weight, pb]);
+                }
+              }
+            }
+          }
+        }
+        enforcedTyps.add(typ);
+        return;
+      }
+      if (typ === 'a_20') {
+        for (const bk of bks) {
+          // single-week timeline: slice t<d/wkC out by using per-week used bools
+          for (let w = 0; w < wkC; w++) {
+            const tb = tBoolsOf(bk);
+            const weekMap = new Map();
+            for (const [t, b] of tb) if (Math.floor(t / ndays) === w) weekMap.set(t % ndays, b);
+            const wins = unusedWindowBools(weekMap, ndays, `w${bk}_${w}`);
+            if (strict && wins.length) for (const wb of wins) m.addEquality(wb, 0);
+            else penalizeEach(wins);
+          }
+        }
+        enforcedTyps.add(typ);
+        return;
+      }
+      if (typ === 'a_73') {
+        for (const bk of bks) {
+          const wins = unusedWindowBools(tBoolsOf(bk), wkC * ndays, `all_${bk}`);
+          if (strict) { for (const wb of wins) m.addEquality(wb, 0); }
+          else penalizeEach(wins);
+        }
+        enforcedTyps.add(typ);
+        return;
+      }
+      if (typ === 'a_23') {
+        for (const bk of bks) {
+          const tb = tBoolsOf(bk);
+          for (let w = 0; w < wkC; w++) {
+            for (let s = 0; s + p1 < ndays; s++) {
+              const win = [];
+              let ok = true;
+              for (let k = 0; k <= p1; k++) {
+                const b = tb.get(w * ndays + s + k);
+                if (!b) { ok = false; break; }
+                win.push(b);
+              }
+              if (!ok) continue;
+              const wb = m.newBoolVar(`adv_${tag}_run_${bk}_${w}_${s}`);
+              atLeast(m, wb, LinearExpr.sum(win).minus(p1));
+              if (strict) m.addEquality(wb, 0); else advSoftTerms.push([weight, wb]);
+            }
+          }
+        }
+        enforcedTyps.add(typ);
+        return;
+      }
+      if (typ === 'a_48') {
+        for (const bk of bks) {
+          const tb = tBoolsOf(bk);
+          const weekMap = new Map();
+          for (let w = 0; w < wkC; w++) {
+            const vs = [];
+            for (let d = 0; d < ndays; d++) { const b = tb.get(w * ndays + d); if (b) vs.push(b); }
+            const b = vs.length ? boolOrR3(vs, `advb_${tag}_wk_${bk}_${w}`) : null;
+            if (b) weekMap.set(w, b);
+          }
+          const wins = unusedWindowBools(weekMap, wkC, `wk_${bk}`);
+          if (strict) { for (const wb of wins) m.addEquality(wb, 0); }
+          else penalizeEach(wins);
+        }
+        enforcedTyps.add(typ);
+        return;
+      }
+      if (typ === 'a_57') {
+        const bySlot = new Map(); // bk|d|p -> Map(slice -> vars[])
+        for (const L of RA) {
+          const lbks = bucketKeysForLesson(rel, L, null);
+          for (const ci of (lessonCards.get(L.id) || [])) {
+            const card = cards[ci];
+            for (const [skey, avar] of assign[ci]) {
+              const start = skey.split(',').map(Number);
+              for (const [d, p] of cover(card, start)) {
+                if (!gateA(d, p)) continue;
+                for (const bk of lbks) {
+                  const key = `${bk}|${d}|${p}`;
+                  if (!bySlot.has(key)) bySlot.set(key, new Map());
+                  const mm = bySlot.get(key);
+                  for (const sl of card.slices) {
+                    if (!mm.has(sl)) mm.set(sl, []);
+                    mm.get(sl).push(avar);
+                  }
+                }
+              }
+            }
+          }
+        }
+        for (const [key, mm] of bySlot) {
+          const bs = [...mm.entries()].map(([sl, vs]) => boolOrR3(vs, `advb_${tag}_${key.replace(/[^A-Za-z0-9_-]/g, '_')}_s${sl}`)).filter(Boolean);
+          penalizeOverR3(bs, p1, weight, strict, `${tag}_slice`);
+        }
+        enforcedTyps.add(typ);
+        return;
+      }
     }
     if (typ === 'a_71' || typ === 'a_72') {
       const wantTier = typ === 'a_71' ? 3 : 0;
