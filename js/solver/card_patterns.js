@@ -25,7 +25,7 @@ export function formatCardPatterns(patterns) {
 }
 
 export function legacyCardSpan(lesson) {
-  return Number(lesson?.periodsPerCard) || Number(lesson?.lessonLength) || (lesson?.isLabDouble ? 2 : 1);
+  return Number(lesson?.lessonLength) || Number(lesson?.periodsPerCard) || (lesson?.isLabDouble ? 2 : 1);
 }
 
 export function occurrenceSpan(lesson, card) {
