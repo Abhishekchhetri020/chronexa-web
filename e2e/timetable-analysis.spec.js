@@ -23,7 +23,7 @@ test("generation ranks unplaced lessons and identifies blockers without moving c
   await openTest(page);
   await page.getByRole("button", { name: "Analyze by generation" }).click();
   const report = page.getByRole("dialog", { name: "Analyze by generation" });
-  await expect(report.getByText("Possible blockers")).toBeVisible({ timeout: 35000 });
+  await expect(report.getByText("Possible blockers", { exact: true })).toBeVisible({ timeout: 35000 });
   await expect(report).toContainText("5/5");
   await expect(report).toContainText("Teachers");
   await expect(report).toContainText("Classes");
