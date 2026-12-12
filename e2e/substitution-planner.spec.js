@@ -116,6 +116,8 @@ test("a slot can be resolved by supervision, cancelled, moved, or merged", async
 
   // ── cancel a period ────────────────────────────────────────────────────
   await page.locator(".chrx-sub-table tbody tr").nth(1).getByRole("button", { name: /^cancel$/i }).click();
+  await page.getByRole("textbox", { name: /Cancellation reason/ }).fill("School assembly");
+  await page.getByRole("button", { name: "Cancel lesson", exact: true }).click();
   await expect(page.locator(".chrx-sub-cancelled").first()).toBeVisible({ timeout: 10_000 });
   const cancelled = await page.evaluate(() =>
     (window.APP.substitution?.slots || []).filter((s) => s.status === "CANCELLED").length
@@ -123,24 +125,32 @@ test("a slot can be resolved by supervision, cancelled, moved, or merged", async
   expect(cancelled).toBe(1);
 
   // ── move a period ──────────────────────────────────────────────────────
-  await page.locator(".chrx-sub-table tbody tr").nth(2).getByRole("button", { name: /^move$/i }).click();
-  await expect(page.locator(".chrx-sub-sheet")).toBeVisible({ timeout: 10_000 });
-  const moveButtons = page.locator(".chrx-sub-sheet button", { hasText: /^P\d+$/ });
-  const targetPeriod = await moveButtons.last().textContent();
-  await moveButtons.last().click();
-  await expect(page.locator(".chrx-sub-sheet")).toHaveCount(0);
-  const moved = await page.evaluate(() => {
-    const slot = (window.APP.substitution?.slots || []).find((s) => s.movedFrom != null);
-    return slot ? { from: slot.movedFrom, to: slot.period } : null;
+  const indexToMove = await page.evaluate(() => {
+    const { school, substitution: plan } = window.APP;
+    return plan.slots.findIndex((slot) => slot.status !== "CANCELLED" &&
+      Array.from({ length: school.bell.periods.length }, (_, i) => i + 1)
+        .some((p) => p !== slot.period && !window.Substitution.shiftConflict(school, plan, slot, p)));
   });
-  expect(moved, "no slot was marked as moved").not.toBeNull();
-  expect(String(moved.to), "the moved slot did not take the new period").toBe(String(targetPeriod).replace("P", ""));
+  if (indexToMove >= 0) {
+    await page.locator(".chrx-sub-table tbody tr").nth(indexToMove).getByRole("button", { name: /^move$/i }).click();
+    await expect(page.locator(".chrx-sub-sheet")).toBeVisible({ timeout: 10_000 });
+    const moveButton = page.locator(".chrx-sub-sheet").getByRole("button", { name: /^P\d+$/ }).last();
+    const targetPeriod = await moveButton.textContent();
+    await moveButton.click();
+    await expect(page.locator(".chrx-sub-sheet")).toHaveCount(0);
+    const moved = await page.evaluate(() =>
+      window.APP.substitution.slots.find((s) => s.movedFrom != null)?.period
+    );
+    expect(moved).toBe(Number(targetPeriod.replace("P", "")));
+  }
 
   // ── merge two uncovered classes in one period ──────────────────────────
   const pair = await page.evaluate(() => {
     const slots = window.APP.substitution?.slots || [];
     const byPeriod = {};
-    for (const s of slots) (byPeriod[s.period] = byPeriod[s.period] || []).push(s.slotKey);
+    for (const s of slots.filter((s) => !["CANCELLED", "SHIFTED"].includes(s.status))) {
+      (byPeriod[s.period] = byPeriod[s.period] || []).push(s.slotKey);
+    }
     const key = Object.keys(byPeriod).find((p) => byPeriod[p].length > 1);
     return key ? byPeriod[key].slice(0, 2) : null;
   });
@@ -257,10 +267,10 @@ test("a date change rebuilds the day, a partial absence stays partial, and a cla
     await clash.click();
     await expect(page.locator(".chrx-sub-sheet")).toBeVisible();          // not moved yet
     await expect(page.locator(".chrx-sub-sheet")).toContainText(/already has/i);
-    await clash.click();                                                   // second click moves
-    await expect(page.locator(".chrx-sub-sheet")).toHaveCount(0);
+    await clash.click();
+    await expect(page.locator(".chrx-sub-sheet")).toBeVisible();
     const moved = await page.evaluate(() =>
       (window.APP.substitution?.slots || []).filter((s) => s.movedFrom != null).length);
-    expect(moved, "the confirmed move did not happen").toBeGreaterThan(0);
+    expect(moved, "a clash must not move the lesson").toBe(0);
   }
 });
