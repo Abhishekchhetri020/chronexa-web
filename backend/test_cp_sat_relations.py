@@ -187,6 +187,76 @@ def main():
     assert free >= max(0, 12 - reserved), (placed_ca, reserved)
     print("PASS n_19 weighted")
 
+    # a_28 strict: weekly internal gaps within budget.
+    s = base_school()
+    s["relations"] = [{"typ": "a_28", "subjectids": ["a"], "classids": ["ca"],
+                       "param1": 1, "importance": "strict"}]
+    out = solve(s)
+    by_day = {}
+    for c in of(out, "A"):
+        by_day.setdefault(c["day"], set()).add(c["period"])
+    total_gaps = 0
+    for ps in by_day.values():
+        if len(ps) >= 2:
+            total_gaps += (max(ps) - min(ps) + 1) - len(ps)
+    assert total_gaps <= 1, by_day
+    print("PASS a_28 strict")
+
+    # a_61 strict: subject a spans at most 1 section.
+    s = base_school()
+    s["lessons"][1]["subjectId"] = "a"
+    s["relations"] = [{"typ": "a_61", "subjectids": ["a"], "param1": 1,
+                       "importance": "strict"}]
+    out = solve(s)
+    sections = set()
+    for L in s["lessons"]:
+        if of(out, L["id"]):
+            sections.update(L["classIds"])
+    assert len(sections) <= 1, sections
+    print("PASS a_61 strict")
+
+    # a_63 strict (lead 0): week-end cumulative counts equal across ca/cb.
+    s = base_school()
+    s["lessons"][1]["subjectId"] = "a"
+    s["lessons"][1]["periodsPerWeek"] = 2
+    s["relations"] = [{"typ": "a_63", "subjectids": ["a"], "classids": ["ca", "cb"],
+                       "param1": 0, "importance": "strict"}]
+    out = solve(s)
+    assert len(of(out, "A")) == len(of(out, "B")), (of(out, "A"), of(out, "B"))
+    print("PASS a_63 strict")
+
+    # a_64 strict (lead 1): day-end cumulative divergence at most 1.
+    s = base_school()
+    s["lessons"][1]["subjectId"] = "a"
+    s["relations"] = [{"typ": "a_64", "subjectids": ["a"], "classids": ["ca", "cb"],
+                       "param1": 1, "importance": "strict"}]
+    out = solve(s)
+    for d in range(3):
+        ca_n = sum(1 for c in of(out, "A") if c["day"] <= d)
+        cb_n = sum(1 for c in of(out, "B") if c["day"] <= d)
+        assert abs(ca_n - cb_n) <= 1, (d, ca_n, cb_n)
+    print("PASS a_64 strict")
+
+    # a_86 strict: >= 2 free days between Fri Week A and the Week B card.
+    s = base_school()
+    s["daysPerWeek"] = 5
+    s["weeks"] = [{"id": "0", "name": "Week A"}, {"id": "1", "name": "Week B"}]
+    s["weeksDefs"] = [{"id": "WA", "bits": "10"}, {"id": "WB", "bits": "01"}]
+    s["lessons"] = [
+        {"id": "A", "subjectId": "a", "teacherIds": ["ta"], "classIds": ["ca"],
+         "periodsPerWeek": 1, "weeksDefId": "WA"},
+        {"id": "B", "subjectId": "a", "teacherIds": ["tb"], "classIds": ["ca"],
+         "periodsPerWeek": 1, "weeksDefId": "WB"},
+    ]
+    s["relations"] = [{"typ": "a_86", "subjectids": ["a"], "classids": ["ca"],
+                       "param1": 2, "importance": "strict"}]
+    out = solve(s)
+    assert len(out["assignment"]) == 2, out["assignment"]
+    ta = 0 * 5 + of(out, "A")[0]["day"]
+    tb = 1 * 5 + of(out, "B")[0]["day"]
+    assert tb - ta - 1 >= 2, (ta, tb)
+    print("PASS a_86 strict")
+
     # Unsupported type is reported, not silently ignored.
     s = base_school()
     s["relations"] = [{"typ": "a_6", "subjectids": ["a"], "classids": ["ca"], "param1": 2}]
