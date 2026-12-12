@@ -3,6 +3,7 @@ import "../state.js";
 import "../wizard/create_new.js";
 import "../ribbon/topbar.js";
 import { teacherContractRows, contractLimitOf } from "../entities/contract_totals.js";
+import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js";
 
 /* Smart Lesson Grid — class × subject curriculum-load editor.
  *
@@ -239,6 +240,10 @@ import { teacherContractRows, contractLimitOf } from "../entities/contract_total
     let rowClipboard = null;
     let dirty = false;
     let contractsOpen = false;
+    // Per-edit undo/redo inside the grid (aSc keeps its own history here).
+    let lastSnap = initialLessons;
+    const undoStack = [];
+    const redoStack = [];
 
     // Inline (aSc): the grid takes the place of the timetable inside the
     // editor, with the toolbar and the view rail still live around it.
@@ -264,6 +269,8 @@ import { teacherContractRows, contractLimitOf } from "../entities/contract_total
         title,
         el("span", { class: "chrx-matrix-subtitle" }, "Class curriculum, staffing, groups and rooms")),
       el("div", { class: "chrx-matrix-header-actions" },
+        el("button", { class: "chrx-matrix-undo", "aria-label": "Undo grid edit", title: "Undo (Ctrl+Z)", disabled: true, onclick: undo }, "↶ Undo"),
+        el("button", { class: "chrx-matrix-redo", "aria-label": "Redo grid edit", title: "Redo (Ctrl+Y)", disabled: true, onclick: redo }, "↷ Redo"),
         el("button", { class: "chrx-matrix-contracts-btn", "aria-pressed": "false", onclick: toggleContracts, title: "Teacher loads against their targets; assign a teacher to the selected cell" }, "Contracts"),
         el("button", { onclick: autoAssignTeacherless, title: "Assign the best qualified low-load teacher to every teacherless stream" }, "Auto-assign gaps"),
         el("button", { onclick: () => showPivot("subject") }, "By subject"),
@@ -271,7 +278,7 @@ import { teacherContractRows, contractLimitOf } from "../entities/contract_total
         el("button", { onclick: () => showPivot("classroom") }, "By classroom"),
         el("button", { class: "chrx-matrix-close", "aria-label": "Close", onclick: tryClose }, "×"))));
     panel.appendChild(el("div", { class: "chrx-matrix-hint" },
-      "Red badge = periods without a teacher. ★ = formal parallel group stream, counted once per division. Click a subject heading for bulk counts."));
+      "Red badge = periods without a teacher. Pink corner = cards not yet placed on the timetable. ★ = parallel group stream. Right-click a cell, class or subject for more; double-click a cell for its lessons."));
     panel.appendChild(summary);
 
     const body = el("div", { class: "chrx-matrix-body" });
@@ -284,7 +291,8 @@ import { teacherContractRows, contractLimitOf } from "../entities/contract_total
         class: "chrx-matrix-subhead",
         style: s.color ? `border-bottom:3px solid ${s.color}` : "",
         onclick: () => bulkSubjectCount(s.id),
-        title: `${s.name || s.short || "Subject"} · click to set count across classes`,
+        oncontextmenu: e => { e.preventDefault(); showMenu(e.clientX, e.clientY, subjectMenu(s)); },
+        title: `${s.name || s.short || "Subject"} · click to set count across classes · right-click for more`,
       }, s.short || s.abbr || s.name?.slice(0, 6) || "?");
       headRow.appendChild(th);
     });
@@ -321,10 +329,22 @@ import { teacherContractRows, contractLimitOf } from "../entities/contract_total
     }
 
     const onKeyDown = (e) => {
+      if (e.key === "Escape" && closeMenu()) { e.preventDefault(); return; }
+      if (menuEl) return;
+      // Keys belong to a dialog opened on top of the grid, not to the grid.
+      const active = document.activeElement;
+      if (active && active !== document.body && !root.contains(active)) return;
+      if ([...document.querySelectorAll('[role="dialog"],[data-entity]')].some(n => !root.contains(n) && n.getClientRects().length)) return;
       if (e.key === "Escape") {
         e.preventDefault();
         tryClose();
+        return;
       }
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const k = e.key.toLowerCase();
+      // Stop here so the editor's own timetable undo does not run as well.
+      if (k === "z" && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); undo(); }
+      else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); e.stopPropagation(); redo(); }
     };
     document.addEventListener("keydown", onKeyDown, true);
     // Switching to another view from the rail leaves the inline grid.
@@ -332,6 +352,7 @@ import { teacherContractRows, contractLimitOf } from "../entities/contract_total
     if (inline) window.addEventListener("app:editor-perspective", onPerspective);
     const cleanupAndRemove = () => {
       document.removeEventListener("keydown", onKeyDown, true);
+      closeMenu();
       window.removeEventListener("resize", placeInline);
       window.removeEventListener("app:editor-perspective", onPerspective);
       document.body.classList.remove("chrx-lesson-grid-inline");
@@ -366,7 +387,8 @@ import { teacherContractRows, contractLimitOf } from "../entities/contract_total
           class: "chrx-matrix-classhead",
           style: c.color ? `border-left:4px solid ${c.color}` : "",
           onclick: () => selectRow(c.id),
-          title: "Select class row for copy/paste tools",
+          oncontextmenu: e => { e.preventDefault(); selectRow(c.id); showMenu(e.clientX, e.clientY, classMenu(c)); },
+          title: "Select class row for copy/paste tools · right-click for more",
         }, c.name || c.short || "?");
         tr.appendChild(classHead);
         subjects.forEach(s => {
@@ -377,6 +399,8 @@ import { teacherContractRows, contractLimitOf } from "../entities/contract_total
             onclick: e => {
               if (e.target.tagName !== "INPUT") selectCell(c.id, s.id);
             },
+            oncontextmenu: e => { e.preventDefault(); selectCell(c.id, s.id); showMenu(e.clientX, e.clientY, cellMenu(c.id, s.id)); },
+            ondblclick: () => openLessons(c.id),
           });
           const input = el("input", {
             type: "text", inputmode: "numeric", maxlength: "2",
@@ -439,6 +463,17 @@ import { teacherContractRows, contractLimitOf } from "../entities/contract_total
     }
 
     function refreshAll(opts) {
+      const snap = JSON.stringify(draft.lessons);
+      if (snap !== lastSnap) {
+        undoStack.push(lastSnap);
+        redoStack.length = 0;
+        lastSnap = snap;
+      }
+      panel.querySelector(".chrx-matrix-undo").disabled = !undoStack.length;
+      panel.querySelector(".chrx-matrix-redo").disabled = !redoStack.length;
+      const placedByLesson = cardsByLesson((draft.cards || []).filter(c => c.day != null && c.period != null));
+      const unplacedOf = l => unplacedCardCount(l, placedByLesson.get(l.id) || []);
+      let totalUnplaced = 0;
       const model = buildParallelModel(draft);
       const loads = teacherLoadMap(draft);
       let totalShortfall = 0;
@@ -496,12 +531,22 @@ import { teacherContractRows, contractLimitOf } from "../entities/contract_total
         }
         if (streams.some(l => model.starred.has(l.id))) entry.td.appendChild(el("span", { class: "chrx-matrix-star" }, "★"));
         if (streams.length > 1) entry.td.appendChild(el("span", { class: "chrx-matrix-multi" }, `×${streams.length}`));
+        entry.td.querySelector(".chrx-matrix-unplaced")?.remove();
+        const unplaced = streams.reduce((n, l) => n + unplacedOf(l), 0);
+        entry.td.classList.toggle("is-unplaced", unplaced > 0);
+        if (unplaced) {
+          entry.td.appendChild(el("span", { class: "chrx-matrix-unplaced", title: `${unplaced} card${unplaced === 1 ? "" : "s"} not placed on the timetable` }, String(unplaced)));
+        }
       }
+      // A lesson shared by several classes is counted once.
+      for (const l of draft.lessons) if (positiveCount(l)) totalUnplaced += unplacedOf(l);
 
       summary.innerHTML = "";
       summary.appendChild(el("span", { class: totalShortfall ? "chrx-summary-danger" : "chrx-summary-ok" },
         totalShortfall ? `${totalShortfall} periods without teachers` : "All lesson streams have teachers"));
       summary.appendChild(el("span", null, `${balanced}/${classes.length} classes match weekly capacity`));
+      summary.appendChild(el("span", { class: "chrx-matrix-unplaced-total" + (totalUnplaced ? " is-on" : "") },
+        totalUnplaced ? `${totalUnplaced} cards not placed` : "All cards placed"));
       summary.appendChild(el("span", null, `${draft.lessons.filter(l => positiveCount(l) > 0).length} lesson streams`));
       summary.appendChild(el("span", null, `${Object.keys(loads).length}/${teachers.length} teachers assigned`));
       refreshSelection();
@@ -558,6 +603,105 @@ import { teacherContractRows, contractLimitOf } from "../entities/contract_total
             onclick: () => assignToSelected(row.t.id) }, "Assign")));
       }
       contractsEl.appendChild(list);
+    }
+
+    function undo() {
+      if (!undoStack.length) return;
+      redoStack.push(lastSnap);
+      lastSnap = undoStack.pop();
+      restore();
+    }
+    function redo() {
+      if (!redoStack.length) return;
+      undoStack.push(lastSnap);
+      lastSnap = redoStack.pop();
+      restore();
+    }
+    function restore() {
+      draft.lessons = JSON.parse(lastSnap);
+      dirty = lastSnap !== initialLessons;
+      refreshAll();
+    }
+
+    // aSc right-click menus on cells, class rows and subject columns.
+    let menuEl = null;
+    function closeMenu() {
+      if (!menuEl) return false;
+      menuEl.remove(); menuEl = null;
+      document.removeEventListener("pointerdown", onMenuOutside, true);
+      return true;
+    }
+    function onMenuOutside(e) { if (menuEl && !menuEl.contains(e.target)) closeMenu(); }
+    function showMenu(x, y, items) {
+      closeMenu();
+      menuEl = el("div", { class: "chrx-matrix-menu", role: "menu" });
+      for (const it of items) {
+        if (it.sep) { menuEl.appendChild(el("div", { class: "chrx-matrix-menu-sep", role: "separator" })); continue; }
+        if (it.heading) { menuEl.appendChild(el("div", { class: "chrx-matrix-menu-head" }, it.heading)); continue; }
+        menuEl.appendChild(el("button", { type: "button", role: "menuitem", class: it.danger ? "is-danger" : "",
+          disabled: it.disabled, onclick: () => { closeMenu(); it.run(); } }, it.label));
+      }
+      document.body.appendChild(menuEl);
+      const r = menuEl.getBoundingClientRect();
+      menuEl.style.left = Math.max(4, Math.min(x, window.innerWidth - r.width - 4)) + "px";
+      menuEl.style.top = Math.max(4, Math.min(y, window.innerHeight - r.height - 4)) + "px";
+      menuEl.querySelector("button:not(:disabled)")?.focus();
+      setTimeout(() => document.addEventListener("pointerdown", onMenuOutside, true), 0);
+    }
+    function openEntity(detail) {
+      window.dispatchEvent(new CustomEvent("app:open-entity", { detail }));
+    }
+    // The Lessons dialog edits the real timetable, so the grid's draft is
+    // saved (or dropped) and the grid closed first.
+    function openLessons(classId) {
+      if (dirty) {
+        if (!confirm("Save Lesson Grid changes before opening Lessons?")) return;
+        save({ close: true });
+      } else cleanupAndRemove();
+      openEntity({ kind: "lessons", filterId: classId });
+    }
+    function cellMenu(classId, subjectId) {
+      const streams = lessonsForCell(draft, classId, subjectId);
+      const divisions = divisionsOf(classId);
+      const isWhole = l => groupProfile(draft, l, classId).whole;
+      const items = [];
+      if (streams.length === 1 && isWhole(streams[0])) {
+        for (const [key, list] of divisions) {
+          items.push({ label: `Divide: ${list.map(g => g.name || g.id).join(" / ")}`, run: () => divideCell(key) });
+        }
+      } else if (streams.some(l => !isWhole(l))) {
+        items.push({ label: "Cancel division", run: cancelDivision });
+      }
+      items.push({ heading: "Classroom" });
+      [["home", "Home classroom"], ["teacher", "Teacher's classrooms"], ["subject", "Subject's classrooms"], ["shared", "Shared rooms"], ["", "No classroom preference"]]
+        .forEach(([mode, label]) => items.push({ label, disabled: !streams.length,
+          run: () => { for (const l of streams) setRoomMode(l, mode ? "expand:" + mode : ""); markDirty(); refreshAll(); } }));
+      items.push({ sep: true });
+      items.push({ label: "Lessons…", run: () => openLessons(classId) });
+      items.push({ label: "Delete", danger: true, disabled: !streams.some(l => (l.classIds || []).length === 1),
+        run: () => { for (const l of streams) if ((l.classIds || []).length === 1) l.periodsPerWeek = 0; markDirty(); refreshAll(); } });
+      return items;
+    }
+    function classMenu(c) {
+      return [
+        { label: "Edit class…", run: () => openEntity({ kind: "classes", focusEdit: c.id }) },
+        { label: "Time off…", run: () => openEntity({ kind: "classes", focusTimeoff: c.id }) },
+        { label: "Constraints…", run: () => openEntity({ kind: "classes", focusConstraintId: c.id }) },
+        { label: "Lessons…", run: () => openLessons(c.id) },
+        { label: "Divisions…", run: () => openEntity({ kind: "divisions" }) },
+        { sep: true },
+        { label: "Copy row", run: copyRow },
+        { label: "Paste counts", disabled: !rowClipboard, run: pasteRow },
+      ];
+    }
+    function subjectMenu(s) {
+      return [
+        { label: "Edit subject…", run: () => openEntity({ kind: "subjects", focusEdit: s.id }) },
+        { label: "Time off…", run: () => openEntity({ kind: "subjects", focusTimeoff: s.id }) },
+        { label: "Constraints…", run: () => openEntity({ kind: "subjects", focusConstraintId: s.id }) },
+        { sep: true },
+        { label: "Set count for every class…", run: () => bulkSubjectCount(s.id) },
+      ];
     }
 
     function renderInspector() {
@@ -1035,6 +1179,8 @@ import { teacherContractRows, contractLimitOf } from "../entities/contract_total
 .chrx-matrix-cell{background:#fff;position:relative;box-shadow:inset 4px 0 0 transparent}.chrx-matrix-cell:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--teacher-strip,transparent)}.chrx-matrix-cell input{width:38px;height:27px;border:0;text-align:center;font-size:12px;font-family:inherit;background:transparent;outline:none}.chrx-matrix-cell input:focus{background:#dbeafe}.chrx-matrix-cell input[readonly]{cursor:pointer;color:#4338ca;font-weight:700}.chrx-matrix-cell.is-selected{outline:2px solid var(--chrx-accent,#0d4f54);outline-offset:-2px;z-index:1}.chrx-matrix-cell.is-short input{color:#dc2626;font-weight:700}.chrx-matrix-star{position:absolute;top:1px;right:2px;font-size:8px;line-height:1;color:#b45309;pointer-events:none}.chrx-matrix-multi{position:absolute;bottom:1px;right:2px;font-size:7px;line-height:1;color:#4338ca;pointer-events:none}.chrx-matrix-rowtotal{position:sticky;right:0;z-index:2;background:#f1f5f9;font-weight:600;color:#475569;padding:3px 7px;font-size:10px;min-width:72px;white-space:nowrap}.chrx-matrix-rowtotal span{display:block}.chrx-matrix-rowtotal .is-balanced{color:#15803d}.chrx-matrix-rowtotal .is-capacity-bad{color:#b45309}.chrx-matrix-shortage{color:#dc2626;font-size:8px}
 .chrx-matrix-panel footer{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid #e2e8f0}.chrx-matrix-save{background:#10b981;color:#fff;border:0;padding:7px 17px;border-radius:7px;font-weight:600;cursor:pointer}.chrx-matrix-cancel{background:#fff;color:#0f172a;border:1px solid #cbd5e1;padding:7px 17px;border-radius:7px;cursor:pointer}
 .chrx-matrix-pivot-root{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;justify-content:center;align-items:flex-start;padding:48px;z-index:1010}.chrx-matrix-pivot{background:#fff;border-radius:14px;width:min(1200px,94vw);max-height:84vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.3)}.chrx-matrix-pivot-wrap{overflow:auto;padding:10px}.chrx-matrix-pivot-table{border-collapse:collapse;font-size:10px}.chrx-matrix-pivot-table th,.chrx-matrix-pivot-table td{border:1px solid #cbd5e1;padding:4px 7px;text-align:right;white-space:nowrap}.chrx-matrix-pivot-table th{background:#f1f5f9;color:#1e3a8a;text-align:left;position:sticky;left:0}.chrx-matrix-pivot-table thead th{top:0;z-index:2}.chrx-matrix-pivot-table .is-total{font-weight:700;background:#ecfdf5}
+.chrx-matrix-unplaced{position:absolute;left:5px;top:1px;min-width:11px;padding:0 2px;border-radius:6px;background:#fbcfe8;color:#9d174d;font-size:8px;line-height:11px;font-weight:700;pointer-events:none}.chrx-matrix-unplaced-total.is-on{color:#be185d;font-weight:700}
+.chrx-matrix-menu{position:fixed;z-index:1100;min-width:200px;background:#fff;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 10px 30px rgba(15,23,42,.22);padding:4px;display:flex;flex-direction:column;font:12px -apple-system,BlinkMacSystemFont,sans-serif}.chrx-matrix-menu button{border:0;background:none;text-align:left;padding:6px 10px;border-radius:5px;cursor:pointer;color:#0f172a;font:inherit}.chrx-matrix-menu button:hover,.chrx-matrix-menu button:focus{background:#eff6ff;outline:none}.chrx-matrix-menu button:disabled{opacity:.4;cursor:not-allowed}.chrx-matrix-menu button.is-danger{color:#b91c1c}.chrx-matrix-menu-sep{height:1px;background:#e2e8f0;margin:3px 0}.chrx-matrix-menu-head{padding:4px 10px 2px;font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:.04em}
 .chrx-matrix-root.is-inline{position:fixed;inset:auto;background:none;padding:0;display:block;overflow:visible;z-index:60}.chrx-matrix-root.is-inline .chrx-matrix-panel{width:100%;height:100%;max-height:none;border-radius:14px;box-shadow:none;border:1px solid #cbd5e1}
 @media(max-width:900px){.chrx-matrix-body{flex-direction:column}.chrx-matrix-inspector{flex:0 0 auto;max-height:45%;border-left:0;border-top:1px solid #cbd5e1}.chrx-matrix-stream-fields{grid-template-columns:1fr 1fr}.chrx-matrix-inspector-top{align-items:flex-start;flex-direction:column}.chrx-matrix-heading{flex-direction:column;gap:2px}.chrx-matrix-header-actions button:not(.chrx-matrix-close){display:none}}
     `;

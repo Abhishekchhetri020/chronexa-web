@@ -640,13 +640,13 @@ import "../components/time_off_matrix.js";
 
   function open(opts) {
     opts = opts || {};
-    const focusId = opts.focusTimeoff || opts.focusConstraintId;
+    const focusId = opts.focusTimeoff || opts.focusConstraintId || opts.focusEdit;
     D.open({
       entity:"subjects", title:"Subjects",
       columns: columns(), rows: rows(),
       getRows: rows, getColumns: columns,
       initialSelectedId: focusId,
-      initialAction: opts.focusTimeoff ? "timeoff" : (opts.focusConstraintId ? "constraints" : null),
+      initialAction: opts.focusTimeoff ? "timeoff" : (opts.focusConstraintId ? "constraints" : (opts.focusEdit ? "edit" : null)),
       extras: [
         { id:"lessons",     label:"Lessons" },
         { id:"timeoff",     label:"Time off" },

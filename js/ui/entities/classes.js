@@ -509,13 +509,13 @@ import { openBulkGroupRename } from "./bulk_group_rename.js";
 
   function open(opts) {
     opts = opts || {};
-    const focusId = opts.focusTimeoff || opts.focusConstraintId;
+    const focusId = opts.focusTimeoff || opts.focusConstraintId || opts.focusEdit;
     D.open({
       entity:"classes", title:"Classes",
       columns:columns(), rows:rows(),
       getRows: rows, getColumns: columns,
       initialSelectedId: focusId,
-      initialAction: opts.focusTimeoff ? "timeoff" : (opts.focusConstraintId ? "constraints" : null),
+      initialAction: opts.focusTimeoff ? "timeoff" : (opts.focusConstraintId ? "constraints" : (opts.focusEdit ? "edit" : null)),
       extras:[
         { id:"timeoff",     label:"Time off" },
         { id:"constraints", label:"Constraints" },
