@@ -782,6 +782,14 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
       const members = draft.lessonids.map(id => lessons.get(id)).filter(Boolean);
       return { ...out, subjectids: parallelRelation(draft.classids[0], members).subjectids, lessonids: draft.lessonids.slice() };
     }
+    if (seminarRules[draft.typ]) {
+      // Ignore hidden controls left over after changing condition type.
+      out.importance = "strict";
+      if (["a_65", "a_66"].includes(draft.typ)) out.teacherids = draft.teacherids.slice();
+      if (NEEDS_SUBJECT2.has(draft.typ)) out.subject2ids = draft.subject2ids.slice();
+      if (NEEDS_PARAM1.has(draft.typ)) out.param1 = draft.param1;
+      return out;
+    }
     if (draft.teacherids?.length)   out.teacherids   = draft.teacherids.slice();
     if (draft.classroomids?.length) out.classroomids = draft.classroomids.slice();
     if (NEEDS_SUBJECT2.has(draft.typ)) {
@@ -888,6 +896,9 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
     }
     if (["a_65", "a_66"].includes(draft.typ) && !draft.teacherids.length) message = "Select at least one seminar teacher.";
     if (["a_44", "a_45"].includes(draft.typ) && (!draft.subjectids.length || !draft.subject2ids.length)) message = "Select both seminar subjects.";
+    if (["a_52", "a_53"].includes(draft.typ) && (!Number.isInteger(draft.param1) || draft.param1 < 0 || draft.param1 > 50)) {
+      message = "Enter a seminar limit from 0 to 50.";
+    }
     // Empty filter axes mean All (aSc wildcard rule) — no validation block.
     if (message) alert(message);
     return !message;
