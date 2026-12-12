@@ -8,7 +8,7 @@
 //    (scorer only), never an invented hard daily cap (M4 preserved).
 import { describe, it, expect } from "vitest";
 import "../../ui/wizard/create_new.js";
-import { __test_internals } from "../csp_solver.js";
+import { __test_internals, solve } from "../csp_solver.js";
 import { classesNoGapsOn } from "../constraints.js";
 
 const BELL6 = {
@@ -97,6 +97,62 @@ describe("soft spread target for imports (no invented hard cap)", () => {
       importProvenance: "asc-xml", settings: { autoSubjectSpread: false },
     }));
     expect([...model.subjectSpreadTarget].every(v => v === -1)).toBe(true);
+  });
+
+  it("subjectSpreadRepair un-bunches a manually stacked placement", () => {
+    // 30 classes (own teacher each), one subject ppw=6 each; force every
+    // lesson occurrence onto day 0 (30 repeat-days) then repair.
+    const N = 30;
+    const school = {
+      schoolName: "Bunched",
+      daysPerWeek: 6, periodsPerDay: 6,
+      bell: BELL6, bells: [BELL6],
+      importProvenance: "asc-xml",
+      subjects: [{ id: "s1", name: "Dance" }],
+      teachers: Array.from({ length: N }, (_, i) => ({ id: `t${i}`, name: `T${i}` })),
+      classes: Array.from({ length: N }, (_, i) => ({ id: `c${i}`, name: `C${i}`, bellId: "b6" })),
+      classrooms: [{ id: "r1", name: "Hall" }],
+      lessons: Array.from({ length: N }, (_, i) => ({
+        id: `l${i}`, subjectId: "s1", teacherIds: [`t${i}`], classIds: [`c${i}`],
+        periodsPerWeek: 6, groupIds: [],
+      })),
+      cards: [], relations: [], groups: [],
+    };
+    const model = __test_internals.buildModel(school);
+    const state = __test_internals.makeState(model);
+    let placed = 0;
+    for (let i = 0; i < model.lessonCount; i++) {
+      const s = model.lessonCandidateStart[i], n = model.lessonCandidateCount[i];
+      for (let j = s; j < s + n; j++) {
+        const slot = model.candidateSlot[j], room = model.candidateRoom[j];
+        if (model.slotDay[slot] !== 0) continue;
+        if (__test_internals.canPlace(model, state, i, slot, room) === null) {
+          __test_internals.applyPlacement(model, state, i, slot, room, null);
+          placed++;
+          break;
+        }
+      }
+    }
+    expect(placed).toBe(N * 6);
+    const before = __test_internals.dayShapeMeasure(model, state, true);
+    expect(before.repeats).toBe(N);
+    // Sync best snapshot to the bunched live state (repair materializes it).
+    state.bestLessonAssigned.set(state.lessonAssigned);
+    state.bestLessonAssignedSlot.set(state.lessonAssignedSlot);
+    state.bestLessonAssignedRoom.set(state.lessonAssignedRoom);
+    state.bestAssignedEntries = state.assignedLessonCount;
+    __test_internals.subjectSpreadRepair(model, state, performance.now() + 10_000, { seed: 7 });
+    const after = __test_internals.dayShapeMeasure(model, state, true);
+    expect(after.placed).toBe(before.placed);
+    expect(after.classGaps).toBeLessThanOrEqual(before.classGaps);
+    expect(after.repeats).toBeLessThan(before.repeats);
+    expect(after.repeats).toBeLessThanOrEqual(24);
+  });
+
+  it("end-to-end asc import solves complete with soft spread active", () => {
+    const result = solve(tinySchool({ importProvenance: "asc-xml" }), { timeLimitSec: 10, seed: 7 });
+    expect(result.stats.unplaced).toBe(0);
+    expect(result.assignment).toHaveLength(6);
   });
 
   it("explicit per-pair unlimited sentinel suppresses the target", () => {
