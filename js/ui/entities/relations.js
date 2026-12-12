@@ -461,19 +461,32 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
 
   // ---------- Typ picker (grouped) ----------
   function typPicker(curTyp, onChange) {
-    const sel = D.el("select");
-    CATEGORY_ORDER.forEach(cat => {
-      const grp = D.el("optgroup", { label: cat });
-      TYP_CATALOGUE.filter(t => t.category === cat).forEach(t => {
-        const opt = D.el("option", { value:t.code },
-          `${t.code} — ${t.label}`);
-        if (t.code === curTyp) opt.selected = true;
-        grp.appendChild(opt);
+    let cur = curTyp;
+    const sel = D.el("select", { "aria-label": "Condition", style: "width:100%;" });
+    function rebuildOptions(q) {
+      sel.innerHTML = "";
+      const ql = String(q || "").toLowerCase();
+      CATEGORY_ORDER.forEach(cat => {
+        const items = TYP_CATALOGUE.filter(t => t.category === cat &&
+          (!ql || t.code.toLowerCase().includes(ql) || t.label.toLowerCase().includes(ql)));
+        if (!items.length) return;
+        const grp = D.el("optgroup", { label: cat });
+        items.forEach(t => {
+          const opt = D.el("option", { value:t.code },
+            `${t.code} — ${t.label}`);
+          if (t.code === cur) opt.selected = true;
+          grp.appendChild(opt);
+        });
+        sel.appendChild(grp);
       });
-      sel.appendChild(grp);
-    });
-    sel.addEventListener("change", e => onChange(e.target.value));
-    return sel;
+    }
+    rebuildOptions("");
+    sel.addEventListener("change", e => { cur = e.target.value; onChange(e.target.value); });
+    const filter = D.el("input", { type:"search", placeholder:"Search conditions… (e.g. parallel, first, morning)",
+      "aria-label": "Search conditions", style: "width:100%; margin-bottom:6px;",
+      oninput:(e) => rebuildOptions(e.target.value) });
+    const wrap = D.el("div", null, filter, sel);
+    return wrap;
   }
 
   // ---------- Importance picker ----------
@@ -828,33 +841,38 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
   }
 
   // ---------- Scope panel (rebuildable when typ changes) ----------
-  function buildScopePanel(draft) {
+  function buildScopePanel(draft, cols) {
     const wrap = D.el("div");
+    const L = cols ? cols.left : wrap;
+    const R = cols ? cols.right : wrap;
+    const addL = (n) => L.appendChild(n);
+    const addR = (n) => R.appendChild(n);
 
     function rebuild() {
       wrap.innerHTML = "";
+      if (cols) { cols.left.innerHTML = ""; cols.right.innerHTML = ""; }
       const typInfo = TYP_BY_CODE[draft.typ];
       if (typInfo) {
-        wrap.appendChild(D.el("p", { class:"chrx-ent-help" }, typInfo.help));
+        addR(D.el("p", { class:"chrx-ent-help" }, typInfo.help));
       }
       if (draft.typ === "n_18") {
-        parallelScope(wrap, draft, rebuild);
+        parallelScope(L, draft, rebuild);
         return;
       }
 
       // Subjects — always required.
       const subjLabel = NEEDS_SUBJECT2.has(draft.typ) ? "Subject A" : "Subjects";
-      wrap.appendChild(D.buildField(subjLabel,
+      addL(D.buildField(subjLabel,
         subjectPicker(draft.subjectids, v => { draft.subjectids = v; })));
 
       // Subject 2 — only for n_5/6/8/9.
       if (NEEDS_SUBJECT2.has(draft.typ)) {
-        wrap.appendChild(D.buildField("Subject B",
+        addL(D.buildField("Subject B",
           subjectPicker(draft.subject2ids, v => { draft.subject2ids = v; })));
       }
 
       // Classes — always required.
-      wrap.appendChild(D.buildField("Classes",
+      addL(D.buildField("Classes",
         classPicker(draft.classids, v => { draft.classids = v; })));
 
       // Apply to (advanced types): grouping bucket for the whole rule.
@@ -866,9 +884,9 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
           if (o.value === draft.applyto) opt.selected = true;
           sel.appendChild(opt);
         }
-        wrap.appendChild(D.buildField("Apply to", sel));
+        addL(D.buildField("Apply to", sel));
         if (draft.applyto === "classrooms" || CLASSROOM_INLINE_TYPS.has(draft.typ)) {
-          wrap.appendChild(D.buildField("Classrooms A",
+          addL(D.buildField("Classrooms A",
             classroomPicker(draft.classroomids, v => { draft.classroomids = v; })));
         }
       }
@@ -878,11 +896,11 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
         draft.teacher2ids = draft.teacher2ids || [];
         draft.class2ids = draft.class2ids || [];
         draft.classroom2ids = draft.classroom2ids || [];
-        wrap.appendChild(D.buildField("Teachers B",
+        addL(D.buildField("Teachers B",
           teacherPicker(draft.teacher2ids, v => { draft.teacher2ids = v; })));
-        wrap.appendChild(D.buildField("Classes B",
+        addL(D.buildField("Classes B",
           classPicker(draft.class2ids, v => { draft.class2ids = v; })));
-        wrap.appendChild(D.buildField("Classrooms B",
+        addL(D.buildField("Classrooms B",
           classroomPicker(draft.classroom2ids, v => { draft.classroom2ids = v; })));
       }
 
@@ -898,7 +916,7 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
             draft.param1 = raw === "" ? undefined : parseInt(raw, 10);
           },
         });
-        wrap.appendChild(D.buildField(cfg.label, num));
+        addR(D.buildField(cfg.label, num));
         if (NEEDS_PARAM2.has(draft.typ)) {
           const cfg2 = typInfo.param2;
           if (draft.param2 == null || draft.param2 === "") draft.param2 = cfg2.def;
@@ -910,7 +928,7 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
               draft.param2 = raw === "" ? undefined : parseInt(raw, 10);
             },
           });
-          wrap.appendChild(D.buildField(cfg2.label, num2));
+          addR(D.buildField(cfg2.label, num2));
         }
       } else if (draft.param1 !== undefined && !TYP_BY_CODE[draft.typ]?.param1) {
         // Switching from an advanced type back to a normal one must not leave a
@@ -933,9 +951,9 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
         };
         if (draft.totalPeriods === undefined) draft.totalPeriods = "auto";
         if (draft.combinations === undefined) draft.combinations = "auto";
-        wrap.appendChild(D.buildField("Total periods",
+        addR(D.buildField("Total periods",
           autoOrNum(draft.totalPeriods, v => { draft.totalPeriods = v; })));
-        wrap.appendChild(D.buildField("Combinations",
+        addR(D.buildField("Combinations",
           autoOrNum(draft.combinations, v => { draft.combinations = v; })));
       } else {
         draft.totalPeriods = undefined;
@@ -945,14 +963,14 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
       // Positions (n_16 / n_17).
       if (NEEDS_POSITIONS_FIRSTLAST.has(draft.typ)) {
         if (typeof draft.positions !== "string") draft.positions = "first";
-        wrap.appendChild(D.buildField("Position",
+        addR(D.buildField("Position",
           firstLastPicker(draft.positions,
             v => { draft.positions = v; })));
       } else if (NEEDS_POSITIONS_RANGE.has(draft.typ) && !String(draft.typ).startsWith("a_")) {
         if (!draft.positions || typeof draft.positions === "string") {
           draft.positions = { from: 5, to: 8 };
         }
-        wrap.appendChild(D.buildField("Afternoon range",
+        addR(D.buildField("Afternoon range",
           rangePicker(draft.positions,
             v => { draft.positions = v; })));
       } else if (draft.positions !== undefined && !String(draft.typ).startsWith("a_")) {
@@ -965,10 +983,10 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
         const schoolNow = window.APP.school || {};
         const tmDays = schoolNow.daysPerWeek || 6;
         const tmPpd = (schoolNow.bell && schoolNow.bell.periods || []).length || schoolNow.periodsPerDay || 8;
-        wrap.appendChild(D.buildField("Time map A",
+        addR(D.buildField("Time map A",
           buildTimeMapGrid(tmDays, tmPpd, draft.positions, v => { draft.positions = v; }, draft, "A")));
         if (NEEDS_SUBJECT2.has(draft.typ)) {
-          wrap.appendChild(D.buildField("Time map B",
+          addR(D.buildField("Time map B",
             buildTimeMapGrid(tmDays, tmPpd, draft.positions2, v => { draft.positions2 = v; }, draft, "B")));
         }
       }
@@ -981,24 +999,26 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
         teacherPicker(draft.teacherids, v => { draft.teacherids = v; })));
       opt.appendChild(D.buildField("Classrooms",
         classroomPicker(draft.classroomids, v => { draft.classroomids = v; })));
-      wrap.appendChild(opt);
+      addR(opt);
     }
     rebuild();
     return { node: wrap, rebuild };
   }
 
   // ---------- Importance / note / disabled panel ----------
-  function buildMetaPanel(draft) {
+  function buildMetaPanel(draft, cols) {
     const wrap = D.el("div");
-    wrap.appendChild(D.buildField("Importance",
+    const L = cols ? cols.left : wrap;
+    const R = cols ? cols.right : wrap;
+    L.appendChild(D.buildField("Importance",
       importancePicker(draft.importance, v => draft.importance = v)));
     const noteArea = D.el("textarea", { rows:"3", placeholder:"Optional note",
       oninput:(e)=>draft.note = e.target.value }, draft.note || "");
-    wrap.appendChild(D.buildField("Note", noteArea));
+    L.appendChild(D.buildField("Note", noteArea));
     const disChk = D.el("input", { type:"checkbox",
       checked: draft.disabled ? "checked" : null,
       onchange:(e)=>draft.disabled = e.target.checked });
-    wrap.appendChild(D.buildField("Disabled", disChk));
+    L.appendChild(D.buildField("Disabled", disChk));
     if (draft.typ === "n_18") return wrap;
 
     // Advanced fields — audit §4.3-4.5. Surface positions / positions2
@@ -1027,112 +1047,39 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
       textF("filter", "row-filter expression (advanced)")));
     details.appendChild(D.buildField("Filter 2",
       textF("filter2", "second filter expression")));
-    wrap.appendChild(details);
+    R.appendChild(details);
 
     return wrap;
   }
 
-  // ---------- Wizard step indicator ----------
-  function buildIndicator(currentStep, totalSteps) {
-    const STEP_LABELS = ["Type","Scope","Importance"];
-    const wrap = D.el("div", {
-      style:"display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;" });
-    for (let i = 1; i <= totalSteps; i++) {
-      const isActive = i === currentStep;
-      const isDone   = i < currentStep;
-      const bg = isActive ? "var(--chrx-accent, #007AFF)"
-               : isDone   ? "var(--chrx-green, #34C759)"
-               : "var(--chrx-bg-input, #f2f2f7)";
-      const fg = isActive || isDone ? "#fff" : "var(--chrx-fg-secondary, #6e6e73)";
-      wrap.appendChild(D.el("span", {
-        style: `padding:6px 12px; border-radius:999px; background:${bg}; color:${fg};
-                font-size:var(--chrx-font-small, 12px); font-weight:600;`,
-      }, `${i}. ${STEP_LABELS[i-1]}`));
-    }
-    return wrap;
-  }
-
-  // ---------- New: 3-step wizard ----------
+  // ---------- New: single-screen two-column sheet (aSc parity) ----------
+  // Left: Subjects, Classes, Apply to, Importance, Note, Disabled.
+  // Right: searchable Condition picker, its inline parameters + time map,
+  // and the plain-English help text under the picker.
   function openWizard() {
     const draft = newDraft();
-    let step = 1;
-    const totalSteps = 3;
+
+    const left = D.el("div", { class: "chrx-rel-col" });
+    const rightScope = D.el("div");
+    const right = D.el("div", { class: "chrx-rel-col" });
+    const colsWrap = D.el("div", { class: "chrx-rel-cols" }, left, right);
 
     let scope = null;
-    const indicatorHost = D.el("div");
-    const stepHost = D.el("div");
-    const foot = D.el("div", { class:"chrx-ent-form__foot" });
+    right.appendChild(D.buildField("Condition",
+      typPicker(draft.typ, (v) => { draft.typ = v; if (scope) scope.rebuild(); })));
+    right.appendChild(rightScope);
+    scope = buildScopePanel(draft, { left, right: rightScope });
+    buildMetaPanel(draft, { left, right: rightScope });
 
-    function renderIndicator() {
-      indicatorHost.innerHTML = "";
-      indicatorHost.appendChild(buildIndicator(step, totalSteps));
-    }
+    const foot = D.el("div", { class: "chrx-ent-form__foot" },
+      D.el("button", { type: "button", class: "chrx-btn",
+        onclick: () => D.closeSheet() }, "Cancel"),
+      D.el("div", { style: "flex:1;" }),
+      D.el("button", { type: "button", class: "chrx-btn chrx-btn--primary",
+        onclick: () => saveNew(draft) }, "Save"));
 
-    function renderStep() {
-      renderIndicator();
-      stepHost.innerHTML = "";
-      if (step === 1) {
-        const fTyp = typPicker(draft.typ, v => {
-          draft.typ = v;
-          renderTypCard();
-        });
-        stepHost.appendChild(D.buildField("Type", fTyp));
-        const cardHost = D.el("div");
-        stepHost.appendChild(cardHost);
-        function renderTypCard() {
-          cardHost.innerHTML = "";
-          const info = TYP_BY_CODE[draft.typ];
-          if (!info) return;
-          const card = D.el("div", {
-            style:`margin-top:10px; padding:12px; background:var(--chrx-bg-input, #f2f2f7);
-                   border:1px solid var(--chrx-line, #d2d2d7);
-                   border-radius:var(--chrx-radius-md, 8px);`,
-          });
-          card.appendChild(D.el("div", {
-            style:"font-size:var(--chrx-font-small, 12px); color:var(--chrx-fg-secondary, #6e6e73); text-transform:uppercase; letter-spacing:0.5px;",
-          }, info.category));
-          card.appendChild(D.el("div", {
-            style:"font-weight:600; margin:4px 0; color:var(--chrx-fg, #1d1d1f);",
-          }, `${info.code} — ${info.label}`));
-          card.appendChild(D.el("p", { class:"chrx-ent-help", style:"margin:0;" }, info.help));
-          cardHost.appendChild(card);
-        }
-        renderTypCard();
-      } else if (step === 2) {
-        scope = buildScopePanel(draft);
-        stepHost.appendChild(scope.node);
-      } else if (step === 3) {
-        stepHost.appendChild(buildMetaPanel(draft));
-      }
-      renderFoot();
-    }
-
-    function validateStep() {
-      return step !== 2 || validateScope(draft);
-    }
-
-    function renderFoot() {
-      foot.innerHTML = "";
-      foot.appendChild(D.el("button", { type:"button", class:"chrx-btn",
-        onclick: () => D.closeSheet() }, "Cancel"));
-      foot.appendChild(D.el("div", { style:"flex:1;" }));
-      if (step > 1) {
-        foot.appendChild(D.el("button", { type:"button", class:"chrx-btn",
-          onclick: () => { step--; renderStep(); } }, "Back"));
-      }
-      if (step < totalSteps) {
-        foot.appendChild(D.el("button", { type:"button", class:"chrx-btn chrx-btn--primary",
-          onclick: () => { if (!validateStep()) return; step++; renderStep(); } }, "Next"));
-      } else {
-        foot.appendChild(D.el("button", { type:"button", class:"chrx-btn chrx-btn--primary",
-          onclick: () => saveNew(draft) }, "Save"));
-      }
-    }
-
-    const form = D.el("div", { class:"chrx-ent-form" },
-      indicatorHost, stepHost, foot);
-    D.openSheet(form, { title:"New relation" });
-    renderStep();
+    const form = D.el("div", { class: "chrx-ent-form" }, colsWrap, foot);
+    D.openSheet(form, { title: "New relation" });
   }
 
   function saveNew(draft) {
@@ -1169,8 +1116,12 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
     }, typInfo.code));
     typBadge.appendChild(D.el("span", null, typInfo.label));
 
-    const scope = buildScopePanel(draft);
-    const meta  = buildMetaPanel(draft);
+    const left = D.el("div", { class: "chrx-rel-col" });
+    const rightScope = D.el("div");
+    const right = D.el("div", { class: "chrx-rel-col" }, rightScope);
+    const colsWrap = D.el("div", { class: "chrx-rel-cols" }, left, right);
+    const scope = buildScopePanel(draft, { left, right: rightScope });
+    buildMetaPanel(draft, { left, right: rightScope });
 
     function save() {
       if (!validateScope(draft)) return false;
@@ -1194,8 +1145,7 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
       title: `Edit relation — ${typInfo.code}`,
       fields: [
         { label: null, control: typBadge },
-        { label: null, control: scope.node },
-        { label: null, control: meta },
+        { label: null, control: colsWrap },
       ],
       onSave: save,
       siblingRows: rowsOf(),

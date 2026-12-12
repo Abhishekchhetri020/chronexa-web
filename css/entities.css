@@ -778,3 +778,9 @@ th.chrx-ent-selection { z-index: 2; }
   [data-entity="relations"] .chrx-ent-sel-count { white-space: nowrap; }
   [data-entity="relations"] :is(.chrx-ent-hint, .chrx-ent-foot-spacer) { display: none; }
 }
+
+/* Relation sheet: two-column single screen (aSc parity, P1-7). */
+.chrx-rel-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+.chrx-rel-col{min-width:0}
+.chrx-ent-sheet:has(.chrx-rel-cols){width:min(940px,calc(100% - 32px))}
+@media (max-width:767px){.chrx-rel-cols{grid-template-columns:minmax(0,1fr)}}

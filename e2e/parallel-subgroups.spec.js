@@ -130,15 +130,15 @@ test("F-F/E: the import lists a near miss and the relation picker saves the sele
   await expect(dialog.getByRole("row").filter({ hasText: "n_18" })).toHaveCount(6);
   await dialog.getByRole("button", { name: /^New\b/ }).click();
   const form = page.getByRole("dialog", { name: "New relation" });
-  await form.getByLabel("Type").selectOption("n_18");
-  await form.getByRole("button", { name: "Next" }).click();
+  // Single-screen two-column sheet: Condition picker + scope all visible at once.
+  await form.getByLabel("Search conditions").fill("parallel");
+  await form.getByLabel("Condition", { exact: true }).selectOption("n_18");
   await form.getByRole("combobox", { name: "Class", exact: true }).selectOption("vi");
   await form.getByRole("combobox", { name: "Division", exact: true }).selectOption("2");
   await form.getByRole("button", { name: "Choose…" }).click();
   await page.getByRole("checkbox", { name: /^Sanskrit ·/ }).check();
   await page.getByRole("checkbox", { name: /^Urdu ·/ }).check();
   await page.getByRole("button", { name: "Use selection" }).click();
-  await form.getByRole("button", { name: "Next" }).click();
   await form.getByRole("button", { name: "Save" }).click();
   await expect(dialog.getByRole("row").filter({ hasText: "n_18" })).toHaveCount(7);
 
