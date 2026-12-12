@@ -81,6 +81,13 @@ def _run_job(job_id, school, options):
         with _LOCK:
             if cancel_event.is_set():
                 job["state"] = "cancelled"
+            elif result["stats"]["cpStatus"] not in ("OPTIMAL", "FEASIBLE"):
+                status = result["stats"]["cpStatus"]
+                job["state"] = "error"
+                job["error"] = (
+                    f"CP-SAT found no solution within the time budget (status {status}). "
+                    "Try a longer time limit."
+                )
             else:
                 job["state"] = "done"
                 job["result"] = result
