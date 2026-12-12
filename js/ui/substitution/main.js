@@ -34,7 +34,14 @@ import { renderPublication } from "./publication.js";
   // ---------------- state ----------------
   function mutateCompat(label, fn, opts) {
     if (window.APP && typeof window.APP.mutate === "function") {
-      return window.APP.mutate(label, fn, opts);
+      // Our own writes must not trigger the undo-sync reload (it re-renders
+      // the dialog mid-handler and wipes transient UI state like messages).
+      suppressPlanReload = true;
+      try {
+        return window.APP.mutate(label, fn, opts);
+      } finally {
+        suppressPlanReload = false;
+      }
     }
     const school = window.APP?.school;
     return fn(school);
