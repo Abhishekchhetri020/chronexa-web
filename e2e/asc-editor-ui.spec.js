@@ -45,3 +45,43 @@ test("vertical tabs switch the overview between classes, teachers, rooms and sub
   await page.getByRole("tablist", { name: "Show timetable for" }).getByRole("tab", { name: "Classrooms" }).click();
   await expect.poll(() => page.evaluate(() => window.APP.editor.perspective)).toBe("room");
 });
+
+test("the rail opens the lesson grid and the running period is marked yellow", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-14T09:05:00"));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loadDemoSchool(page, { view: null });
+  const opened = page.evaluate(() => new Promise((res) => window.addEventListener("app:lessons-matrix", () => res(true), { once: true })));
+  await page.getByRole("button", { name: "Lesson grid", exact: true }).click();
+  expect(await opened).toBe(true);
+  await page.keyboard.press("Escape");
+  const now = page.locator("#editor-root .chrx-h-period.is-now");
+  const bell = await page.evaluate(() => (window.APP.school.bell?.periods || []).some((p) => Number.isFinite(p.startMin) && p.startMin <= 545 && 545 < p.endMin));
+  if (bell) {
+    await expect(now).toHaveCount(1);
+    await expect(now).toHaveAttribute("data-day", "0");
+  } else {
+    await expect(now).toHaveCount(0);
+  }
+});
+
+test("empty cells blocked by the row's time off show a cross", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loadDemoSchool(page, { view: null });
+  const target = await page.evaluate(() => {
+    const S = window.APP.school;
+    const used = new Set(S.cards.map((c) => `${c.day}_${c.period}`));
+    // Find a teacher with a free slot, then mark that slot as time off.
+    for (const t of S.teachers) {
+      const busy = new Set(S.cards.filter((c) => (S._idx?.lessonById?.[c.lessonId]?.teacherIds || []).includes(t.id)).map((c) => `${c.day}_${c.period}`));
+      for (let d = 0; d < 5; d++) for (let p = 1; p <= 7; p++) {
+        if (!busy.has(`${d}_${p}`)) { t.timeOff = { ...(t.timeOff || {}), [`${d}_${p}`]: 2 }; return { id: t.id, d, p }; }
+      }
+    }
+    return null;
+  });
+  expect(target).not.toBeNull();
+  await page.getByRole("tablist", { name: "Show timetable for" }).getByRole("tab", { name: "Teachers" }).click();
+  const cell = page.locator(`#editor-root .chrx-slot[data-row="${target.id}"][data-day="${target.d}"][data-period="${target.p}"]`);
+  await expect(cell).toHaveClass(/is-time-off/);
+  await expect(cell).toHaveAttribute("aria-label", /^Time off,/);
+});
