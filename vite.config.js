@@ -34,6 +34,7 @@ const VERBATIM = [
   "js/solver/solver_learning.js",
   "js/solver/relation_enforcer.js",
   "js/solver/advanced_violations.js",
+  "js/solver/parallel_subgroups.js",
   "js/solver/time_off.js",
   "assets",
   "manifest.json",

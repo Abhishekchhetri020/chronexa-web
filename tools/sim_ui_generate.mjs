@@ -11,15 +11,7 @@
 
 import { fork } from "node:child_process";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-// [vite-esm] The 2026-07 Vite migration added ESM import/export lines to the
-// classic UI modules. Strip them so vm.runInThisContext keeps working; the
-// module BODIES are unchanged.
-const stripVite = (s) => s
-  .replace(/^import "[^"]+";$/gm, "")
-  .replace(/^export const [A-Za-z_$][\w$]* = window\.[A-Za-z_$][\w$]*;$/gm, "");
-
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -37,7 +29,7 @@ if (process.env.CHRONEXA_SIM_CHILD) {
   const stagnationMs = process.env.CHRONEXA_SIM_STAG !== "" ? Number(process.env.CHRONEXA_SIM_STAG) : null;
 
   const fs = await import("node:fs");
-  const vm = await import("node:vm");
+
   // ESM import ignores NODE_PATH — resolve jsdom from the smoke dir directly.
   const { createRequire } = await import("node:module");
   const requireSmoke = createRequire("/private/tmp/chronexa_smoke/");
@@ -46,8 +38,7 @@ if (process.env.CHRONEXA_SIM_CHILD) {
   globalThis.window = dom.window;
   globalThis.document = dom.window.document;
   globalThis.DOMParser = dom.window.DOMParser;
-  const parserSrc = fs.readFileSync(path.join(repo, "js/xml/parse_timetable_xml.js"), "utf8");
-  vm.runInThisContext(stripVite(parserSrc), { filename: "parse_timetable_xml.js" });
+  await import(pathToFileURL(path.join(repo, "js/xml/parse_timetable_xml.js")).href);
   const parseTimetableXml = globalThis.window.parseTimetableXml;
   const xmlText = fs.readFileSync(xml, "utf8");
   const school = parseTimetableXml.parseText(xmlText, path.basename(xml));

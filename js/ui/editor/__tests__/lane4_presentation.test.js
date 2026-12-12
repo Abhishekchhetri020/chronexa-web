@@ -76,7 +76,7 @@ describe("Lane L4 Data Presentation Tests", () => {
 
     expect(weekDefRows.length).toBe(0);
     expect(termDefRows.length).toBe(0);
-    expect(items.length).toBe(89);
+    expect(items.length).toBe(89 + school._meta.parallelSubgroups.created);
   });
 
   it("B18: shared option label helper deduplicates identical name/short case-insensitively", () => {

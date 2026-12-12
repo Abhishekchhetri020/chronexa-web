@@ -123,10 +123,11 @@ window.GridView = (function () {
     });
     // Wire cell clicks
     host.querySelectorAll(".tt-cell[data-entries]").forEach(cell => {
-      cell.onclick = () => {
+      cell.onclick = event => {
         try {
           const entries = JSON.parse(cell.dataset.entries);
-          if (entries.length && opts.onCellClick) opts.onCellClick(entries[0], cell.dataset.rowId);
+          const index = Number(event.target.closest("[data-entry-index]")?.dataset.entryIndex ?? 0);
+          if (entries[index] && opts.onCellClick) opts.onCellClick(entries[index], cell.dataset.rowId);
         } catch (e) { /* swallow */ }
       };
     });
@@ -148,21 +149,24 @@ window.GridView = (function () {
     if (!entries.length) {
       return `<td class="tt-cell ${dayClass} border-r border-b border-slate-100 text-center text-slate-300 text-[11px] align-top py-1">·</td>`;
     }
-    const primary = entries[0];
-    const subjLabel = primary.subjectAbbr || primary.subject || "";
-    const tchLabel  = primary.teachers.join(", ");
-    const roomLabel = primary.classroom || "";
-    const more = entries.length > 1 ? `<div class="text-[10px] text-amber-600">+${entries.length - 1}</div>` : "";
+    const cards = entries.map((entry, index) => {
+      const subject = entry.subjectAbbr || entry.subject || "";
+      const teachers = (entry.teachers || []).join(", ");
+      const room = entry.classroom || "";
+      const divider = index ? " border-t border-slate-200 mt-1 pt-1" : "";
+      return `<button type="button" class="block w-full text-left${divider}" data-entry-index="${index}"
+          title="${escapeAttr([subject, teachers, room].filter(Boolean).join(" · "))}">
+        <span class="block text-[11px] font-semibold text-blue-900 leading-tight">${escapeHtml(subject)}</span>
+        ${teachers ? `<span class="block text-[10px] text-slate-700 leading-tight truncate">${escapeHtml(teachers)}</span>` : ""}
+        ${room ? `<span class="block text-[10px] text-slate-400 leading-tight truncate">${escapeHtml(room)}</span>` : ""}
+      </button>`;
+    }).join("");
 
     return `
       <td class="tt-cell ${dayClass} border-r border-b border-slate-100 px-1 py-0.5 align-top cursor-pointer hover:bg-blue-50 transition-colors"
           data-row-id="${escapeAttr(rowId)}"
-          data-entries='${escapeAttr(JSON.stringify(entries))}'
-          title="${escapeAttr(subjLabel + (tchLabel ? " · " + tchLabel : "") + (roomLabel ? " · " + roomLabel : ""))}">
-        <div class="text-[11px] font-semibold text-blue-900 leading-tight">${escapeHtml(subjLabel)}</div>
-        ${tchLabel ? `<div class="text-[10px] text-slate-700 leading-tight truncate">${escapeHtml(tchLabel)}</div>` : ""}
-        ${roomLabel ? `<div class="text-[10px] text-slate-400 leading-tight truncate">${escapeHtml(roomLabel)}</div>` : ""}
-        ${more}
+          data-day="${day}" data-period="${period}" data-entries='${escapeAttr(JSON.stringify(entries))}'>
+        ${cards}
       </td>`;
   }
 

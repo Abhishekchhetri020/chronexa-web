@@ -20,6 +20,8 @@
  * Period indexing is 1-based to mirror <card period="N">.
  *
  */
+import { inferParallelSubgroups } from "./infer_parallel_subgroups.js";
+
 const _global = typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : global);
 _global.parseTimetableXml = (function () {
   "use strict";
@@ -388,14 +390,19 @@ _global.parseTimetableXml = (function () {
       const rel = {
         typ,
         subjectids: (r.getAttribute("subjectids") || "").split(",").filter(Boolean),
-        subject2ids: (r.getAttribute("subject2ids") || "").split(",").filter(Boolean),
         classids: (r.getAttribute("classids") || "").split(",").filter(Boolean),
       };
+      if (typ !== "n_18" || r.hasAttribute("subject2ids")) rel.subject2ids = attr(r, "subject2ids").split(",").filter(Boolean);
       if (r.getAttribute("disabled") === "1" || r.getAttribute("disabled") === "true") rel.disabled = true;
       if (r.getAttribute("importance")) rel.importance = r.getAttribute("importance");
       if (r.getAttribute("positions")) rel.positions = r.getAttribute("positions");
+      if (r.hasAttribute("lessonids")) rel.lessonids = attr(r, "lessonids").split(",").filter(Boolean);
       relations.push(rel);
     });
+    const savedParallel = Array.from(root?.children || []).some(node =>
+      node.localName === "relations" && node.getAttribute("parallel-reviewed") === "1");
+    const parallelSubgroups = savedParallel ? { created: 0, nearMisses: [] }
+      : inferParallelSubgroups(lessons, groups, cards, relations);
 
     // --- Viewer indexes (denormalised for grid rendering) --------------------
     const cardsByClass   = Object.create(null);
@@ -497,6 +504,7 @@ _global.parseTimetableXml = (function () {
         sourceText: text,
         generatedAt: new Date().toISOString(),
         days: DAYS_EN,
+        parallelSubgroups,
         counts: {
           teachers: teachers.length,
           classes: cleanClasses.length,

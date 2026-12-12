@@ -463,7 +463,7 @@ export const CKRIT_FUNCTIONS = Object.freeze({
 // Art-A-only lesson at the same slot as non-conflicting even when they sit
 // in different divisions and so share real students. Audit #18.
 const WHOLE_CLASS_DIV = 0xFFFF;
-function _classGroupMask(school, lesson, classId) {
+export function classGroupMask(school, lesson, classId) {
   const allGroups = Array.isArray(school && school.groups) ? school.groups : [];
   // Bucket this class's groups by divisionTag, preserving order so each
   // group gets a stable bit within its own division (mirrors solver).
@@ -488,7 +488,7 @@ function _classGroupMask(school, lesson, classId) {
     if (!bb) continue;
     if (bb.isEntire) { sawEntire = true; break; }
     if (chosenDiv === -1) chosenDiv = bb.divIdx;
-    else if (bb.divIdx !== chosenDiv) continue; // cross-division split — solver ignores
+    else if (bb.divIdx !== chosenDiv) { sawEntire = true; break; }
     mask = (mask | (1 << bb.bit)) >>> 0;
   }
   if (sawEntire || chosenDiv === -1 || mask === 0) {
@@ -499,7 +499,7 @@ function _classGroupMask(school, lesson, classId) {
 
 // Same-division conflict test mirroring csp_solver.canPlace lines 1766-1775:
 // both whole-class → conflict; otherwise divisions must match AND masks intersect.
-function _classGroupConflict(a, b) {
+export function classGroupConflict(a, b) {
   if (a.divIdx === WHOLE_CLASS_DIV || b.divIdx === WHOLE_CLASS_DIV) return true;
   if (a.divIdx !== b.divIdx) return true;                      // cross-division share students
   return (a.mask & b.mask) !== 0;
@@ -657,9 +657,9 @@ const overlapping = (school.cards || []).filter(c => {
     let flagged = false;
     for (const cid of (other.classIds || [])) {
       if (!myClasses.has(cid)) continue;
-      const myGM     = _classGroupMask(school, lesson, cid);
-      const otherGM  = _classGroupMask(school, other,  cid);
-      if (!_classGroupConflict(myGM, otherGM)) continue;
+      const myGM     = classGroupMask(school, lesson, cid);
+      const otherGM  = classGroupMask(school, other,  cid);
+      if (!classGroupConflict(myGM, otherGM)) continue;
       const cls = idx.classById[cid];
       const otherSubj = idx.subjectById[other.subjectId];
       const otherSubjName = otherSubj ? (otherSubj.name || otherSubj.abbr) : other.subjectId;

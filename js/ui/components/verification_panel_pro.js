@@ -67,7 +67,7 @@ import { rowMatcher } from "../editor/grid_actions.js";
       }
       // Relation enforcement
       if (window.RelationEnforcer?.check) {
-        const r = window.RelationEnforcer.check(school, lesson.id, card.day, card.period);
+        const r = window.RelationEnforcer.check(school, lesson.id, card.day, card.period, card);
         for (const msg of (r.hard || []))
           out.push({ severity: "hard", type: "relation", entity: cardLabel, message: msg, card, lesson });
         for (const msg of (r.soft || []))
@@ -161,7 +161,7 @@ import { rowMatcher } from "../editor/grid_actions.js";
       return Infinity;
     }
     const placement = window.SolverConstraints.checkPlacement(school, lesson.id, day, period, card.classroomId);
-    const relation = window.RelationEnforcer?.check(school, lesson.id, day, period);
+    const relation = window.RelationEnforcer?.check(school, lesson.id, day, period, card);
     if (placement.hard?.length || relation?.hard?.length) return Infinity;
     return (placement.soft?.length || 0) + (relation?.soft?.length || 0);
   }
