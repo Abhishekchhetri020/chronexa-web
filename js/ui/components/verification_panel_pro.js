@@ -282,6 +282,9 @@ import { rowMatcher } from "../editor/grid_actions.js";
     // Non-blocking dock: Show card scrolls/highlights WITHOUT closing, so
     // the violation list stays live while the grid is inspected/fixed.
     const showCard = school === global.APP?.school ? card => {
+      // On a phone the dock is a full-screen sheet: get out of the way first
+      // (without pulling focus back to where it opened from).
+      if (global.matchMedia && global.matchMedia("(max-width: 640px)").matches) close({ restoreFocus: false });
       document.dispatchEvent(new CustomEvent("editor:focusCard", { detail: {
         cardId: `placed_${card.lessonId}_${card.day}_${card.period}`, card,
       } }));
@@ -295,11 +298,14 @@ import { rowMatcher } from "../editor/grid_actions.js";
     let dockH = 220;
     try { dockH = Math.min(420, Math.max(140, parseInt(localStorage.getItem("chrx-vpro-height") || "220", 10) || 220)); } catch (_) {}
     panel.style.setProperty("--chrx-vpro-h", dockH + "px");
+    document.documentElement.style.setProperty("--chrx-vpro-dock-h", dockH + "px");
+    document.body.classList.add("chrx-vpro-docked");
     const handle = el("div", { class: "chrx-vpro-handle", tabindex: "0", role: "slider",
       "aria-label": "Resize verification dock", "aria-valuemin": "140", "aria-valuemax": "420",
       "aria-valuenow": String(dockH) });
     const applyDockH = () => {
       panel.style.setProperty("--chrx-vpro-h", dockH + "px");
+      document.documentElement.style.setProperty("--chrx-vpro-dock-h", dockH + "px");
       handle.setAttribute("aria-valuenow", String(Math.round(dockH)));
     };
     const persistDockH = () => { try { localStorage.setItem("chrx-vpro-height", String(Math.round(dockH))); } catch (_) {} };
@@ -363,11 +369,13 @@ import { rowMatcher } from "../editor/grid_actions.js";
     render(violations, school, panel, scan, showCard);
     panel.focus();
 
-    function close() {
+    function close({ restoreFocus = true } = {}) {
       root.remove();
       if (activeRoot === root) activeRoot = null;
       document.removeEventListener("keydown", onKey, true);
-      if (previousFocus && previousFocus.isConnected && typeof previousFocus.focus === "function") previousFocus.focus();
+      document.body.classList.remove("chrx-vpro-docked");
+      document.documentElement.style.removeProperty("--chrx-vpro-dock-h");
+      if (restoreFocus && previousFocus && previousFocus.isConnected && typeof previousFocus.focus === "function") previousFocus.focus();
     }
     function onKey(e) {
       // Non-modal dock: no Tab trap — focus flows between dock and grid.
@@ -382,6 +390,7 @@ import { rowMatcher } from "../editor/grid_actions.js";
     const s = document.createElement("style");
     s.id = "chrx-vpro-styles";
     s.textContent = `
+body.chrx-vpro-docked .chrx-grid-scroll{padding-bottom:calc(var(--chrx-vpro-dock-h,220px) + 12px);scroll-padding-bottom:calc(var(--chrx-vpro-dock-h,220px) + 12px)}
 .chrx-vpro-root{position:fixed;left:0;right:0;bottom:0;z-index:10001;display:flex;justify-content:center;padding:0 12px;pointer-events:none}
 .chrx-vpro-panel{pointer-events:auto}
 .chrx-vpro-handle{flex:0 0 16px;cursor:ns-resize;touch-action:none;display:flex;align-items:center;justify-content:center;border-radius:14px 14px 0 0}
