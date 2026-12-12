@@ -757,6 +757,11 @@ import { showParallelImportSummary } from "./io/import_timetable_xml.js";
         // Re-render
         if (window.EditorActivator) window.EditorActivator.activate();
       };
+      // The overview's vertical tabs switch perspective too; keep this label in step.
+      window.addEventListener("app:editor-perspective", (e) => {
+        const p = e.detail && e.detail.perspective;
+        if (LABEL[p]) setToolLabel(persBtn, LABEL[p]);
+      });
     }
 
     // ─── Card color axis rotator ──────────────────
