@@ -137,3 +137,28 @@ test("right-click menus on cells, classes and subjects, and double-click opens t
   await expect(page.locator('[data-entity="lessons"]')).toBeVisible();
   expect(classId).toBeTruthy();
 });
+
+test("the lesson grid zooms, finds a class or subject, and can show subject names across", async ({ page }) => {
+  await openInlineGrid(page);
+  const input = page.locator(".chrx-matrix-cell input").first();
+  const w100 = (await input.boundingBox()).width;
+  await page.getByLabel("Zoom", { exact: true }).selectOption("2");
+  await expect.poll(async () => (await input.boundingBox()).width).toBeGreaterThan(w100 * 1.6);
+  await page.getByLabel("Zoom", { exact: true }).selectOption("1");
+
+  const first = await page.evaluate(() => {
+    const S = window.APP.school;
+    return { cls: S.classes[0].name || S.classes[0].short, subj: S.subjects[0].name || S.subjects[0].short };
+  });
+  const search = page.getByRole("searchbox", { name: "Find class or subject" });
+  await search.fill(first.cls);
+  await expect(page.locator(".chrx-matrix-table tbody tr:not([hidden])")).not.toHaveCount(0);
+  const shown = await page.locator(".chrx-matrix-table tbody tr:not([hidden]) .chrx-matrix-classhead").allTextContents();
+  expect(shown.every((t) => t.toLowerCase().includes(first.cls.toLowerCase()))).toBe(true);
+  await search.fill("");
+  await expect(page.locator(".chrx-matrix-table tbody tr[hidden]")).toHaveCount(0);
+
+  const head = page.locator(".chrx-matrix-subhead").first();
+  await page.getByRole("button", { name: "Horizontal headers" }).click();
+  await expect(head).toHaveCSS("writing-mode", "horizontal-tb");
+});

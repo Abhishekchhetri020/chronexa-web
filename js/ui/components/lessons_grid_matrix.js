@@ -281,6 +281,23 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
       "Red badge = periods without a teacher. Pink corner = cards not yet placed on the timetable. ★ = parallel group stream. Right-click a cell, class or subject for more; double-click a cell for its lessons."));
     panel.appendChild(summary);
 
+    // aSc view tools: zoom, a filter for classes/subjects, header direction.
+    const prefs = (() => { try { return JSON.parse(localStorage.getItem("chronexa.lessonGrid.view") || "{}"); } catch { return {}; } })();
+    let zoom = prefs.zoom || 1;
+    let horizontal = !!prefs.horizontal;
+    const savePrefs = () => { try { localStorage.setItem("chronexa.lessonGrid.view", JSON.stringify({ zoom, horizontal })); } catch {} };
+    const zoomSel = el("select", { class: "chrx-matrix-zoom", "aria-label": "Zoom",
+      onchange: e => { zoom = e.target.value === "fit" ? "fit" : Number(e.target.value); applyView(); savePrefs(); } });
+    [["0.75", "75%"], ["1", "100%"], ["1.5", "150%"], ["2", "200%"], ["fit", "Fit"]].forEach(([v, label]) =>
+      zoomSel.appendChild(el("option", { value: v, selected: String(zoom) === v }, label)));
+    const search = el("input", { type: "search", class: "chrx-matrix-search", placeholder: "Find class or subject…",
+      "aria-label": "Find class or subject", oninput: applyFilter });
+    const headBtn = el("button", { type: "button", class: "chrx-matrix-headdir", "aria-pressed": String(horizontal),
+      title: "Show subject names across instead of rotated",
+      onclick: () => { horizontal = !horizontal; applyView(); savePrefs(); } }, "Horizontal headers");
+    panel.appendChild(el("div", { class: "chrx-matrix-viewbar" },
+      el("label", null, "Zoom ", zoomSel), search, headBtn));
+
     const body = el("div", { class: "chrx-matrix-body" });
     const wrap = el("div", { class: "chrx-matrix-wrap" });
     const tbl = el("table", { class: "chrx-matrix-table" });
@@ -319,6 +336,7 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
     }
     renderTable();
     refreshAll();
+    applyView();
 
     function notify(message, level) {
       (window._chrxNotify || console.log)(message, level);
@@ -601,6 +619,32 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
             onclick: () => assignToSelected(row.t.id) }, "Assign")));
       }
       contractsEl.appendChild(list);
+    }
+
+    function applyView() {
+      tbl.classList.toggle("is-horizontal", horizontal);
+      headBtn.setAttribute("aria-pressed", String(horizontal));
+      let z = zoom;
+      if (zoom === "fit") {
+        tbl.style.setProperty("--mx-zoom", "1");
+        const avail = wrap.clientWidth - 24, need = tbl.scrollWidth;
+        z = need > 0 && avail > 0 ? Math.max(0.5, Math.min(2, avail / need)) : 1;
+      }
+      tbl.style.setProperty("--mx-zoom", String(z));
+      tbl.dataset.zoom = String(zoom);
+    }
+    function applyFilter() {
+      const q = search.value.trim().toLowerCase();
+      const hit = x => !q || [x.name, x.short, x.abbr].some(v => v && String(v).toLowerCase().includes(q));
+      const classHit = new Set(classes.filter(hit).map(c => c.id));
+      const subjectHit = new Set(subjects.filter(hit).map(x => x.id));
+      // A query that names a class shows its whole row; one that names a
+      // subject shows that column for every class.
+      const rowsOn = classHit.size ? classHit : new Set(classes.map(c => c.id));
+      const colsOn = subjectHit.size && !classHit.size ? subjectHit : new Set(subjects.map(x => x.id));
+      tbody.querySelectorAll("tr").forEach((tr, i) => { tr.hidden = !!q && !rowsOn.has(classes[i].id); });
+      headRow.querySelectorAll(".chrx-matrix-subhead").forEach((th, j) => { th.hidden = !colsOn.has(subjects[j].id); });
+      for (const entry of cellMap.values()) entry.td.hidden = !colsOn.has(entry.subjectId);
     }
 
     function undo() {
@@ -1178,6 +1222,8 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
 .chrx-matrix-panel footer{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid #e2e8f0}.chrx-matrix-save{background:#10b981;color:#fff;border:0;padding:7px 17px;border-radius:7px;font-weight:600;cursor:pointer}.chrx-matrix-cancel{background:#fff;color:#0f172a;border:1px solid #cbd5e1;padding:7px 17px;border-radius:7px;cursor:pointer}
 .chrx-matrix-pivot-root{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;justify-content:center;align-items:flex-start;padding:48px;z-index:1010}.chrx-matrix-pivot{background:#fff;border-radius:14px;width:min(1200px,94vw);max-height:84vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.3)}.chrx-matrix-pivot-wrap{overflow:auto;padding:10px}.chrx-matrix-pivot-table{border-collapse:collapse;font-size:10px}.chrx-matrix-pivot-table th,.chrx-matrix-pivot-table td{border:1px solid #cbd5e1;padding:4px 7px;text-align:right;white-space:nowrap}.chrx-matrix-pivot-table th{background:#f1f5f9;color:#1e3a8a;text-align:left;position:sticky;left:0}.chrx-matrix-pivot-table thead th{top:0;z-index:2}.chrx-matrix-pivot-table .is-total{font-weight:700;background:#ecfdf5}
 .chrx-matrix-unplaced{position:absolute;left:5px;top:1px;min-width:11px;padding:0 2px;border-radius:6px;background:#fbcfe8;color:#9d174d;font-size:8px;line-height:11px;font-weight:700;pointer-events:none}.chrx-matrix-unplaced-total.is-on{color:#be185d;font-weight:700}
+.chrx-matrix-viewbar{display:flex;align-items:center;gap:10px;padding:6px 16px;border-bottom:1px solid #e2e8f0;font-size:11px;color:#475569}.chrx-matrix-viewbar select,.chrx-matrix-viewbar input{font:inherit;border:1px solid #cbd5e1;border-radius:6px;padding:3px 6px}.chrx-matrix-search{width:200px}.chrx-matrix-headdir{border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:3px 8px;font:inherit;cursor:pointer}.chrx-matrix-headdir[aria-pressed=true]{background:#dbeafe;border-color:#3b82f6}
+.chrx-matrix-table{--mx-zoom:1;font-size:calc(11px * var(--mx-zoom))}.chrx-matrix-table .chrx-matrix-cell input{width:calc(38px * var(--mx-zoom));height:calc(27px * var(--mx-zoom));font-size:calc(12px * var(--mx-zoom))}.chrx-matrix-table .chrx-matrix-subhead{min-width:calc(30px * var(--mx-zoom));height:calc(82px * var(--mx-zoom))}.chrx-matrix-table.is-horizontal .chrx-matrix-subhead{writing-mode:horizontal-tb;height:auto;min-width:calc(44px * var(--mx-zoom));white-space:nowrap;padding:6px}
 .chrx-matrix-menu{position:fixed;z-index:1100;min-width:200px;background:#fff;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 10px 30px rgba(15,23,42,.22);padding:4px;display:flex;flex-direction:column;font:12px -apple-system,BlinkMacSystemFont,sans-serif}.chrx-matrix-menu button{border:0;background:none;text-align:left;padding:6px 10px;border-radius:5px;cursor:pointer;color:#0f172a;font:inherit}.chrx-matrix-menu button:hover,.chrx-matrix-menu button:focus{background:#eff6ff;outline:none}.chrx-matrix-menu button:disabled{opacity:.4;cursor:not-allowed}.chrx-matrix-menu button.is-danger{color:#b91c1c}.chrx-matrix-menu-sep{height:1px;background:#e2e8f0;margin:3px 0}.chrx-matrix-menu-head{padding:4px 10px 2px;font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:.04em}
 .chrx-matrix-root.is-inline{position:fixed;inset:auto;background:none;padding:0;display:block;overflow:visible;z-index:60}.chrx-matrix-root.is-inline .chrx-matrix-panel{width:100%;height:100%;max-height:none;border-radius:14px;box-shadow:none;border:1px solid #cbd5e1}
 @media(max-width:900px){.chrx-matrix-body{flex-direction:column}.chrx-matrix-inspector{flex:0 0 auto;max-height:45%;border-left:0;border-top:1px solid #cbd5e1}.chrx-matrix-stream-fields{grid-template-columns:1fr 1fr}.chrx-matrix-inspector-top{align-items:flex-start;flex-direction:column}.chrx-matrix-heading{flex-direction:column;gap:2px}.chrx-matrix-header-actions button:not(.chrx-matrix-close){display:none}}
