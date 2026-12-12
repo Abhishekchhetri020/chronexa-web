@@ -7981,9 +7981,9 @@ function attachMppStatsAndWarnings(result, school, mppContext) {
 export function solve(school, options = {}) {
   if (!(school.lessons || []).some(lesson => lesson.cardPatterns?.length)) return solveFixedPatterns(school, options);
   const mode = options.mode || options.generatorMode;
-  const preserve = ["add_unplaced", "add_unplaced_only", "improve_only"].includes(mode)
-    || options.addUnplacedOnly || options.improveOnly;
-  const search = cardPatternSearch(school, preserve);
+  const preserveSlots = ["add_unplaced", "add_unplaced_only"].includes(mode) || options.addUnplacedOnly;
+  const preserveLengths = preserveSlots || mode === "improve_only" || options.improveOnly;
+  const search = cardPatternSearch(school, preserveLengths);
   if (!search.count) return incompatiblePatternResult(school);
   const budget = options.timeLimitSec ?? school.settings?.solverParams?.timeLimitSec ?? 30;
   const start = performance.now();
@@ -7996,7 +7996,7 @@ export function solve(school, options = {}) {
     tried++;
     if (mixedParallelMismatch(candidate)) continue;
     const result = solveFixedPatterns(candidate, { ...options, timeLimitSec });
-    if (keepsPatternLocks(school, result.assignment, preserve) && betterPatternResult(result, best, school)) best = result;
+    if (keepsPatternLocks(school, result.assignment, preserveSlots) && betterPatternResult(result, best, school)) best = result;
   }
   if (!best) return incompatiblePatternResult(school, "No shared card length pattern was found that keeps the locked and parallel cards.");
   best.stats.durationMs = Math.round(performance.now() - start);
@@ -8305,7 +8305,8 @@ function solveFixedPatterns(school, options) {
   for (let run = 0; run < maxRestarts; run++) {
     // Deterministic mode: stop on the node cap, not on the clock. Runs are also
     // capped from inside backtrack() so a single run cannot overshoot much.
-    if (nodeCap > 0 ? totalNodes >= nodeCap : performance.now() >= deadlineMs) {
+    const restoreExisting = run === 0 && (addUnplacedInitialCards?.length || improveOnlyInitialCards?.length);
+    if (!restoreExisting && (nodeCap > 0 ? totalNodes >= nodeCap : performance.now() >= deadlineMs)) {
       anyTimedOut = true;
       break;
     }
@@ -9046,6 +9047,9 @@ function solveFixedPatterns(school, options) {
           day: c.day,
           period: c.period,
           classroomId: c.classroomId || null,
+          ...(c.span ? { span: c.span } : {}),
+          ...(c.span && c.weeks ? { weeks: c.weeks } : {}),
+          ...(c.span && c.terms ? { terms: c.terms } : {}),
         });
       }
     }
@@ -9088,6 +9092,9 @@ function solveFixedPatterns(school, options) {
         day: c.day,
         period: c.period,
         classroomId: c.classroomId || null,
+        ...(c.span ? { span: c.span } : {}),
+        ...(c.span && c.weeks ? { weeks: c.weeks } : {}),
+        ...(c.span && c.terms ? { terms: c.terms } : {}),
         ...(c.locked ? { locked: true } : {}),
       }));
       result.stats.placed = initialCount;
@@ -9100,7 +9107,7 @@ function solveFixedPatterns(school, options) {
     // Try improve_mode swap pass if available on window/globalThis
     const improveModeObj = (typeof window !== "undefined" && window.ImproveMode) ||
                            (typeof globalThis !== "undefined" && globalThis.ImproveMode);
-    if (improveModeObj && typeof improveModeObj.run === "function") {
+    if (improveModeObj && typeof improveModeObj.run === "function" && !school.lessons.some(l => l.cardPatterns?.length)) {
       try {
         const tempSchool = {
           ...school,
