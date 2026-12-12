@@ -117,3 +117,24 @@ test("the rail opens the lesson grid inline beside the view tabs, with the cell 
   await page.getByRole("tablist", { name: "Show timetable for" }).getByRole("tab", { name: "Teachers" }).click();
   await expect(root).toHaveCount(0);
 });
+
+test("Classic menus shows the aSc menu bar above the editor and remembers it", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loadDemoSchool(page, { view: null });
+  const bar = page.locator("#chrx-ribbon .chrx-menubar");
+  await expect(bar).toBeHidden();
+  const btn = page.locator("#editor-toggle-menus");
+  await btn.click();
+  await expect(btn).toHaveAttribute("aria-pressed", "true");
+  await expect(bar).toBeVisible();
+  for (const name of ["Main", "Files", "Specification", "View", "Timetable", "Options", "Help"]) {
+    await expect(bar.getByRole("menuitem", { name, exact: true }).or(bar.getByRole("button", { name, exact: true })).first()).toBeVisible();
+  }
+  // The grid still fills the space under the menus.
+  const grid = await page.locator("#editor-root .chrx-grid-scroll").boundingBox();
+  const ribbon = await page.locator("#chrx-ribbon").boundingBox();
+  expect(grid.y).toBeGreaterThanOrEqual(ribbon.y + ribbon.height - 1);
+  await page.reload();
+  await page.waitForFunction(() => window.APP && window.Editor);
+  await expect(page.locator("#editor-toggle-menus")).toHaveAttribute("aria-pressed", "true");
+});
