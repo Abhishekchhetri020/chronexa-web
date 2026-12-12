@@ -85,6 +85,7 @@ export function studentIndexesForLesson(school, lesson) {
   if (!lesson || lesson.subjectId == null) return [];
   const students = school.students || [];
   const studentIdx = new Map(students.map((s, i) => [s.id, i]));
+  if (lesson.seminarGroup) return [...new Set(lesson.seminarStudentIds || [])].map(id => studentIdx.get(id)).filter(i => i != null);
   // Explicit attendee list wins (mirrors pivot print semantics); solvers
   // previously ignored it, causing false bans and missed double-bookings.
   if (Array.isArray(lesson.studentIds) && lesson.studentIds.length) {

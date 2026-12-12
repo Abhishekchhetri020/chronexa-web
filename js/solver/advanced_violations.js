@@ -1,3 +1,4 @@
+import { seminarViolations } from "./seminars.js";
 /* Advanced (a_*) relation verification — pure module over placed cards.
  *
  * Mirrors the JS CSP scorer's semantics (advancedRelationPenalty in
@@ -270,7 +271,7 @@ function parseCalendarMask(def, count, fallbackBits) {
 }
 
 export function advancedViolations(school) {
-  const violations = [];
+  const violations = seminarViolations(school);
   if (!school || !Array.isArray(school.relations) || !school.relations.length) return violations;
   const lessonsById = new Map((school.lessons || []).map(l => [l.id, l]));
   const className = (id) => (school.classes || []).find(c => c.id === id)?.name || id;
