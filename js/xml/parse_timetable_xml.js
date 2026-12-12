@@ -453,6 +453,26 @@ _global.parseTimetableXml = (function () {
     }
     const hasSettings = Object.keys(settings).length > 0;
 
+    // Chronexa namespaced building settings (written by
+    // write_timetable_xml.js updateSettings): only keys actually present
+    // in the file appear, so absence keeps solver defaults.
+    const settings = {};
+    {
+      // localName scan (not a selector): escaped-colon selectors miss
+      // namespaced elements under jsdom, which the test env uses.
+      const cx = Array.from(xml.documentElement.children).find(el => el.localName === "settings");
+      if (cx) {
+        const asBool = (v) => v === "1" || v === "true" ? true : v === "0" || v === "false" ? false : undefined;
+        const ba = asBool(cx.getAttribute("buildingsaffectsolver"));
+        if (ba !== undefined) settings.buildingsAffectSolver = ba;
+        const co = asBool(cx.getAttribute("classinonebuildingperday"));
+        if (co !== undefined) settings.classInOneBuildingPerDay = co;
+        const tt = parseInt(cx.getAttribute("transfertimeperiods"), 10);
+        if (Number.isFinite(tt)) settings.transferTimePeriods = tt;
+      }
+    }
+    const hasSettings = Object.keys(settings).length > 0;
+
     // --- Viewer indexes (denormalised for grid rendering) --------------------
     const cardsByClass   = Object.create(null);
     const cardsByTeacher = Object.create(null);
