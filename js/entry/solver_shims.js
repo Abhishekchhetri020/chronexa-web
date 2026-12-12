@@ -23,7 +23,8 @@
     window.RelationEnforcer = {
       check: mod.check,
       explain: mod.explain,
-      TYPS: mod.TYPS
+      TYPS: mod.TYPS,
+      advancedViolations: mod.advancedViolations
     };
   } catch (e) {
     console.warn("[relation-enforcer] relation_enforcer.js module import failed", e);

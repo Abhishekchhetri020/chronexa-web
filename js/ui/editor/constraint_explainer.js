@@ -55,6 +55,16 @@ window.ConstraintExplainer = (function () {
 
     const hard = [...live.hard];
     const soft = [...live.soft];
+    // Advanced (a_*) relations involving this lesson: whole-schedule
+    // shape rules the per-cell recheck cannot see (see
+    // advanced_violations.js). Attached as hard reasons.
+    if (window.RelationEnforcer && typeof window.RelationEnforcer.advancedViolations === "function") {
+      try {
+        for (const v of window.RelationEnforcer.advancedViolations(S)) {
+          if ((v.lessonIds || []).includes(lessonId) && hard.indexOf(v.message) === -1) hard.push(v.message);
+        }
+      } catch (e) { /* additive only */ }
+    }
     if (solverNote && hard.indexOf(solverNote) === -1 && soft.indexOf(solverNote) === -1) {
       // Solver-level notes attach as soft annotations (the generator told us
       // this lesson was hard to place; not necessarily a conflict in the
