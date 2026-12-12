@@ -763,8 +763,8 @@ import { showParallelImportSummary } from "./io/import_timetable_xml.js";
     // ─── Card color axis rotator ──────────────────
     const colorBtn = document.getElementById("editor-color-by");
     if (colorBtn) {
-      const AXIS = ["subject", "teacher", "class", "room"];
-      const LABEL = { subject: "Colour: Subject", teacher: "Colour: Teacher", class: "Colour: Class", room: "Colour: Room" };
+      const AXIS = ["subject", "teacher", "class", "room", "building"];
+      const LABEL = { subject: "Colour: Subject", teacher: "Colour: Teacher", class: "Colour: Class", room: "Colour: Room", building: "Colour: Building" };
       let savedAxis = "subject";
       try { savedAxis = localStorage.getItem("chronexa.editor.colorBy") || "subject"; } catch {}
       if (!AXIS.includes(savedAxis)) savedAxis = "subject";

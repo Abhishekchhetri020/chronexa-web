@@ -119,7 +119,7 @@ import "../entities/weeks.js";
            `${new Date().getFullYear() - 1}/${new Date().getFullYear() % 100}`],
           v => draft.year = v)),
 
-        field("Section: "),
+        field("Section: Bell shape"),
 
         // ── Bell shape ──
         field("Periods per day:", (() => {
@@ -132,7 +132,7 @@ import "../entities/weeks.js";
         })()),
         field("Work with zero periods", bool(draft.zeroPeriods, v => draft.zeroPeriods = v)),
 
-        field("Section: "),
+        field("Section: Days"),
 
         field("Number of days:", (() => {
           const wrap = D.el("span", { style: "display:flex;align-items:center;gap:8px" });
@@ -144,11 +144,11 @@ import "../entities/weeks.js";
         })()),
         field("Weekend:", select(draft.weekend, WEEKENDS, v => draft.weekend = v)),
 
-        field("Section: "),
+        field("Section: Display"),
 
         field("Show day number instead of day name", bool(draft.showDayNumbers, v => draft.showDayNumbers = v)),
 
-        field("Section: "),
+        field("Section: Terms and weeks"),
 
         // ── Multi-term/week ──
         field("I want to create multi term or multi-week timetable", (() => {
