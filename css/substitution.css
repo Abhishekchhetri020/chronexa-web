@@ -461,8 +461,11 @@
 .chrx-sub-memo h1, .chrx-sub-memo h2, .chrx-sub-memo b,
 .chrx-sub-memo th, .chrx-sub-memo td, .chrx-sub-memo .chrx-sub-hint { color: #000; }
 @media screen and (max-width: 560px) {
-  .chrx-sub-memo { width: auto; min-height: 0; padding: 14px 12px; }
-  .chrx-sub-memo__table { display: block; overflow-x: auto; }
+  .chrx-sub-lifecycle { grid-template-columns: minmax(0, 1fr); }
+  .chrx-sub-memo { width: auto; min-height: 0; padding: 14px 8px; margin-inline: 0; }
+  .chrx-sub-memo__table-wrap { overflow-x: auto; }
+  .chrx-sub-memo__table :is(th, td),
+  .chrx-sub-publication-table :is(th, td) { padding-inline: 4px; }
 }
 .chrx-sub-acting-name { color: #0369a1; }
 :root[data-theme="dark"] .chrx-sub-acting-name { color: var(--chrx-accent, #60a5fa); }
