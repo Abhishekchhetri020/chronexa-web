@@ -610,12 +610,29 @@ th.chrx-ent-selection { z-index: 2; }
   }
   .chrx-ent-btn { height: 34px; padding: 0 10px; }
   .chrx-ent-sheet { width: calc(100vw - 16px); max-width: calc(100vw - 16px); }
-  [data-entity="relations"] .chrx-ent-table :is(th, td):nth-child(2) { display: none; }
-  [data-entity="relations"] .chrx-ent-td:nth-child(4) {
-    min-width: 145px;
-    max-width: 220px;
+  /* Relations list as stacked cards at phone width. Column order is
+     checkbox(1) Typ(2) Disabled(3) Description(4) Subjects(5)
+     Classes(6) Importance(7) Note(8): the previous nth-child(2) hide
+     actually removed Typ, and Classes fell off the right edge. Now Typ,
+     Description, Subjects and Classes stack full-width and wrap;
+     Disabled/Importance/Note stay on the desktop layout. */
+  [data-entity="relations"] .chrx-ent-table { display: block; width: 100%; }
+  [data-entity="relations"] .chrx-ent-table thead { display: none; }
+  [data-entity="relations"] .chrx-ent-table :is(tbody, tr) { display: block; width: 100%; }
+  [data-entity="relations"] .chrx-ent-tr { border-bottom: 1px solid var(--chrx-line); padding: 6px 0; }
+  [data-entity="relations"] .chrx-ent-td {
+    display: block;
+    max-width: none;
+    overflow: visible;
     white-space: normal;
+    word-break: break-word;
+    padding: 2px 12px;
+    border-bottom: none;
   }
+  [data-entity="relations"] .chrx-ent-table :is(th, td):nth-child(3),
+  [data-entity="relations"] .chrx-ent-table :is(th, td):nth-child(7),
+  [data-entity="relations"] .chrx-ent-table :is(th, td):nth-child(8) { display: none; }
+  [data-entity="relations"] .chrx-ent-td:nth-child(2) { font-weight: var(--chrx-fw-semibold); }
   [data-entity="relations"] .chrx-ent-selection { min-width: 48px; }
   [data-entity="relations"] .chrx-ent-btn { min-height: 40px; }
   [data-entity="relations"] .chrx-ent-foot {
