@@ -136,7 +136,7 @@ test.describe("Block P — Generate flow & grid clarity", () => {
   test("P7-6: mid-run progress modal on real LATEST.xml (Best) shows honest ring=bar and left=total-placed", async ({ page }) => {
     const latestXml = path.join(process.env.HOME || "", ".mempalace/gdgpsd_data/timetable/LATEST.xml");
     test.skip(!existsSync(latestXml), "real LATEST.xml not present on this machine");
-    test.setTimeout(240_000);
+    test.setTimeout(360_000);
     mkdirSync(SHOTS_DIR, { recursive: true });
     await page.setViewportSize({ width: 1440, height: 900 });
 
@@ -171,14 +171,22 @@ test.describe("Block P — Generate flow & grid clarity", () => {
     // finished (fast machine / cached solve), in which case a finished run
     // is also a pass for this step. The ring/bar assertion above is
     // unaffected: it was captured before this point either way.
+    //
+    // Robustness under full-suite load (gate failure on p310+#37): a single
+    // click attempt with a swallowed error could miss (button not yet
+    // actionable while the worker saturates the machine), leaving the modal
+    // up for the whole remaining solve. The app closes the modal
+    // synchronously on a landed Cancel click, so retry the click until the
+    // modal is actually gone (or the run finishes on its own).
     const cancelBtn = page.locator(".csu-progress button", { hasText: "Cancel" });
-    if (await cancelBtn.isVisible().catch(() => false)) {
-      await cancelBtn.click().catch(() => {});
+    const cancelDeadline = Date.now() + 150_000;
+    while (Date.now() < cancelDeadline) {
+      if (!(await prog.isVisible().catch(() => false))) break;
+      if (await cancelBtn.isVisible().catch(() => false)) {
+        await cancelBtn.click({ timeout: 5_000 }).catch(() => {});
+      }
+      await page.waitForTimeout(1_000);
     }
-    // Cancel is best-effort against a running worker; under load the modal
-    // may take a while to honour it (or the run simply finishes). Either
-    // way it must be gone within a generous window — a still-visiblemodal
-    // after that is a real hang, not a flake.
-    await expect(prog).toBeHidden({ timeout: 60_000 });
+    await expect(prog).toBeHidden({ timeout: 15_000 });
   });
 });

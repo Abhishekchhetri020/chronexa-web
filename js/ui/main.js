@@ -369,16 +369,16 @@ import { showParallelImportSummary } from "./io/import_timetable_xml.js";
     slot.style.display = editorActive ? "flex" : "none";
   }
 
-  // Density/Legend stay REACHABLE in focus view (gap #11): the density
-  // button is disabled there with an explanatory title (syncZoomEnabled),
-  // and the legend still decodes codes for the dense grid. Hiding them made
-  // the controls undiscoverable on phone/tablet where focus is the default.
+  // Legend stays reachable in focus view (gap #11): it still decodes codes
+  // and works there. Density is inert in focus view (zoom applies to the
+  // all-classes grid), so it stays HIDDEN there rather than painted-but-
+  // disabled — a dead control (L3-B16). It returns in overview, enabled.
   function syncEditorChrome() {
     const inFocus = ((window.APP.editor && window.APP.editor.viewMode) || "focus") === "focus";
-    for (const id of ["editor-legend", "editor-density"]) {
-      const btn = document.getElementById(id);
-      if (btn) btn.hidden = false;
-    }
+    const legendBtn = document.getElementById("editor-legend");
+    if (legendBtn) legendBtn.hidden = false;
+    const densityBtn = document.getElementById("editor-density");
+    if (densityBtn) densityBtn.hidden = inFocus;
     // A legend left open across the switch would float over a board that
     // never shows codes.
     if (inFocus && window.SubjectLegend && typeof window.SubjectLegend.close === "function") {

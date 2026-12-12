@@ -53,18 +53,20 @@ for (const width of [1440, 900, 390]) {
 }
 
 for (const width of [1440, 390]) {
-  test(`density + legend reachable in focus view at ${width}px`, async ({ page }) => {
+  test(`legend reachable in focus view, density hidden there at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await loadDemoSchool(page);
-    // Phone collapses tools behind the overflow (⋯) button — expand if needed.
-    const density = page.locator("#editor-density");
-    if (!(await density.isVisible().catch(() => false))) {
+    // Density is inert in focus view (zoom drives the all-classes grid):
+    // it must be hidden there, not painted disabled (L3-B16 dead control).
+    // Legend stays reachable and working in focus.
+    const legend = page.locator("#editor-legend");
+    if (!(await legend.isVisible().catch(() => false))) {
       const more = page.locator("#editor-tools-more");
       if (await more.isVisible().catch(() => false)) await more.click();
     }
-    await expect(density).toBeVisible({ timeout: 10_000 });
-    await expect(page.locator("#editor-legend")).toBeVisible({ timeout: 10_000 });
-    await page.locator("#editor-legend").click();
+    await expect(page.locator("#editor-density")).toBeHidden({ timeout: 10_000 });
+    await expect(legend).toBeVisible({ timeout: 10_000 });
+    await legend.click();
     await expect(page.locator("#chrx-legend-panel")).toBeVisible({ timeout: 10_000 });
   });
 }
