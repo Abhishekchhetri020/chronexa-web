@@ -5,6 +5,7 @@ import { loadDemoSchool } from "./helpers.js";
 const start = "2026-09-07";
 const nextWeek = "2026-09-14";
 const end = "2026-09-20";
+const wideReason = "Hall booked for InterSchoolAssemblyRehearsal2026";
 
 async function openPlanner(page, date = start) {
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:substitutions")));
@@ -29,6 +30,32 @@ async function addAbsent(page) {
   await page.locator(".chrx-sub-opt").filter({ hasText: teacher }).first().click();
 }
 
+async function expectPhoneTable(page, name, lastColumn) {
+  const dialogBody = page.locator(".chrx-sub-body");
+  const region = page.getByRole("region", { name, exact: true });
+  const header = region.getByRole("columnheader", { name: lastColumn, exact: true });
+  expect(await dialogBody.evaluate((body) => body.scrollWidth - body.clientWidth)).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await expect(header).toBeAttached();
+  expect(await region.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeGreaterThan(0);
+
+  await region.focus();
+  await expect(region).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => region.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
+  const lastColumnFits = await region.evaluate((node) => {
+    node.scrollLeft = node.scrollWidth;
+    const left = node.getBoundingClientRect().left + node.clientLeft;
+    const right = left + node.clientWidth;
+    return [...node.querySelectorAll("tr > :last-child")].every((cell) => {
+      const bounds = cell.getBoundingClientRect();
+      return bounds.left >= left - 1 && bounds.right <= right + 1;
+    });
+  });
+  expect(lastColumnFits).toBe(true);
+  expect(await dialogBody.evaluate((body) => body.scrollLeft)).toBe(0);
+}
+
 test("cancel a scheduled lesson on a phone and show the reason in each output", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await loadDemoSchool(page);
@@ -36,16 +63,35 @@ test("cancel a scheduled lesson on a phone and show the reason in each output", 
   await page.getByRole("button", { name: /Class-wise/ }).click();
   await page.getByRole("button", { name: "Change a scheduled lesson" }).click();
   await page.getByRole("button", { name: "Cancel lesson", exact: true }).click();
-  const reason = "Hall booked for assembly";
-  await page.getByRole("textbox", { name: /Cancellation reason/ }).fill(reason);
+  await page.getByRole("textbox", { name: /Cancellation reason/ }).fill(wideReason);
   await page.getByRole("button", { name: "Cancel lesson", exact: true }).click();
-  await expect(page.locator(".chrx-sub-cancelled")).toContainText(reason);
+  await expect(page.locator(".chrx-sub-cancelled")).toContainText(wideReason);
   await page.getByRole("button", { name: /Teacher-wise/ }).click();
-  await expect(page.getByText(reason, { exact: false })).toBeVisible();
+  await expect(page.getByText(wideReason, { exact: false })).toBeVisible();
   await page.getByRole("button", { name: /4. Print memo/ }).click();
-  await expect(page.locator(".chrx-sub-memo")).toContainText(reason);
-  const bounds = await page.locator(".chrx-sub-panel").boundingBox();
-  expect(bounds.width + bounds.x).toBeLessThanOrEqual(390);
+  await expect(page.locator(".chrx-sub-memo")).toContainText(wideReason);
+  await expectPhoneTable(page, "Class-wise substitutions", "Sign");
+  await page.emulateMedia({ media: "print" });
+  const printRegion = page.getByRole("region", { name: "Class-wise substitutions" });
+  await expect(printRegion.getByRole("table")).toHaveCSS("display", "table");
+  await expect(printRegion).toHaveCSS("overflow-x", "visible");
+  await expect(page.locator(".chrx-sub-print-toolbar")).toBeHidden();
+});
+
+test("the draft and published Change columns are reachable at 390px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await loadDemoSchool(page);
+  await openPlanner(page);
+  await addAbsent(page);
+  await page.getByRole("button", { name: "Generate substitutions" }).click();
+  await page.getByRole("button", { name: "cancel", exact: true }).first().click();
+  await page.getByRole("textbox", { name: /Cancellation reason/ }).fill(wideReason);
+  await page.getByRole("button", { name: "Cancel lesson", exact: true }).click();
+  await page.getByRole("button", { name: /5. Publish/ }).click();
+  await expectPhoneTable(page, "Substitution changes", "Change");
+  await page.getByRole("button", { name: "Publish day", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("Published in this browser.");
+  await expectPhoneTable(page, "Published substitution changes", "Change");
 });
 
 test("a same-day shift rejects a clash and keeps its new period when reopened", async ({ page }) => {

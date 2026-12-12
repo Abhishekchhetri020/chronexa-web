@@ -85,7 +85,7 @@ import "./teacherwise_output.js";
     }
 
     // Class-wise table
-    memo.appendChild(el("h2", { class: "chrx-sub-memo__h2" }, "Class-wise substitutions"));
+    memo.appendChild(el("h2", { class: "chrx-sub-memo__h2", id: "chrx-sub-memo-classwise" }, "Class-wise substitutions"));
     const cwTable = el("table", { class: "chrx-sub-memo__table" });
     cwTable.appendChild(el("thead", null, el("tr", null,
       el("th", null, "Class"),
@@ -107,12 +107,13 @@ import "./teacherwise_output.js";
       ));
     });
     cwTable.appendChild(cwBody);
-    memo.appendChild(cwTable);
+    memo.appendChild(el("div", { class: "chrx-sub-memo__table-wrap", role: "region",
+      "aria-labelledby": "chrx-sub-memo-classwise", tabindex: "0" }, cwTable));
 
     // Teacher-wise summary
     const pivot = window.SubstitutionTeacherwise.pivotByTeacher(state.assignments);
     if (pivot.length) {
-      memo.appendChild(el("h2", { class: "chrx-sub-memo__h2" },
+      memo.appendChild(el("h2", { class: "chrx-sub-memo__h2", id: "chrx-sub-memo-teacherwise" },
         "Substitute teacher summary"));
       const tw = el("table", { class: "chrx-sub-memo__table" });
       tw.appendChild(el("thead", null, el("tr", null,
@@ -130,7 +131,8 @@ import "./teacherwise_output.js";
         ));
       });
       tw.appendChild(twBody);
-      memo.appendChild(tw);
+      memo.appendChild(el("div", { class: "chrx-sub-memo__table-wrap", role: "region",
+        "aria-labelledby": "chrx-sub-memo-teacherwise", tabindex: "0" }, tw));
     }
 
     // Notes (editable)
