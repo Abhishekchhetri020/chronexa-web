@@ -76,6 +76,9 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
     { code:"n_17", label:"The selected subjects can be in the afternoon (outside teaching block)",
       category:"Position",
       help:"This subject is allowed in afternoon periods outside the teaching block." },
+    { code:"n_19", label:"Reserve space for selected subjects",
+      category:"Position",
+      help:"Keeps enough free periods in the selected classes for the selected subjects instead of letting other lessons fill every slot." },
 
     // ── aSc advanced conditions (a_*) — scored, not hard ──────────────────
     // aSc calls these "advanced"; they describe the SHAPE of a day or week
@@ -216,6 +219,12 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
       param1:{ label:"Max in a row", min:1, max:12, def:3 },
       param2:{ label:"Only on days with at least", min:0, max:12, def:0 },
       help:"Caps a run of periods for the whole selected set; optionally only on days that already carry at least this many." },
+    { code:"a_71", label:"Max periods per week in emergency classrooms", category:"Advanced — rooms",
+      param1:{ label:"Max periods", min:0, max:40, def:0 },
+      help:"Caps weekly periods placed in Emergency-tier classrooms (per class). At 0 with Strict importance, emergency rooms are banned outright." },
+    { code:"a_72", label:"Min periods per week in optimal classrooms", category:"Advanced — rooms",
+      param1:{ label:"Min periods", min:0, max:40, def:1 },
+      help:"Guarantees at least this many weekly periods use Optimal-tier classrooms (per class)." },
 
     { code:"a_29", label:"Min periods per day (every day counts)", category:"Advanced — frequency",
       param1:{ label:"Min periods", min:1, max:12, def:2 },
@@ -560,6 +569,10 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
       out.positions = { from: draft.positions.from, to: draft.positions.to };
     }
     if (draft.positions2 != null) out.positions2 = draft.positions2;
+    if (draft.typ === "n_19") {
+      if (draft.totalPeriods !== undefined) out.totalPeriods = draft.totalPeriods;
+      if (draft.combinations !== undefined) out.combinations = draft.combinations;
+    }
     if (draft.param1     != null) out.param1     = draft.param1;
     if (draft.param2     != null) out.param2     = draft.param2;
     if (draft.filter)             out.filter     = draft.filter;
@@ -705,6 +718,30 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
         // Switching from an advanced type back to a normal one must not leave a
         // stale limit behind — the solver would silently keep honouring it.
         draft.param1 = undefined;
+      }
+
+      // Reserve space (n_19): total periods + combinations selectors.
+      if (draft.typ === "n_19") {
+        const autoOrNum = (cur, apply) => {
+          const sel = D.el("select", { onchange:(e)=>apply(e.target.value === "auto" ? "auto" : parseInt(e.target.value, 10)) },
+            D.el("option", { value:"auto" }, "Automatically"));
+          for (let n = 1; n <= 60; n++) {
+            const o = D.el("option", { value:String(n) }, String(n));
+            if (String(cur) === String(n)) o.selected = true;
+            sel.appendChild(o);
+          }
+          if (cur === "auto" || cur == null) sel.value = "auto";
+          return sel;
+        };
+        if (draft.totalPeriods === undefined) draft.totalPeriods = "auto";
+        if (draft.combinations === undefined) draft.combinations = "auto";
+        wrap.appendChild(D.buildField("Total periods",
+          autoOrNum(draft.totalPeriods, v => { draft.totalPeriods = v; })));
+        wrap.appendChild(D.buildField("Combinations",
+          autoOrNum(draft.combinations, v => { draft.combinations = v; })));
+      } else {
+        draft.totalPeriods = undefined;
+        draft.combinations = undefined;
       }
 
       // Positions (n_16 / n_17).

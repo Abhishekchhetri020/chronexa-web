@@ -46,6 +46,7 @@ const TYPS = Object.freeze({
     n_16: { label: "Subject must be first or last",                  binary: false, hard: true,  scope: "position" },
     n_17: { label: "The selected subjects can be in the afternoon",  binary: false, hard: false, scope: "afternoon" },
     n_18: { label: "Parallel subgroups",                            binary: false, hard: true,  scope: "parallel" },
+    n_19: { label: "Reserve space for selected subjects",          binary: false, hard: true,  scope: "reserve" },
   });
 
 // Both modern A/B subject lists and older [A, B] relations are supported.
@@ -228,7 +229,9 @@ export function relationLessonMatcher(relation) {
       const bin = meta.binary;
       const primaryMatch = lessonMatches(lesson, rel);
       const secondaryMatch = bin && lessonMatchesSecond(lesson, rel);
-      if (!primaryMatch && !secondaryMatch) continue;
+      // Reserve-space (n_19) is evaluated for NON-matching lessons: the
+      // violation is a reserved-subject lesson being crowded out.
+      if (!primaryMatch && !secondaryMatch && meta.scope !== "reserve") continue;
 
       const sink = meta.hard ? result.hard : result.soft;
 
@@ -454,6 +457,62 @@ export function relationLessonMatcher(relation) {
             : (periods.length ? periods[Math.floor(periods.length / 2)].index : 5);
           if (period < cutoff)
             sink.push(`${meta.label} — must be in the afternoon (later periods)`);
+          break;
+        }
+        case "reserve": {
+          // n_19 Reserve space: placing a NON-reserved lesson must leave
+          // at least the still-unplaced reserved demand free in the class.
+          const reservedSubjects = new Set(rel.subjectids || []);
+          if (!reservedSubjects.size || reservedSubjects.has(lesson.subjectId)) break;
+          const spanR = lesson.lessonLength || (lesson.isLabDouble ? 2 : 1);
+          const classSetR = new Set(rel.classids || []);
+          const slotsOf = (l) => {
+            const rows = (school.cards || []).filter(c => c.lessonId === l.id);
+            const byDay = new Map();
+            for (const c of rows) {
+              if (!byDay.has(c.day)) byDay.set(c.day, []);
+              byDay.get(c.day).push(c.period);
+            }
+            const out = [];
+            for (const [d, ps] of byDay) {
+              const lspan = Math.max(1, l.lessonLength || (l.isLabDouble ? 2 : 1));
+              if (lspan > 1 && ps.length === 1) for (let k = 0; k < lspan; k++) out.push(`${d}|${ps[0] + k}`);
+              else for (const p of ps) out.push(`${d}|${p}`);
+            }
+            return out;
+          };
+          for (const cid of (lesson.classIds || [])) {
+            if (classSetR.size && !classSetR.has(cid)) continue;
+            const tpNum = parseInt(rel.totalPeriods, 10);
+            let demand = Number.isFinite(tpNum) && tpNum > 0 ? tpNum : 0;
+            if (!demand) {
+              for (const l of (school.lessons || [])) {
+                if (reservedSubjects.has(l.subjectId) && (l.classIds || []).includes(cid)) {
+                  demand += Number(l.periodsPerWeek) || 0;
+                }
+              }
+            }
+            if (!demand) continue;
+            let reservedPlaced = 0;
+            const occupied = new Set();
+            for (const l of (school.lessons || [])) {
+              if (!(l.classIds || []).includes(cid)) continue;
+              const slots = slotsOf(l);
+              for (const s of slots) occupied.add(s);
+              if (reservedSubjects.has(l.subjectId)) reservedPlaced += slots.length;
+            }
+            const bellsR = lessonBells(school, lesson).find(b => b.classId === cid)?.periods
+              || (school.bell && school.bell.periods) || [];
+            const teachingCount = bellsR.filter(p => p.isTeaching !== false).length || bellsR.length;
+            const daysR = school.daysPerWeek || 6;
+            const usable = teachingCount * daysR;
+            const rem = Math.max(0, demand - reservedPlaced);
+            if (rem <= 0) continue;
+            const freeAfter = usable - occupied.size - spanR;
+            if (freeAfter < rem) {
+              sink.push(`${meta.label} — placing here leaves ${freeAfter} free slots for ${(school.classes || []).find(c => c.id === cid)?.name || cid} but ${rem} reserved period(s) are still needed`);
+            }
+          }
           break;
         }
         case "distribution": {

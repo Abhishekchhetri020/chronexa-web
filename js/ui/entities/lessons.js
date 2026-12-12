@@ -200,6 +200,7 @@ import "./dialog_shell.js";
           isLabDouble:false, preferredRoomId:"",
           classroomIdsByCard:null,         // null = use single preferredRoomId
           classroomIdsExpansion:null,      // null|"home"|"shared"|"teacher"|"subject"
+          roomTiers:{},                    // { roomId: "optimal"|"normal"|"bad"|"emergency" }
           wildcardTeacher:false,           // CLASSIC '??' — solver picks any teacher
           wildcardRoom:false,              // CLASSIC '??' — solver picks any room
           conditional:false,               // aSc question-marked card — optional
@@ -220,6 +221,7 @@ import "./dialog_shell.js";
             ? r._ref.classroomIdsByCard.map(a => (a || []).slice())
             : null,
           classroomIdsExpansion: r._ref.classroomIdsExpansion || null,
+          roomTiers: r._ref.roomTiers ? { ...r._ref.roomTiers } : {},
           wildcardTeacher: !!r._ref.wildcardTeacher,
           wildcardRoom: !!r._ref.wildcardRoom,
           conditional: !!r._ref.conditional,
@@ -817,6 +819,28 @@ import "./dialog_shell.js";
         });
         roomBlock.appendChild(sel);
       }
+      // Room preference tiers for the rooms this lesson can currently use.
+      const tierRooms = new Set(Object.keys(draft.roomTiers || {}));
+      if (draft.preferredRoomId) tierRooms.add(draft.preferredRoomId);
+      if (draft.classroomIdsExpansion) expandRooms(draft.classroomIdsExpansion, draft).forEach(id => tierRooms.add(id));
+      if (Array.isArray(draft.classroomIdsByCard)) draft.classroomIdsByCard.flat().forEach(id => { if (id) tierRooms.add(id); });
+      if (tierRooms.size) {
+        roomBlock.appendChild(D.el("p", { style:"margin:8px 0 2px;font-size:12px;opacity:.7" },
+          "Room preference tiers (Emergency is a last resort and is flagged in Verification):"));
+        const allRooms = (window.APP.school?.classrooms || []);
+        for (const rid of tierRooms) {
+          const rm = allRooms.find(x => x.id === rid);
+          const cur = (draft.roomTiers || {})[rid] || "normal";
+          const sel = D.el("select", { onchange:(e)=>{ draft.roomTiers = draft.roomTiers || {}; draft.roomTiers[rid] = e.target.value; } },
+            ...["optimal", "normal", "bad", "emergency"].map(t => {
+              const o = D.el("option", { value:t }, t[0].toUpperCase() + t.slice(1));
+              if (t === cur) o.selected = true;
+              return o;
+            }));
+          roomBlock.appendChild(D.el("div", { style:"display:flex;gap:8px;align-items:center" },
+            D.el("span", { style:"min-width:140px;font-size:12px" }, (rm && rm.name) || rid), sel));
+        }
+      }
     }
     refreshRoomBlock();
     applyTeacherDisabled();
@@ -904,6 +928,7 @@ import "./dialog_shell.js";
           classroomIdsByCard: undefined,
           classroomIdsExpansion: undefined,
           classroomIdsExpanded: undefined,
+          roomTiers: (draft.roomTiers && Object.keys(draft.roomTiers).length) ? { ...draft.roomTiers } : undefined,
         };
         if (Array.isArray(draft.classroomIdsByCard) && draft.periodsPerWeek > 1) {
           roomFields.classroomIdsByCard = draft.classroomIdsByCard.map(a => a.slice());
@@ -935,6 +960,7 @@ import "./dialog_shell.js";
             l.classroomIdsByCard = roomFields.classroomIdsByCard;
             l.classroomIdsExpansion = roomFields.classroomIdsExpansion;
             l.classroomIdsExpanded = roomFields.classroomIdsExpanded;
+            l.roomTiers = roomFields.roomTiers;
             l.wildcardTeacher = draft.wildcardTeacher ? true : undefined;
             l.wildcardRoom = draft.wildcardRoom ? true : undefined;
             l.conditional = draft.conditional ? true : undefined;
@@ -959,6 +985,7 @@ import "./dialog_shell.js";
             classroomIdsByCard: roomFields.classroomIdsByCard,
             classroomIdsExpansion: roomFields.classroomIdsExpansion,
             classroomIdsExpanded: roomFields.classroomIdsExpanded,
+            roomTiers: roomFields.roomTiers,
             wildcardTeacher: draft.wildcardTeacher ? true : undefined,
             wildcardRoom: draft.wildcardRoom ? true : undefined,
             conditional: draft.conditional ? true : undefined,

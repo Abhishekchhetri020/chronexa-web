@@ -205,6 +205,7 @@ _global.parseTimetableXml = (function () {
         id: attr(s, "id"),
         name: pickName(s),
         abbr: (s.getAttribute("short") || "").trim() || undefined,
+        roomTiers: (() => { try { const v = JSON.parse(attr(s, "roomtiers") || "null"); return v && typeof v === "object" ? v : undefined; } catch { return undefined; } })(),
       };
       if (!obj.id) return;
       readAvailability(s, obj);
@@ -366,6 +367,7 @@ _global.parseTimetableXml = (function () {
         seminarGroup: attr(l, "seminargroup") || undefined,
         _capacityRaw: attr(l, "capacity") || undefined,
         studentCount: (() => { const n = parseInt(attr(l, "studentcount") || attr(l, "maxstudents"), 10); return Number.isFinite(n) ? n : undefined; })(),
+        roomTiers: (() => { try { const v = JSON.parse(attr(l, "roomtiers") || "null"); return v && typeof v === "object" ? v : undefined; } catch { return undefined; } })(),
       };
       if (!obj.id) return;
       lessons.push(obj);
@@ -416,6 +418,14 @@ _global.parseTimetableXml = (function () {
       if (r.getAttribute("importance")) rel.importance = r.getAttribute("importance");
       if (r.getAttribute("positions")) rel.positions = r.getAttribute("positions");
       if (r.hasAttribute("lessonids")) rel.lessonids = attr(r, "lessonids").split(",").filter(Boolean);
+      const p1raw = r.getAttribute("param1");
+      if (p1raw != null && p1raw !== "") { const pn = parseInt(p1raw, 10); if (Number.isFinite(pn)) rel.param1 = pn; }
+      for (const key of ["totalPeriods", "combinations"]) {
+        const v = r.getAttribute(key) || r.getAttribute(key.toLowerCase());
+        if (v == null || v === "") continue;
+        const n = parseInt(v, 10);
+        rel[key] = (v === "auto" || !Number.isFinite(n)) ? (v === "auto" ? "auto" : v) : n;
+      }
       relations.push(rel);
     });
     const savedParallel = Array.from(root?.children || []).some(node =>
@@ -501,6 +511,7 @@ _global.parseTimetableXml = (function () {
       seminarGroup: l.seminarGroup,
       _capacityRaw: l._capacityRaw,
       studentCount: l.studentCount,
+      roomTiers: l.roomTiers,
     }));
     const cleanClasses = classes.map(c => ({
       id: c.id, name: c.name, short: c.short, sections: c.sections,
