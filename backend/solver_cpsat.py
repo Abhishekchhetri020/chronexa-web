@@ -1025,11 +1025,14 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
             return None
         if len(vs) == 1:
             return vs[0]
-        if tag in _bool_or_cache:
-            return _bool_or_cache[tag]
+        # Cache key includes the actual var set: tags alone collide across
+        # days (e.g. distinct-room bools reuse one tag per room every day).
+        key = (tag, tuple(id(v) for v in vs))
+        if key in _bool_or_cache:
+            return _bool_or_cache[key]
         b = m.NewBoolVar(tag)
         m.AddMaxEquality(b, vs)
-        _bool_or_cache[tag] = b
+        _bool_or_cache[key] = b
         return b
 
     _day_bool_cache = {}
@@ -2623,9 +2626,9 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                 terms = per_bucket.get(bk) or []
                 expr = sum(c * v for v, c in terms)
                 if typ == "a_71":
-                    if strict and p1 == 0:
+                    if strict:
                         if terms:
-                            m.Add(expr <= 0)
+                            m.Add(expr <= p1)
                     elif terms:
                         _seq[0] += 1
                         over = m.NewIntVar(0, 10000, f"adv_{tag}_over_{bk}")
