@@ -72,6 +72,7 @@
       <div class="chrx-dlg__actions" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;">
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
           <button type="button" class="chrx-tb-btn" id="chrx-help-guide-shortcuts">Keyboard shortcuts</button>
+          <button type="button" class="chrx-tb-btn" id="chrx-help-guide-topics">Browse all help topics</button>
           <button type="button" class="chrx-tb-btn" id="chrx-help-guide-demo">Try sample school</button>
         </div>
         <button type="button" class="chrx-tb-btn chrx-tb-btn--primary" id="chrx-help-guide-close" style="background:#0d4f54;border-color:#0d4f54;color:#fff;">Got it</button>
@@ -110,6 +111,10 @@
     dlg.querySelector("#chrx-help-guide-shortcuts").onclick = () => {
       close();
       window.dispatchEvent(new CustomEvent("app:open-shortcuts"));
+    };
+    dlg.querySelector("#chrx-help-guide-topics").onclick = () => {
+      close();
+      window.dispatchEvent(new CustomEvent("app:help-center"));
     };
     dlg.querySelector("#chrx-help-guide-demo").onclick = () => {
       close();
