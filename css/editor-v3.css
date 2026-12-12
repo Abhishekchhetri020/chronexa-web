@@ -1864,3 +1864,13 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
 @media (min-width: 768px) {
   .chrx-shell #editor-quick-tools > #editor-tools-more { display: none !important; }
 }
+
+/* aSc-style full-height overview: fitRowsToHeight() sets --chrx-fit-row-h when
+   the rows can grow to fill the window. Card text keeps its size; autoFitSubjectCodes still fits it. */
+.chrx-shell .chrx-grid[data-fit-rows] .chrx-row:not(.chrx-row-head) {
+  height: var(--chrx-fit-row-h); min-height: var(--chrx-fit-row-h);
+}
+.chrx-shell .chrx-entbar__sep { flex: none; width: 1px; height: 18px; margin: 0 6px; background: var(--chrx-line); }
+/* Below 1600px the three action buttons show icons only (names stay in the
+   title and aria label) so the specification buttons keep their labels. */
+@media (max-width: 1599px) { .chrx-shell .chrx-entbar__btn[data-entbar-action] span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }

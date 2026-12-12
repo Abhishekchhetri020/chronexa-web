@@ -137,7 +137,24 @@ window.Editor = (function () {
     wire(rootEl);
     syncCardInHandClass();
     autoFitRowLabels(rootEl);
+    fitRowsToHeight(rootEl);
     autoFitSubjectCodes(rootEl);
+    // Layout can settle after this render (landing overlay closing, toolbar
+    // wrapping, window resize): refit whenever the editor box changes size.
+    if (!rootEl._chrxFitObserver && typeof ResizeObserver === "function") {
+      let raf = 0;
+      rootEl._chrxFitObserver = new ResizeObserver(() => {
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(() => {
+          const before = rootEl.querySelector(".chrx-grid")?.style.getPropertyValue("--chrx-fit-row-h");
+          fitRowsToHeight(rootEl);
+          const after = rootEl.querySelector(".chrx-grid")?.style.getPropertyValue("--chrx-fit-row-h");
+          if (before !== after) autoFitSubjectCodes(rootEl);
+        });
+      });
+      rootEl._chrxFitObserver.observe(rootEl);
+      rootEl._chrxFitObserver.observe(document.documentElement);
+    }
     syncUnplacedCount(S);
     updateClassPanel(S);
     applyDatedOverridesHook(rootEl, S);
@@ -1304,10 +1321,20 @@ window.Editor = (function () {
     ["classrooms", "room", "Rooms"], ["teachers", "teacher", "Teachers"], ["lessons", "lesson", "Lessons"],
     ["relations", "link", "Relations"],
   ];
+  // aSc's Main ribbon keeps its timetable actions next to the specification
+  // buttons (Test and Generate already sit in the top bar).
+  const ACTION_BAR = [
+    ["app:generate-cloud", "cloud", "Generate in cloud"], ["app:verify", "shield", "Verification"],
+    ["app:print-preview", "print", "Print preview"],
+  ];
   function entityBarHtml() {
-    return `<nav class="chrx-entbar" aria-label="Specification">${ENTITY_BAR.map(([kind, ic, label]) =>
+    const ent = ENTITY_BAR.map(([kind, ic, label]) =>
       `<button type="button" class="chrx-entbar__btn" data-open-entity="${kind}" title="Open ${label}">${icon(ic, 14)}<span>${label}</span></button>`
-    ).join("")}</nav>`;
+    ).join("");
+    const act = ACTION_BAR.map(([event, ic, label]) =>
+      `<button type="button" class="chrx-entbar__btn" data-entbar-action="${event}" title="${label}" aria-label="${label}">${icon(ic, 14)}<span>${label}</span></button>`
+    ).join("");
+    return `<nav class="chrx-entbar" aria-label="Specification">${ent}<span class="chrx-entbar__sep" aria-hidden="true"></span>${act}</nav>`;
   }
 
  function pendingCount(S) {
@@ -2194,6 +2221,12 @@ window.Editor = (function () {
       } else {
         bulkSelectionAction(action);
       }
+      return;
+    }
+    const entAction = ev.target.closest("[data-entbar-action]");
+    if (entAction) {
+      ev.preventDefault();
+      window.dispatchEvent(new CustomEvent(entAction.dataset.entbarAction, { detail: {} }));
       return;
     }
     const entBtn = ev.target.closest("[data-open-entity]");
@@ -3218,6 +3251,31 @@ window.Editor = (function () {
    * 3. Set --chrx-rowlabel-w on the grid so all rows get the same width.
    * 4. Any label still wider than the column gets scaleX() compression.
    */
+  /* aSc fills the whole editor height with the overview: rows stretch so the
+     timetable ends at the bottom of the window instead of leaving a blank band.
+     Never shrinks below the chosen density's row height (scrolling then takes
+     over as before) and never grows past 64px, so tiny schools do not get
+     giant cards. Overview only; the focus board keeps its own sizing. */
+  function fitRowsToHeight(rootEl) {
+    const grid = rootEl.querySelector(".chrx-grid");
+    const scroll = rootEl.querySelector(".chrx-grid-scroll");
+    if (!grid || !scroll) return;
+    grid.style.removeProperty("--chrx-fit-row-h");
+    grid.removeAttribute("data-fit-rows");
+    if (window.APP.editor.viewMode === "focus") return;
+    const rows = grid.querySelectorAll(".chrx-row:not(.chrx-row-head)");
+    if (!rows.length) return;
+    const head = grid.querySelector(".chrx-row-head");
+    const headH = head ? head.getBoundingClientRect().height : 0;
+    const top = scroll.getBoundingClientRect().top;
+    const avail = Math.floor(window.innerHeight - top - headH - 48);
+    const current = rows[0].getBoundingClientRect().height;
+    const fit = Math.min(64, Math.floor(avail / rows.length));
+    if (!(fit > current)) return;
+    grid.style.setProperty("--chrx-fit-row-h", fit + "px");
+    grid.setAttribute("data-fit-rows", "");
+  }
+
   function autoFitRowLabels(rootEl) {
     const grid = rootEl.querySelector(".chrx-grid");
     if (!grid) return;
