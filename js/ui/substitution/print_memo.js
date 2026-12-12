@@ -38,7 +38,13 @@ import "./teacherwise_output.js";
     host.innerHTML = "";
 
     const school = APP.school;
+    const exportCover = el("button", {
+      type: "button", class: "chrx-sub-btn",
+      title: "Weekly timetable availability, excluding teaching, supervision and time off",
+      onclick: () => window.dispatchEvent(new CustomEvent("app:export-excel", { detail: { kind: "available" } })),
+    }, "Available teachers per period (.xlsx)");
     if (!state.assignments.length) {
+      host.appendChild(el("div", { class: "chrx-sub-print-toolbar" }, exportCover));
       host.appendChild(el("div", { class: "chrx-sub-empty" },
         el("p", null, "No substitutions generated yet."),
         el("p", { class: "chrx-sub-hint" },
@@ -54,6 +60,7 @@ import "./teacherwise_output.js";
       el("button", { class: "chrx-sub-btn chrx-sub-btn--primary",
         onclick: () => window.print(),
       }, "Print memo"),
+      exportCover,
       el("span", { class: "chrx-sub-hint" },
         "Opens your browser's print dialog. Save as PDF or send to printer."),
     ));

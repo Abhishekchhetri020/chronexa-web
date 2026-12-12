@@ -643,6 +643,11 @@ function ensureStyles() {
 .chrx-vh-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 8px;border-bottom:1px solid var(--chrx-line-soft,#f1f5f9);border-radius:6px}
 .chrx-vh-row.is-newest{background:var(--chrx-bg-tile,#f8fafc)}
 .chrx-vh-meta{min-width:0}
+.chrx-vh-badges{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.chrx-vh-badges span{font-size:11px;font-weight:600;border-radius:5px;padding:2px 6px;background:var(--chrx-line-soft,#f1f5f9)}
+.chrx-vh-badges .is-added{background:#dcfce7;color:#166534}
+.chrx-vh-badges .is-changed{background:#fef3c7;color:#92400e}
+.chrx-vh-badges .is-removed{background:#fee2e2;color:#991b1b}
 .chrx-vh-label{display:block;font-size:14px;font-weight:600;color:var(--chrx-fg,#0f172a)}
 .chrx-vh-time{display:block;font-size:11px;color:var(--chrx-fg-secondary,#64748b)}
 .chrx-vh-stat{display:block;font-size:11px;color:var(--chrx-fg-tertiary,#94a3b8)}
@@ -706,6 +711,47 @@ async function ensureViewer() {
   return window.ChronexaViewer && typeof window.ChronexaViewer.render === "function" ? window.ChronexaViewer : null;
 }
 
+function showBadges(host, before, after) {
+  function badge(text, kind, title = "") {
+    const tag = document.createElement("span");
+    tag.className = kind;
+    tag.textContent = text;
+    tag.title = title;
+    host.appendChild(tag);
+  }
+  const entities = Object.values(diffEntities(before, after));
+  for (const e of entities) {
+    if (e.added.length) badge(`+${e.added.length} ${e.label}`, "is-added");
+  }
+  for (const [key, sign] of [["changed", "~"], ["removed", "-"]]) {
+    const counts = entities.filter(e => e[key].length);
+    const total = counts.reduce((sum, e) => sum + e[key].length, 0);
+    if (total) badge(`${sign}${total} ${key}`, "is-" + key,
+      counts.map(e => `${e[key].length} ${e.label}`).join(", "));
+  }
+  const { moved, added, removed } = diffSchools(before, after).counts;
+  if (moved) badge(`${moved} cards moved`, "is-changed");
+  if (added) badge(`+${added} cards placed`, "is-added");
+  if (removed) badge(`-${removed} cards removed`, "is-removed");
+  if (!host.childElementCount) badge("No entity or placement changes", "");
+}
+
+// Keep list() metadata-only. Read each snapshot once, newest first, retaining
+// just the adjacent pair. This also covers older backups and deleted versions.
+async function fillBadges(hosts, versions) {
+  let newer;
+  for (const [i, version] of versions.entries()) {
+    if (!hosts[i].isConnected) return;
+    const older = await get(version.id).catch(() => null);
+    if (i > 0) {
+      const host = hosts[i - 1];
+      if (older?.payload && newer?.payload) showBadges(host, older.payload, newer.payload);
+      else host.textContent = "Comparison unavailable";
+    }
+    newer = older;
+  }
+}
+
 function renderList(body, versions) {
   if (!versions.length) {
     body.innerHTML = '<div class="chrx-vh-empty">'
@@ -722,6 +768,7 @@ function renderList(body, versions) {
         <strong class="chrx-vh-label">${esc(v.label || "Version")}</strong>
         <span class="chrx-vh-time">${esc(new Date(v.ts).toLocaleString())}${i === 0 ? " · newest" : ""}</span>
         <span class="chrx-vh-stat">${v.sizeKB | 0} KB · ${v.cards | 0} cards · ${v.lessons | 0} lessons</span>
+        <div class="chrx-vh-badges" aria-label="Changes since previous version">${i === versions.length - 1 ? "<span>Oldest saved version</span>" : ""}</div>
       </div>
       <div class="chrx-vh-actions">
         <button type="button" data-vh-act="preview" data-vh-id="${esc(v.id)}">Preview</button>
@@ -733,6 +780,7 @@ function renderList(body, versions) {
   const cap = currentStore().limits || DEFAULT_LIMITS;
   body.innerHTML = `<p class="chrx-vh-note">${versions.length} of ${cap.maxVersions} versions kept automatically`
     + (available() ? " (newest first; oldest dropped)" : "") + ".</p>" + rows;
+  if (versions.length > 1) void fillBadges(body.querySelectorAll(".chrx-vh-badges"), versions);
 }
 
 function versionHead(extra) {
