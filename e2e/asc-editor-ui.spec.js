@@ -85,3 +85,15 @@ test("empty cells blocked by the row's time off show a cross", async ({ page }) 
   await expect(cell).toHaveClass(/is-time-off/);
   await expect(cell).toHaveAttribute("aria-label", /^Time off,/);
 });
+
+test("the teacher timetable is coloured by teacher until the user picks a colour axis", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loadDemoSchool(page, { view: null });
+  await page.getByRole("tablist", { name: "Show timetable for" }).getByRole("tab", { name: "Teachers" }).click();
+  const rowColours = await page.evaluate(() => {
+    const row = [...document.querySelectorAll("#editor-root .chrx-row:not(.chrx-row-head)")]
+      .find((r) => r.querySelectorAll(".chrx-vkarta").length >= 3);
+    return [...new Set([...row.querySelectorAll(".chrx-vkarta")].map((c) => getComputedStyle(c).backgroundColor))];
+  });
+  expect(rowColours).toHaveLength(1);
+});

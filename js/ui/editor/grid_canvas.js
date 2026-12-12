@@ -1932,13 +1932,19 @@ window.Editor = (function () {
         .join(", ");
     })();
 
-    const hue = cardHue(S, card, lesson, subject);
-    const solid = cardSolid(S, card, lesson, subject, hue);
+    // In the teacher timetable a co-taught card takes the colour of the row's
+    // own teacher, so each row reads as one colour (aSc).
+    const colourLesson = (window.APP.editor.perspective === "teacher" && lesson &&
+      (lesson.teacherIds || []).includes(rowKey) && lesson.teacherIds[0] !== rowKey)
+      ? { ...lesson, teacherIds: [rowKey, ...lesson.teacherIds.filter(t => t !== rowKey)] }
+      : lesson;
+    const hue = cardHue(S, card, colourLesson, subject);
+    const solid = cardSolid(S, card, colourLesson, subject, hue);
     // In Color:Teacher mode a lesson with N teachers (Sci Lab = 3 teachers,
     // Activity = 6+) renders as N diagonal stripes, one band per teacher's
     // colour (aSc-style). Single-teacher cards stay a flat colour.
     let stripeBg = null;
-    if ((window.APP.editor.colorBy || "subject") === "teacher" &&
+    if (colorAxis() === "teacher" && window.APP.editor.perspective !== "teacher" &&
         lesson && (lesson.teacherIds || []).length >= 2) {
       const hues = lesson.teacherIds.map(tid => {
         const t = S._idx.teacherById[tid];
@@ -3232,8 +3238,18 @@ window.Editor = (function () {
   // Solid aSc-style fill (Classic skin): the entity's own stored colour exactly
   // as the school set it in aSc — not just its hue — or a vivid colour from the
   // hue when none is stored, plus a black/white ink chosen for contrast.
+  // aSc colours the teacher timetable by teacher (one colour per row). Follow
+  // that until the user picks a colour axis themselves; their choice is
+  // remembered in localStorage and always wins.
+  function colorAxis() {
+    const E = (window.APP && window.APP.editor) || {};
+    let chosen = null;
+    try { chosen = localStorage.getItem("chronexa.editor.colorBy"); } catch (_e) {}
+    if (!chosen && E.perspective === "teacher") return "teacher";
+    return E.colorBy || "subject";
+  }
   function cardSolid(S, card, lesson, subject, hue) {
-    const axis = (window.APP && window.APP.editor && window.APP.editor.colorBy) || "subject";
+    const axis = colorAxis();
     let ent = subject;
     if (axis === "teacher") ent = lesson && lesson.teacherIds && S._idx.teacherById[lesson.teacherIds[0]];
     else if (axis === "class") ent = lesson && lesson.classIds && S._idx.classById[lesson.classIds[0]];
@@ -3261,7 +3277,7 @@ window.Editor = (function () {
   }
 
   function cardHue(S, card, lesson, subject) {
-    const axis = (window.APP && window.APP.editor && window.APP.editor.colorBy) || "subject";
+    const axis = colorAxis();
     if (axis === "subject") return subjectHue(subject);
     if (axis === "teacher") {
       const tid = (lesson && lesson.teacherIds && lesson.teacherIds[0]);

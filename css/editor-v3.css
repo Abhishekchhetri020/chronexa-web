@@ -1917,3 +1917,8 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
 /* Row time off (aSc "x" in blocked cells). */
 .chrx-shell .chrx-slot.empty.is-time-off { background: color-mix(in srgb, var(--chrx-fg, #111) 6%, transparent); position: relative; }
 .chrx-shell .chrx-slot.empty.is-time-off::before { content: "×"; position: absolute; inset: 0; display: grid; place-items: center; font: 600 13px/1 var(--chrx-font-sans); color: color-mix(in srgb, var(--chrx-fg, #111) 45%, transparent); pointer-events: none; }
+/* aSc centres the text on overview cards. */
+.chrx-shell .chrx-overview-body .chrx-vkarta { align-items: center; text-align: center; }
+.chrx-shell .chrx-overview-body .chrx-vk-line1,
+.chrx-shell .chrx-overview-body .chrx-vk-line2,
+.chrx-shell .chrx-overview-body .chrx-vk-line3 { text-align: center; }
