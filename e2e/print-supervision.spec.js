@@ -32,3 +32,27 @@ test("room supervision is optional and survives the switch to print", async ({ p
   await template.selectOption("timetable_for_each_subject");
   await expect(toggle).toBeHidden();
 });
+
+test("generated supervision duties appear in the duties print section", async ({ page }) => {
+  await loadDemoSchool(page);
+  await page.evaluate(async () => {
+    document.getElementById("chrx-pwa-banner")?.remove();
+    const school = window.APP.school;
+    school.classrooms[0].needsSupervision = true;
+    school.classrooms[1].needsSupervision = true;
+    const mod = await import("/js/solver/supervision_assign.js");
+    const { rows } = mod.assignSupervisions(school, school.cards || []);
+    window._genSupervisionRows = rows.length;
+    school.classroomsupervisions = rows;
+    window.dispatchEvent(new Event("app:print-preview"));
+  });
+  const generated = await page.evaluate(() => window._genSupervisionRows);
+  expect(generated).toBeGreaterThan(0);
+  const template = page.getByRole("combobox", { name: "Report template" });
+  await template.selectOption("room");
+  const toggle = page.getByRole("button", { name: "Supervision duties", exact: true });
+  await toggle.click();
+  const section = page.locator(".chrx-supervision-section");
+  await expect(section).toContainText("Supervision duties");
+  await expect(section).not.toContainText("No supervision duties");
+});

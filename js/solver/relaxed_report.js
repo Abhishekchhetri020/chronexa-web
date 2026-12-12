@@ -8,7 +8,7 @@
 import { check as checkRelation, TYPS } from "./relation_enforcer.js";
 import {
   classBuildingViolations, buildingTransferViolations, roomCapacityViolations,
-  emergencyRoomViolations, roomTierRelationViolations,
+  emergencyRoomViolations, roomTierRelationViolations, classEducationViolations,
 } from "./constraints.js";
 import { advancedViolations } from "./advanced_violations.js";
 
@@ -207,7 +207,7 @@ export function relaxedReport(school) {
   })).filter(i => i.importance !== "optimize");
   const items = [...relationViolations(school), ...limitViolations(school), ...subjectParallelViolations(school),
     ...classBuildingViolations(school), ...buildingTransferViolations(school), ...roomCapacityViolations(school),
-    ...emergencyRoomViolations(school), ...reserveSpaceViolations(school), ...advItems];
+    ...emergencyRoomViolations(school), ...reserveSpaceViolations(school), ...classEducationViolations(school), ...advItems];
   const byImportance = Object.fromEntries(IMPORTANCE_ORDER.map((k) => [k, items.filter((i) => i.importance === k)]));
   return { total: items.length, items, byImportance };
 }

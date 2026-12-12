@@ -1085,6 +1085,34 @@ const overlapping = (school.cards || []).filter(c => {
     }
   }
 
+  // 3b. Class education windows (soft; mirrors CSP scorers): lunch window,
+  // teaching window, second-hours arrival.
+  for (const cid of myClasses) {
+    const cls = idx.classById[cid];
+    const cons = (cls && cls.constraints) || {};
+    const inWin = (lo, hi, p) => {
+      if (lo == null || hi == null || lo === "*" || hi === "*" || lo === "d" || hi === "d") return null;
+      const a = parseInt(lo, 10), b = parseInt(hi, 10);
+      if (Number.isNaN(a) || Number.isNaN(b)) return null;
+      return p >= Math.min(a, b) && p <= Math.max(a, b);
+    };
+    for (const p of _periodsToCheck) {
+      const cname = (cls && (cls.name || cls.abbr)) || cid;
+      if (inWin(cons.lunch_periodfrom, cons.lunch_periodto, p) === true) {
+        result.soft.push(`${cname} teaches in the lunch window ${dayLabel(day)} P${p}`);
+      }
+      if (inWin(cons.m_nMaxVyucOd, cons.m_nMaxVyucDo, p) === false) {
+        result.soft.push(`${cname} teaches outside its teaching window ${dayLabel(day)} P${p}`);
+      }
+    }
+    if (cons.m_bDruheHodiny) {
+      const firstP = (periods.find(bp => bp.isTeaching !== false) || {}).index;
+      if (firstP != null && _periodsToCheck.includes(firstP)) {
+        result.soft.push(`${(cls && (cls.name || cls.abbr)) || cid} starts at P${firstP} (second-hours preferred)`);
+      }
+    }
+  }
+
   // 4. Class conflict (hard). Group-aware: two lessons sharing a class at the
   // same slot conflict only when their group bitmasks intersect (matches
   // canPlace in csp_solver.js — lines 1075-1077). Without this guard, every
@@ -1231,6 +1259,121 @@ const overlapping = (school.cards || []).filter(c => {
   }
 
   return result;
+}
+
+/** Class education-block / lunch / window verification (Group D row 60).
+ * Mirrors the JS CSP scorers (classLunchWindowPenalty,
+ * classTeachingWindowPenalty, classBlockPreferencePenalty): lunch window,
+ * teaching window, required block window, second-hours (arrival P2),
+ * gapless education block (manual mode), stranded-after-lunch, and
+ * finish-together (koncitNaraz). Returns relaxed-report-shaped items. */
+export function classEducationViolations(school) {
+  const out = [];
+  if (!school) return out;
+  const lessonById = new Map((school.lessons || []).map(l => [l.id, l]));
+  const bellPeriods = (school.bell && school.bell.periods) || [];
+  const firstTeaching = (bellPeriods.find(p => p.isTeaching !== false) || {}).index ?? 1;
+  const parseWin = (lo, hi) => {
+    if (lo == null || hi == null || lo === "*" || hi === "*" || lo === "d" || hi === "d") return null;
+    const a = parseInt(lo, 10), b = parseInt(hi, 10);
+    if (Number.isNaN(a) || Number.isNaN(b)) return null;
+    const s = new Set();
+    for (let p = Math.min(a, b); p <= Math.max(a, b); p++) s.add(p);
+    return s;
+  };
+  // occupancy per (class, day): period -> lessonIds
+  const occ = new Map();
+  const sameDayCount = new Map();
+  for (const c of (school.cards || [])) {
+    const k = `${c.lessonId}|${c.day}`;
+    sameDayCount.set(k, (sameDayCount.get(k) || 0) + 1);
+  }
+  for (const c of (school.cards || [])) {
+    const lesson = lessonById.get(c.lessonId);
+    if (!lesson) continue;
+    const span = Math.max(1, lesson.lessonLength || lesson.periodsPerCard || (lesson.isLabDouble ? 2 : 1));
+    const rows = (span > 1 && sameDayCount.get(`${c.lessonId}|${c.day}`) === 1)
+      ? Array.from({ length: span }, (_, i) => c.period + i)
+      : [c.period];
+    for (const cid of (lesson.classIds || [])) {
+      const key = `${cid}|${c.day}`;
+      if (!occ.has(key)) occ.set(key, new Map());
+      const dayMap = occ.get(key);
+      for (const p of rows) {
+        if (!dayMap.has(p)) dayMap.set(p, new Set());
+        dayMap.get(p).add(lesson.id);
+      }
+    }
+  }
+  const emit = (cid, typ, label, count, message, day, period, lessonIds) => {
+    const cls = (school.classes || []).find(x => x.id === cid);
+    out.push({
+      kind: "class-education", id: cid, typ, label, importance: "normal", count,
+      examples: [{ message, day, period, lessonIds: lessonIds || [] }],
+      classId: cid, name: cls?.name || cid, day,
+    });
+  };
+  for (const cls of (school.classes || [])) {
+    const cons = cls.constraints || {};
+    const cid = cls.id;
+    const lunch = parseWin(cons.lunch_periodfrom, cons.lunch_periodto);
+    const teachWin = parseWin(cons.m_nMaxVyucOd, cons.m_nMaxVyucDo);
+    const blockWin = parseWin(cons.m_nMinBlokOd, cons.m_nMinBlokDo);
+    const manual = parseInt(cons.m_nManualnyBlok, 10) || 0;
+    const druhe = !!cons.m_bDruheHodiny;
+    const koncit = !!cons.m_bKoncitNaraz;
+    if (!lunch && !teachWin && !blockWin && !manual && !druhe && !koncit) continue;
+    const lasts = new Set();
+    const days = [...new Set([...occ.keys()].filter(k => k.startsWith(cid + "|")).map(k => Number(k.split("|")[1])))];
+    for (const d of days) {
+      const dayMap = occ.get(`${cid}|${d}`) || new Map();
+      const periods = [...dayMap.keys()].sort((a, b) => a - b);
+      if (!periods.length) continue;
+      const first = periods[0], last = periods[periods.length - 1];
+      lasts.add(last);
+      const idsAt = (p) => [...(dayMap.get(p) || [])];
+      if (lunch) {
+        const bad = periods.filter(p => lunch.has(p));
+        if (bad.length) emit(cid, "lunch", "Lunch window", bad.length,
+          `${cls.name || cid} ${dayLabelOf(d)} has lessons in the lunch window (${bad.map(p => "P" + p).join(", ")})`, d, bad[0], bad.flatMap(idsAt));
+        const lunchEnd = Math.max(...lunch);
+        const post = periods.filter(p => p > lunchEnd);
+        if (post.length === 1 && post[0] - lunchEnd > 1) {
+          emit(cid, "after-lunch", "Stranded lesson after lunch", 1,
+            `${cls.name || cid} ${dayLabelOf(d)} has a single stranded lesson at P${post[0]} after lunch`, d, post[0], idsAt(post[0]));
+        }
+      }
+      if (teachWin) {
+        const bad = periods.filter(p => !teachWin.has(p));
+        if (bad.length) emit(cid, "teaching-window", "Teaching window", bad.length,
+          `${cls.name || cid} ${dayLabelOf(d)} teaches outside its window (${bad.map(p => "P" + p).join(", ")})`, d, bad[0], bad.flatMap(idsAt));
+      }
+      if (blockWin && manual > 0) {
+        if (!periods.some(p => blockWin.has(p))) {
+          emit(cid, "block-window", "Required block window", 1,
+            `${cls.name || cid} ${dayLabelOf(d)} has no lesson inside its required block window`, d, first, idsAt(first));
+        }
+      }
+      if (druhe && periods.includes(firstTeaching)) {
+        emit(cid, "second-hours", "Arrival on second period preferred", 1,
+          `${cls.name || cid} ${dayLabelOf(d)} starts at P${firstTeaching} (second-hours preferred)`, d, firstTeaching, idsAt(firstTeaching));
+      }
+      if (manual > 0) {
+        const gaps = (last - first + 1) - periods.length;
+        if (gaps > 0) emit(cid, "education-block", "Education block (gapless)", gaps,
+          `${cls.name || cid} ${dayLabelOf(d)} has ${gaps} gap period(s) inside its education block`, d, first, idsAt(first));
+      }
+    }
+    if (koncit && lasts.size > 1) {
+      emit(cid, "finish-together", "Finish at the same time", lasts.size - 1,
+        `${cls.name || cid} finishes at different periods across days (${[...lasts].map(p => "P" + p).join(", ")})`, null, null, []);
+    }
+  }
+  return out;
+}
+
+function dayLabelOf(d) {
+  return ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d] || `D${d}`;
 }
 
 // Audit §12.2 — supervision-criteria validator. Checks current
