@@ -279,17 +279,54 @@ import { rowMatcher } from "../editor/grid_actions.js";
     const matches = scope.card ? card => card === scope.card
       : rowMatcher(school, scope.perspective, scope.rowId);
     const scan = () => collectViolations(school, matches);
+    // Non-blocking dock: Show card scrolls/highlights WITHOUT closing, so
+    // the violation list stays live while the grid is inspected/fixed.
     const showCard = school === global.APP?.school ? card => {
-      close();
       document.dispatchEvent(new CustomEvent("editor:focusCard", { detail: {
         cardId: `placed_${card.lessonId}_${card.day}_${card.period}`, card,
       } }));
     } : null;
     const previousFocus = document.activeElement;
-    const root = el("div", { class: "chrx-vpro-root",
-      onclick: e => { if (e.target === root) close(); } });
+    const root = el("div", { class: "chrx-vpro-root" });
     const panel = el("div", { class: "chrx-vpro-panel", role: "dialog",
-      "aria-modal": "true", "aria-labelledby": "chrx-vpro-title", tabindex: "-1" });
+      "aria-labelledby": "chrx-vpro-title", tabindex: "-1" });
+
+    // Resize handle (drag + arrow keys), height persisted.
+    let dockH = 220;
+    try { dockH = Math.min(420, Math.max(140, parseInt(localStorage.getItem("chrx-vpro-height") || "220", 10) || 220)); } catch (_) {}
+    panel.style.setProperty("--chrx-vpro-h", dockH + "px");
+    const handle = el("div", { class: "chrx-vpro-handle", tabindex: "0", role: "slider",
+      "aria-label": "Resize verification dock", "aria-valuemin": "140", "aria-valuemax": "420",
+      "aria-valuenow": String(dockH) });
+    const applyDockH = () => {
+      panel.style.setProperty("--chrx-vpro-h", dockH + "px");
+      handle.setAttribute("aria-valuenow", String(Math.round(dockH)));
+    };
+    const persistDockH = () => { try { localStorage.setItem("chrx-vpro-height", String(Math.round(dockH))); } catch (_) {} };
+    handle.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+      const startY = e.clientY, startH = dockH;
+      const move = (ev) => {
+        dockH = Math.min(420, Math.max(140, startH + (startY - ev.clientY)));
+        applyDockH();
+      };
+      const up = () => {
+        handle.removeEventListener("pointermove", move);
+        handle.removeEventListener("pointerup", up);
+        persistDockH();
+      };
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("pointerup", up);
+    });
+    handle.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      e.preventDefault();
+      dockH = Math.min(420, Math.max(140, dockH + (e.key === "ArrowUp" ? 16 : -16)));
+      applyDockH();
+      persistDockH();
+    });
+    panel.appendChild(handle);
 
     panel.appendChild(el("header", null,
       el("h2", { id: "chrx-vpro-title" }, ["Verification and suggested fixes", scope.label].filter(Boolean).join(" · ")),
@@ -333,13 +370,8 @@ import { rowMatcher } from "../editor/grid_actions.js";
       if (previousFocus && previousFocus.isConnected && typeof previousFocus.focus === "function") previousFocus.focus();
     }
     function onKey(e) {
-      if (e.key === "Escape") { e.preventDefault(); close(); return; }
-      if (e.key !== "Tab") return;
-      const focusable = [...panel.querySelectorAll("button:not([disabled])")].filter(node => node.offsetParent !== null);
-      if (!focusable.length) return;
-      const first = focusable[0], last = focusable[focusable.length - 1];
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      // Non-modal dock: no Tab trap — focus flows between dock and grid.
+      if (e.key === "Escape") { e.preventDefault(); close(); }
     }
     document.addEventListener("keydown", onKey, true);
     return root;
@@ -350,13 +382,18 @@ import { rowMatcher } from "../editor/grid_actions.js";
     const s = document.createElement("style");
     s.id = "chrx-vpro-styles";
     s.textContent = `
-.chrx-vpro-root{position:fixed;inset:0;background:rgba(5,7,10,.52);display:flex;align-items:flex-start;justify-content:center;padding:18px;z-index:10001;overflow:auto}
+.chrx-vpro-root{position:fixed;left:0;right:0;bottom:0;z-index:10001;display:flex;justify-content:center;padding:0 12px;pointer-events:none}
+.chrx-vpro-panel{pointer-events:auto}
+.chrx-vpro-handle{flex:0 0 16px;cursor:ns-resize;touch-action:none;display:flex;align-items:center;justify-content:center;border-radius:14px 14px 0 0}
+.chrx-vpro-handle::before{content:"";width:44px;height:4px;border-radius:2px;background:var(--chrx-line)}
+.chrx-vpro-handle:focus-visible{outline:2px solid var(--chrx-accent);outline-offset:-2px}
+@media (max-width:640px){.chrx-vpro-root{padding:0}.chrx-vpro-panel{width:100%;height:100dvh!important;max-height:100dvh!important;border-radius:0;border-left:0;border-right:0}.chrx-vpro-handle{display:none}}
 /* B1 — the topbar status chip doubles as a Verification opener when hard
    conflicts exist: warning style + pointer affordance. Lives here (not the
    editor sheets) so the style exists even before the panel first opens. */
 #editor-unplaced-count.is-conflict{cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}
 #editor-unplaced-count.is-conflict:focus-visible{outline:2px solid var(--chrx-accent);outline-offset:2px}
-.chrx-vpro-panel{background:var(--chrx-bg-elev);border:1px solid var(--chrx-line);border-radius:var(--chrx-radius-lg);width:min(900px,95vw);max-height:90vh;display:flex;flex-direction:column;box-shadow:0 4px 8px rgba(26,23,20,.06),0 12px 24px rgba(26,23,20,.08),0 24px 48px rgba(26,23,20,.06);font-family:var(--chrx-font-sans);color:var(--chrx-fg)}
+.chrx-vpro-panel{background:var(--chrx-bg-elev);border:1px solid var(--chrx-line);border-bottom:0;border-radius:14px 14px 0 0;width:min(1100px,100%);height:var(--chrx-vpro-h,220px);max-height:60vh;display:flex;flex-direction:column;box-shadow:0 -8px 32px rgba(26,23,20,.18);font-family:var(--chrx-font-sans);color:var(--chrx-fg)}
 .chrx-vpro-panel header{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--chrx-line)}
 .chrx-vpro-panel h2{margin:0;font-family:var(--chrx-font-sans);font-size:var(--chrx-font-h2);color:var(--chrx-fg)}
 .chrx-vpro-close{background:none;border:0;border-radius:var(--chrx-radius-sm);font-size:22px;cursor:pointer;color:var(--chrx-fg-tertiary)}
@@ -377,7 +414,7 @@ import { rowMatcher } from "../editor/grid_actions.js";
 .chrx-vpro-more{padding:6px 10px;color:var(--chrx-fg-tertiary);font-size:var(--chrx-font-cell-m);font-style:italic}
 /* B17 — footer stays inside the dialog: wraps instead of clipping at the
    dialog edge, never shrinks away, keeps the panel's bottom radius. */
-.chrx-vpro-panel footer{display:flex;justify-content:flex-end;flex-wrap:wrap;flex-shrink:0;gap:8px;row-gap:8px;padding:10px 16px;border-top:1px solid var(--chrx-line);background:var(--chrx-bg-tile);border-radius:0 0 var(--chrx-radius-lg) var(--chrx-radius-lg);overflow:hidden}
+.chrx-vpro-panel footer{display:flex;justify-content:flex-end;flex-wrap:wrap;flex-shrink:0;gap:8px;row-gap:8px;padding:10px 16px;border-top:1px solid var(--chrx-line);background:var(--chrx-bg-tile);overflow:hidden}
 .chrx-vpro-autofix{background:var(--chrx-accent);color:var(--chrx-accent-on);border:0;padding:6px 14px;border-radius:var(--chrx-radius-sm);font-weight:600;cursor:pointer;font-size:var(--chrx-font-small)}
 .chrx-vpro-rescan{background:var(--chrx-bg-input);color:var(--chrx-fg);border:1px solid var(--chrx-line);padding:6px 14px;border-radius:var(--chrx-radius-sm);cursor:pointer;font-size:var(--chrx-font-small)}
 .chrx-vpro-panel :focus-visible{outline:2px solid var(--chrx-accent);outline-offset:2px}
