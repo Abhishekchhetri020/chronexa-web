@@ -494,7 +494,7 @@
   will-change: auto;
 }
 .chrx-shell .chrx-vk-line1 {
-  font-family: var(--chrx-font-sans); font-weight: 600; font-size: 11px; line-height: 1.12; letter-spacing: -0.012em;
+  font-family: var(--chrx-font-sans); font-weight: 600; font-size: 11px; line-height: 1.12; letter-spacing: 0;
   color: var(--e3-ink);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
 }
