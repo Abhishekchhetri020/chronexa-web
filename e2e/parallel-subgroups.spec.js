@@ -152,4 +152,16 @@ test("F-F/E: the import lists a near miss and the relation picker saves the sele
   const { assignment } = await solveWasm(page, school);
   expect(slots(assignment, "vi-urd")).toEqual(slots(assignment, "vi-san"));
   expect(slots(assignment, "vi-urd")).toContain(305);
+
+  await page.evaluate(() => {
+    window.APP.school.lessons.find(lesson => lesson.id === "ixb-hin").periodsPerWeek = 7;
+  });
+  await dialog.getByRole("row").filter({ hasText: "IX B" }).click();
+  await dialog.getByRole("button", { name: "Edit", exact: true }).click();
+  const edit = page.getByRole("dialog", { name: "Edit relation — n_18" });
+  await edit.getByLabel("Disabled").check();
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit).toBeHidden();
+  expect(await page.evaluate(() => window.APP.school.relations.find(relation => relation.classids.includes("ixb"))))
+    .toMatchObject({ disabled: true, lessonids: ["ix-san", "ixb-hin"] });
 });

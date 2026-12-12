@@ -523,7 +523,8 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
     if (draft.note) out.note = draft.note;
     if (draft.typ === "n_18") {
       const lessons = new Map((window.APP.school.lessons || []).map(lesson => [lesson.id, lesson]));
-      return { ...out, ...parallelRelation(draft.classids[0], draft.lessonids.map(id => lessons.get(id)).filter(Boolean)) };
+      const members = draft.lessonids.map(id => lessons.get(id)).filter(Boolean);
+      return { ...out, subjectids: parallelRelation(draft.classids[0], members).subjectids, lessonids: draft.lessonids.slice() };
     }
     if (draft.teacherids?.length)   out.teacherids   = draft.teacherids.slice();
     if (draft.classroomids?.length) out.classroomids = draft.classroomids.slice();
@@ -552,7 +553,7 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
     const groups = new Map((school.groups || []).map(group => [group.id, group]));
     const byDivision = new Map();
     for (const lesson of school.lessons || []) {
-      if (!lesson.classIds.includes(classId)) continue;
+      if (!(lesson.classIds || []).includes(classId)) continue;
       const membership = subgroupDivision(lesson, classId, groups);
       if (!membership) continue;
       const { division } = membership;
@@ -598,11 +599,12 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
   function validateScope(draft) {
     let message;
     if (draft.typ === "n_18") {
+      if (draft.disabled) return true;
       const school = window.APP.school;
       const classId = draft.classids[0];
       const lessons = (school.lessons || []).filter(lesson => draft.lessonids.includes(lesson.id));
       const groups = new Map((school.groups || []).map(group => [group.id, group]));
-      const memberships = lessons.map(lesson => lesson.classIds.includes(classId) && subgroupDivision(lesson, classId, groups));
+      const memberships = lessons.map(lesson => (lesson.classIds || []).includes(classId) && subgroupDivision(lesson, classId, groups));
       const used = memberships.flatMap(member => member ? [...member.groupIds] : []);
       if (!classId || lessons.length < 2 || lessons.length !== draft.lessonids.length) {
         message = "Pick a class, a division and at least two lessons.";
@@ -728,6 +730,7 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
       checked: draft.disabled ? "checked" : null,
       onchange:(e)=>draft.disabled = e.target.checked });
     wrap.appendChild(D.buildField("Disabled", disChk));
+    if (draft.typ === "n_18") return wrap;
 
     // Advanced fields — audit §4.3-4.5. Surface positions / positions2
     // (bitstring) and filter / filter2 (row-filter expressions) so the
