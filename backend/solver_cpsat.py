@@ -35,6 +35,7 @@ Two/three-phase solve (so quality never un-places cards):
 """
 import math
 import re
+import time
 import warnings
 from collections import defaultdict
 from ortools.sat.python import cp_model
@@ -815,6 +816,7 @@ def _parallel_sets(school):
 
 def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                     progress_fn=None, cancel_check=None, soft=True, gaps=False):
+    started = time.monotonic()
     # daysPerWeek is optional in the payload; a missing key used to raise
     # KeyError and surface as a 500 / job error. Fall back to the explicit days
     # list, then to a 5-day week, mirroring the frontend's default.
@@ -3089,10 +3091,20 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
             saved[lid].append(c)
             if base_lid != lid:
                 saved[base_lid].append(c)
+    # The JS constructor sends one row per occurrence, including doubles.
+    # Keep its starts separate from the existing timetable and its locks.
+    raw_draft = school.get("solverDraft")
+    draft = defaultdict(list)
+    if isinstance(raw_draft, list):
+        for c in raw_draft:
+            if (isinstance(c, dict) and isinstance(c.get("lessonId"), str)
+                    and isinstance(c.get("day"), int) and isinstance(c.get("period"), int)):
+                draft[c["lessonId"]].append(c)
+        for rows in draft.values():
+            rows.sort(key=lambda c: (c["day"], c["period"]))
+    draft_hints = 0
     for lid, cis in lesson_cards.items():
         sc = sorted(saved.get(lid, []), key=lambda c: (c["day"], c["period"]))
-        if not sc:
-            continue
         length = cards[cis[0]]["length"]
         starts = sc[::length]   # for doubles take the first period of each pair
         for ci, sc_card in zip(cis, starts):
@@ -3103,11 +3115,20 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                     rm = sc_card.get("classroomId") or cards[ci].get("fixed_room")
                     if rm and (ci, s, rm) in yroom:
                         m.Add(yroom[(ci, s, rm)] == 1)
-                else:
+                elif not draft:
                     m.AddHint(assign[ci][s], 1)
                     rm = sc_card.get("classroomId")
                     if rm and (ci, s, rm) in yroom:
                         m.AddHint(yroom[(ci, s, rm)], 1)
+        for ci, c in zip(cis, draft.get(lid, [])):
+            s = (c["day"], c["period"])
+            if s not in assign[ci]:
+                continue
+            m.AddHint(assign[ci][s], 1)
+            draft_hints += 1
+            rm = c.get("classroomId")
+            if isinstance(rm, str) and (ci, s, rm) in yroom:
+                m.AddHint(yroom[(ci, s, rm)], 1)
 
     # ---- soft objective --------------------------------------------------
     soft_terms = []   # list of (weight, IntVar/expr) to MINIMIZE
@@ -3488,7 +3509,12 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
     quality_terms = soft_terms                 # spread + back-to-back + balance
     do_quality = bool(quality_terms) and soft
     elapsed = 0.0
+    phase2_note = None
     cancelled = lambda: cancel_check is not None and cancel_check()
+
+    def remaining_time():
+        spent = time.monotonic() - started if isinstance(raw_draft, list) else elapsed
+        return float(time_limit_sec) - spent
 
     def _new_solver(tlimit):
         s = cp_model.CpSolver()
@@ -3508,7 +3534,9 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                         progress_fn(pn, int((elapsed + self.WallTime()) * 1000))
                     except Exception:
                         pass
-                if report is None:
+                if cancelled():
+                    self.StopSearch()
+                elif report is None:
                     try:
                         all_placed = all(self.BooleanValue(p) for p in placed)
                         all_spread = (all(self.Value(u) == 0 for u in under_vars)
@@ -3517,8 +3545,6 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                             self.StopSearch()
                     except Exception:
                         pass
-                elif cancelled():
-                    self.StopSearch()
         return _CB()
 
     def _hint_from(prev):
@@ -3529,22 +3555,33 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
         for k, v in yroom.items():
             m.AddHint(v, prev.Value(v))
 
+    # A full draft is only a candidate until CP-SAT accepts it against the
+    # complete model. Pin hints for this short probe only. On failure, the
+    # same hints are free to move in the ordinary placement search.
+    status = cp_model.UNKNOWN
+    if draft_hints == total_cards > 0 and remaining_time() > 10 and not cancelled():
+        solver = _new_solver(min(8, remaining_time() * 0.15))
+        solver.parameters.fix_variables_to_their_hinted_value = True
+        status = solver.Solve(m, _cb(None))
+        elapsed += solver.WallTime()
+
     # PHASE 1 — maximize placement while rewarding even spread.
     # (A lexicographic placed weight of spread_ub+1 was tried for the
     # benchmark and reverted: it changed the search path enough to break
     # the deterministic GroupD education-block expectation, whose polish
     # terms do not by themselves enforce gaplessness.)
     p1_terms = [100 * p for p in placed] + [-1 * u for u in under_vars] + [-1 * o for o in over_vars]
-    m.Maximize(sum(p1_terms))
-    solver = _new_solver(float(time_limit_sec) * (0.6 if do_quality else 1.0))
-    status = solver.Solve(m, _cb(None))
+    if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        m.Maximize(sum(p1_terms))
+        solver = _new_solver(remaining_time() * (0.6 if do_quality else 1.0))
+        status = solver.Solve(m, _cb(None))
+        elapsed += solver.WallTime()
     pstar = sum(int(solver.Value(p)) for p in placed) if status in (cp_model.OPTIMAL, cp_model.FEASIBLE) else 0
-    elapsed += solver.WallTime()
 
     # PHASE 1b — placement was not proven maximal (FEASIBLE): climb further
     # from a hinted, floored restart before locking quality.
     if do_quality and status == cp_model.FEASIBLE and 0 < pstar < total_cards and not cancelled():
-        remaining1b = float(time_limit_sec) - elapsed
+        remaining1b = remaining_time()
         if remaining1b > 25:
             _hint_from(solver)
             m.Add(sum(placed) >= pstar)
@@ -3557,20 +3594,20 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                     pstar, solver, status = pstar1b, solver1b, status1b
 
     # PHASE 2 — lock placement, minimize quality (spread/back-to-back/balance).
-    if do_quality and pstar > 0 and not cancelled():
+    if do_quality and pstar > 0 and remaining_time() > 5 and not cancelled():
         _hint_from(solver)
         m.Add(sum(placed) >= pstar)
         m.Minimize(sum(w * sv for (w, sv) in quality_terms))
-        solver2 = _new_solver((float(time_limit_sec) - elapsed) * 0.6)
+        solver2 = _new_solver(remaining_time() * 0.6)
         st2 = solver2.Solve(m, _cb(pstar))
+        elapsed += solver2.WallTime()
         if st2 in (cp_model.OPTIMAL, cp_model.FEASIBLE):
             solver, status = solver2, st2
-            elapsed += solver2.WallTime()
             qstar = int(round(sum(w * solver2.Value(sv) for (w, sv) in quality_terms)))
 
             # PHASE 3 — lock quality at qstar, minimize teacher within-day gaps.
             # Quality can't degrade (hard-bounded), so this is always safe.
-            t3 = float(time_limit_sec) - elapsed
+            t3 = remaining_time()
             if gaps and t3 > 5 and not cancelled():
                 gap_terms = []
                 allteach = {tt for card in cards for tt in card["teachers"]}
@@ -3603,11 +3640,14 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                 if st3 in (cp_model.OPTIMAL, cp_model.FEASIBLE):
                     solver, status = solver3, st3
                     elapsed += solver3.WallTime()
+        elif isinstance(raw_draft, list):
+            phase2_note = "Polish returned no solution. Keeping the CP-SAT placement."
 
     assignment = []
     n_placed = 0
+    has_solution = status in (cp_model.OPTIMAL, cp_model.FEASIBLE)
     for ci, card in enumerate(cards):
-        if solver.Value(placed[ci]) != 1:
+        if not has_solution or solver.Value(placed[ci]) != 1:
             continue
         chosen = None
         for s, v in assign[ci].items():
@@ -3652,6 +3692,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
             "cpStatus": solver.StatusName(status),
             "objective": n_placed,
             "wallSec": round(elapsed, 2),
+            **({"phase2Note": phase2_note} if phase2_note else {}),
             **({"supervisionAssigned": len(sup_rows), "supervisionUnfilled": len(sup_unfilled)}
                if sup_rows or sup_unfilled else {}),
             **({"unenforcedRelations": unenforced_relations,

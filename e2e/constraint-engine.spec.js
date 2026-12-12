@@ -19,8 +19,8 @@ function schoolFor(typ) {
   };
 }
 
-async function solveInBrowser(page, school) {
-  return page.evaluate(school => new Promise((resolve, reject) => {
+async function solveInBrowser(page, school, timeLimitSec = 5) {
+  return page.evaluate(({ school, timeLimitSec }) => new Promise((resolve, reject) => {
     const worker = new Worker('/js/solver/wasm/cp_sat_worker.js', { type: 'module' });
     const timeout = setTimeout(() => { worker.terminate(); reject(new Error('solver did not finish')); }, 30_000);
     const finish = () => { clearTimeout(timeout); worker.terminate(); };
@@ -29,8 +29,8 @@ async function solveInBrowser(page, school) {
       if (data.type === 'done') { finish(); resolve(data.result); }
       if (data.type === 'error') { finish(); reject(new Error(data.message)); }
     };
-    worker.postMessage({ type: 'solve', school, options: { timeLimitSec: 5, soft: false, seed: 9881 } });
-  }), school);
+    worker.postMessage({ type: 'solve', school, options: { timeLimitSec, soft: false, seed: 9881 } });
+  }), { school, timeLimitSec });
 }
 
 test('browser CP-SAT respects subject order, spans, and optional placements', async ({ page }) => {
@@ -78,6 +78,27 @@ test('browser CP-SAT anchors doubles to class-bell edges without jumping breaks'
   school.bell.periods = [1, 3, 5].map(index => ({ index, isTeaching: true }));
   const partial = await solveInBrowser(page, school);
   expect(partial.assignment).toHaveLength(0);
+});
+
+test('browser CP-SAT certifies occurrence drafts and releases conflicting hints', async ({ page }) => {
+  await page.goto('/');
+  const school = schoolFor('n_9');
+  Object.assign(school.lessons[0], { isLabDouble: true, periodsPerWeek: 2 });
+  school.lessons[1].teacherIds = ['ta'];
+  school.solverDraft = [
+    { lessonId: 'A', day: 1, period: 2 },
+    { lessonId: 'B', day: 1, period: 5 },
+  ];
+  const certified = await solveInBrowser(page, school, 15);
+  expect(certified.assignment).toMatchObject(school.solverDraft);
+
+  // Both starts are individually legal but share a teacher in period 3.
+  school.solverDraft[1].period = 3;
+  const repaired = await solveInBrowser(page, school, 15);
+  expect(repaired.stats.placed).toBe(2);
+  const [a, b] = repaired.assignment;
+  expect(a.day).toBe(b.day);
+  expect(a.period + 2).toBeLessThanOrEqual(b.period);
 });
 
 test('Best timetable pipeline solves the bundled demo through its worker API', async ({ page }) => {

@@ -42,6 +42,21 @@ def of(result, lid):
 
 
 def main():
+    s = base_school()
+    s["lessons"][0].update(isLabDouble=True, periodsPerWeek=2)
+    s["lessons"][1].update(teacherIds=["ta"], periodsPerWeek=1)
+    s["relations"] = [{"typ": "n_9", "subjectids": ["a"], "subject2ids": ["b"]}]
+    s["solverDraft"] = [{"lessonId": "A", "day": 1, "period": 2},
+                        {"lessonId": "B", "day": 1, "period": 5}]
+    out = solve(s)
+    assert [(r["day"], r["period"]) for r in out["assignment"]] == [(1, 2), (1, 3), (1, 5)]
+    s["solverDraft"][1]["period"] = 3
+    out = solve(s)
+    assert out["stats"]["placed"] == 2
+    a, b = of(out, "A"), of(out, "B")[0]
+    assert a[0]["day"] == b["day"] and a[-1]["period"] < b["period"]
+    print("PASS occurrence draft certification and conflict recovery")
+
     # a_0 strict: subject a in ca on at most 2 days.
     s = base_school()
     s["relations"] = [{"typ": "a_0", "subjectids": ["a"], "classids": ["ca"],
