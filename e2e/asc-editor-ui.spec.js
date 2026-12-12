@@ -32,3 +32,16 @@ test("the editor bar carries aSc's timetable actions", async ({ page }) => {
     await page.keyboard.press("Escape");
   }
 });
+
+test("vertical tabs switch the overview between classes, teachers, rooms and subjects", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loadDemoSchool(page, { view: null });
+  const tabs = page.getByRole("tablist", { name: "Show timetable for" });
+  await expect(tabs.getByRole("tab")).toHaveCount(4);
+  await expect(tabs.getByRole("tab", { name: "Classes" })).toHaveAttribute("aria-selected", "true");
+  await tabs.getByRole("tab", { name: "Teachers" }).click();
+  await expect.poll(() => page.evaluate(() => window.APP.editor.perspective)).toBe("teacher");
+  await expect(page.getByRole("tablist", { name: "Show timetable for" }).getByRole("tab", { name: "Teachers" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tablist", { name: "Show timetable for" }).getByRole("tab", { name: "Classrooms" }).click();
+  await expect.poll(() => page.evaluate(() => window.APP.editor.perspective)).toBe("room");
+});

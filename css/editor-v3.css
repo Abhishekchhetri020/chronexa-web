@@ -1874,3 +1874,18 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
 /* Below 1600px the three action buttons show icons only (names stay in the
    title and aria label) so the specification buttons keep their labels. */
 @media (max-width: 1599px) { .chrx-shell .chrx-entbar__btn[data-entbar-action] span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
+
+/* aSc vertical view tabs down the left edge of the overview. */
+.chrx-shell .chrx-overview-body { display: flex; align-items: stretch; gap: 4px; min-height: 0; }
+.chrx-shell .chrx-overview-body > .chrx-grid-scroll { flex: 1 1 auto; min-width: 0; }
+.chrx-shell .chrx-pers-tabs { flex: none; display: flex; flex-direction: column; gap: 2px; padding-top: 44px; }
+.chrx-shell .chrx-pers-tab {
+  writing-mode: vertical-rl; transform: rotate(180deg);
+  padding: 12px 5px; min-width: 28px; border: 1px solid var(--chrx-line); border-radius: 0 6px 6px 0;
+  background: var(--chrx-bg-panel); color: var(--chrx-fg-secondary);
+  font: 600 12px/1 var(--chrx-font-sans); cursor: pointer;
+}
+.chrx-shell .chrx-pers-tab:hover { color: var(--chrx-fg); background: var(--chrx-bg-tile); }
+.chrx-shell .chrx-pers-tab[aria-selected="true"] { background: var(--chrx-bg-tile); color: var(--chrx-accent, var(--chrx-fg)); border-color: var(--chrx-accent, var(--chrx-line)); }
+.chrx-shell .chrx-pers-tab:focus-visible { outline: 2px solid var(--chrx-accent, #0ea5e9); outline-offset: 1px; }
+@media (max-width: 767px) { .chrx-shell .chrx-pers-tabs { display: none; } }

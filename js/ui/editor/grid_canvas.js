@@ -936,13 +936,26 @@ window.Editor = (function () {
       </div>
       ${selectionBarHtml()}
       ${dayTabsHtml}
-      <div class="chrx-grid-scroll">
-        <div class="chrx-grid" style="--chrx-periods:${periods.length || 8}">
-          ${headerHtml}
-          ${bodyHtml}
+      <div class="chrx-overview-body">
+        ${perspectiveTabsHtml()}
+        <div class="chrx-grid-scroll">
+          <div class="chrx-grid" style="--chrx-periods:${periods.length || 8}">
+            ${headerHtml}
+            ${bodyHtml}
+          </div>
         </div>
       </div>
     `;
+  }
+
+  /* aSc keeps vertical tabs down the left edge of the overview to switch
+     between the class, teacher, classroom and subject timetables. */
+  const PERSPECTIVE_TABS = [["class", "Classes"], ["teacher", "Teachers"], ["room", "Classrooms"], ["subject", "Subjects"]];
+  function perspectiveTabsHtml() {
+    const cur = window.APP.editor.perspective || "class";
+    return `<div class="chrx-pers-tabs" role="tablist" aria-orientation="vertical" aria-label="Show timetable for">${PERSPECTIVE_TABS.map(([p, label]) =>
+      `<button type="button" role="tab" class="chrx-pers-tab" data-pers-tab="${p}" aria-selected="${p === cur}"><span>${label}</span></button>`
+    ).join("")}</div>`;
   }
 
   /* The supervision plan can legitimately be empty — the bundled demo ships no
@@ -2220,6 +2233,18 @@ window.Editor = (function () {
         bulkSelectionAction(action, Number(selectionAction.dataset.selectionDelta) || 0);
       } else {
         bulkSelectionAction(action);
+      }
+      return;
+    }
+    const persTab = ev.target.closest("[data-pers-tab]");
+    if (persTab) {
+      ev.preventDefault();
+      const p = persTab.dataset.persTab;
+      if (p !== window.APP.editor.perspective) {
+        const host = ev.currentTarget;
+        setPerspective(p, host);
+        window.dispatchEvent(new CustomEvent("app:editor-perspective", { detail: { perspective: p } }));
+        host.querySelector(`[data-pers-tab="${p}"]`)?.focus();
       }
       return;
     }
