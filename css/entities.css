@@ -784,3 +784,10 @@ th.chrx-ent-selection { z-index: 2; }
 .chrx-rel-col{min-width:0}
 .chrx-ent-sheet:has(.chrx-rel-cols){width:min(940px,calc(100% - 32px))}
 @media (max-width:767px){.chrx-rel-cols{grid-template-columns:minmax(0,1fr)}}
+
+/* Relations list: demoted type-code badge + Active status (P2-3.1). */
+.chrx-rel-typ-badge{font:600 11px/1.4 var(--chrx-font-mono, monospace);padding:1px 7px;border:1px solid var(--chrx-line, #c7c7cc);border-radius:999px;background:var(--chrx-bg-input, #f2f2f7);color:var(--chrx-fg-secondary, #6e6e73);white-space:nowrap}
+.chrx-rel-status{display:inline-flex;align-items:center;gap:5px;font-weight:600;white-space:nowrap;color:var(--chrx-fg, #1d1d1f)}
+.chrx-rel-status::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--chrx-success, #34c759);flex:none}
+.chrx-rel-status.is-off{color:var(--chrx-fg-secondary, #6e6e73);font-weight:500}
+.chrx-rel-status.is-off::before{background:var(--chrx-fg-tertiary, #98989d);border-radius:2px}
