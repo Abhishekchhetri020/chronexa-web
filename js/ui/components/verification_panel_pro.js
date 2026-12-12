@@ -427,6 +427,18 @@ body.chrx-vpro-docked .chrx-grid-scroll{padding-bottom:calc(var(--chrx-vpro-dock
 .chrx-vpro-autofix{background:var(--chrx-accent);color:var(--chrx-accent-on);border:0;padding:6px 14px;border-radius:var(--chrx-radius-sm);font-weight:600;cursor:pointer;font-size:var(--chrx-font-small)}
 .chrx-vpro-rescan{background:var(--chrx-bg-input);color:var(--chrx-fg);border:1px solid var(--chrx-line);padding:6px 14px;border-radius:var(--chrx-radius-sm);cursor:pointer;font-size:var(--chrx-font-small)}
 .chrx-vpro-panel :focus-visible{outline:2px solid var(--chrx-accent);outline-offset:2px}
+/* aSc split dock: full width under the grid, summary and actions on the
+   left, the issue list filling the right so several issues show at once. */
+@media (min-width:641px){
+.chrx-vpro-root{padding:0}
+.chrx-vpro-panel{width:100%;border-radius:0;display:grid;grid-template-columns:minmax(240px,300px) 1fr;grid-template-rows:16px auto 1fr auto}
+.chrx-vpro-handle{grid-column:1/-1;border-radius:0}
+.chrx-vpro-panel header{grid-column:1;grid-row:2;padding:8px 14px}
+.chrx-vpro-panel h2{font-size:15px}
+.chrx-vpro-summary{grid-column:1;grid-row:3;align-self:start;border-bottom:0;margin:8px 14px;border-radius:var(--chrx-radius-xs)}
+.chrx-vpro-panel footer{grid-column:1;grid-row:4;justify-content:flex-start;border-top:0;background:none;padding:8px 14px}
+.chrx-vpro-list{grid-column:2;grid-row:2/5;min-height:0;border-left:1px solid var(--chrx-line);padding:6px 12px}
+}
     `;
     document.head.appendChild(s);
   }
