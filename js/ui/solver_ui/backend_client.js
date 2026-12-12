@@ -217,10 +217,12 @@ import { applyRunConditions } from "../../solver/run_conditions.js";
 
   // -------- occurrence drafts for large CP-SAT searches -----------------
   function usePlacementDraft(school, options) {
-    if (options.warmStart || options.improve || options.improveOnly || options.addUnplacedOnly ||
+    if (options.warmStart || options.improve || options.improveOnly || options.addUnplacedOnly || options.preservePlaced ||
         options.mode === "improve" || options.generatorMode === "add_unplaced" ||
         options.generatorMode === "improve_only" || options.deterministic ||
         (options.timeLimitSec || 60) < 30) return false;
+    const explicitRebuild = options.mode === "generate" || options.generatorMode === "rebuild";
+    if (!explicitRebuild && (school.cards || []).some(c => c?.day != null && c?.period != null)) return false;
     const occurrences = (school.lessons || []).reduce((count, lesson) => {
       const periods = Number(lesson.periodsPerWeek) || 0;
       const span = Number(lesson.periodsPerCard) || (lesson.isLabDouble ? 2 : 1);
@@ -237,7 +239,7 @@ import { applyRunConditions } from "../../solver/run_conditions.js";
     const timeLimitSec = Math.min(8, (options.timeLimitSec || 60) * 0.12);
     return runBrowserSingle(
       lockedCardInput(school),
-      { seed: 7, ...options, timeLimitSec, useIterativeRepair: true },
+      { ...options, seed: options.seed ?? 7, timeLimitSec, useIterativeRepair: true },
     );
   }
 
