@@ -369,18 +369,15 @@ import { showParallelImportSummary } from "./io/import_timetable_xml.js";
     slot.style.display = editorActive ? "flex" : "none";
   }
 
-  // The single-class board prints the FULL subject name on every card
-  // (grid_canvas vkarta line1 in focus mode), so the "Codes" decoder has
-  // nothing to decode there — it only means something for the dense
-  // all-classes grid, which is the one place 2-4 char codes appear. Density
-  // is likewise inert in focus view. Hide both rather than parking a dead
-  // disabled control in a toolbar we are trying to shrink; they come back
-  // the moment the user switches to All classes.
+  // Density/Legend stay REACHABLE in focus view (gap #11): the density
+  // button is disabled there with an explanatory title (syncZoomEnabled),
+  // and the legend still decodes codes for the dense grid. Hiding them made
+  // the controls undiscoverable on phone/tablet where focus is the default.
   function syncEditorChrome() {
     const inFocus = ((window.APP.editor && window.APP.editor.viewMode) || "focus") === "focus";
     for (const id of ["editor-legend", "editor-density"]) {
       const btn = document.getElementById(id);
-      if (btn) btn.hidden = inFocus;
+      if (btn) btn.hidden = false;
     }
     // A legend left open across the switch would float over a board that
     // never shows codes.
