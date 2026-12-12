@@ -99,6 +99,54 @@ test("verification opens as a non-blocking bottom dock; Show card keeps it open"
   await expect(panel).toHaveCount(0);
 });
 
+test("relations list shows Parameters and Active columns; deactivate/make-active toggle", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loadDemoSchool(page);
+  await page.evaluate(() => {
+    const s = window.APP.school;
+    const lesson = (s.lessons || []).find(l => (l.classIds || []).length && l.subjectId);
+    s.relations = [
+      { typ: "a_4", subjectids: [lesson.subjectId], classids: [lesson.classIds[0]],
+        importance: "high", param1: 2, applyto: "classes" },
+      { typ: "n_1", subjectids: [lesson.subjectId], classids: [lesson.classIds[0]],
+        importance: "normal", disabled: true },
+      { typ: "n_16", subjectids: [lesson.subjectId], classids: [lesson.classIds[0]],
+        importance: "normal", positions: "first" },
+    ];
+  });
+  await page.evaluate(() => window.EntityRelations.open());
+  const list = page.locator('[data-entity="relations"]');
+  await expect(list).toBeVisible({ timeout: 10_000 });
+  await expect(list.getByRole("columnheader", { name: "Active" })).toBeVisible();
+  await expect(list.getByRole("columnheader", { name: "Parameters" })).toBeVisible();
+
+  // Parameters summary: param label+value, apply-to scope, position.
+  await expect(list.locator(".chrx-ent-tr", { hasText: "Max gaps per day" }).first())
+    .toContainText("Max gaps: 2");
+  await expect(list.locator(".chrx-ent-tr", { hasText: "Max gaps per day" }).first())
+    .toContainText("selected classes");
+  await expect(list.locator(".chrx-ent-tr", { hasText: "Subject must be first" }).first())
+    .toContainText("first");
+
+  // Raw type code demoted to a badge with the code in its tooltip.
+  const badge = list.locator(".chrx-rel-typ-badge").first();
+  await expect(badge).toBeVisible();
+  expect(await badge.getAttribute("title")).toMatch(/^Type [na]_\d+$/);
+
+  // Paused row shows the Paused status; others show Active.
+  const pausedRow = list.locator(".chrx-ent-tr", { hasText: "cannot be the same day" }).first();
+  await expect(pausedRow.locator(".chrx-rel-status")).toContainText("Paused");
+  await expect(pausedRow.locator(".chrx-rel-status")).toHaveClass(/is-off/);
+
+  // Deactivate an active row, then make it active again.
+  const activeRow = list.locator(".chrx-ent-tr", { hasText: "Max gaps per day" }).first();
+  await activeRow.locator('input[type="checkbox"]').check();
+  await page.locator('[data-act="deactivate"]').first().click();
+  await expect(activeRow.locator(".chrx-rel-status")).toContainText("Paused");
+  await page.locator('[data-act="make-active"]').first().click();
+  await expect(activeRow.locator(".chrx-rel-status")).toContainText("Active");
+});
+
 test("verification dock is full-screen sheet at 390px", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await loadDemoSchool(page);

@@ -29,7 +29,7 @@ test("relations list is readable at 390px and Test still opens", async ({ page }
   const row = page.locator(".chrx-ent-tr").first();
   await expect(row).toBeVisible();
 
-  // Columns: 1 checkbox, 2 Typ, 3 Disabled, 4 Description, 5 Subjects, 6 Classes.
+  // Columns: 1 checkbox, 2 Typ, 3 Active, 4 Description, 5 Subjects, 6 Classes.
   const typCell = row.locator("td").nth(1);
   const classesCell = row.locator("td").nth(5);
   await expect(typCell).toBeVisible();

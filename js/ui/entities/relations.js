@@ -379,6 +379,34 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
     return ids.map(id => byId[id]?.name || id).filter(Boolean).join(", ");
   }
 
+  // Human Parameters summary (aSc parity 3.1): param1/param2 with their
+  // catalogue labels, position/time-map shape, n_19 totals, apply-to scope.
+  function parametersSummary(r) {
+    const info = TYP_BY_CODE[r.typ];
+    const parts = [];
+    if (r.param1 != null) parts.push(`${info?.param1?.label || "Parameter"}: ${r.param1}`);
+    if (r.param2 != null) parts.push(`${info?.param2?.label || "Parameter 2"}: ${r.param2}`);
+    const posPart = (pos, name) => {
+      if (pos == null || pos === "") return;
+      if (pos === "first" || pos === "last") parts.push(`${pos}`);
+      else if (typeof pos === "object" && pos.from != null) parts.push(`Periods ${pos.from}–${pos.to}`);
+      else if (typeof pos === "string") parts.push(name); // 2D time-map bitstring
+    };
+    posPart(r.positions, "Time map");
+    posPart(r.positions2, "Time map B");
+    if (r.totalPeriods != null) parts.push(`Total periods: ${r.totalPeriods}`);
+    if (r.combinations != null) parts.push(`Combinations: ${r.combinations}`);
+    if (Array.isArray(r.lessonids) && r.lessonids.length) parts.push(`${r.lessonids.length} lessons`);
+    if (String(r.typ).startsWith("a_") && r.applyto) {
+      const opt = APPLYTO_OPTIONS_UI.find(o => o.value === r.applyto);
+      const short = opt
+        ? opt.label.replace(/^\(beta\)\s*/, "").replace(/^Apply to\s*/, "").replace(/^Apply\s*/, "")
+        : r.applyto;
+      parts.push(`Apply: ${short === "globally" ? "global" : short}`);
+    }
+    return parts.join(" · ");
+  }
+
   function summaryRow(r, index) {
     const i = idx();
     const subj  = joinNames(r.subjectids,  i.subjectById);
@@ -394,9 +422,11 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
       label,
       subjects: (subj2 ? `${subj || "All subjects"} → ${subj2}` : (subj || "All subjects")),
       classes: cls || "All classes",
+      parameters: parametersSummary(r),
       importance: normalizeImportance(r.importance),
       note: (r.note || "").length > 40 ? r.note.slice(0,40) + "…" : (r.note || ""),
       disabled: r.disabled ? "off" : "",
+      active: r.disabled ? "Paused" : "Active",
       _ref: r,
     };
   }
@@ -412,14 +442,28 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
       });
   }
 
+  // Raw type codes (n_18, a_84) are demoted to a small badge whose tooltip
+  // carries the code; the human Description stays the primary text (3.1).
+  function typBadge(row) {
+    return D.el("span", { class:"chrx-rel-typ-badge", title:`Type ${row.typ}` }, row.typ);
+  }
+  function statusBadge(row) {
+    const off = row.disabled === "off";
+    return D.el("span", {
+      class:"chrx-rel-status" + (off ? " is-off" : ""),
+      title:`${off ? "Paused" : "Active"} · Importance ${row.importance}`,
+    }, off ? "Paused" : "Active");
+  }
+
   function columns() { return [
     // typ first so dialog_shell's default sort (columns[0].key) honours
     // the spec's "Sort by type by default" rule.
-    { key:"typ",        label:"Typ" },
-    { key:"disabled",   label:"" },
+    { key:"typ",        label:"Typ",        render: typBadge },
+    { key:"active",     label:"Active",     render: statusBadge },
     { key:"label",      label:"Description" },
     { key:"subjects",   label:"Subjects" },
     { key:"classes",    label:"Classes" },
+    { key:"parameters", label:"Parameters" },
     { key:"importance", label:"Importance" },
     { key:"note",       label:"Note" },
   ]; }
@@ -1258,6 +1302,8 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
       rowCheckboxes: row => [row.label, row.subjects, row.classes, row.note].filter(Boolean).join(", "),
       contextAction: { id:"test", label:"Test" },
       extras: [
+        { id:"make-active", label:"Make active" },
+        { id:"deactivate",  label:"Deactivate" },
         { id:"test", label:"Test" },
         { id:"test-all", label:"Test all relations one by one", needRow:false },
         { id:"copy",  label:"Copy" },
@@ -1280,6 +1326,22 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
                 const [removed] = all.splice(i, 1);
                 window.APP.audit.append({ entity:"relations", op:"remove", before:{...removed} });
               }
+            }
+          });
+          D.refresh(rowsOf());
+          return;
+        }
+        if (cmd === "make-active" || cmd === "deactivate") {
+          const off = cmd === "deactivate";
+          const targets = (selected && selected.length ? selected : (row ? [row] : []))
+            .map(r => r._ref).filter(Boolean);
+          if (!targets.length) return;
+          window.APP.mutate(off ? "Deactivate card relationships" : "Make card relationships active", () => {
+            for (const ref of targets) {
+              if (!!ref.disabled === off) continue;
+              const before = { ...ref };
+              ref.disabled = off;
+              window.APP.audit.append({ entity:"relations", op:"edit", field:"disabled", id:ref.id, before, after:{...ref} });
             }
           });
           D.refresh(rowsOf());
