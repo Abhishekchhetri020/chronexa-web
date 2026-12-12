@@ -91,31 +91,35 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       return "Unknown";
     }
 
-    return (s.lessons || []).map(l => ({
-      id: l.id,
-      subject: idxS[l.subjectId]?.name || l.subjectId,
-      classes: names(idxC, l.classIds),
-      teachers: names(idxT, l.teacherIds),
-      count: l.periodsPerWeek || 0,
-      duration: (() => {
-        const len = l.lessonLength || (l.isLabDouble ? 2 : 1);
-        if (len <= 3) return ["Single", "Double", "Triple"][len - 1];
-        return String(len);
-      })(),
-      classroom: classroomDisplay(l, idxR),
-      term: resolvePatternName(l.termsDefId, termById, "terms", l.term),
-      week: resolvePatternName(l.weeksDefId, wkById, "weeks", l.week),
-      days: resolvePatternName(l.daysDefId, dayById, "days", l.fixedDay != null ? `Day ${l.fixedDay + 1}` : "All"),
-      _ref: l,
-    }));
+    return (s.lessons || []).map(l => {
+      const len = l.lessonLength || (l.isLabDouble ? 2 : 1);
+      return {
+        id: l.id,
+        subjectColor: idxS[l.subjectId]?.color || "",
+        subject: idxS[l.subjectId]?.name || l.subjectId,
+        classes: names(idxC, l.classIds),
+        teachers: names(idxT, l.teacherIds),
+        count: l.periodsPerWeek || 0,
+        length: len,
+        duration: len <= 3 ? ["Single", "Double", "Triple"][len - 1] : String(len),
+        classroom: classroomDisplay(l, idxR),
+        term: resolvePatternName(l.termsDefId, termById, "terms", l.term),
+        week: resolvePatternName(l.weeksDefId, wkById, "weeks", l.week),
+        days: resolvePatternName(l.daysDefId, dayById, "days", l.fixedDay != null ? `Day ${l.fixedDay + 1}` : "All"),
+        _ref: l,
+      };
+    });
   }
 
   function columns() { return [
+    { key:"subjectColor", label:"", sortable:false,
+      render:(r)=>D.el("span", { class:"chrx-ent-swatch-box",
+        style:`background:${r.subjectColor || "transparent"}`, "aria-hidden":"true" }) },
     { key:"subject",  label:"Subject" },
     { key:"classes",  label:"Classes" },
     { key:"teachers", label:"Teachers" },
     { key:"count",    label:"Count" },
-    { key:"duration", label:"Duration" },
+    { key:"length",   label:"Length" },
     { key:"classroom",label:"Classroom" },
     { key:"term",     label:"Term" },
     { key:"week",     label:"Week" },
@@ -1013,12 +1017,58 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
     });
   }
 
+  function lessonUsesRoom(l, roomId) {
+    if (!l || !roomId) return true;
+    if (l.preferredRoomId === roomId) return true;
+    if (Array.isArray(l._lessonRoomIds) && l._lessonRoomIds.includes(roomId)) return true;
+    if (Array.isArray(l.classroomIds) && l.classroomIds.includes(roomId)) return true;
+    if (Array.isArray(l.classroomIdsExpanded) && l.classroomIdsExpanded.includes(roomId)) return true;
+    if (Array.isArray(l.classroomIdsByCard) && l.classroomIdsByCard.some(a => Array.isArray(a) && a.includes(roomId))) return true;
+    if (l.classroomIdsExpansion && expandRooms(l.classroomIdsExpansion, l).includes(roomId)) return true;
+    return false;
+  }
+
+  function buildLessonFilters(s, state) {
+    const sortByLabel = (list) => (list || [])
+      .map(x => ({ value: x.id, label: D.formatOptionLabel(x) || x.id }))
+      .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+    return [
+      { id: "subject", label: "Subject", allLabel: "All subjects", options: sortByLabel(s?.subjects), value: state.subjectId,
+        onChange: (v) => { state.subjectId = v || ""; } },
+      { id: "class",   label: "Class",   allLabel: "All classes",  options: sortByLabel(s?.classes),  value: state.classId,
+        onChange: (v) => { state.classId = v || ""; } },
+      { id: "room",    label: "Room",    allLabel: "All rooms",    options: sortByLabel(s?.classrooms), value: state.classroomId,
+        onChange: (v) => { state.classroomId = v || ""; } },
+      { id: "teacher", label: "Teacher", allLabel: "All teachers", options: sortByLabel(s?.teachers), value: state.teacherId,
+        onChange: (v) => { state.teacherId = v || ""; } },
+    ];
+  }
+
   function open(opts) {
     opts = opts || {};
     const s = window.APP.school;
+    const filterState = { subjectId: "", classId: "", classroomId: "", teacherId: "" };
+    if (opts.filterId && s) {
+      if ((s.classes || []).some(c => c.id === opts.filterId)) filterState.classId = opts.filterId;
+      else if ((s.teachers || []).some(t => t.id === opts.filterId)) filterState.teacherId = opts.filterId;
+      else if ((s.subjects || []).some(x => x.id === opts.filterId)) filterState.subjectId = opts.filterId;
+      else if ((s.classrooms || []).some(r => r.id === opts.filterId)) filterState.classroomId = opts.filterId;
+    }
     D.open({
       entity:"lessons", title:"Lessons",
       columns:columns(), rows:rows(),
+      getRows: rows,
+      actionsLayout: "bar",
+      filters: buildLessonFilters(s, filterState),
+      filterRow: (r) => {
+        const l = r._ref;
+        if (!l) return true;
+        if (filterState.subjectId && l.subjectId !== filterState.subjectId) return false;
+        if (filterState.classId && !(l.classIds || []).includes(filterState.classId)) return false;
+        if (filterState.teacherId && !(l.teacherIds || []).includes(filterState.teacherId)) return false;
+        if (filterState.classroomId && !lessonUsesRoom(l, filterState.classroomId)) return false;
+        return true;
+      },
       initialSelectedId: opts.focusLessonId,
       initialAction: opts.create ? "new" : (opts.focusLessonId ? "edit" : null),
       extras:[

@@ -29,6 +29,13 @@ import "../components/teacher_constraints_dialog.js";
     const s = window.APP && window.APP.school;
     const nP = (s && s.bell && s.bell.periods && s.bell.periods.length) || 8;
     const nD = ((s && s._idx && s._idx.days) || ["Mon","Tue","Wed","Thu","Fri","Sat"]).length;
+    const teacherCountMap = Object.create(null);
+    for (const l of (s && s.lessons) || []) {
+      const w = Number(l.periodsPerWeek) || 0;
+      for (const tid of (l.teacherIds || [])) {
+        teacherCountMap[tid] = (teacherCountMap[tid] || 0) + w;
+      }
+    }
     const cfList = (window.CustomFields && window.CustomFields.getFields(s, "teachers")) || [];
     return ((window.APP.school?.teachers) || []).map(t => {
       const split = t.firstName != null || t.lastName != null
@@ -40,6 +47,7 @@ import "../components/teacher_constraints_dialog.js";
         firstName: split.first,
         lastName: split.last,
         abbr: t.abbr || "",
+        count: teacherCountMap[t.id] || 0,
         color: t.color || "",
         timeOff: t.timeOff || {},
         maxGaps: t.maxGapsPerDay != null ? t.maxGapsPerDay : "",
@@ -61,6 +69,7 @@ import "../components/teacher_constraints_dialog.js";
       { key:"lastName",  label:"Last name" },
       { key:"firstName", label:"First name" },
       { key:"abbr",      label:"Short" },
+      { key:"count",     label:"Count" },
       { key:"color",     label:"Color", sortable:false,
         render:(r)=>D.el("span", { class:"chrx-ent-swatch-dot",
           style:`background:${r.color || "transparent"}` }) },
