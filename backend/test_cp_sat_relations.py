@@ -1,0 +1,202 @@
+"""R3: cloud CP-SAT must honour the encoded card relations.
+
+Run with an OR-Tools-enabled Python: python backend/test_cp_sat_relations.py
+Mirrors e2e/cp-sat-relations.spec.js (the WASM fixtures) against the Python
+backend: one tiny school per encoded type, solved through build_and_solve,
+then verified directly from the returned assignment.
+"""
+from collections import Counter
+
+from solver_cpsat import build_and_solve
+
+
+def base_school():
+    return {
+        "daysPerWeek": 3,
+        "bell": {"periods": [{"index": i} for i in range(1, 6)]},
+        "teachers": [{"id": "ta"}, {"id": "tb"}],
+        "classes": [{"id": "ca"}, {"id": "cb"}],
+        "classrooms": [
+            {"id": "r1", "buildingId": "b1"},
+            {"id": "r2", "buildingId": "b2"},
+            {"id": "r3", "buildingId": "b1"},
+        ],
+        "subjects": [{"id": "a"}, {"id": "b"}],
+        "lessons": [
+            {"id": "A", "subjectId": "a", "teacherIds": ["ta"], "classIds": ["ca"], "periodsPerWeek": 3},
+            {"id": "B", "subjectId": "b", "teacherIds": ["tb"], "classIds": ["cb"], "periodsPerWeek": 3},
+        ],
+        "cards": [],
+        "relations": [],
+    }
+
+
+def solve(school, soft=False, tl=15):
+    out = build_and_solve(school, time_limit_sec=tl, num_workers=2, soft=soft)
+    assert out["stats"]["cpStatus"] in ("OPTIMAL", "FEASIBLE"), out["stats"]
+    return out
+
+
+def of(result, lid):
+    return [c for c in result["assignment"] if c["lessonId"] == lid]
+
+
+def main():
+    # a_0 strict: subject a in ca on at most 2 days.
+    s = base_school()
+    s["relations"] = [{"typ": "a_0", "subjectids": ["a"], "classids": ["ca"],
+                       "param1": 2, "importance": "strict"}]
+    out = solve(s)
+    assert len({c["day"] for c in of(out, "A")}) <= 2, of(out, "A")
+    print("PASS a_0 strict")
+
+    # a_10 strict: at most 1 period of a per day in ca.
+    s = base_school()
+    s["relations"] = [{"typ": "a_10", "subjectids": ["a"], "classids": ["ca"],
+                       "param1": 1, "importance": "strict"}]
+    out = solve(s)
+    assert all(v <= 1 for v in Counter(c["day"] for c in of(out, "A")).values())
+    print("PASS a_10 strict")
+
+    # a_7 strict: same period on at most 2 days.
+    s = base_school()
+    s["lessons"][0]["periodsPerWeek"] = 4
+    s["relations"] = [{"typ": "a_7", "subjectids": ["a"], "classids": ["ca"],
+                       "param1": 2, "importance": "strict"}]
+    out = solve(s)
+    per_period = Counter(c["period"] for c in of(out, "A"))
+    assert all(v <= 2 for v in per_period.values()), per_period
+    print("PASS a_7 strict")
+
+    # a_22 strict (param1=0): B (subject b) never starts the period right
+    # after an A in the same class-day.
+    s = base_school()
+    s["lessons"][1]["classIds"] = ["ca"]
+    s["relations"] = [{"typ": "a_22", "subjectids": ["a", "b"], "classids": ["ca"],
+                       "param1": 0, "importance": "strict"}]
+    out = solve(s)
+    a_cells = {(c["day"], c["period"]) for c in of(out, "A")}
+    assert not any((c["day"], c["period"] - 1) in a_cells for c in of(out, "B"))
+    print("PASS a_22 strict")
+
+    # a_32 strict: no A starts at period 1.
+    s = base_school()
+    s["relations"] = [{"typ": "a_32", "subjectids": ["a"], "classids": ["ca"],
+                       "param1": 0, "importance": "strict", "positions": [1]}]
+    out = solve(s)
+    assert all(c["period"] != 1 for c in of(out, "A"))
+    print("PASS a_32 strict")
+
+    # a_36 strict-weighted: at least 2 cards share one (day, period).
+    s = base_school()
+    s["lessons"][0]["periodsPerWeek"] = 2
+    s["lessons"][1]["periodsPerWeek"] = 2
+    s["relations"] = [{"typ": "a_36", "param1": 2, "importance": "strict"}]
+    out = solve(s, soft=True, tl=30)
+    slots = Counter((c["day"], c["period"]) for c in out["assignment"])
+    assert max(slots.values()) >= 2, slots
+    print("PASS a_36 weighted")
+
+    # a_84 strict: teacher ta has no run of 3 consecutive periods.
+    s = base_school()
+    s["lessons"][0]["periodsPerWeek"] = 4
+    s["relations"] = [{"typ": "a_84", "subjectids": ["a"], "classids": ["ca"],
+                       "param1": 2, "importance": "strict"}]
+    out = solve(s)
+    by_day = {}
+    for c in of(out, "A"):
+        by_day.setdefault(c["day"], set()).add(c["period"])
+    for ps in by_day.values():
+        for p in ps:
+            assert not (p + 1 in ps and p + 2 in ps), ps
+    print("PASS a_84 strict")
+
+    # a_81 strict (param1=0): no classroom change between consecutive periods.
+    s = base_school()
+    s["lessons"][0]["requiredRoomIds"] = ["r1", "r2"]
+    s["relations"] = [{"typ": "a_81", "subjectids": ["a"], "classids": ["ca"],
+                       "param1": 0, "importance": "strict"}]
+    out = solve(s)
+    by_day = {}
+    for c in of(out, "A"):
+        by_day.setdefault(c["day"], {})[c["period"]] = c["classroomId"]
+    for row in by_day.values():
+        for p, room in row.items():
+            if p + 1 in row:
+                assert row[p + 1] == room, row
+    print("PASS a_81 strict")
+
+    # a_85 strict (param1=0): no building change between consecutive periods.
+    s = base_school()
+    s["lessons"][0]["requiredRoomIds"] = ["r1", "r2"]
+    s["relations"] = [{"typ": "a_85", "subjectids": ["a"], "classids": ["ca"],
+                       "param1": 0, "importance": "strict"}]
+    out = solve(s)
+    building = {"r1": "b1", "r2": "b2"}
+    by_day = {}
+    for c in of(out, "A"):
+        by_day.setdefault(c["day"], {})[c["period"]] = building[c["classroomId"]]
+    for row in by_day.values():
+        for p, bld in row.items():
+            if p + 1 in row:
+                assert row[p + 1] == bld, row
+    print("PASS a_85 strict")
+
+    # a_71 strict: at most 1 period in the emergency room r1.
+    s = base_school()
+    s["lessons"][0].update(requiredRoomIds=["r1", "r2"],
+                           roomTiers={"r1": "emergency", "r2": "normal"})
+    s["relations"] = [{"typ": "a_71", "subjectids": ["a"], "classids": ["ca"],
+                       "param1": 1, "importance": "strict"}]
+    out = solve(s)
+    assert sum(1 for c in of(out, "A") if c["classroomId"] == "r1") <= 1
+    print("PASS a_71 strict")
+
+    # a_72 strict-weighted: at least 2 periods in the optimal room r1.
+    s = base_school()
+    s["lessons"][0].update(requiredRoomIds=["r1", "r2"],
+                           roomTiers={"r1": "optimal", "r2": "normal"})
+    s["relations"] = [{"typ": "a_72", "subjectids": ["a"], "classids": ["ca"],
+                       "param1": 2, "importance": "strict"}]
+    out = solve(s, soft=True, tl=30)
+    assert sum(1 for c in of(out, "A") if c["classroomId"] == "r1") >= 2
+    print("PASS a_72 weighted")
+
+    # n_0: A and B (cross-subject) never adjacent on the same day.
+    s = base_school()
+    s["relations"] = [{"typ": "n_0", "subjectids": ["a"], "subject2ids": ["b"]}]
+    out = solve(s)
+    b_cells = {(c["day"], c["period"]) for c in of(out, "B")}
+    a_cells = {(c["day"], c["period"]) for c in of(out, "A")}
+    assert not any((d, p + 1) in b_cells for d, p in a_cells)
+    assert not any((d, p + 1) in a_cells for d, p in b_cells)
+    print("PASS n_0")
+
+    # n_19 strict-weighted: free slots for ca stay >= unplaced reserved demand.
+    s = base_school()
+    s["lessons"][0]["periodsPerWeek"] = 2
+    s["lessons"][1]["classIds"] = ["ca"]
+    s["lessons"][1]["periodsPerWeek"] = 3
+    s["relations"] = [{"typ": "n_19", "subjectids": ["a"], "classids": ["ca"],
+                       "totalPeriods": 12, "importance": "strict"}]
+    out = solve(s, soft=True, tl=30)
+    placed_ca = sum(1 for c in out["assignment"]
+                    if c["lessonId"] in ("A", "B"))
+    reserved = len(of(out, "A"))
+    free = 15 - placed_ca
+    assert free >= max(0, 12 - reserved), (placed_ca, reserved)
+    print("PASS n_19 weighted")
+
+    # Unsupported type is reported, not silently ignored.
+    s = base_school()
+    s["relations"] = [{"typ": "a_6", "subjectids": ["a"], "classids": ["ca"], "param1": 2}]
+    out = solve(s)
+    assert out["stats"].get("unenforcedRelations") == ["a_6"], out["stats"]
+    assert "Not enforced by Cloud mode" in out["stats"]["unenforcedNote"]
+    print("PASS unenforced reporting")
+
+    print("ALL PASS")
+
+
+if __name__ == "__main__":
+    main()
