@@ -272,6 +272,7 @@ body::before{
 
 /* Hide legacy ribbon when shell wraps it (sidebar replaces menu drilling) */
 .chrx-shell #chrx-ribbon{display:none}
+html[data-classic-menus="on"] .chrx-shell #chrx-ribbon{display:block}
 
 /* Tab bar polish */
 #chrx-tab-bar{
