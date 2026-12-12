@@ -138,3 +138,34 @@ test("Classic menus shows the aSc menu bar above the editor and remembers it", a
   await page.waitForFunction(() => window.APP && window.Editor);
   await expect(page.locator("#editor-toggle-menus")).toHaveAttribute("aria-pressed", "true");
 });
+
+test("the topbar search finds classic menu commands and only one palette opens", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loadDemoSchool(page, { view: null });
+  await page.locator(".chrx-kbd-search").click();
+  const input = page.locator("#chrx-palette input");
+  await expect(input).toBeVisible();
+  for (const name of ["Compare with last saved", "Print preview"]) {
+    await input.fill(name);
+    await expect(page.locator("#chrx-palette .chrx-palette-item", { hasText: name }).first()).toBeVisible();
+  }
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(input).toBeVisible();
+  await expect(page.locator(".chrx-cmdp__overlay")).toHaveCount(0);
+});
+
+test("picking up a card colours the period headers by where it can go, like aSc", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loadDemoSchool(page, { view: null });
+  const card = page.locator("#editor-root .chrx-vkarta").first();
+  await card.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => page.evaluate(() => !!window.APP?.editor?.cardInHand)).toBe(true);
+  const painted = page.locator("#editor-root .chrx-h-period[data-availability]");
+  await expect.poll(() => painted.count()).toBeGreaterThan(0);
+  const states = await painted.evaluateAll((els) => [...new Set(els.map((e) => e.getAttribute("data-availability")))]);
+  expect(states.every((s) => ["ok", "soft-conflict", "hard-conflict"].includes(s))).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(painted).toHaveCount(0);
+});

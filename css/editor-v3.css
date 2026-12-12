@@ -2039,3 +2039,7 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
     transform: none !important;
   }
 }
+/* aSc: period headers show where the held card can go. */
+.chrx-h-period[data-availability="ok"]{background:#bbf7d0 !important;color:#14532d}
+.chrx-h-period[data-availability="soft-conflict"]{background:#fde68a !important;color:#713f12}
+.chrx-h-period[data-availability="hard-conflict"]{background:#fecaca !important;color:#7f1d1d}
