@@ -217,14 +217,14 @@ test("a date change rebuilds the day, a partial absence stays partial, and a cla
 
   await openPlanner(page);
 
-  // ── partial absence: P2–P3 only ────────────────────────────────────────
+  // ── partial absence: P2–P3 only (per-teacher selects on the chip row) ──
   await page.locator(".chrx-sub-date").fill(day.date);
   await page.locator(".chrx-sub-date").dispatchEvent("change");
-  await page.selectOption("#chrx-sub-absent-from", "2");
-  await page.selectOption("#chrx-sub-absent-to", "3");
   await page.locator("#chrx-sub-absent-search").click();
   await page.locator("#chrx-sub-absent-search").fill(day.name);
   await page.locator(".chrx-sub-opt").first().click();
+  await page.getByLabel(`Absent from period for ${day.name}`).selectOption("2");
+  await page.getByLabel(`Absent to period for ${day.name}`).selectOption("3");
   await page.getByRole("button", { name: /Generate substitutions/i }).click();
   await expect(page.locator(".chrx-sub-tab.is-active")).toHaveText(/Class-wise/i);
 
