@@ -6,7 +6,7 @@ import { advancedViolations } from "../js/solver/relation_enforcer.js";
 import { parseCardPatterns } from "../js/solver/card_patterns.js";
 import { parseTimetableXml } from "../js/xml/parse_timetable_xml.js";
 import { writeTimetableXml } from "../js/xml/write_timetable_xml.js";
-import { oneDouble, patternSchool, twoDoubles } from "./fixtures/card-patterns.js";
+import { oneDouble, parallelPatternSchool, patternSchool, twoDoubles } from "./fixtures/card-patterns.js";
 
 const cases = [["fixed", twoDoubles], ["two-doubles", twoDoubles], ["one-double", oneDouble]];
 
@@ -24,6 +24,16 @@ describe("mixed card lengths", () => {
     if (kind === "two-doubles") expect(school.cards.find(c => c.span === 1)).toMatchObject({ day: 0, period: 1 });
   });
 
+  it("parallel lesson rows use a shared alternative and start together", () => {
+    const school = parallelPatternSchool();
+    const result = solve(school, { timeLimitSec: 1, maxNodes: 1000 });
+    expect(result.stats.unplaced).toBe(0);
+    const starts = lessonId => result.assignment.filter(c => c.lessonId === lessonId)
+      .map(({ day, period, span }) => [day, period, span]).sort();
+    expect(starts("l")).toEqual(starts("l2"));
+    expect(starts("l").map(start => start[2]).sort()).toEqual(twoDoubles);
+  });
+
   it("keeps a locked double and detects lengths outside every alternative", () => {
     const school = patternSchool("fixed");
     const locked = { lessonId: "l", day: 1, period: 2, span: 2, locked: true };
@@ -32,6 +42,17 @@ describe("mixed card lengths", () => {
       .toContainEqual(expect.objectContaining({ lessonId: "l", day: 1, period: 2, span: 2 }));
     school.cards.push({ lessonId: "l", day: 1, period: 3, span: 1 }, { lessonId: "l", day: 2, period: 1, span: 3 });
     expect(checkPlacement(school, "l", 1, 2, null, locked).hard.join(" ")).toMatch(/card lengths do not match.*already teaches/);
+  });
+
+  it("restores explicit card lengths when Improve only rolls back", () => {
+    const school = patternSchool("fixed");
+    const { assignment } = solve(school, { timeLimitSec: 1, maxNodes: 1000 });
+    school.cards = assignment;
+    const result = solve(school, {
+      generatorMode: "improve_only", timeLimitSec: 1, maxNodes: 1000, _forceWorsePlacement: true,
+    });
+    expect(result.status).toBe("NO_IMPROVEMENT");
+    expect(result.assignment.map(card => card.span).sort()).toEqual(twoDoubles);
   });
 
   it("requires each alternative to match the demand", () => {

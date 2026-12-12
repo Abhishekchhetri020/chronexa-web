@@ -20,3 +20,20 @@ export function patternSchool(kind) {
     relations: needsTwoDoubles ? [{ typ: "a_60", subjectids: ["s"], optionsA: { lengths: [1] }, positions: "100000000" }] : [],
   };
 }
+
+export function parallelPatternSchool() {
+  const school = patternSchool("fixed");
+  school.teachers.push({ id: "t2" });
+  school.subjects.push({ id: "s2", name: "English" });
+  school.groups.push(
+    { id: "g1", classId: "c", divisionTag: 2 },
+    { id: "g2", classId: "c", divisionTag: 2 },
+  );
+  school.lessons[0].groupIds = ["g1"];
+  school.lessons.push({
+    ...school.lessons[0], id: "l2", subjectId: "s2", teacherIds: ["t2"], groupIds: ["g2"],
+    cardPatterns: [oneDouble, twoDoubles],
+  });
+  school.relations.push({ typ: "n_18", classids: ["c"], lessonids: ["l", "l2"] });
+  return school;
+}

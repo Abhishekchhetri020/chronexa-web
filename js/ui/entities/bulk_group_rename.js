@@ -9,7 +9,7 @@ function renameTargets(school, kind) {
     }
   }
   const add = (ref, key, cls, division, entity, scope) => targets.push({
-    ref, key, className: classNames.get(cls) || cls || "Unassigned",
+    ref, key, cls, className: classNames.get(cls) || cls || "Unassigned",
     division, entity, scope: `${cls}|${scope}`, name: String(ref[key] ?? ""),
   });
   if (kind === "group") {
@@ -51,7 +51,8 @@ export function openBulkGroupRename(kind, refresh) {
     const scope = filter.value.trim().toLowerCase();
     const all = renameTargets(app.school, kind);
     changes = from && to && from !== to ? all.filter(row =>
-      row.name === from && (!scope || String(row.division).toLowerCase() === scope)) : [];
+      row.name === from && (!scope || String(row.division).toLowerCase() === scope ||
+        (row.entity === "groups" && `division ${row.ref.divisionTag || 0}` === scope))) : [];
     destination.setCustomValidity("");
     const conflict = changes.find(row => all.some(other =>
       row.scope === other.scope && other.name.toLowerCase() === to.toLowerCase() &&
@@ -67,7 +68,7 @@ export function openBulkGroupRename(kind, refresh) {
       preview.appendChild(D.el("p", {}, from && to ? "No matching names to change." : "Enter both names to preview changes."));
       return;
     }
-    const classes = new Set(changes.map(row => row.className));
+    const classes = new Set(changes.map(row => row.cls));
     preview.appendChild(D.el("p", {}, `${changes.length} ${noun}${changes.length === 1 ? "" : "s"} in ${classes.size} class${classes.size === 1 ? "" : "es"}`));
     const list = D.el("ul", {});
     for (const row of changes) {
