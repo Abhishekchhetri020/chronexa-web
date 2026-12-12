@@ -1948,6 +1948,10 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
 .chrx-shell .chrx-editor--zoom-far .chrx-overview-body .chrx-vkarta:has(.chrx-vk-line2) .chrx-vk-line1 { margin-bottom: 0; }
 
 @media (max-width: 767px) {
+  .chrx-shell .chrx-grid[data-perspective="teacher"] .chrx-rowlabel {
+    width: 104px;
+    min-width: 104px;
+  }
   .chrx-grid[data-perspective="teacher"] .chrx-rowlabel-main {
     display: -webkit-box;
     -webkit-box-orient: vertical;
