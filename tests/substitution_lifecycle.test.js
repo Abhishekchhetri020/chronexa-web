@@ -132,8 +132,8 @@ describe("daily substitution lifecycle", () => {
     const raw = '<timetable ascttversion="2026" schoolname="Test school"></timetable>';
     school._meta = { sourceText: raw, sourceFilename: "test.xml" };
     S.generateCoverRange(school, { start: monday, end: nextMonday, teacherIds: ["t1"] });
-    const published = S.publishDay(monday);
-    expect(published).toBeTruthy();
+    const published = S.publishDay(monday, { confirm: true });
+    expect(published.confirmedAt).toBeTruthy();
     const restored = window.APP.io.importJson(window.APP.io.exportJson(school));
     expect(restored.substitutionCoverRanges).toEqual(school.substitutionCoverRanges);
     expect(restored.substitutionPublications).toEqual(school.substitutionPublications);

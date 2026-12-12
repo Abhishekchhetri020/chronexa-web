@@ -1946,3 +1946,18 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
 .chrx-shell .chrx-editor--zoom-far .chrx-overview-body .chrx-vkarta .chrx-vk-line3 { display: none; }
 .chrx-shell .chrx-editor--zoom-far .chrx-overview-body .chrx-vkarta:has(.chrx-vk-line2) { justify-content: center; }
 .chrx-shell .chrx-editor--zoom-far .chrx-overview-body .chrx-vkarta:has(.chrx-vk-line2) .chrx-vk-line1 { margin-bottom: 0; }
+
+@media (max-width: 767px) {
+  .chrx-grid[data-perspective="teacher"] .chrx-rowlabel-main {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    max-width: 100%;
+    line-height: 1.15;
+    /* The overview normally scales long names to fit a single line. */
+    transform: none !important;
+  }
+}

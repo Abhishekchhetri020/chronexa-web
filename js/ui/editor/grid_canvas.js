@@ -943,7 +943,7 @@ window.Editor = (function () {
       <div class="chrx-overview-body">
         ${perspectiveTabsHtml()}
         <div class="chrx-grid-scroll">
-          <div class="chrx-grid" style="--chrx-periods:${periods.length || 8}">
+          <div class="chrx-grid" data-perspective="${esc(window.APP.editor.perspective)}" style="--chrx-periods:${periods.length || 8}">
             ${headerHtml}
             ${bodyHtml}
           </div>

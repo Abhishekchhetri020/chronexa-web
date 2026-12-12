@@ -552,3 +552,15 @@
   .chrx-sub-board tr > .chrx-sub-score { grid-column: 1 / -1; }
   .chrx-sub-board td .chrx-sub-btn { min-height: 38px; }
 }
+
+.chrx-sub-day-state {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #78350f;
+  font-weight: 600;
+}
+.chrx-sub-day-state[data-confirmed="true"] {
+  background: #dcfce7;
+  color: #14532d;
+}

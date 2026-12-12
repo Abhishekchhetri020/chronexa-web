@@ -128,7 +128,7 @@ export function getPublication(school, date) {
 
 export function publicationIsCurrent(published, content) {
   if (!published) return false;
-  const { publishedAt, responses, ...saved } = published;
+  const { publishedAt, confirmedAt, responses, ...saved } = published;
   return JSON.stringify(saved) === JSON.stringify(content);
 }
 

@@ -291,3 +291,38 @@ test("publish, download and save teacher responses while offline", async ({ page
   await expect(teachers.nth(0).getByRole("radio", { name: "Confirmed", exact: true })).toBeChecked();
   await expect(teachers.nth(1).getByRole("radio", { name: "Declined", exact: true })).toBeChecked();
 });
+
+test("day confirmation survives a file round trip and is specific to the published plan", async ({ page }) => {
+  await loadDemoSchool(page);
+  await openPlanner(page);
+  await addAbsent(page);
+  await page.getByRole("button", { name: "Generate substitutions" }).click();
+  const publishTab = page.getByRole("button", { name: /5. Publish/ });
+  const badge = page.locator(".chrx-sub-day-state");
+  const confirm = page.getByRole("button", { name: "Confirm day" });
+  await publishTab.click();
+  await expect(badge).toHaveText("Draft");
+  await confirm.click();
+  await expect(badge).toHaveText("Confirmed");
+  await expect(confirm).toBeDisabled();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.evaluate(() => {
+    const app = window.APP;
+    app.school = app.io.importJson(app.io.exportJson(app.school));
+  });
+  await openPlanner(page, nextWeek);
+  await publishTab.click();
+  await expect(badge).toHaveText("Draft");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await openPlanner(page);
+  await publishTab.click();
+  await expect(badge).toHaveText("Confirmed");
+  await page.getByRole("button", { name: /Class-wise/ }).click();
+  await page.getByRole("button", { name: "Change a scheduled lesson" }).click();
+  await page.getByRole("button", { name: "Cancel lesson", exact: true }).click();
+  await page.getByRole("textbox", { name: /Cancellation reason/ }).fill("Assembly");
+  await page.getByRole("button", { name: "Cancel lesson", exact: true }).click();
+  await publishTab.click();
+  await expect(badge).toHaveText("Draft");
+  await expect(confirm).toBeEnabled();
+});

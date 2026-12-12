@@ -1047,11 +1047,14 @@ import { renderPublication } from "./publication.js";
     });
   }
 
-  function publishDay(date) {
-    return mutateCompat("Publish substitution day", (school) => {
+  function publishDay(date, { confirm = false } = {}) {
+    return mutateCompat(confirm ? "Confirm substitution day" : "Publish substitution day", (school) => {
       const content = publicationContent(school, buildPlan(school, date));
       if (!content.rows.length && !content.acting.length) return null;
-      return savePublication(school, content, new Date().toISOString());
+      const now = new Date().toISOString();
+      const published = savePublication(school, content, now);
+      if (confirm) published.confirmedAt ||= now;
+      return published;
     });
   }
 
