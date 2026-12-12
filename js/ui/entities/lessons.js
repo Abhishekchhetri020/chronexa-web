@@ -1081,6 +1081,8 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
     aside.className = "chrx-contract-sidebar";
     aside.setAttribute("data-contract-sidebar", "");
     aside.setAttribute("aria-label", "Teacher contract totals");
+    aside.setAttribute("role", "region");
+    aside.tabIndex = 0;
     panel.appendChild(aside);
     const body = panel.querySelector(".chrx-ent-body");
     if (body) body.style.marginRight = "238px";
