@@ -188,6 +188,13 @@
 
 /* ---------------- table ---------------- */
 .chrx-sub-tablewrap { overflow: auto; border: 1px solid var(--chrx-line); border-radius: 8px; }
+@media screen {
+  .chrx-sub-scroll-region { overflow: auto; }
+  .chrx-sub-scroll-region:focus-visible {
+    outline: 2px solid var(--chrx-accent, #007AFF);
+    outline-offset: -2px;
+  }
+}
 .chrx-sub-table { width: 100%; border-collapse: collapse; font-size: var(--chrx-font-body); }
 .chrx-sub-table th, .chrx-sub-table td {
   padding: 8px 10px;
@@ -340,7 +347,8 @@
     box-shadow: none; border: none;
   }
   .chrx-sub-memo tr { break-inside: avoid; }
-  .chrx-sub-publication-table { overflow: visible; }
+  .chrx-sub-scroll-region { overflow: visible; }
+  .chrx-sub-memo td { overflow-wrap: anywhere; }
 }
 
 /* ───── Dark-mode overrides ──────────────────────────────────────────────
@@ -455,15 +463,17 @@
   }
 }
 
-/* The memo is white paper in both themes: keep every bit of its text black
-   (dark-theme heading colours were leaking in), and on a phone let the sheet
-   shrink and its tables scroll instead of clipping. Print keeps A4 (above). */
+/* Keep the paper preview inside the dialog, with overflow on the tables. */
 .chrx-sub-memo h1, .chrx-sub-memo h2, .chrx-sub-memo b,
 .chrx-sub-memo th, .chrx-sub-memo td, .chrx-sub-memo .chrx-sub-hint { color: #000; }
+@media screen {
+  .chrx-sub-memo { box-sizing: border-box; max-width: 100%; }
+  .chrx-sub-memo :is(.chrx-sub-memo__meta, .chrx-sub-memo__absent, .chrx-sub-memo__notes, li) {
+    overflow-wrap: anywhere;
+  }
+}
 @media screen and (max-width: 560px) {
-  .chrx-sub-lifecycle { grid-template-columns: minmax(0, 1fr); }
   .chrx-sub-memo { width: auto; min-height: 0; padding: 14px 8px; margin-inline: 0; }
-  .chrx-sub-memo__table-wrap { overflow-x: auto; }
   .chrx-sub-memo__table :is(th, td),
   .chrx-sub-publication-table :is(th, td) { padding-inline: 4px; }
 }
@@ -472,6 +482,7 @@
 
 .chrx-sub-lifecycle {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   margin-block: 16px;
 }
@@ -500,16 +511,20 @@
 }
 .chrx-sub-response label { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; cursor: pointer; }
 .chrx-sub-response input { accent-color: var(--chrx-accent); }
-.chrx-sub-publication-table { overflow: auto; }
 .chrx-sub-memo .chrx-sub-table th, .chrx-sub-memo .chrx-sub-table td { background: #fff; border-color: #cbd5e1; }
 :root[data-theme="dark"] .chrx-sub-sheet { color-scheme: dark; }
+
+@media screen and (max-width: 900px), screen and (any-pointer: coarse) {
+  .chrx-sub-x, .chrx-sub-sheet__x { flex: 0 0 44px; width: 44px; height: 44px; }
+  .chrx-sub-tab { min-width: 44px; min-height: 44px; }
+}
 
 @media screen and (max-width: 560px) {
   .chrx-sub-dialog, .chrx-sub-sheet-scrim { padding: 8px; }
   .chrx-sub-panel { width: 100%; height: calc(100dvh - 16px); }
   .chrx-sub-body { padding: 12px; }
   .chrx-sub-head .chrx-sub-tabs { flex-wrap: wrap; overflow: visible; -webkit-mask-image: none; mask-image: none; }
-  .chrx-sub-tab { min-height: 36px; padding-inline: 6px; }
+  .chrx-sub-tab { padding-inline: 6px; }
   .chrx-sub-sheet .chrx-sub-btn, .chrx-sub-lifecycle .chrx-sub-btn { min-height: 42px; }
 }
 

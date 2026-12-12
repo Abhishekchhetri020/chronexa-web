@@ -93,6 +93,27 @@ import { renderPublication } from "./publication.js";
 
   // ---------------- dialog ----------------
   let host = null;
+  let scrollRegionObserver = null;
+
+  function observeScrollRegions(body) {
+    const regions = body.querySelectorAll(".chrx-sub-scroll-region");
+    if (!regions.length) return;
+    const updateTabStops = () => {
+      for (const region of regions) {
+        if (region.scrollWidth > region.clientWidth && getComputedStyle(region).overflowX === "auto") {
+          region.tabIndex = 0;
+        } else {
+          region.removeAttribute("tabindex");
+        }
+      }
+    };
+    updateTabStops();
+    scrollRegionObserver = new ResizeObserver(updateTabStops);
+    for (const region of regions) {
+      scrollRegionObserver.observe(region);
+      scrollRegionObserver.observe(region.firstElementChild);
+    }
+  }
 
   // Undo/redo under the open dialog must not strand the in-memory plan:
   // reload from the (reverted) document on external school changes.
@@ -118,6 +139,8 @@ import { renderPublication } from "./publication.js";
   }
 
   function close() {
+    scrollRegionObserver?.disconnect();
+    scrollRegionObserver = null;
     document.removeEventListener("keydown", onKey, true);
     document.removeEventListener("app:school-changed", onSchoolChangedSync);
     if (host) { host.remove(); host = null; }
@@ -171,6 +194,8 @@ import { renderPublication } from "./publication.js";
     const planner = window.SmartPlanner;
     const body = host && host.querySelector("#chrx-sub-body");
     if (!planner || !body) return;
+    scrollRegionObserver?.disconnect();
+    scrollRegionObserver = null;
     host.querySelectorAll(".chrx-sub-tab").forEach((b) => b.classList.remove("is-active"));
     const wb = host.querySelector("#chrx-sub-weights-open");
     if (wb) { wb.classList.add("is-active"); wb.setAttribute("aria-pressed", "true"); }
@@ -229,6 +254,8 @@ import { renderPublication } from "./publication.js";
   let lastTab = "absence";
   function renderTab(tab) {
     if (!host) return;
+    scrollRegionObserver?.disconnect();
+    scrollRegionObserver = null;
     lastTab = tab;
     const wb = host.querySelector("#chrx-sub-weights-open");
     if (wb) { wb.classList.remove("is-active"); wb.removeAttribute("aria-pressed"); }
@@ -261,6 +288,7 @@ import { renderPublication } from "./publication.js";
         renderPublication(body, APP.school, s, window.Substitution);
         break;
     }
+    observeScrollRegions(body);
   }
 
   // ---------------- C3 Data model & operations ----------------

@@ -107,8 +107,8 @@ import "./teacherwise_output.js";
       ));
     });
     cwTable.appendChild(cwBody);
-    memo.appendChild(el("div", { class: "chrx-sub-memo__table-wrap", role: "region",
-      "aria-labelledby": "chrx-sub-memo-classwise", tabindex: "0" }, cwTable));
+    memo.appendChild(el("div", { class: "chrx-sub-memo__table-wrap chrx-sub-scroll-region",
+      role: "region", "aria-labelledby": "chrx-sub-memo-classwise" }, cwTable));
 
     // Teacher-wise summary
     const pivot = window.SubstitutionTeacherwise.pivotByTeacher(state.assignments);
@@ -131,8 +131,8 @@ import "./teacherwise_output.js";
         ));
       });
       tw.appendChild(twBody);
-      memo.appendChild(el("div", { class: "chrx-sub-memo__table-wrap", role: "region",
-        "aria-labelledby": "chrx-sub-memo-teacherwise", tabindex: "0" }, tw));
+      memo.appendChild(el("div", { class: "chrx-sub-memo__table-wrap chrx-sub-scroll-region",
+        role: "region", "aria-labelledby": "chrx-sub-memo-teacherwise" }, tw));
     }
 
     // Notes (editable)
