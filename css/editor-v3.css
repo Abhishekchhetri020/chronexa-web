@@ -1922,3 +1922,6 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
 .chrx-shell .chrx-overview-body .chrx-vk-line1,
 .chrx-shell .chrx-overview-body .chrx-vk-line2,
 .chrx-shell .chrx-overview-body .chrx-vk-line3 { text-align: center; }
+/* aSc keeps the class/teacher name column narrow so the grid gets the width;
+   autoFitRowLabels sizes it to the longest name with this tighter padding. */
+.chrx-shell .chrx-overview-body .chrx-rowlabel { padding: 0 5px; justify-content: center; text-align: center; }
