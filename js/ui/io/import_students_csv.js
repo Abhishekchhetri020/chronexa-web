@@ -71,14 +71,22 @@ export function parseStudentsCsv(text, school) {
       lastName = parts.slice(1).join(" ");
     }
     const chosen = [];
+    let subjectsBad = false;
     for (const tok of get(cSubjects).split(/[;|]/).map((s) => s.trim()).filter(Boolean)) {
       const subj = resolveByName(subjects, tok, ["id", "abbr", "name", "short"]);
-      if (!subj) { errors.push(`Row ${rowIdx + 2}: unknown subject "${tok}".`); continue; }
+      if (!subj) { errors.push(`Row ${rowIdx + 2}: unknown subject "${tok}".`); subjectsBad = true; continue; }
       if (!chosen.includes(subj.id)) chosen.push(subj.id);
+    }
+    if (!get(cSubjects)) {
+      errors.push(`Row ${rowIdx + 2}: no subjects listed — existing choices kept.`);
+      subjectsBad = true;
     }
     parsed.push({
       student: { id, firstName, lastName, classId: cls.id },
       subjectIds: chosen,
+      // Rows with any unresolved/blank subjects must not REPLACE the
+      // student's existing enrollments with the partial parse.
+      skipEnrollments: subjectsBad,
     });
   });
   return { students: parsed.map((p) => p.student), enrollments: parsed, errors };
@@ -99,12 +107,15 @@ export function applyStudentsCsv(school, parsed) {
     }
   }
   const enrollments = school.studentSubjects || (school.studentSubjects = []);
-  const importedIds = new Set((parsed.enrollments || []).map((e) => e.student.id));
+  const importedIds = new Set((parsed.enrollments || [])
+    .filter((e) => !e.skipEnrollments)
+    .map((e) => e.student.id));
   for (let i = enrollments.length - 1; i >= 0; i--) {
     if (importedIds.has(enrollments[i].studentId)) enrollments.splice(i, 1);
   }
   let seq = 0;
   for (const e of parsed.enrollments || []) {
+    if (e.skipEnrollments) continue;
     for (const subjectId of e.subjectIds) {
       enrollments.push({ id: `csv-${e.student.id}-${subjectId}-${seq++}`, studentId: e.student.id, subjectId });
     }

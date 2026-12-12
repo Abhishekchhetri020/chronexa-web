@@ -1006,36 +1006,42 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
 
   // Students a lesson applies to (gap #16 print fix): explicit lesson
   // studentIds win; else enrollments in the lesson's subject matched by
-  // class; whole-class lessons (no enrollments for the subject) apply to
-  // every student of the class. Without this the per-student preset matched
-  // nothing and printed blank grids.
+  // class; lessons with no class-matched enrollments are treated as
+  // whole-class lessons for their classes. Without this the per-student
+  // preset matched nothing and printed blank grids.
   function studentIdsForLesson(school, lesson, cache) {
     if (Array.isArray(lesson.studentIds) && lesson.studentIds.length) return lesson.studentIds;
-    if (cache.has(lesson.id)) return cache.get(lesson.id);
-    const enrolledSubjects = new Set((school.studentSubjects || []).map(e => e && e.subjectId));
+    if (cache.byLesson.has(lesson.id)) return cache.byLesson.get(lesson.id);
     const out = new Set();
     for (const e of school.studentSubjects || []) {
       if (!e || e.subjectId !== lesson.subjectId || e.studentId == null) continue;
-      const stu = (school.students || []).find(s => s.id === e.studentId);
+      const stu = cache.studentById.get(e.studentId);
       if (!stu) continue;
       const lcs = lesson.classIds || [];
-      if (stu.classId != null && lcs.length && !lcs.includes(stu.classId)) continue;
+      if (stu.classId && lcs.length && !lcs.includes(stu.classId)) continue;
       out.add(stu.id);
     }
-    if (!out.size && !enrolledSubjects.has(lesson.subjectId)) {
+    // No class-matched enrollments → treat as a whole-class lesson for its
+    // classes. (Previously this required the subject to have NO enrollments
+    // anywhere, blanking compulsory lessons in classes where the same
+    // subject is an elective only in another class.)
+    if (!out.size) {
       for (const stu of school.students || []) {
         if ((lesson.classIds || []).includes(stu.classId)) out.add(stu.id);
       }
     }
     const ids = [...out];
-    cache.set(lesson.id, ids);
+    cache.byLesson.set(lesson.id, ids);
     return ids;
   }
 
   function joinCardsWithLessons(school) {
     const lessons = school.lessons || [];
     const lessonById = new Map(lessons.map(l => [l.id, l]));
-    const studentCache = new Map();
+    const studentCache = {
+      byLesson: new Map(),
+      studentById: new Map((school.students || []).map((s) => [s.id, s])),
+    };
     const lessonCards = (school.cards || []).map(card => {
       const l = lessonById.get(card.lessonId);
       if (!l) return card;

@@ -84,14 +84,29 @@ export function studentIndexesForLesson(school, lesson) {
   if (!lesson || lesson.subjectId == null) return [];
   const students = school.students || [];
   const studentIdx = new Map(students.map((s, i) => [s.id, i]));
+  // Explicit attendee list wins (mirrors pivot print semantics); solvers
+  // previously ignored it, causing false bans and missed double-bookings.
+  if (Array.isArray(lesson.studentIds) && lesson.studentIds.length) {
+    const out = [];
+    const seen = new Set();
+    for (const id of lesson.studentIds) {
+      const si = studentIdx.get(id);
+      if (si != null && !seen.has(si)) { seen.add(si); out.push(si); }
+    }
+    return out;
+  }
   const out = [];
+  const seen = new Set();
   for (const e of school.studentSubjects || []) {
     if (!e || e.subjectId !== lesson.subjectId || e.studentId == null) continue;
     const si = studentIdx.get(e.studentId);
-    if (si == null) continue;
+    if (si == null || seen.has(si)) continue; // duplicate enrollment rows must not double-count
     const stu = students[si];
     const lessonClasses = lesson.classIds || [];
-    if (stu.classId != null && lessonClasses.length && !lessonClasses.includes(stu.classId)) continue;
+    // "" (unassigned in the Students dialog) behaves like null: no class
+    // restriction to match against, rather than matching no lesson ever.
+    if (stu.classId && lessonClasses.length && !lessonClasses.includes(stu.classId)) continue;
+    seen.add(si);
     out.push(si);
   }
   return out;
@@ -151,11 +166,24 @@ export function studentClashes(school, assignments) {
     }
   }
   const clashes = [];
+  const slicesOverlap = (a, b) =>
+    (a.wMask === 0 || b.wMask === 0 || (a.wMask & b.wMask) !== 0) &&
+    (a.tMask === 0 || b.tMask === 0 || (a.tMask & b.tMask) !== 0);
   for (const [k, entries] of byStudentSlot) {
     if (entries.length < 2) continue;
     const [si, day, period] = k.split("|").map(Number);
     const lessonIds = [...new Set(entries.map((e) => e.lessonId))];
     if (lessonIds.length < 2) continue;
+    // Slice-disjoint lessons (e.g. Week A phy vs Week B chem) never clash.
+    let overlaps = false;
+    for (let a = 0; a < entries.length && !overlaps; a++) {
+      for (let b = a + 1; b < entries.length; b++) {
+        if (entries[a].lessonId !== entries[b].lessonId && slicesOverlap(entries[a], entries[b])) {
+          overlaps = true; break;
+        }
+      }
+    }
+    if (!overlaps) continue;
     clashes.push({
       studentId: students[si] ? students[si].id : String(si),
       studentIndex: si,

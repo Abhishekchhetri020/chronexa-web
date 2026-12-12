@@ -10,8 +10,8 @@
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-function spanOf(lesson) {
-  return Math.max(1, lesson.lessonLength || lesson.periodsPerCard || (lesson.isLabDouble ? 2 : 1));
+function spanOf(lesson, card) {
+  return Math.max(1, (card && card.span) || lesson.lessonLength || lesson.periodsPerCard || (lesson.isLabDouble ? 2 : 1));
 }
 
 function timeOffUnavailable(teacher, day, period) {
@@ -49,7 +49,7 @@ export function computeFreeTeachers(school, { subjectId = null } = {}) {
   for (const c of school.cards || []) {
     const lesson = lessonById.get(c.lessonId);
     if (!lesson) continue;
-    const span = spanOf(lesson);
+    const span = spanOf(lesson, c);
     const rows = (span > 1 && sameDayCount.get(`${c.lessonId}|${c.day}`) === 1)
       ? Array.from({ length: span }, (_, i) => c.period + i)
       : [c.period];

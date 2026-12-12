@@ -87,6 +87,15 @@ import { renderPublication } from "./publication.js";
   // ---------------- dialog ----------------
   let host = null;
 
+  // Undo/redo under the open dialog must not strand the in-memory plan:
+  // reload from the (reverted) document on external school changes.
+  let suppressPlanReload = false;
+  function onSchoolChangedSync() {
+    if (suppressPlanReload || !host || !APP.school) return;
+    loadPlan(APP.school, APP.substitution?.date || initState().date);
+    renderTab(lastTab || "absence");
+  }
+
   function open() {
     if (!APP.school) {
       alert("Load a timetable XML first.");
@@ -97,11 +106,13 @@ import { renderPublication } from "./publication.js";
     host = buildShell();
     document.body.appendChild(host);
     document.addEventListener("keydown", onKey, true);
+    document.addEventListener("app:school-changed", onSchoolChangedSync);
     renderTab("absence");
   }
 
   function close() {
     document.removeEventListener("keydown", onKey, true);
+    document.removeEventListener("app:school-changed", onSchoolChangedSync);
     if (host) { host.remove(); host = null; }
   }
 
@@ -315,12 +326,29 @@ import { renderPublication } from "./publication.js";
         const placement = shifted ? {
           ...sub, period: shifted.period, movedFrom: shifted.movedFrom, status: sub?.status || "PENDING",
         } : sub;
-        plan.slots.push(makeSlot(s, row, teacherId, placement));
+        const slot = makeSlot(s, row, teacherId, placement);
+        // Revalidate: a substitute who has since become absent for this
+        // period must not stay filled (recordAbsence can happen any time).
+        if (slot.substituteTeacherId && absentAt(plan, slot.substituteTeacherId, slot.period)) {
+          slot.substituteTeacherId = null;
+          slot.substituteTeacher = "";
+          slot.status = "PENDING";
+          slot.type = "SUB";
+          delete slot.smartScore;
+          slot.smartReason = "";
+        }
+        plan.slots.push(slot);
       }
     }
     sortSlots(plan);
 
     for (const row of (s.actingCT || []).filter((r) => r.date === date)) {
+      // Stale acting-CT rows (the class teacher is no longer absent that
+      // day) must not keep publishing: only load rows whose class teacher
+      // is actually absent.
+      const cls = idx.classById?.[row.classId];
+      const ctId = cls && (cls.classTeacherId || cls.teacherid || cls.classteacher);
+      if (ctId && !absentIds.includes(ctId)) continue;
       plan.actingCT[row.classId] = row.teacherId;
     }
 
@@ -422,7 +450,10 @@ import { renderPublication } from "./publication.js";
   function persistPlan(school, plan, label) {
     const s = school || window.APP?.school;
     if (!s) return null;
-    const saved = mutateCompat(label || "Save substitutions", (targetSchool) => {
+    suppressPlanReload = true;
+    let saved;
+    try {
+      saved = mutateCompat(label || "Save substitutions", (targetSchool) => {
       const sc = targetSchool || s;
       const date = plan.date;
       const rows = writePlan(sc, plan);
@@ -437,7 +468,10 @@ import { renderPublication } from "./publication.js";
       }
 
       return rows;
-    });
+      });
+    } finally {
+      suppressPlanReload = false;
+    }
     window.dispatchEvent(new CustomEvent("substitution:saved", { detail: { date: plan.date } }));
     return saved;
   }
@@ -475,9 +509,11 @@ import { renderPublication } from "./publication.js";
     const others = (sc.substitutions || []).filter((x) => x.date !== date);
     const rows = [];
     for (const slot of plan.slots || []) {
-      // Nothing decided yet → nothing to record.
+      // Nothing decided yet → nothing to record. A merged pair is a
+      // decision even while pending: persisting mergedWithKey is the only
+      // way the merge survives the reload that follows every persist.
       if (slot.movedFrom == null && (slot.status === "PENDING" || slot.status === "SHIFTED") &&
-          !slot.substituteTeacherId) continue;
+          !slot.substituteTeacherId && !slot.mergedWithKey) continue;
       rows.push({
         id: (sc.substitutions || []).find((row) =>
           row.date === date && row.cardId === slot.cardId && row.absentTeacherId === slot.absentTeacherId)?.id
@@ -517,11 +553,12 @@ import { renderPublication } from "./publication.js";
       const sc = target || school;
       sc.substitutionCoverRanges ||= [];
       const ids = [...new Set(teacherIds)].sort();
-      const previous = sc.substitutionCoverRanges.filter((range) =>
-        range.teacherIds.some((id) => ids.includes(id)));
       for (const date of dates) {
-        const freshIds = ids.filter((id) => !previous.some((range) =>
-          range.teacherIds.includes(id) && range.dates.includes(date)));
+        // Fresh = no absence row yet. (Previously: not in a stored range —
+        // but ranges go stale when an absence is removed, which then
+        // blocked regeneration while the UI still claimed success.)
+        const freshIds = ids.filter((id) => !(sc.absences || []).some((a) =>
+          a.date === date && a.teacherId === id));
         if (!freshIds.length) continue;
         sc.absences ||= [];
         for (const id of freshIds) {
@@ -553,8 +590,11 @@ import { renderPublication } from "./publication.js";
   /** Rebuild APP.substitution from the document (called on open). */
   function loadPlan(school, date) {
     const s = school || window.APP?.school;
+    const prevDate = APP.substitution?.date;
     const plan = buildPlan(s, date);
     APP.substitution = Object.assign(APP.substitution || {}, plan);
+    // Notes are per-day scratch text; never carry them across dates.
+    if (prevDate && prevDate !== date) APP.substitution.notes = "";
     return plan;
   }
 
@@ -573,6 +613,9 @@ import { renderPublication } from "./publication.js";
       syncMerge(plan, target);
       return target;
     }
+    // Refuse absent teachers through the API too (the chooser only lists
+    // eligible candidates, but exported callers bypass it).
+    if (absentAt(plan, teacherId, target.period)) return null;
     const teacher = window.APP?.school?._idx?.teacherById?.[teacherId];
     target.substituteTeacherId = teacherId;
     target.substituteTeacher = teacher?.name || teacherId;
@@ -630,6 +673,10 @@ import { renderPublication } from "./publication.js";
     const b = (plan.slots || []).find((s) => s.slotKey === slotKeyB);
     if (!a || !b || a === b || +a.period !== +b.period ||
         [a, b].some((s) => s.status === "CANCELLED" || s.status === "SHIFTED")) return null;
+    // Two slots filled with DIFFERENT substitutes cannot merge without
+    // silently discarding one assignment — refuse instead.
+    if (a.substituteTeacherId && b.substituteTeacherId && a.status !== "PENDING" &&
+        b.status !== "PENDING" && a.substituteTeacherId !== b.substituteTeacherId) return null;
     unmergeSlots(plan, a.slotKey);
     unmergeSlots(plan, b.slotKey);
     a.mergedWithKey = b.slotKey;
@@ -827,6 +874,15 @@ import { renderPublication } from "./publication.js";
         (sub) => sub.date !== date || sub.absentTeacherId !== teacherId ||
           sub.status === "CANCELLED" || sub.movedFrom != null
       );
+      // Keep cover ranges honest: drop the date from ranges covering this
+      // teacher (and drop ranges left empty) so regeneration sees it fresh.
+      if (Array.isArray(sc.substitutionCoverRanges)) {
+        sc.substitutionCoverRanges = sc.substitutionCoverRanges
+          .map((range) => range.teacherIds?.includes(teacherId)
+            ? { ...range, dates: (range.dates || []).filter((d) => d !== date) }
+            : range)
+          .filter((range) => (range.dates || []).length > 0);
+      }
       const plan = window.APP?.substitution;
       if (plan && plan.date === date) {
         loadPlan(sc, date);
@@ -995,6 +1051,7 @@ import { renderPublication } from "./publication.js";
         if (input) input.value = "";
         window.APP.editor = window.APP.editor || {};
         window.APP.editor.date = null;
+        if (window.APP?.substitution) window.APP.substitution.date = todayYmd();
         const editorRoot = document.getElementById("editor-root");
         if (editorRoot && window.Editor?.render) window.Editor.render(editorRoot);
       });
@@ -1022,7 +1079,7 @@ import { renderPublication } from "./publication.js";
     buildPlan, loadPlan, persistPlan, projectAssignments,
     setSubstitute, setCancelled, movePeriod, mergeSlots, unmergeSlots,
     planSmartFill, applySmartFill, undoSmartFill,
-    shiftConflict, lessonOptions, generateCoverRange, publishDay, respondToDay,
+    shiftConflict, lessonOptions, generateCoverRange, publishDay, respondToDay, isDatedHoliday,
   };
 })();
 

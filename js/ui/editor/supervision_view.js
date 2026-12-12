@@ -112,7 +112,7 @@ function teachingOccupancy(school) {
     const day = intOrNull(card.day);
     const period = intOrNull(card.period);
     if (day === null || period === null) continue;
-    const len = (lesson.lessonLength || (lesson.isLabDouble ? 2 : 1)) | 0;
+    const len = (card.span || lesson.lessonLength || lesson.periodsPerCard || (lesson.isLabDouble ? 2 : 1)) | 0;
     const subject = subjectById[lesson.subjectId];
     const subjName = (subject && (subject.name || subject.abbr)) || lesson.subjectId || "lesson";
     const classNames = (lesson.classIds || [])

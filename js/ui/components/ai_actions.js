@@ -66,13 +66,35 @@ import "../entities/dialog_shell.js";
     if (!APP || !APP.school) { notify("Open a timetable first.", "error"); return; }
     const school = APP.school;
     const lessons = school.lessons || [];
+    // Count placed OCCURRENCES (not rows): per-period doubles store one
+    // row per period, solver doubles one row per occurrence.
     const placedByLesson = {};
-    for (const c of (school.cards || []))
-      placedByLesson[c.lessonId] = (placedByLesson[c.lessonId] || 0) + 1;
+    {
+      const byLessonDay = new Map();
+      for (const c of (school.cards || [])) {
+        const k = `${c.lessonId}|${c.day}`;
+        if (!byLessonDay.has(k)) byLessonDay.set(k, []);
+        byLessonDay.get(k).push(c);
+      }
+      const lessonById = new Map(lessons.map((l) => [l.id, l]));
+      for (const rows of byLessonDay.values()) {
+        const l = lessonById.get(rows[0].lessonId);
+        const len = Math.max(1, (rows[0] && rows[0].span) || (l && (l.lessonLength || l.periodsPerCard || (l.isLabDouble ? 2 : 1))) || 1);
+        const periods = [...new Set(rows.map((r) => r.period))].sort((a, b) => a - b);
+        let occ = 0, i = 0;
+        while (i < periods.length) {
+          let j = i + 1;
+          while (j < periods.length && periods[j] === periods[j - 1] + 1) j++;
+          occ += Math.max(1, Math.round((j - i) / len));
+          i = j;
+        }
+        placedByLesson[rows[0].lessonId] = (placedByLesson[rows[0].lessonId] || 0) + occ;
+      }
+    }
 
    // Find unplaced or under-placed lessons
    const candidates = lessons.filter(l => {
-     const len = l.lessonLength || (l.isLabDouble ? 2 : 1);
+     const len = l.lessonLength || l.periodsPerCard || (l.isLabDouble ? 2 : 1);
      const ppw = Math.ceil(l.periodsPerWeek || 0);
      const needed = ppw > 0 ? Math.max(1, Math.round(ppw / len)) : 0;
      const placed = placedByLesson[l.id] || 0;

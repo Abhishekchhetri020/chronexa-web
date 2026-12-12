@@ -107,7 +107,7 @@ export function allowedRooms(lesson) {
 export function assignClassrooms(school, { mode = "add" } = {}) {
   const byId = Object.fromEntries((school.lessons || []).map((l) => [l.id, l]));
   const lessonOf = (c) => byId[c.lessonId] || byId[baseId(c.lessonId)];
-  const span = (c) => Math.max(1, (lessonOf(c) || {}).periodsPerCard | 0);
+  const span = (c) => Math.max(1, c.span || (lessonOf(c) || {}).lessonLength || (lessonOf(c) || {}).periodsPerCard || ((lessonOf(c) || {}).isLabDouble ? 2 : 1));
   const busy = new Set();
   const use = new Map();
   const occupy = (room, c) => {

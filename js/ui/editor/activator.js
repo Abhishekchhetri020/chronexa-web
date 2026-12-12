@@ -258,7 +258,7 @@ import { lessonMatchesFilter } from "./view_filter.js";
     const viewFilter = global.ViewFilter ? global.ViewFilter.currentFilter() : { week: "all", term: "all" };
    for (const l of APP.school.lessons) {
      if (!lessonMatchesFilter(l, viewFilter, APP.school)) continue;
-     const len = l.lessonLength || (l.isLabDouble ? 2 : 1);
+     const len = l.lessonLength || l.periodsPerCard || (l.isLabDouble ? 2 : 1);
      const ppw = Math.ceil(l.periodsPerWeek || 0);
      const needed = ppw > 0 ? Math.max(1, Math.round(ppw / len)) : 0;
      const placed = placedByLesson[l.id] || 0;

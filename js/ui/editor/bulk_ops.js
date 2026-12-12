@@ -74,9 +74,12 @@ export function expandParallelSets(school, cards, selectedKeys) {
 }
 
 function inferTermCount(school) {
+  // Mirror time_off._inferAxisCount: terms array length, defs bits lengths,
+  // and vals joins all count (bulk's old defs-only version diverged when a
+  // school carried terms without termsDefs).
   let n = Array.isArray(school.terms) ? school.terms.length : 0;
   for (const d of school.termsDefs || []) {
-    const raw = String(d?.bits ?? d?.terms ?? "");
+    const raw = String(d?.bits ?? d?.terms ?? (Array.isArray(d?.vals) ? d.vals.join(",") : ""));
     for (const g of raw.split(",")) n = Math.max(n, g.trim().length);
   }
   return Math.max(1, n);
@@ -97,6 +100,15 @@ function planMoves(school, cards, blocks, targetOf) {
     .map((p) => Number(p.index)));
   const holidayCells = holidayBlockedCells(school);
   const termCount = inferTermCount(school);
+  // Supervision duties (classroomsupervisions) occupy their teacher at
+  // (day, period): bulk targets on a duty slot are conflicts, matching the
+  // CKritSluzba verification rule the solver-generated duties must satisfy.
+  const dutyKeys = new Set();
+  for (const s of school.classroomsupervisions || []) {
+    const tid = s.teacherId ?? s.teacherid;
+    if (tid == null || s.day == null || s.period == null) continue;
+    dutyKeys.add(`${tid}|${s.day}|${s.period}`);
+  }
   const sliceCache = new Map();
   const slicesOf = (lesson) => {
     if (!lesson) return [0];
@@ -144,6 +156,9 @@ function planMoves(school, cards, blocks, targetOf) {
     const mySlices = slicesOf(lesson);
     let conflict = false;
     for (const p of targetPeriods) {
+      if (dutyKeys.size && (lesson?.teacherIds || []).some((t) => dutyKeys.has(`${t}|${day}|${p}`))) {
+        conflict = true; break;
+      }
       const entries = [...(occ.get(`${day}|${p}`) || []), ...(claimed.get(`${day}|${p}`) || [])];
       for (const e of entries) {
         if (!slicesOverlap(mySlices, e.slices)) continue;

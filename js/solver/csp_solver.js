@@ -340,7 +340,7 @@ function buildModel(school, { relationTest = false } = {}) {
   const _srcLessonById = new Map((school.lessons || []).map(x => [x.id, x]));
   const expanded = [];
   for (const l of school.lessons) {
-    const periodsPerCard = l.periodsPerCard || (l.isLabDouble ? 2 : 1) || 1;
+    const periodsPerCard = l.lessonLength || l.periodsPerCard || (l.isLabDouble ? 2 : 1) || 1;
     const totalPeriods = l.periodsPerWeek | 0;
     const reps = Math.max(1, Math.round(totalPeriods / periodsPerCard));
     const lockedCards = lockedCardsByLesson[l.id];
@@ -558,7 +558,7 @@ function buildModel(school, { relationTest = false } = {}) {
     const sIdx = subjectIdx.get(l.subjectId);
     if (sIdx == null) throw new Error(`Unknown subjectId in lesson ${l.id}: ${l.subjectId}`);
     lessonSubject[i] = sIdx;
-    const span = (l.periodsPerCard || (l.isLabDouble ? 2 : 1) || 1) | 0;
+    const span = (l.lessonLength || l.periodsPerCard || (l.isLabDouble ? 2 : 1) || 1) | 0;
     lessonSpan[i] = span;
     lessonLabDouble[i] = span > 1 ? 1 : 0;
     lessonHardLock[i] = l.hardLocked ? 1 : 0;

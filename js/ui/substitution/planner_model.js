@@ -294,6 +294,13 @@ export function buildSlotContext(school, plan, slot, rows) {
     if (+duty.day === day) busy.get(duty.teacherId || duty.teacherid)?.add(+duty.period);
   }
   const absent = new Set(absentIdsOf(plan));
+  // Period-aware absence: a partial-day absence must not exclude the
+  // teacher from periods they are present for (mirrors lifecycle absentAt).
+  const absentAtPeriod = (tid, p) => {
+    if (!absent.has(tid)) return false;
+    const range = /^(\d+)\s*-\s*(\d+)$/.exec(plan.absentPeriods?.[tid] || "");
+    return !range || (+p >= Number(range[1]) && +p <= Number(range[2]));
+  };
   const ctMap = classTeacherMap(school);
   const mother = motherTeacherMap(school);
 
@@ -346,13 +353,13 @@ export function buildSlotContext(school, plan, slot, rows) {
     if (!row.classIds.includes(slot.classId)) continue;
     const subject = (school._idx?.subjectById?.[row.subjectId])?.name || "";
     for (const tid of row.teacherIds) {
-      if (absent.has(tid) || tid === slot.absentTeacherId) continue;
+      if (absentAtPeriod(tid, period) || tid === slot.absentTeacherId) continue;
       coTeachers[tid] = subject;
     }
   }
 
   return {
-    day, period, busy, absent, ctMap, mother, allocated, todayExtras,
+    day, period, busy, absent, absentAtPeriod, ctMap, mother, allocated, todayExtras,
     continuity, ctTeacher, ctLoad, coTeachers,
     dutyPool: new Set(plan.dutyPool || []),
   };
@@ -362,7 +369,10 @@ export function buildSlotContext(school, plan, slot, rows) {
  *  plus this day's substitutions). Used to avoid burning a teacher out. */
 export function prospectiveStreak(school, plan, slot, teacherId, rows) {
   const occupied = new Set();
-  for (const row of rows || timetableRows(school)) {
+  // Score against today's effective rows (cancellations/shifts applied),
+  // not the raw weekly timetable.
+  const effRows = effectiveDayRows(school, plan, rows || timetableRows(school));
+  for (const row of effRows) {
     if (row.card.day !== plan.day) continue;
     if (!row.teacherIds.includes(teacherId)) continue;
     occupied.add(+row.card.period);
@@ -415,7 +425,7 @@ export function rankCandidates(school, plan, slot, opts = {}) {
     // `busy` is a MAP of teacher → set of periods. Testing the map would exclude
     // anyone teaching at all that day, which silently hid most of the staff.
     const busySet = ctx.busy.get(tid) || new Set();
-    if (ctx.absent.has(tid)) continue;
+    if (ctx.absentAtPeriod ? ctx.absentAtPeriod(tid, +slot.period) : ctx.absent.has(tid)) continue;
     if (busySet.has(+slot.period) && !isCo) continue;     // teaching this period
     if (already && !opts.allowSwap) continue;             // already covering this period
     if (opts.forAuto && isMother) continue;
@@ -699,6 +709,7 @@ export function buildSmartPlan(school, plan) {
     const partner = next.slots.find((s) => slotKey(s) === slot.mergedWithKey);
     if (!partner || !isFilled(partner)) continue;
     slot.substituteTeacherId = partner.substituteTeacherId;
+    slot.substituteTeacher = partner.substituteTeacher || slot.substituteTeacher;
     slot.status = partner.status;
     slot.type = partner.type;
     slot.smartScore = partner.smartScore;

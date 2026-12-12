@@ -119,4 +119,15 @@ describe("bulk_ops", () => {
     expect(expanded.has(key(cards[1]))).toBe(true);
     expect(expanded.has(key(cards[2]))).toBe(false);
   });
+
+  it("bulk moves never land a teacher on their supervision duty slot", () => {
+    const s = school({
+      classroomsupervisions: [{ id: "d1", teacherid: "t1", classroomid: "r1", day: 0, period: 3 }],
+    });
+    const cards = [{ lessonId: "L1", day: 0, period: 1, classroomId: "r1" }];
+    const res = moveBlocksByOffset(s, cards, cards.map(key), { dPeriod: 2 });
+    expect(res.moved).toBe(0);
+    expect(res.skipped).toEqual([{ key: "L1|0|1", reason: "conflict" }]);
+    expect(res.cards[0].period).toBe(1);
+  });
 });

@@ -155,10 +155,16 @@ import "../ribbon/topbar.js";
     for (const t of teachers) {
       stats.set(t.id, { teacher: t, total: 0, perDay: Array(ndays).fill(0), dailyMax: 0 });
     }
+    const sameDayCount = new Map();
+    for (const c of cards) {
+      const k = `${c.lessonId}|${c.day}`;
+      sameDayCount.set(k, (sameDayCount.get(k) || 0) + 1);
+    }
     for (const c of cards) {
       const lesson = lessonById[c.lessonId];
       if (!lesson) continue;
-      const length = lesson.isLabDouble ? 2 : 1;
+      const span = Math.max(1, c.span || lesson.lessonLength || lesson.periodsPerCard || (lesson.isLabDouble ? 2 : 1));
+      const length = (span > 1 && sameDayCount.get(`${c.lessonId}|${c.day}`) === 1) ? span : 1;
       for (const tid of (lesson.teacherIds || [])) {
         const s = stats.get(tid);
         if (!s) continue;
@@ -331,14 +337,20 @@ import "../ribbon/topbar.js";
     // Build placed: (classId, subjectId) -> { total, perDay }
     const ndays = school.daysPerWeek || 6;
     const placed = new Map();
+    const sameDayCount2 = new Map();
+    for (const c of cards) {
+      const k = `${c.lessonId}|${c.day}`;
+      sameDayCount2.set(k, (sameDayCount2.get(k) || 0) + 1);
+    }
     for (const c of cards) {
       const L = lessonById[c.lessonId];
       if (!L) continue;
+      const span2 = Math.max(1, c.span || L.lessonLength || L.periodsPerCard || (L.isLabDouble ? 2 : 1));
+      const length = (span2 > 1 && sameDayCount2.get(`${c.lessonId}|${c.day}`) === 1) ? span2 : 1;
       for (const cid of (L.classIds || [])) {
         const k = cid + "|" + L.subjectId;
         if (!placed.has(k)) placed.set(k, { total: 0, perDay: Array(ndays).fill(0), placements: [] });
         const p = placed.get(k);
-        const length = L.isLabDouble ? 2 : 1;
         p.total += length;
         if (c.day >= 0 && c.day < ndays) p.perDay[c.day] += length;
         p.placements.push({ day: c.day, period: c.period, classroomId: c.classroomId, lessonId: c.lessonId });

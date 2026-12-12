@@ -162,4 +162,82 @@ describe("daily substitution lifecycle", () => {
     expect(published.rows[0].action).toBe("t3");
     expect(savePublication(school, revised, "second").responses).toEqual({});
   });
+
+  it("persists a pending merged pair across persist + reload", () => {
+    const pairSchool = {
+      schoolName: "Pair", teachers: ["t1", "t2", "t3", "t4"].map((id) => ({ id, name: id })),
+      classes: [{ id: "a", name: "A" }, { id: "b", name: "B" }],
+      subjects: [{ id: "math", name: "Math" }],
+      lessons: [
+        { id: "la", teacherIds: ["t1"], classIds: ["a"], subjectId: "math" },
+        { id: "lb", teacherIds: ["t1"], classIds: ["b"], subjectId: "math" },
+      ],
+      periodsPerDay: 6,
+      cards: [
+        { id: "ca", lessonId: "la", day: 0, period: 2, classroomId: "r1" },
+        { id: "cb", lessonId: "lb", day: 0, period: 2, classroomId: "r2" },
+      ],
+      _idx: {
+        teacherById: Object.fromEntries(["t1", "t2", "t3", "t4"].map((id) => [id, { id, name: id }])),
+        classById: { a: { id: "a", name: "A" }, b: { id: "b", name: "B" } },
+        subjectById: { math: { id: "math", name: "Math" } },
+        lessonById: {},
+        classroomById: { r1: { id: "r1", name: "R1" }, r2: { id: "r2", name: "R2" } },
+      },
+    };
+    pairSchool._idx.lessonById = Object.fromEntries(pairSchool.lessons.map((l) => [l.id, l]));
+    window.APP.school = pairSchool;
+    S.recordAbsence(pairSchool, { date: monday, teacherId: "t1" });
+    const plan = S.buildPlan(pairSchool, monday);
+    const pending = plan.slots.filter((s) => s.status === "PENDING");
+    expect(pending).toHaveLength(2);
+    expect(S.mergeSlots(plan, pending[0].slotKey, pending[1].slotKey)).toBeTruthy();
+    S.persistPlan(pairSchool, plan);
+    const reopened = S.buildPlan(pairSchool, monday);
+    const a = reopened.slots.find((s) => s.classId === "a");
+    expect(a.mergedWithKey).toBeTruthy();
+  });
+
+  it("revalidates assignments: a substitute who becomes absent is cleared", () => {
+    S.recordAbsence(school, { date: monday, teacherId: "t1" });
+    const plan = S.buildPlan(school, monday);
+    const slot = plan.slots.find((s) => s.status === "PENDING");
+    S.setSubstitute(plan, slot.slotKey, "t3");
+    S.persistPlan(school, plan);
+    S.recordAbsence(school, { date: monday, teacherId: "t3" });
+    const rebuilt = S.buildPlan(school, monday);
+    const after = rebuilt.slots.find((s) => s.slotKey === slot.slotKey);
+    expect(after.substituteTeacherId).not.toBe("t3");
+    expect(after.status).toBe("PENDING");
+    // The API also refuses to assign an absent teacher directly.
+    expect(S.setSubstitute(rebuilt, slot.slotKey, "t3")).toBeNull();
+  });
+
+  it("smart planner keeps partial-day absentees eligible outside their absence", () => {
+    S.recordAbsence(school, { date: monday, teacherId: "t2", periods: "4-5" });
+    S.recordAbsence(school, { date: monday, teacherId: "t1" });
+    const plan = S.buildPlan(school, monday);
+    const slot = plan.slots.find((s) => s.absentTeacherId === "t1" && s.period === 1);
+    expect(slot).toBeTruthy();
+    const candidates = window.SmartPlanner.rankCandidates(school, plan, slot, { forAuto: false });
+    expect(candidates.map((c) => c.teacherId)).toContain("t2");
+  });
+
+  it("regenerates an absence removed from a previously generated cover range", () => {
+    S.generateCoverRange(school, { start: monday, end: "2026-09-11", teacherIds: ["t1"] });
+    expect(school.absences.some((a) => a.date === monday && a.teacherId === "t1")).toBe(true);
+    S.removeAbsence(school, { date: monday, teacherId: "t1" });
+    expect(school.absences.some((a) => a.date === monday && a.teacherId === "t1")).toBe(false);
+    S.generateCoverRange(school, { start: monday, end: "2026-09-11", teacherIds: ["t1"] });
+    expect(school.absences.some((a) => a.date === monday && a.teacherId === "t1")).toBe(true);
+  });
+
+  it("does not load stale acting-CT rows when the class teacher is present", () => {
+    school.classes[0].classTeacherId = "t1";
+    school.actingCT = [{ date: monday, classId: "a", teacherId: "t2" }];
+    const plan = S.buildPlan(school, monday);
+    expect(plan.actingCT.a).toBeUndefined();
+    S.recordAbsence(school, { date: monday, teacherId: "t1" });
+    expect(S.buildPlan(school, monday).actingCT.a).toBe("t2");
+  });
 });

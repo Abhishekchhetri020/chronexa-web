@@ -306,6 +306,10 @@
   content: attr(data-placeholder);
   color: #aaa;
 }
+@media print {
+  /* The click-to-add-notes placeholder is screen-only affordance. */
+  .chrx-sub-memo__notes:empty::before { content: none; }
+}
 .chrx-sub-memo__sign { margin-top: 36px; font-size: 10pt; }
 .chrx-sub-memo__sign > div:first-child { margin-bottom: 2px; }
 

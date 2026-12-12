@@ -124,8 +124,14 @@ import "../components/bell_resolver.js";
       flag(2, `room type ${lesson.requiredRoomType} required`);
     }
 
-    // 6. Lab-double: needs `period+1` also free (hard).
-    if (lesson.isLabDouble) {
+    // 6. Lab-double: needs `period+1` also free (hard). Derived span covers
+    // periodsPerCard-only lessons and patterned lessons (max pattern span).
+    const lessonSpan = Math.max(
+      1,
+      lesson.lessonLength || lesson.periodsPerCard || (lesson.isLabDouble ? 2 : 1),
+      ...((lesson.cardPatterns || []).flatMap((alt) => Array.isArray(alt) ? alt : [])),
+    );
+    if (lessonSpan > 1) {
       const periods = S.bell.periods || [];
       const next = periods.find(p => p.index === period + 1);
       if (!next || next.isTeaching === false) {

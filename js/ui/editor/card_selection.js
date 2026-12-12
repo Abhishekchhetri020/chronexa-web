@@ -57,7 +57,7 @@ import "../state.js";
 
   function lessonCardCount(lesson) {
     if (!lesson) return 0;
-    const length = Math.max(1, Number(lesson.lessonLength || (lesson.isLabDouble ? 2 : 1)) || 1);
+    const length = Math.max(1, Number(lesson.lessonLength || lesson.periodsPerCard || (lesson.isLabDouble ? 2 : 1)) || 1);
     const periods = Math.ceil(Number(lesson.periodsPerWeek) || 0);
     return periods > 0 ? Math.max(1, Math.round(periods / length)) : 0;
   }
@@ -78,7 +78,7 @@ import "../state.js";
     const lessonId = typeof cardOrLessonId === "string"
       ? cardOrLessonId : cardOrLessonId && cardOrLessonId.lessonId;
     const lesson = (school && school.lessons || []).find(item => item.id === lessonId);
-    return Math.max(1, Number(lesson && (lesson.lessonLength || (lesson.isLabDouble ? 2 : 1))) || 1);
+    return Math.max(1, Number(lesson && (lesson.lessonLength || lesson.periodsPerCard || (lesson.isLabDouble ? 2 : 1))) || 1);
   }
 
   function findLesson(school, lessonId) {
@@ -91,7 +91,7 @@ import "../state.js";
   // same weekly allowance twice.
   function placedLessonCount(school, lessonId) {
     const lesson = findLesson(school, lessonId);
-    const length = Math.max(1, Number(lesson && (lesson.lessonLength || (lesson.isLabDouble ? 2 : 1))) || 1);
+    const length = Math.max(1, Number(lesson && (lesson.lessonLength || lesson.periodsPerCard || (lesson.isLabDouble ? 2 : 1))) || 1);
     const cards = (school && school.cards || [])
       .filter(card => card.lessonId === lessonId)
       .sort((a, b) => (Number(a.day) - Number(b.day)) || (Number(a.period) - Number(b.period)));
