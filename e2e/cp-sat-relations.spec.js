@@ -221,11 +221,74 @@ test('a_86 strict: min free days across week boundary', async ({ page }) => {
   verifyNoViolations(school, result, 'a_86');
 });
 
-test('unsupported advanced type is reported, not silently ignored', async ({ page }) => {
+test('unsupported (seminar-only) type is reported, not silently ignored', async ({ page }) => {
   await page.goto('/');
   const school = baseSchool();
-  school.relations = [{ typ: 'a_6', subjectids: ['a'], classids: ['ca'], param1: 2 }];
+  school.relations = [{ typ: 'a_2', subjectids: ['a'], classids: ['ca'], param1: 2 }];
   const result = await solveWasm(page, school);
-  expect(result.stats.unenforcedRelations).toContain('a_6');
+  expect(result.stats.unenforcedRelations).toContain('a_2');
   expect(result.stats.unenforcedNote).toContain('Not enforced by Best mode');
+});
+
+// R3b family fixtures: one per remaining family, verified via advancedViolations.
+test('R3b freq/gaps: a_13 max periods/week + a_4 max gaps/day', async ({ page }) => {
+  await page.goto('/');
+  const school = baseSchool();
+  school.relations = [
+    { typ: 'a_13', subjectids: ['a'], classids: ['ca'], param1: 2, importance: 'strict' },
+    { typ: 'a_4', subjectids: ['a'], classids: ['ca'], param1: 1, importance: 'strict' },
+  ];
+  const result = await solveWasm(page, school);
+  verifyNoViolations(school, result, 'a_13');
+  verifyNoViolations(school, result, 'a_4');
+});
+
+test('R3b pair: a_21 not same period + a_40 A before B', async ({ page }) => {
+  await page.goto('/');
+  const school = baseSchool();
+  school.lessons[1].classIds = ['ca'];
+  school.relations = [
+    { typ: 'a_21', subjectids: ['a', 'b'], classids: ['ca'], importance: 'strict' },
+    { typ: 'a_40', subjectids: ['a', 'b'], classids: ['ca'], importance: 'strict' },
+  ];
+  const result = await solveWasm(page, school);
+  verifyNoViolations(school, result, 'a_21');
+  verifyNoViolations(school, result, 'a_40');
+});
+
+test('R3b rooms: a_24 max rooms/day + a_50 selected-room cap', async ({ page }) => {
+  await page.goto('/');
+  const school = baseSchool();
+  Object.assign(school.lessons[0], { requiredRoomIds: ['r1', 'r2', 'r3'] });
+  school.relations = [
+    { typ: 'a_24', subjectids: ['a'], classids: ['ca'], param1: 1, importance: 'strict' },
+    { typ: 'a_50', subjectids: ['a'], classids: ['ca'], classroomids: ['r1'], param1: 1, importance: 'strict' },
+  ];
+  const result = await solveWasm(page, school);
+  verifyNoViolations(school, result, 'a_24');
+  verifyNoViolations(school, result, 'a_50');
+});
+
+test('R3b multiweek: a_73 max free days + a_8 same-period days', async ({ page }) => {
+  await page.goto('/');
+  const school = baseSchool();
+  school.lessons[0].periodsPerWeek = 2;
+  school.relations = [
+    { typ: 'a_73', subjectids: ['a'], classids: ['ca'], param1: 1, importance: 'strict' },
+    { typ: 'a_8', subjectids: ['a'], classids: ['ca'], param1: 2, importance: 'strict' },
+  ];
+  const result = await solveWasm(page, school);
+  verifyNoViolations(school, result, 'a_73');
+  verifyNoViolations(school, result, 'a_8');
+});
+
+test('R3b misc: a_54 distinct subjects/day capped at 1', async ({ page }) => {
+  await page.goto('/');
+  const school = baseSchool();
+  school.lessons[1].classIds = ['ca'];
+  school.relations = [
+    { typ: 'a_54', subjectids: ['a', 'b'], classids: ['ca'], param1: 1, importance: 'strict' },
+  ];
+  const result = await solveWasm(page, school);
+  verifyNoViolations(school, result, 'a_54');
 });
