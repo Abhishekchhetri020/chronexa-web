@@ -312,18 +312,31 @@
 /* ---------------- print ---------------- */
 @media print {
   @page chrx-sub-memo { size: A4 portrait; margin: 12mm 10mm; }
-  body:has(.chrx-sub-memo):not(:has(.chrx-preview-overlay.is-open)) * { visibility: hidden; }
-  .chrx-sub-dialog { display: block !important; position: static !important; }
-  .chrx-sub-panel { display: block !important; width: 100% !important; border: none !important; box-shadow: none !important; }
-  .chrx-sub-memo, .chrx-sub-memo * { visibility: visible !important; }
+  body:has(.chrx-sub-memo):not(:has(.chrx-preview-overlay.is-open)) {
+    height: auto; min-height: 0; margin: 0; overflow: visible;
+  }
+  body:has(.chrx-sub-memo):not(:has(.chrx-preview-overlay.is-open)) > :not(.chrx-sub-dialog) {
+    display: none !important;
+  }
+  .chrx-sub-dialog:has(.chrx-sub-memo), .chrx-sub-panel:has(.chrx-sub-memo),
+  .chrx-sub-body:has(.chrx-sub-memo), .chrx-sub-lifecycle:has(.chrx-sub-memo) {
+    display: block !important; position: static !important;
+    width: auto; height: auto; max-height: none; min-height: 0;
+    padding: 0; margin: 0; overflow: visible;
+    background: transparent; border: 0; box-shadow: none; backdrop-filter: none;
+  }
+  .chrx-sub-dialog:has(.chrx-sub-memo) .chrx-sub-head,
+  .chrx-sub-lifecycle:has(.chrx-sub-memo) > :not(.chrx-sub-memo),
+  .chrx-sub-print-toolbar { display: none !important; }
   .chrx-sub-memo {
     page: chrx-sub-memo;
-    position: absolute; left: 0; top: 0;
-    width: 100%; min-height: 0;
+    position: static;
+    width: auto; min-height: 0;
     padding: 0; margin: 0;
     box-shadow: none; border: none;
   }
-  .chrx-sub-print-toolbar { display: none !important; }
+  .chrx-sub-memo tr { break-inside: avoid; }
+  .chrx-sub-publication-table { overflow: visible; }
 }
 
 /* ───── Dark-mode overrides ──────────────────────────────────────────────
@@ -491,10 +504,6 @@
   .chrx-sub-head .chrx-sub-tabs { flex-wrap: wrap; overflow: visible; -webkit-mask-image: none; mask-image: none; }
   .chrx-sub-tab { min-height: 36px; padding-inline: 6px; }
   .chrx-sub-sheet .chrx-sub-btn, .chrx-sub-lifecycle .chrx-sub-btn { min-height: 42px; }
-}
-@media print {
-  body:has(.chrx-sub-lifecycle .chrx-sub-memo) .chrx-sub-response { display: none; }
-  .chrx-sub-publication-table { overflow: visible; }
 }
 
 .chrx-sub-body .chrx-sub-day-label { margin: 0 0 8px; font-weight: 600; }

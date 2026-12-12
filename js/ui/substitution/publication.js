@@ -20,6 +20,7 @@ body{font:16px/1.5 system-ui,sans-serif;color:#172033;max-width:56rem;margin:aut
 table{border-collapse:collapse;width:100%;text-align:left}
 th,td{padding:.5rem;border-bottom:1px solid #b9c1cc;vertical-align:top}
 h1{line-height:1.2} .table{overflow:auto}
+@page{size:A4 portrait;margin:12mm 10mm}
 @media print{body{padding:0}tr{break-inside:avoid} .table{overflow:visible}}
 </style></head><body><h1>Daily substitutions</h1>
 <p><strong>${esc(published.schoolName)}</strong> · ${esc(published.date)}</p>

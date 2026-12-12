@@ -142,6 +142,11 @@ test("publish, download and save teacher responses while offline", async ({ page
   await expect(teachers.nth(0).getByRole("radio", { name: "Confirmed", exact: true })).toBeChecked();
   await expect(teachers.nth(1).getByRole("radio", { name: "Declined", exact: true })).toBeChecked();
   await expect(page.getByRole("button", { name: "Print published copy" })).toBeEnabled();
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".chrx-sub-memo")).toBeVisible();
+  await expect(page.locator(".chrx-sub-head")).toBeHidden();
+  await expect(teachers.first()).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
   await expect.poll(() => page.evaluate((date) => {
     const saved = JSON.parse(localStorage.getItem("chronexa.autosave.v1") || "{}");
     return Object.values(saved.payload?.substitutionPublications?.[date]?.responses || {}).sort();
