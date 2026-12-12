@@ -376,6 +376,43 @@ def main():
     assert all(r["period"] == 3 for r in sups)
     print("PASS GroupD supervision generation")
 
+    # Gap #5: Week A / Week B lessons may co-place same slot (disjoint
+    # slices), same-week teacher clash still enforced by placement count.
+    s = base_school()
+    s["weeks"] = [{"id": "0", "name": "Week A"}, {"id": "1", "name": "Week B"}]
+    s["weeksDefs"] = [{"id": "WA", "bits": "10"}, {"id": "WB", "bits": "01"}]
+    s["lessons"] = [
+        {"id": "A", "subjectId": "a", "teacherIds": ["ta"], "classIds": ["ca"],
+         "periodsPerWeek": 1, "weeksDefId": "WA", "fixedDay": 0, "fixedPeriod": 1},
+        {"id": "B", "subjectId": "b", "teacherIds": ["tb"], "classIds": ["ca"],
+         "periodsPerWeek": 1, "weeksDefId": "WB", "fixedDay": 0, "fixedPeriod": 1},
+    ]
+    s["relations"] = []
+    out = solve(s)
+    assert len(out["assignment"]) == 2, out["assignment"]
+    print("PASS Gap5 WeekA/WeekB co-placement")
+
+    # Gap #5: holidays keep the blocked weekday empty (all slices).
+    s = base_school()
+    s["lessons"][0]["periodsPerWeek"] = 2
+    s["holidays"] = [{"id": "h1", "name": "Break", "day": 1}]
+    s["relations"] = []
+    out = solve(s)
+    assert all(c["day"] != 1 for c in out["assignment"] if c["lessonId"] == "A"), out["assignment"]
+    print("PASS Gap5 holiday weekday empty")
+
+    # Gap #5: term-scoped holiday blocks only Term 1 Mondays.
+    s = base_school()
+    s["terms"] = [{"id": "0", "name": "Term 1"}, {"id": "1", "name": "Term 2"}]
+    s["termsDefs"] = [{"id": "T1", "bits": "10"}, {"id": "T2", "bits": "01"}]
+    s["lessons"][0]["termsDefId"] = "T1"
+    s["lessons"][0]["periodsPerWeek"] = 2
+    s["holidays"] = [{"id": "h1", "name": "Break", "day": 0, "termIndex": 0}]
+    s["relations"] = []
+    out = solve(s)
+    assert all(c["day"] != 0 for c in out["assignment"] if c["lessonId"] == "A"), out["assignment"]
+    print("PASS Gap5 term-scoped holiday")
+
     # Unsupported (seminar-only, unscored) type is reported, not silently ignored.
     s = base_school()
     s["relations"] = [{"typ": "a_2", "subjectids": ["a"], "classids": ["ca"], "param1": 2}]

@@ -18,7 +18,7 @@ import { CpModel, CpSolver, CpSolverSolutionCallback, LinearExpr } from './dist/
 // The extended soft-constraint section reuses it so the two backends can
 // never drift on data interpretation.
 import { __test_internals as __jsInternals, lessonConditionalPeriods, nonTeacherTimeOffFailure } from '../csp_solver.js';
-import { conditionalPeriods, unavailableInBlock } from '../time_off.js';
+import { conditionalPeriods, unavailableInBlock, holidayBlockedCells } from '../time_off.js';
 import { orderedSubjects, relationSideMatchers, compileTimeMap, normalizeApplyTo } from '../relation_enforcer.js';
 import { crossesParallelBreak, parallelMembers, subgroupDivision, validParallelShape } from '../parallel_subgroups.js';
 import { assignSupervisions } from '../supervision_assign.js';
@@ -172,6 +172,12 @@ export async function buildAndSolve(school, options = {}) {
   const subjIdx = new Map((jm.subjectIds || []).map((id, i) => [id, i]));
   const rIdxOf = new Map(jm.roomIds.map((id, i) => [id, i]));
   const lockedDaysSet = new Set(school.lockedDays || school.blockedDays || []);
+  const holidayCells = holidayBlockedCells(school);
+  const holidayBlockedFor = (card, d) => {
+    if (!holidayCells.size) return false;
+    const tc = jm.termCount || 1;
+    return card.slices.some((sl) => holidayCells.has(`${Math.floor(sl / tc)}|${sl % tc}|${d}`));
+  };
 
   const validStarts = (card) => {
     const out = [];
@@ -180,6 +186,7 @@ export async function buildAndSolve(school, options = {}) {
       if (card.fixed_period != null && p !== card.fixed_period) continue;
       if (jm.parallelBreaks.length && jm.parallelMember[card.lesson_idx] && crossesParallelBreak(jm.parallelBreaks, p, card.length)) continue;
       if (card.fixed_day == null && lockedDaysSet.has(d)) continue;
+      if (holidayBlockedFor(card, d)) continue;
       // aSc a_32 / a_33 — subject may not start or end on a banned period.
       // a_60 — this lesson may only start inside the relation's window.
       if (jm.lessonAllowedDays && card.lesson_idx != null) {
