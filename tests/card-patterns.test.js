@@ -60,6 +60,17 @@ describe("mixed card lengths", () => {
     assertPartialLocks(result, conflict);
   });
 
+  it("retains the canonical legacy span when both scalar length fields are present", () => {
+    const school = patternSchool("fixed");
+    school.lessons[0] = {
+      ...school.lessons[0], cardPatterns: undefined, periodsPerWeek: 4, lessonLength: 2, periodsPerCard: 1,
+    };
+    const result = solve(school, { timeLimitSec: 1, maxNodes: 1000 });
+    expect(expectedCardCount(school)).toBe(2);
+    expect(result.stats).toMatchObject({ placed: 2, unplaced: 0 });
+    expect(checkPlacement(school, "l", 0, 3, null).hard).toEqual([expect.stringContaining("no period 4")]);
+  });
+
   it("removes starts whose teaching block spans a hole, including teacher-only rows", () => {
     const school = patternSchool("fixed");
     school.bell.periods = [1, 2, 3, 4, 5].map(index => ({ index, isTeaching: index !== 2 }));
