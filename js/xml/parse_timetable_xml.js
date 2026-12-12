@@ -326,6 +326,8 @@ _global.parseTimetableXml = (function () {
     });
 
     const lessons = [];
+    const invalidPatterns = new Set();
+    const warnings = [];
     const lessonById = Object.create(null);
     xml.querySelectorAll("lessons > lesson").forEach(l => {
       const classIds = (attr(l, "classids") || "").split(",").filter(Boolean);
@@ -349,10 +351,12 @@ _global.parseTimetableXml = (function () {
         try {
           cardPatterns = parseCardPatterns(attr(l, patternAttribute), periodsPerWeek);
         } catch (error) {
-          throw new Error(`Lesson ${attr(l, "id")}: ${error.message}`);
+          const id = attr(l, "id");
+          invalidPatterns.add(id);
+          warnings.push(`Lesson ${id} imported as single-period cards. ${error.message}`);
         }
       }
-      const fixedSpan = cardPatterns ? 1
+      const fixedSpan = patternAttribute ? 1
         : Number(attr(l, "periodspercard") || attr(l, "durationperiods")) || 1;
       const obj = {
         id: attr(l, "id"),
@@ -409,7 +413,8 @@ _global.parseTimetableXml = (function () {
       const weeks = attr(card, "weeks") || undefined;
       const terms = attr(card, "terms") || undefined;
       const locked = ["1", "true"].includes(attr(card, "locked")) || undefined;
-      const span = Number(attr(card, "durationperiods") || attr(card, "periodspercard"));
+      const span = invalidPatterns.has(lessonId) ? 1
+        : Number(attr(card, "durationperiods") || attr(card, "periodspercard"));
       for (let di = 0; di < days.length && di < DAYS_EN.length; di++) {
         if (days[di] !== "1") continue;
         cards.push({ lessonId, day: di, period, classroomId, weeks, terms, locked, _xmlRow: sourceRow,
@@ -594,6 +599,7 @@ _global.parseTimetableXml = (function () {
         generatedAt: new Date().toISOString(),
         days: DAYS_EN,
         parallelSubgroups,
+        ...(warnings.length ? { warnings } : {}),
         counts: {
           teachers: teachers.length,
           classes: cleanClasses.length,

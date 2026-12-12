@@ -41,10 +41,17 @@ def _run_job(job_id, school, options):
     cancel_event = job["cancel"]
     t0 = time.time()
 
+    total_cards = None
+
+    def progress_total_fn(total):
+        nonlocal total_cards
+        total_cards = total
+        progress_fn(0, 0)
+
     def progress_fn(placed, ms):
         with _LOCK:
             job["progress"] = {
-                "iter": placed, "softScore": 0, "hardConflicts": 0,
+                "iter": placed, "placed": placed, "totalCards": total_cards, "softScore": 0, "hardConflicts": 0,
                 "durationMs": int((time.time() - t0) * 1000),
             }
 
@@ -76,6 +83,7 @@ def _run_job(job_id, school, options):
             num_workers=workers,
             seed=int(options.get("seed", 1)),
             progress_fn=progress_fn,
+            progress_total_fn=progress_total_fn,
             cancel_check=cancel_event.is_set,
         )
         with _LOCK:
@@ -93,6 +101,8 @@ def _run_job(job_id, school, options):
                 job["result"] = result
                 job["progress"] = {
                     "iter": result["stats"]["placed"],
+                    "placed": result["stats"]["placed"],
+                    "totalCards": result["stats"]["placed"] + result["stats"]["unplaced"],
                     "softScore": 0,
                     "hardConflicts": result["stats"]["unplaced"],
                     "durationMs": int((time.time() - t0) * 1000),

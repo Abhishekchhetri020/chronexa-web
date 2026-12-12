@@ -74,7 +74,7 @@ import { assignSupervisions } from "./supervision_assign.js";
 import { crossesParallelBreak, mixedParallelMismatch, parallelBreakBoundaries, parallelMembers, validParallelShape } from "./parallel_subgroups.js";
 
 
-import { betterPatternResult, cardPatternSearch, incompatiblePatternResult, keepsPatternLocks, lessonSpans, matchCardSpans } from "./card_patterns.js";
+import { betterPatternResult, cardPatternSearch, incompatiblePatternResult, generatorCardModes, lessonSpans, matchCardSpans } from "./card_patterns.js";
 
 export const VERSION = "js-csp-1.0.0";
 
@@ -220,6 +220,7 @@ function buildModel(school, { relationTest = false } = {}) {
       recordEmptyBellWarning(null, cls);
     }
   }
+  const schoolPeriodMask = _defaultBellPeriods.length ? _defaultMask : (1 << periodsPerDay) - 1;
   const modelWarnings = Array.from(emptyBellWarnings.values());
 
   const teacherIdx = new Map(teacherIds.map((id, i) => [id, i]));
@@ -382,7 +383,7 @@ function buildModel(school, { relationTest = false } = {}) {
         const lockedCard = lockedCards[i];
         fixedDay    = lockedCard.day | 0;
         fixedPeriod = lockedCard.period | 0; // 1-based, same as fixedPeriod
-        if (lockedCard._mppLockRoom || (relationTest && placementRoomId(lockedCard))) {
+        if (lockedCard._mppLockRoom || ((relationTest || l.cardPatterns?.length) && placementRoomId(lockedCard))) {
           fixedRoomId = placementRoomId(lockedCard) || null;
         }
         hardLocked = !!lockedCard._mppHardLock || !!l.cardPatterns?.length;
@@ -575,6 +576,14 @@ function buildModel(school, { relationTest = false } = {}) {
         lessonFixedSlot[i] = d * periodsPerDay + p;
       }
     }
+  }
+
+  const lessonTeachingMask = new Uint32Array(lessonCount);
+  for (let i = 0; i < lessonCount; i++) {
+    const start = lessonClassStart[i];
+    let mask = lessonClassCount[i] ? classValidPeriodMask[lessonClassFlat[start]] : schoolPeriodMask;
+    for (let ci = 1; ci < lessonClassCount[i]; ci++) mask &= classValidPeriodMask[lessonClassFlat[start + ci]];
+    lessonTeachingMask[i] = mask;
   }
 
   // Room preference tiers per expanded lesson (default normal=1).
@@ -1026,6 +1035,7 @@ function buildModel(school, { relationTest = false } = {}) {
         const t = teacherIdx.get(tid);
         mask = (mask & teacherAvailabilityMask[t * days + d]) >>> 0;
       }
+      if (lessonHardLock[i] && lessonFixedSlot[i] < 0) continue;
       if (lessonFixedSlot[i] >= 0) {
         const fd = (lessonFixedSlot[i] / periodsPerDay) | 0;
         const fp = lessonFixedSlot[i] % periodsPerDay;
@@ -1045,7 +1055,7 @@ function buildModel(school, { relationTest = false } = {}) {
         if ((w & 0x1) === 0) { p += 1; }
         // multi-period: need all consecutive periods on the same day.
         const span = lessonSpan[i];
-        if (span > 1 && p + span > periodsPerDay) {
+        if (!fitsTeachingPeriods(lessonTeachingMask[i], p, span, periodsPerDay)) {
           m = (m & ~(1 << p)) >>> 0;
           continue;
         }
@@ -2077,6 +2087,7 @@ function buildModel(school, { relationTest = false } = {}) {
     classTimeOff, subjectTimeOff, roomTimeOff, hasNonTeacherTimeOff,
     classMaxPerDay, classMaxConsec, classMinPerDay, subjectMinParallel,
     classValidPeriodMask,
+    lessonTeachingMask,
     classLunchMask,
     classTeachingMask,
     classBlockMask,
@@ -2564,7 +2575,20 @@ export function nonTeacherTimeOffFailure(model, lessonIdx, roomIdx, day, period,
   return null;
 }
 
+function fitsTeachingPeriods(mask, period, span, periodsPerDay) {
+  if (period + span > periodsPerDay) return false;
+  const occupied = ((1 << span) - 1) << period;
+  return (mask & occupied) === occupied;
+}
+
 function canPlace(model, state, lessonIdx, slot, roomIdx) {
+  if (model.lessonHardLock[lessonIdx] && model.lessonFixedSlot[lessonIdx] < 0) return FAIL.FIXED_SLOT_MISMATCH;
+  const period = model.slotPeriod[slot];
+  const span = model.lessonSpan[lessonIdx];
+  if (period + span > model.periodsPerDay) return FAIL.LAB_DOUBLE_OOB;
+  if (!fitsTeachingPeriods(model.lessonTeachingMask[lessonIdx], period, span, model.periodsPerDay)) {
+    return FAIL.CLASS_BELL_PERIOD_INVALID;
+  }
   if (model.parallelBreaks.length && model.parallelMember[lessonIdx] &&
       crossesParallelBreak(model.parallelBreaks, model.slotPeriod[slot] + 1, model.lessonSpan[lessonIdx])) return FAIL.LAB_DOUBLE_OOB;
   const parallel = model.lessonParallel[lessonIdx];
@@ -2574,9 +2598,6 @@ function canPlace(model, state, lessonIdx, slot, roomIdx) {
     }
   }
   if (model.hasNonTeacherTimeOff) {
-    const period = model.slotPeriod[slot];
-    const span = model.lessonSpan[lessonIdx];
-    if (period + span > model.periodsPerDay) return FAIL.LAB_DOUBLE_OOB;
     const reason = nonTeacherTimeOffFailure(model, lessonIdx, roomIdx, model.slotDay[slot], period, span);
     if (reason !== null) return reason;
   }
@@ -7980,9 +8001,8 @@ function attachMppStatsAndWarnings(result, school, mppContext) {
 
 export function solve(school, options = {}) {
   if (!(school.lessons || []).some(lesson => lesson.cardPatterns?.length)) return solveFixedPatterns(school, options);
-  const mode = options.mode || options.generatorMode;
-  const preserveSlots = ["add_unplaced", "add_unplaced_only"].includes(mode) || options.addUnplacedOnly;
-  const preserveLengths = preserveSlots || mode === "improve_only" || options.improveOnly;
+  const { addUnplaced, improveOnly } = generatorCardModes(options);
+  const preserveLengths = addUnplaced || improveOnly;
   const search = cardPatternSearch(school, preserveLengths);
   if (!search.count) return incompatiblePatternResult(school);
   const budget = options.timeLimitSec ?? school.settings?.solverParams?.timeLimitSec ?? 30;
@@ -7995,8 +8015,10 @@ export function solve(school, options = {}) {
     const timeLimitSec = search.count === 1 ? budget : Math.max(0.001, remaining / Math.min(8, search.count - tried));
     tried++;
     if (mixedParallelMismatch(candidate)) continue;
-    const result = solveFixedPatterns(candidate, { ...options, timeLimitSec });
-    if (keepsPatternLocks(school, result.assignment, preserveSlots) && betterPatternResult(result, best, school)) best = result;
+    const totalCards = candidate.lessons.reduce((count, lesson) => count + lessonSpans(lesson, true).length, 0);
+    const onProgress = options.onProgress && (event => options.onProgress({ ...event, totalCards }));
+    const result = solveFixedPatterns(candidate, { ...options, timeLimitSec, onProgress });
+    if (betterPatternResult(result, best, school)) best = result;
   }
   if (!best) return incompatiblePatternResult(school, "No shared card length pattern was found that keeps the locked and parallel cards.");
   best.stats.durationMs = Math.round(performance.now() - start);
@@ -8019,11 +8041,7 @@ function solveFixedPatterns(school, options) {
   // - "Rebuild": current behaviour (may move anything not locked).
   // - "Improve only": keep every placed card on the timetable (no card becomes unplaced); only reduce soft penalties.
   // - "Add unplaced only": never move an already-placed card; try to place unplaced cards into free slots only.
-  const isAddUnplaced = options.mode === "add_unplaced" ||
-                        options.mode === "add_unplaced_only" ||
-                        options.generatorMode === "add_unplaced" ||
-                        options.generatorMode === "add_unplaced_only" ||
-                        options.addUnplacedOnly === true;
+  const { addUnplaced: isAddUnplaced, improveOnly: isImproveOnly } = generatorCardModes(options);
   let addUnplacedInitialCards = null;
   if (isAddUnplaced && Array.isArray(school.cards)) {
     addUnplacedInitialCards = school.cards
@@ -8044,9 +8062,6 @@ function solveFixedPatterns(school, options) {
     options = { ...options, warmStart: true };
   }
 
-  const isImproveOnly = options.mode === "improve_only" ||
-                        options.generatorMode === "improve_only" ||
-                        options.improveOnly === true;
   let improveOnlyInitialCards = null;
   if (isImproveOnly && Array.isArray(school.cards)) {
     improveOnlyInitialCards = school.cards
@@ -8456,6 +8471,7 @@ function solveFixedPatterns(school, options) {
       try {
         onProgress({
           iter: ctx.nodesVisited,
+          placed: state.bestAssignedEntries,
           softScore: state.bestSoftScore === -Number.MAX_SAFE_INTEGER ? 0 : state.bestSoftScore,
           hardConflicts: (state.bestHardCount === Number.MAX_SAFE_INTEGER ? unassignedCount0 : state.bestHardCount) + initiallyInfeasible.length,
           backtracks: ctx.backtracks,
@@ -8551,6 +8567,7 @@ function solveFixedPatterns(school, options) {
       try {
         onProgress({
           iter: totalNodes + repairGained,
+          placed: globalBest.assignedEntries,
           softScore: globalBest.softScore,
           hardConflicts: model.lessonCount - globalBest.assignedEntries,
           backtracks: totalBacktracks,
@@ -8612,6 +8629,7 @@ function solveFixedPatterns(school, options) {
         try {
           onProgress({
             iter: totalNodes + repairGained + lnsGained,
+            placed: globalBest.assignedEntries,
             softScore: globalBest.softScore,
             hardConflicts: model.lessonCount - globalBest.assignedEntries,
             backtracks: totalBacktracks,

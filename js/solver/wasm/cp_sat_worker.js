@@ -71,11 +71,13 @@ self.onmessage = async (ev) => {
       ...(m.options || {}),
       numWorkers,              // adaptive — see COI note above (caller override ignored)
       cancelCheck: () => watchdogFired,
-      progressFn: (placed, ms) => {
+      progressFn: (placed, ms, totalCards) => {
         try {
           self.postMessage({
             type: "progress",
             iter: placed | 0,
+            placed,
+            totalCards,
             softScore: 0,
             hardConflicts: 0,
             durationMs: ms | 0,

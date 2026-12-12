@@ -23,7 +23,7 @@ import { orderedSubjects, relationSideMatchers, compileTimeMap, normalizeApplyTo
 import { crossesParallelBreak, mixedParallelMismatch, parallelMembers, subgroupDivision, validParallelShape } from '../parallel_subgroups.js';
 import { assignSupervisions } from '../supervision_assign.js';
 import { studentIndexesForLesson } from '../student_blocks.js';
-import { betterPatternResult, cardPatternSearch, incompatiblePatternResult, lessonSpans, matchCardSpans } from '../card_patterns.js';
+import { betterPatternResult, cardPatternSearch, incompatiblePatternResult, generatorCardModes, lessonSpans, matchCardSpans } from '../card_patterns.js';
 const jsBuildModel = __jsInternals.buildModel;
 
 function teachingPeriods(school) {
@@ -69,7 +69,8 @@ const lt = (m, a, b) => m.addLinearConstraint(a.minus(b), -1e18, -1);
 
 export async function buildAndSolve(school, options = {}) {
   if (!(school.lessons || []).some(lesson => lesson.cardPatterns?.length)) return solveFixedPatterns(school, options);
-  const preserve = options.mode !== "generate" && (options.improve || options.mode === "improve");
+  const { addUnplaced, improveOnly } = generatorCardModes(options);
+  const preserve = addUnplaced || improveOnly || (options.mode !== "generate" && (options.improve || options.mode === "improve"));
   const search = cardPatternSearch(school, preserve);
   if (!search.count) return incompatiblePatternResult(school);
   const budget = options.timeLimitSec ?? 90;
@@ -103,7 +104,8 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
   // Improve mode: trust the existing timetable (school.cards) as a warm-start.
   // Soft hints alone don't make CP-SAT keep them — we also lock a placement
   // floor so the solver starts from the given solution and only improves it.
-  const improve = options.improve === true || options.mode === "improve";
+  const { addUnplaced, improveOnly } = generatorCardModes(options);
+  const improve = improveOnly || options.improve === true || options.mode === "improve";
   const progressFn = options.progressFn ?? null;
   const cancelCheck = options.cancelCheck ?? null;
   const jm = jsBuildModel(school);
@@ -128,7 +130,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
   const lockedCardsByLesson = Object.create(null);
   if (Array.isArray(school.cards)) {
     for (const c of school.cards) {
-      if (!c || !c.locked || !c.lessonId) continue;
+      if (!c?.lessonId || c.day == null || c.period == null || !(c.locked || addUnplaced)) continue;
       const baseId = String(c.lessonId).replace(/#\d+$/, "");
       (lockedCardsByLesson[baseId] = lockedCardsByLesson[baseId] || []).push(c);
       if (baseId !== c.lessonId) {
@@ -186,7 +188,9 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
       }
       cards.push({
         lesson_id: L.id, lesson_idx: explicitSpan ? lIdx + k : lIdx, subject, length, explicitSpan,
-        teachers, classes, clsOcc, rooms,
+        teachers, classes, clsOcc,
+        rooms: is_locked && (explicitSpan || addUnplaced) && fixed_room
+          ? (rooms.length && !rooms.includes(fixed_room) ? rooms : [fixed_room]) : rooms,
         slices, weeks, terms,
         fixed_day, fixed_period, is_locked, fixed_room,
       });
@@ -207,6 +211,8 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
 
   const validStarts = (card) => {
     const out = [];
+    if (card.is_locked && (card.explicitSpan || addUnplaced) && card.fixed_room &&
+        !card.rooms.includes(card.fixed_room)) return out;
     for (const [d, p] of slots) {
       if (card.fixed_day != null && d !== card.fixed_day) continue;
       if (card.fixed_period != null && p !== card.fixed_period) continue;
@@ -279,6 +285,9 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
 
   const assign = [];
   const placed = [];
+  // Pattern locks constrain the start whenever placed. Give them priority
+  // in placement so impossible or mutually conflicting locks can be omitted.
+  const patternLocks = [];
   const yroom = new Map();
   for (let ci = 0; ci < cards.length; ci++) {
     const card = cards[ci];
@@ -307,7 +316,8 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     assign.push(avars);
     const pl = m.newBoolVar(`p_${ci}`);
     m.addEquality(sumEq(avars.values(), m), pl);
-    if (card.explicitSpan && card.is_locked) m.addEquality(pl, 1);
+    if (card.is_locked && (addUnplaced || (improveOnly && card.explicitSpan))) m.addEquality(pl, 1);
+    else if (card.explicitSpan && card.is_locked) patternLocks.push(pl);
     placed.push(pl);
   }
 
@@ -476,6 +486,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
   }
   const underDailySubjectVars = [];
   const overDailySubjectVars = [];
+  let spreadUpperBound = 0;
   // A subject daily cap is hard only when the school states one
   // (school-wide constraints.subjectDailyLimit or a per-pair override).
   // Unstated ⇒ the ideal spread stays a soft penalty, never an invented
@@ -502,6 +513,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
         const over = m.newIntVar(0, vs.length - hard, `over_${k}`);
         atMost(m, LinearExpr.sum([...vs, LinearExpr.term(over, -1)]), hard);
         overDailySubjectVars.push(over);
+        spreadUpperBound += vs.length - hard;
       }
     }
 
@@ -510,6 +522,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
       const under = m.newIntVar(0, idealMin, `under_${k}`);
       atLeast(m, LinearExpr.sum([...vs, under]), idealMin);
       underDailySubjectVars.push(under);
+      spreadUpperBound += idealMin;
     }
   }
 
@@ -2402,6 +2415,19 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
       ? matchCardSpans(cis.map(ci => cards[ci].length), sc)
       : sc.filter((_, i) => i % length === 0);
     const lock = relationLockedLessons.has(lid);
+    if (improveOnly && cards[cis[0]].explicitSpan) {
+      const required = new Map();
+      for (let i = 0; i < starts.length; i++) {
+        if (starts[i] && !starts[i].locked) {
+          const span = cards[cis[i]].length;
+          required.set(span, (required.get(span) || 0) + 1);
+        }
+      }
+      for (const [span, count] of required) {
+        const movable = cis.filter(ci => cards[ci].length === span && !cards[ci].is_locked);
+        atLeast(m, sum(movable.map(ci => placed[ci])), count);
+      }
+    }
     for (let i = 0; i < cis.length && i < starts.length; i++) {
       if (!starts[i]) continue;
       const s = `${starts[i].day},${starts[i].period}`;
@@ -2409,7 +2435,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
         if (!useDraft) hintOnce(assign[cis[i]].get(s), 1);
         hintedCards++;
         const card = cards[cis[i]];
-        const shouldPin = (card && card.is_locked) || starts[i].locked || lock;
+        const shouldPin = lock || (!card.explicitSpan && !addUnplaced && (card.is_locked || starts[i].locked));
         if (shouldPin) {
           m.addEquality(assign[cis[i]].get(s), 1);
           lockedCards++;
@@ -2429,10 +2455,13 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     }
     // The JS builder emits one start per occurrence, including doubles.
     // Draft hints do not create user locks or an unverified placement floor.
-    const draftStarts = draft.get(lid) || [];
+    const draftRows = draft.get(lid) || [];
+    const draftStarts = cards[cis[0]].explicitSpan
+      ? matchCardSpans(cis.map(ci => cards[ci].length), draftRows) : draftRows;
     for (let i = 0; i < cis.length && i < draftStarts.length; i++) {
       const ci = cis[i];
       const c = draftStarts[i];
+      if (!c) continue;
       const s = `${c.day},${c.period}`;
       const v = assign[ci].get(s);
       if (!v) continue;
@@ -3221,7 +3250,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
           for (let i = 0; i < placed.length; i++) {
             if (this.booleanValue(placed[i])) placedCount++;
           }
-          progressFn(this._report ?? placedCount, Math.round(this.wallTime * 1000));
+          progressFn(this._report ?? placedCount, Math.round(this.wallTime * 1000), totalCards);
         } catch {}
       }
       if (cancelled()) this.stopSearch();
@@ -3290,6 +3319,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     status1 = await solver1.solve(m, new Phase1Cb(null));
     elapsed += solver1.wallTime;
   }
+  for (const lock of patternLocks) p1Terms.push(term(lock, 100 * cards.length + spreadUpperBound + 1));
   if (status1 !== 'OPTIMAL' && status1 !== 'FEASIBLE') {
     m.maximize(LinearExpr.sum(p1Terms));
     solver1 = placementSolver(Math.max(shareBudget ? 0.01 : useDraft ? 1 : 5, remainingTime() * (doQuality ? p1Share : 1.0)));
@@ -3306,6 +3336,9 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
   console.error('PHASE 1 pstar:', pstar, 'wall:', solver1.wallTime);
 
   let solver = solver1, status = status1;
+  if (status1 === "OPTIMAL" || status1 === "FEASIBLE") {
+    for (const lock of patternLocks) if (solver1.value(lock) > 0) m.addEquality(lock, 1);
+  }
 
   // Phase 1b: phase 1 stopped FEASIBLE (placement not proven maximal).
   // Spend part of the remaining budget climbing placement further from a
@@ -3358,6 +3391,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
   if (doQuality && pstar > 0 && !cancelled() && roomForPolish) buildSoftModel();
   if (doQuality && pstar > 0 && !cancelled() && roomForPolish && softTerms.length && (!useDraft || remainingTime() > 7)) {
     atLeast(m, sum(placed), pstar);
+    for (const lock of patternLocks) if (solver.value(lock) > 0) m.addEquality(lock, 1);
     // Seed phase 2 with phase 1's solution so it starts from an incumbent
     // instead of re-discovering placement from scratch. (Improve mode already
     // carries its own hints — don't double-hint.)

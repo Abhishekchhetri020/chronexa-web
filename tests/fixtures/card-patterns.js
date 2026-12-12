@@ -37,3 +37,25 @@ export function parallelPatternSchool() {
   school.relations.push({ typ: "n_18", classids: ["c"], lessonids: ["l", "l2"] });
   return school;
 }
+
+export function infeasiblePatternLockSchool(conflict) {
+  const school = patternSchool("fixed");
+  const lock = { lessonId: "l", day: 0, period: 1, span: 2, locked: true };
+  school.cards = conflict === "overlap"
+    ? [lock, { ...lock, period: 2 }]
+    : [lock, { ...lock, period: 3 }];
+  school.teachers.push({ id: "t2" });
+  school.classes.push({ id: "c2" });
+  school.lessons.push({ id: "independent", subjectId: "s", teacherIds: ["t2"], classIds: ["c2"], periodsPerWeek: 1 });
+  return school;
+}
+
+export function alternatePatternWarmStart() {
+  const school = patternSchool("fixed");
+  school.lessons[0].cardPatterns = [twoDoubles, oneDouble];
+  school.cards = [
+    { lessonId: "l", day: 0, period: 3, span: 1 },
+    { lessonId: "l", day: 1, period: 3, span: 1 },
+  ];
+  return school;
+}

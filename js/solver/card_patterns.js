@@ -32,6 +32,14 @@ export function occurrenceSpan(lesson, card) {
   return Number(card?.span) || (lesson?.cardPatterns?.length ? 1 : legacyCardSpan(lesson));
 }
 
+export function generatorCardModes(options) {
+  const modes = [options.mode, options.generatorMode];
+  return {
+    addUnplaced: options.addUnplacedOnly === true || modes.some(mode => mode === "add_unplaced" || mode === "add_unplaced_only"),
+    improveOnly: options.improveOnly === true || modes.includes("improve_only"),
+  };
+}
+
 export function lessonSpans(lesson, includeEmpty = false) {
   if (lesson.cardPatterns?.length) return lesson.cardPatterns[0];
   const span = legacyCardSpan(lesson);
@@ -60,9 +68,37 @@ export function matchCardSpans(spans, cards) {
   });
 }
 
+// Keep the largest compatible subset of placed periods, prioritising locks.
+export function reconcileCardPatternEdit(before, after, placed) {
+  const choices = after.cardPatterns || [lessonSpans(after)];
+  const rows = placed.map(card => ({ ...card, span: occurrenceSpan(before, card), card }));
+  const locks = rows.filter(row => row.locked);
+  let best;
+  for (const pattern of choices) {
+    if (remainingCardSpans(pattern, locks) === null) continue;
+    const kept = matchCardSpans(pattern, rows).filter(Boolean);
+    const periods = kept.reduce((sum, row) => sum + row.span, 0);
+    if (!best || periods > best.periods || (periods === best.periods && kept.length > best.kept.length)) {
+      best = { kept, periods };
+    }
+  }
+  if (!best) return null;
+  const keep = new Map(best.kept.map(row => [row.card, row.span]));
+  return { keep, removed: placed.length - keep.size };
+}
+
 export function pendingCardSpans(lesson, cards) {
   if (!lesson.cardPatterns?.length) return null;
   return lesson.cardPatterns.map(pattern => remainingCardSpans(pattern, cards)).find(Boolean) || [];
+}
+
+export function expectedCardCount(school) {
+  const placed = cardsByLesson(school?.cards);
+  return (school?.lessons || []).reduce((total, lesson) => {
+    const cards = placed.get(lesson.id) || [];
+    const pattern = lesson.cardPatterns?.find(spans => remainingCardSpans(spans, cards) !== null);
+    return total + (pattern || lessonSpans(lesson)).length;
+  }, 0);
 }
 
 export function cardsByLesson(cards) {
@@ -127,6 +163,9 @@ export function betterPatternResult(candidate, current, school) {
     sum + occurrenceSpan(lessons.get(card.lessonId), card), 0);
   const candidateFull = candidate.stats.unplaced === 0 && candidate.stats.hardConflicts === 0;
   const currentFull = current.stats.unplaced === 0 && current.stats.hardConflicts === 0;
+  const lockDifference = countRetainedPatternLocks(school, candidate.assignment)
+    - countRetainedPatternLocks(school, current.assignment);
+  if (lockDifference) return lockDifference > 0;
   if (candidateFull !== currentFull) return candidateFull;
   return (covered(candidate) - covered(current)
     || current.stats.hardConflicts - candidate.stats.hardConflicts
@@ -142,11 +181,10 @@ export function incompatiblePatternResult(school, message = "The solver could no
   };
 }
 
-export function keepsPatternLocks(school, assignment, preservePlaced) {
+export function countRetainedPatternLocks(school, assignment) {
   const patternedIds = new Set(school.lessons.filter(lesson => lesson.cardPatterns?.length).map(lesson => lesson.id));
   const key = card => `${String(card.lessonId).replace(/#\d+$/, "")}|${card.day}|${card.period}|${card.span || 1}`;
   const placed = new Set(assignment.map(key));
-  return !(school.cards || []).some(card =>
-    (preservePlaced || card.locked) && card.day != null && card.period != null &&
-    patternedIds.has(String(card.lessonId).replace(/#\d+$/, "")) && !placed.has(key(card)));
+  return (school.cards || []).filter(card => card?.locked && card.day != null && card.period != null &&
+    patternedIds.has(String(card.lessonId).replace(/#\d+$/, "")) && placed.delete(key(card))).length;
 }

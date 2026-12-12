@@ -1,3 +1,4 @@
+import { occurrenceSpan, remainingCardSpans } from "../solver/card_patterns.js";
 import { parallelLessonShape, parallelRelation, subgroupDivision } from "../solver/parallel_subgroups.js";
 
 function groupBy(items, keyFor) {
@@ -10,20 +11,40 @@ function groupBy(items, keyFor) {
   return groups;
 }
 
-function slotSignature(cards, shape) {
-  if (!shape || cards?.length !== shape.count * shape.span) return null;
-  const starts = [];
+function placedShape(lesson, cards) {
+  if (!cards?.length) return null;
   const key = card => JSON.stringify([card.day, card.weeks || "", card.terms || ""]);
   const sorted = cards.slice().sort((a, b) => key(a).localeCompare(key(b)) || a.period - b.period);
-  for (let i = 0; i < sorted.length; i += shape.span) {
-    const first = sorted[i];
-    for (let j = 1; j < shape.span; j++) {
-      const next = sorted[i + j];
-      if (key(first) !== key(next) || next.period !== first.period + j) return null;
+  const starts = [];
+  if (lesson.cardPatterns?.length) {
+    if (!lesson.cardPatterns.some(pattern => remainingCardSpans(pattern, cards)?.length === 0)) return null;
+    starts.push(...sorted);
+  } else {
+    const shape = parallelLessonShape(lesson);
+    if (!shape) return null;
+    for (let i = 0; i < sorted.length;) {
+      const first = sorted[i++];
+      if (!first.span) {
+        for (let j = 1; j < shape.span; j++) {
+          const next = sorted[i++];
+          if (!next || next.span || key(first) !== key(next) || next.period !== first.period + j) return null;
+        }
+      }
+      if (occurrenceSpan(lesson, first) !== shape.span) return null;
+      starts.push(first);
     }
-    starts.push(JSON.stringify([first.day, first.period, first.weeks || "", first.terms || ""]));
+    if (starts.length !== shape.count) return null;
   }
-  return new Set(starts).size === shape.count ? starts : null;
+  for (let i = 1; i < starts.length; i++) {
+    const prior = starts[i - 1];
+    const next = starts[i];
+    if (key(prior) === key(next) && next.period < prior.period + occurrenceSpan(lesson, prior)) return null;
+  }
+  const spans = starts.map(card => occurrenceSpan(lesson, card));
+  return {
+    spans: spans.slice().sort((a, b) => a - b),
+    signature: starts.map((card, i) => JSON.stringify([key(card), card.period, spans[i]])),
+  };
 }
 
 function disjoint(entries) {
@@ -50,20 +71,18 @@ export function inferParallelSubgroups(lessons, groups, cards, relations) {
 
   const candidates = [];
   for (const lesson of lessons) {
-    if (lesson.cardPatterns?.length) continue;
-    const shape = parallelLessonShape(lesson);
-    const signature = slotSignature(cardsByLesson.get(lesson.id), shape);
-    if (!signature) continue;
+    const shape = placedShape(lesson, cardsByLesson.get(lesson.id));
+    if (!shape) continue;
     for (const classId of lesson.classIds) {
       const member = subgroupDivision(lesson, classId, groupsById);
       if (!member || explicitScopes.has(scopeKey(classId, member.division))) continue;
-      candidates.push({ lesson, classId, ...member, ...shape, signature });
+      candidates.push({ lesson, classId, ...member, ...shape });
     }
   }
 
   const sets = [];
   const nearMisses = [];
-  for (const entries of groupBy(candidates, c => JSON.stringify([c.classId, c.division, c.span, c.count])).values()) {
+  for (const entries of groupBy(candidates, c => JSON.stringify([c.classId, c.division, c.spans])).values()) {
     const clusters = [...groupBy(entries, entry => JSON.stringify(entry.signature)).values()];
     const { classId, division } = entries[0];
     for (const cluster of clusters) {

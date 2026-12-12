@@ -31,7 +31,7 @@
  */
 import { applyRunConditions } from "../../solver/run_conditions.js";
 
-import { betterPatternResult } from "../../solver/card_patterns.js";
+import { betterPatternResult, expectedCardCount, generatorCardModes } from "../../solver/card_patterns.js";
 
 (function (global) {
   "use strict";
@@ -219,18 +219,13 @@ import { betterPatternResult } from "../../solver/card_patterns.js";
 
   // -------- occurrence drafts for large CP-SAT searches -----------------
   function usePlacementDraft(school, options) {
-    if (options.warmStart || options.improve || options.improveOnly || options.addUnplacedOnly || options.preservePlaced ||
-        options.mode === "improve" || options.generatorMode === "add_unplaced" ||
-        options.generatorMode === "improve_only" || options.deterministic ||
+    const { addUnplaced, improveOnly } = generatorCardModes(options);
+    if (options.warmStart || options.improve || improveOnly || addUnplaced || options.preservePlaced ||
+        options.mode === "improve" || options.deterministic ||
         (options.timeLimitSec || 60) < 30) return false;
     const explicitRebuild = options.mode === "generate" || options.generatorMode === "rebuild";
     if (!explicitRebuild && (school.cards || []).some(c => c?.day != null && c?.period != null)) return false;
-    const occurrences = (school.lessons || []).reduce((count, lesson) => {
-      const periods = Number(lesson.periodsPerWeek) || 0;
-      const span = Number(lesson.periodsPerCard) || (lesson.isLabDouble ? 2 : 1);
-      return count + (periods > 0 ? Math.max(1, Math.round(periods / span)) : 0);
-    }, 0);
-    return occurrences > 1000;
+    return expectedCardCount(school) > 1000;
   }
 
   function lockedCardInput(school) {
@@ -264,8 +259,7 @@ import { betterPatternResult } from "../../solver/card_patterns.js";
     // Adaptive draft budget: the JS solver reaches a good draft in seconds,
     // so give it clamp(totalCards/500, 1, 5)s and leave the rest to the
     // CP-SAT polish (which does the real quality work).
-    const totalCards = (school.lessons || []).reduce(
-      (n, L) => n + (Number(L.periodsPerWeek) || 0), 0) || (school.lessons || []).length || 1;
+    const totalCards = expectedCardCount(school) || (school.lessons || []).length || 1;
     const t1 = hasWarmCards
       ? Math.min(15, budget)
       : Math.min(5, Math.max(1, Math.round(totalCards / 500)));
@@ -311,7 +305,7 @@ import { betterPatternResult } from "../../solver/card_patterns.js";
       let seeded = { ...lockedCardInput(school), solverDraft: draft?.assignment || [] };
       if (!useDraft) {
         const origLocked = new Set(seeded.cards.map(c => `${String(c.lessonId).replace(/#\d+$/, "")}|${c.day}|${c.period}`));
-        const isAddUnplaced = options.generatorMode === "add_unplaced" || options.addUnplacedOnly;
+        const { addUnplaced: isAddUnplaced } = generatorCardModes(options);
         const cards = draft?.assignment
           ? draft.assignment.map(a => {
               const baseId = String(a.lessonId).replace(/#\d+$/, "");
@@ -341,10 +335,10 @@ import { betterPatternResult } from "../../solver/card_patterns.js";
           const pp = (polished && polished.stats && polished.stats.placed) || 0;
           const ds = (draft && draft.stats && draft.stats.softScore) || 0;
           const ps = (polished && polished.stats && polished.stats.softScore) || 0;
-          const isImproveOnly = options.generatorMode === "improve_only" || options.improveOnly;
+          const { improveOnly: isImproveOnly } = generatorCardModes(options);
           if (isImproveOnly) {
             // Keep draft if polish unplaced any card or made soft score worse
-            const safe = pp >= dp && ps <= ds;
+            const safe = pp >= dp && ps >= ds;
             sub.emit({ type: "done", result: safe ? polished : draft });
           } else {
             const hasPatterns = school.lessons.some(lesson => lesson.cardPatterns?.length);
@@ -497,6 +491,8 @@ import { betterPatternResult } from "../../solver/card_patterns.js";
           const ev = {
             type: "progress",
             iter: p.iter | 0,
+            placed: p.placed,
+            totalCards: p.totalCards,
             softScore: p.softScore | 0,
             hardConflicts: p.hardConflicts | 0,
             backtracks: (p.backtracks | 0) || undefined,
@@ -674,10 +670,7 @@ import { betterPatternResult } from "../../solver/card_patterns.js";
 
   function prepareSchoolForMode(school, options) {
     if (!school || !Array.isArray(school.cards)) return school;
-    const isAddUnplaced = options.generatorMode === "add_unplaced" ||
-                          options.mode === "add_unplaced" ||
-                          options.addUnplacedOnly === true;
-    if (isAddUnplaced) {
+    if (generatorCardModes(options).addUnplaced) {
       const lockedCards = school.cards
         .filter((c) => c && c.day != null && c.period != null)
         .map((c) => ({
@@ -696,10 +689,11 @@ import { betterPatternResult } from "../../solver/card_patterns.js";
     let school = applyRunConditions(spec.school);
     const options = { ...(spec.options || {}) };
     if (spec.generatorMode && !options.generatorMode) options.generatorMode = spec.generatorMode;
-    if (options.generatorMode === "add_unplaced") {
+    const { addUnplaced, improveOnly } = generatorCardModes(options);
+    if (addUnplaced) {
       school = prepareSchoolForMode(school, options);
       options.warmStart = true;
-    } else if (options.generatorMode === "improve_only") {
+    } else if (improveOnly) {
       options.improve = true;
       options.improveOnly = true;
       options.warmStart = true;
