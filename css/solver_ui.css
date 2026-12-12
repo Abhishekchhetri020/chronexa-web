@@ -737,11 +737,14 @@
 }
 
 /* ---- Ask: advanced folds the old knobs away ---- */
+/* Complexity + Conditions: always-visible side-by-side row (P2-4.1). */
+.csu-cc-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 20px; margin-top: 12px; }
+@media (max-width: 640px) { .csu-cc-row { grid-template-columns: minmax(0, 1fr); } }
 .csu-advanced { margin-top: 14px; min-height: 0; display: flex; flex-direction: column; }
 /* Keep the dialog footer (Start/Cancel) reachable at short viewports:
    the expanded More-options body scrolls itself instead of pushing the
    footer below the dialog fold. */
-.csu-advanced__body { overflow-y: auto; min-height: 0; max-height: max(120px, calc(100dvh - 480px)); }
+.csu-advanced__body { overflow-y: auto; min-height: 0; max-height: max(120px, calc(100dvh - 720px)); }
 .csu-advanced__toggle {
   font-size: 12.5px; font-weight: 600; cursor: pointer;
   color: var(--chrx-fg-secondary, rgba(0,0,0,0.55));

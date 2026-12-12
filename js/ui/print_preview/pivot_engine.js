@@ -129,11 +129,28 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
     // the previous rule rotated only long names, so "Break" printed as BR/EA/K
     // stacked one letter per line.
     const labelLen = String(bLabel).length;
-    const wantW = Math.round(labelLen * fontSize * 0.62) + 6;
-    const colW = Math.max(24, Math.min(46, wantW));
-    const rotate = wantW > colW;
+    // The time line ("10:20 - 10:45" at 6.5px) is often the widest line;
+    // sizing by the label alone let it overflow into neighbouring headers.
+    // It may widen the column, but must NOT trigger rotation by itself —
+    // a rotated header is far taller and pushes pages over the A4 height.
+    const timeLen = bTime ? String(bTime).length : 0;
+    const labelWantW = Math.round(labelLen * fontSize * 0.62) + 6;
+    const wantW = Math.round(Math.max(labelLen * fontSize, timeLen * 6.5) * 0.62) + 6;
+    // Summary/day-period layouts precompute the break column width from the
+    // available page width; the header must use that same width or the
+    // table outgrows the page (header/body column mismatch).
+    const layoutW = report && report._layout && report._layout.summaryDayBreakColWidthPx;
+    const colW = layoutW ? Math.max(16, Math.min(46, layoutW)) : Math.max(24, Math.min(46, wantW));
+    // Shrink label/time type to fit the column (stacked two-line header)
+    // instead of rotating — rotation made the header row tall enough to
+    // overflow the page height.
+    const fitFontSize = Math.max(5.5, Math.min(fontSize, (colW - 4) / Math.max(1, labelLen * 0.62)));
+    const fitTimeSize = timeLen
+      ? Math.max(5, Math.min(6.5, (colW - 4) / Math.max(1, timeLen * 0.62)))
+      : 6.5;
+    const rotate = !layoutW && labelWantW > colW;
     const base = "border:0.75px dashed #c5c0b2;padding:1px;background:#f3f0e8;width:" + colW + "px;" +
-      "font-size:" + fontSize + "px;line-height:1.05;text-align:center;" +
+      "font-size:" + fontSize + "px;line-height:1.05;text-align:center;overflow:hidden;" +
       "color:#4a463c;word-break:keep-all;overflow-wrap:normal;white-space:nowrap;vertical-align:middle";
     if (rotate) {
       return el("th", { style: base },
@@ -144,8 +161,9 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
     }
     return el("th", { style: base },
       el("div", { style: "font-weight:" + (BS.breakBold ? "700" : "400") + ";" +
+        "font-size:" + fitFontSize + "px;" +
         (BS.breakUpper ? "text-transform:uppercase;" : "") }, bLabel),
-      bTime ? el("div", { style: "font-size:6.5px;font-weight:400" }, bTime) : null);
+      bTime ? el("div", { style: "font-size:" + fitTimeSize + "px;font-weight:400" }, bTime) : null);
   }
 
   function periodHeaderStyle(report, settings) {
