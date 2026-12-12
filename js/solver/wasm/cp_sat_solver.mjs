@@ -22,6 +22,7 @@ import { conditionalPeriods, unavailableInBlock, holidayBlockedCells } from '../
 import { orderedSubjects, relationSideMatchers, compileTimeMap, normalizeApplyTo } from '../relation_enforcer.js';
 import { crossesParallelBreak, parallelMembers, subgroupDivision, validParallelShape } from '../parallel_subgroups.js';
 import { assignSupervisions } from '../supervision_assign.js';
+import { studentIndexesForLesson } from '../student_blocks.js';
 const jsBuildModel = __jsInternals.buildModel;
 
 function teachingPeriods(school) {
@@ -321,6 +322,27 @@ export async function buildAndSolve(school, options = {}) {
 
   for (const vs of tOcc.values()) if (vs.length > 1) atMost(m, sum(vs), 1);
   for (const vs of roomOcc.values()) if (vs.length > 1) atMost(m, sum(vs), 1);
+
+  // Option-block hard student ban (gap #16): with option blocks configured,
+  // no student may be double-booked (proper class-matched tagging, slice-aware).
+  if (Array.isArray(school.optionBlocks) && school.optionBlocks.length && (school.students || []).length) {
+    const srcById = new Map((school.lessons || []).map((l) => [l.id, l]));
+    const perStudent = new Map();
+    for (let ci = 0; ci < cards.length; ci++) {
+      const card = cards[ci];
+      const sis = studentIndexesForLesson(school, srcById.get(card.lesson_id));
+      if (!sis.length) continue;
+      for (const [skey, avar] of assign[ci]) {
+        const covered = cover(card, skey.split(',').map(Number));
+        for (const sl of card.slices) for (const ps of covered) for (const si of sis) {
+          const k = `${si}|${ps.join(',')}|s${sl}`;
+          if (!perStudent.has(k)) perStudent.set(k, []);
+          perStudent.get(k).push(avar);
+        }
+      }
+    }
+    for (const vs of perStudent.values()) if (vs.length > 1) atMost(m, sum(vs), 1);
+  }
 
   // aSc "Max cards on one period" per subject (subject.maxParallel): at most
   // N cards of that subject in any one period school-wide, e.g. how many

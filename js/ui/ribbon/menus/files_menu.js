@@ -27,6 +27,7 @@ import "../../state.js";
           { icon: "🌐", label: "Classic — Basic school data",   run: () => fire("app:import-classic-basic") },
           { icon: "🔔", label: "Classic — Bell times",          run: () => fire("app:import-classic-bell-times") },
           { icon: "📋", label: "Import from Clipboard",         run: () => fire("app:import-clipboard") },
+          { icon: "🎓", label: "Students CSV (choices)",        run: () => { if (window.APP?.io?.importStudentsCsv) window.APP.io.importStudentsCsv(); } },
           { icon: "🪐", label: "GP-Untis / Jupiter",            run: () => fire("app:import-gp-untis") },
         ]},
         { icon: "⬆",  label: "Export", disabled: !has(), run: () => fire("app:export-dialog"), sub: [

@@ -502,6 +502,86 @@ def _holiday_blocked_cells(school, week_count, term_count):
     return cells
 
 
+def _student_indexes_for_lesson(school, lesson):
+    """Student indexes a lesson applies to (enrolled in its subject and the
+    student's class matches the lesson's classes) — mirror of
+    student_blocks.js studentIndexesForLesson."""
+    if not lesson or lesson.get("subjectId") is None:
+        return []
+    students = school.get("students") or []
+    idx_by_id = {s["id"]: i for i, s in enumerate(students)}
+    out = []
+    for e in school.get("studentSubjects") or []:
+        if not e or e.get("subjectId") != lesson.get("subjectId") or e.get("studentId") is None:
+            continue
+        si = idx_by_id.get(e["studentId"])
+        if si is None:
+            continue
+        stu = students[si]
+        lclasses = lesson.get("classIds") or []
+        if stu.get("classId") is not None and lclasses and stu["classId"] not in lclasses:
+            continue
+        out.append(si)
+    return out
+
+
+def _build_option_blocks_py(school):
+    """Greedy block colouring — mirror of student_blocks.buildOptionBlocks."""
+    by_student = {}
+    for e in school.get("studentSubjects") or []:
+        if not e or e.get("studentId") is None or e.get("subjectId") is None:
+            continue
+        by_student.setdefault(e["studentId"], set()).add(e["subjectId"])
+    counts = {}
+    for subs in by_student.values():
+        for s in subs:
+            counts[s] = counts.get(s, 0) + 1
+    electives = [sid for sid, _ in sorted(counts.items(), key=lambda kv: (-kv[1], str(kv[0])))]
+    blocks = []
+    for sid in electives:
+        takers = {stu for stu, subs in by_student.items() if sid in subs}
+        placed = False
+        for b in blocks:
+            if not (takers & b["students"]):
+                b["subjects"].add(sid)
+                b["students"] |= takers
+                placed = True
+                break
+        if not placed:
+            blocks.append({"subjects": {sid}, "students": set(takers)})
+    return [{"id": f"block-{i + 1}", "name": f"Block {i + 1}",
+             "subjectIds": sorted(b["subjects"])} for i, b in enumerate(blocks)]
+
+
+def _student_clashes_py(school, assignment):
+    """Per-student double-bookings — mirror of student_blocks.studentClashes."""
+    lesson_by_id = {L["id"]: L for L in school.get("lessons") or []}
+    students = school.get("students") or []
+    per_slot = {}
+    for c in assignment or []:
+        lesson = lesson_by_id.get(c.get("lessonId"))
+        if not lesson:
+            continue
+        sis = _student_indexes_for_lesson(school, lesson)
+        if not sis:
+            continue
+        wk, tm = _calendar_scope(school, lesson)
+        span = max(1, int(lesson.get("lessonLength") or lesson.get("periodsPerCard")
+                          or (2 if lesson.get("isLabDouble") else 1)))
+        for off in range(span):
+            for si in sis:
+                per_slot.setdefault((si, c["day"], c["period"] + off), []).append(
+                    (c["lessonId"], wk, tm))
+    out = []
+    for (si, d, p), entries in sorted(per_slot.items()):
+        if len({e[0] for e in entries}) < 2:
+            continue
+        out.append({"studentId": students[si]["id"] if si < len(students) else str(si),
+                    "day": d, "period": p,
+                    "lessonIds": sorted({e[0] for e in entries})})
+    return out
+
+
 def _assign_supervisions_py(school, assignment):
     """Port of js/solver/supervision_assign.js (see that module for the model).
     Returns (rows, unfilled) — rows are classroomsupervisions-shaped dicts."""
@@ -1074,6 +1154,23 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                     for sl in card.get("slices") or [(0, 0)]:
                         for ps in covered:
                             room_occ[(r, ps, sl)].append(yv)
+    # Option-block hard student ban (gap #16): with option blocks configured,
+    # no student may be double-booked (proper class-matched tagging).
+    if school.get("optionBlocks") and school.get("students"):
+        _lesson_src = {L["id"]: L for L in school.get("lessons") or []}
+        _per_student = defaultdict(list)
+        for ci, card in enumerate(cards):
+            _sis = _student_indexes_for_lesson(school, _lesson_src.get(card["lesson_id"]))
+            if not _sis:
+                continue
+            for start, avar in assign[ci].items():
+                for _sl in card.get("slices") or [(0, 0)]:
+                    for _ps in cover(card, start):
+                        for _si in _sis:
+                            _per_student[(_si, _ps, _sl)].append(avar)
+        for _vs in _per_student.values():
+            if len(_vs) > 1:
+                m.Add(sum(_vs) <= 1)
     cls_merged = defaultdict(list)
     for (c, ps, _sl), entries in cls_at.items():
         cls_merged[(c, ps)].extend(entries)
