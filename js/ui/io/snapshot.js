@@ -100,6 +100,12 @@ import "../ribbon/topbar.js";
       notify("Saved as · " + name + " · " + item.sizeKB + " KB");
     });
   }
+  function restoreSubstitutions(target, saved) {
+    for (const key of ["absences", "substitutions", "substitutionWeights", "dutyPool", "actingCT",
+      "substitutionCoverRanges", "substitutionPublications"]) {
+      if (Object.hasOwn(saved, key)) target[key] = saved[key];
+    }
+  }
   function open(snapId) {
     const list = listSnapshots();
     const found = list.find(s => s.id === snapId);
@@ -116,9 +122,7 @@ import "../ribbon/topbar.js";
         fresh._meta = school._meta;
         // Restore custom mutations (e.g. cards changed since import)
         if (school.cards) fresh.cards = school.cards;
-        if (school.absences) fresh.absences = school.absences;
-        if (school.substitutions) fresh.substitutions = school.substitutions;
-        if (school.substitutionWeights) fresh.substitutionWeights = school.substitutionWeights;
+        restoreSubstitutions(fresh, school);
         if (school.relations) fresh.relations = school.relations;
         APP.io.applySchool(fresh);
       } else {
@@ -264,9 +268,7 @@ import "../ribbon/topbar.js";
       if (data.importProvenance !== "asc-xml") delete target.importProvenance;
       target._meta = data._meta;
       if (data.cards) target.cards = data.cards;
-      if (data.absences) target.absences = data.absences;
-      if (data.substitutions) target.substitutions = data.substitutions;
-      if (data.substitutionWeights) target.substitutionWeights = data.substitutionWeights;
+      restoreSubstitutions(target, data);
       if (data.relations) target.relations = data.relations;
       if (data.customFields) target.customFields = data.customFields;
       ["teachers", "classes", "subjects", "classrooms", "students"].forEach(ent => {

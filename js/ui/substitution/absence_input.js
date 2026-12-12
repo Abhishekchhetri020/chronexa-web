@@ -2,6 +2,7 @@
 import "../state.js";
 import "./main.js";
 import "./candidate_ranker.js";
+import { coverDates, dateToDay } from "./lifecycle_model.js";
 
 /**
  * Absence input tab — date picker + chip-style autocomplete for absent teachers.
@@ -27,43 +28,19 @@ import "./candidate_ranker.js";
     const school = APP.school;
     const teachers = (school && school.teachers) || [];
 
-    // Sync state with saved absences if present
-    if (school && school.absences && school.absences.length) {
-      const savedTids = school.absences.filter(a => a.date === state.date).map(a => a.teacherId);
-      for (const tid of savedTids) {
-        if (!state.absent.includes(tid)) state.absent.push(tid);
-      }
-    }
+    const day = dateToDay(state.date);
+    const dayLabel = coverDates(school, state.date, state.date)?.length
+      ? (school._idx?.days?.[day] || ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][day])
+      : "No scheduled lessons";
 
-    const day = S.ymdToDay(state.date);
-    const dayLabel = day < 0 ? "Sunday (no school)" : (school._idx?.days?.[day] || "?");
-
-    // ---- date row ----
     const dateInput = el("input", { type: "date", value: state.date,
-      id: "chrx-sub-date",
-      class: "chrx-sub-date",
-      "aria-label": "Substitution date",
+      id: "chrx-sub-date", class: "chrx-sub-date", "aria-label": "Substitution date",
       onchange: (e) => {
-        state.date = e.target.value || S.todayYmd();
-        state.absent = [];
-        if (school && school.absences) {
-          state.absent = school.absences.filter(a => a.date === state.date).map(a => a.teacherId);
-        }
-        // Rebuild the plan for the NEW day. Without this the previous day's
-        // slots stayed on the board and the next action saved substitutes
-        // against the wrong date (B-fix: date change left stale slots).
-        if (S.loadPlan) {
-          const fresh = S.loadPlan(school, state.date);
-          state.slots = fresh.slots || [];
-          state.assignments = fresh.assignments || [];
-          state.dutyPool = fresh.dutyPool || [];
-        }
-        const d = S.ymdToDay(state.date);
-        dayBadge.textContent = d < 0
-          ? "Sunday (no school)"
-          : (school._idx?.days?.[d] || "?");
-        renderChips();
-        updateGenerate();
+        const date = e.target.value || S.todayYmd();
+        if (date === state.date) return;
+        state.date = date;
+        S.renderTab("absence");
+        document.getElementById("chrx-sub-date")?.focus();
       },
     });
     const dayBadge = el("span", { class: "chrx-sub-daybadge" }, dayLabel);
@@ -130,9 +107,7 @@ import "./candidate_ranker.js";
               if (S.recordAbsence) {
                 // Carry the reason AND the absent-periods selection made before
                 // the teacher was added; otherwise the day is covered in full.
-                const spec = (!state.absentFrom && !state.absentTo)
-                  ? "all"
-                  : `${state.absentFrom || 1}-${state.absentTo || 99}`;
+                const spec = periodsValue();
                 S.recordAbsence(school, {
                   date: state.date,
                   teacherId: t.id,
@@ -168,12 +143,11 @@ import "./candidate_ranker.js";
         if (first) first.click();
       }
     });
-    document.addEventListener("click", (e) => {
-      if (!host.contains(e.target)) return;
+    host.onclick = (e) => {
       if (e.target !== search && !dropdown.contains(e.target)) {
         dropdown.classList.add("is-hidden");
       }
-    });
+    };
 
     // aSc "Copy yesterday's absents" + long-term absence (date range).
     const addDays = (ymd, n) => {
@@ -195,18 +169,19 @@ import "./candidate_ranker.js";
       onchange: (e) => { state.absentTo = e.target.value; applyPeriods(); } },
       ...periodOptions.map((p) => el("option", { value: p, selected: p === state.absentTo ? "selected" : null }, p ? `P${p}` : "end")));
 
+    function periodsValue() {
+      const from = Number(state.absentFrom || 1);
+      const to = Number(state.absentTo || periodsPerDay);
+      return !state.absentFrom && !state.absentTo ? "all" : `${Math.min(from, to)}-${Math.max(from, to)}`;
+    }
+
     function applyPeriods() {
-      const from = state.absentFrom, to = state.absentTo;
-      const spec = !from && !to ? "all" : `${from || 1}-${to || periodsPerDay}`;
-      for (const tid of state.absent) {
-        const row = (APP.school.absences || []).find(a => a.date === state.date && a.teacherId === tid);
-        if (row) row.periods = spec;
-      }
-      if (S.loadPlan) {
-        const fresh = S.loadPlan(APP.school, state.date);
-        state.slots = fresh.slots || [];
-        state.assignments = fresh.assignments || [];
-      }
+      S.mutateCompat("Set absence periods", (school) => {
+        for (const row of school.absences || []) {
+          if (row.date === state.date && state.absent.includes(row.teacherId)) row.periods = periodsValue();
+        }
+      });
+      S.loadPlan(APP.school, state.date);
     }
 
     const copyPrev = el("button", { type: "button", class: "chrx-sub-btn", id: "chrx-sub-copy-prev",
@@ -226,28 +201,60 @@ import "./candidate_ranker.js";
         renderChips();
         updateGenerate();
       } }, "Copy previous day's absentees");
-    const untilInput = el("input", { type: "date", class: "chrx-sub-until", id: "chrx-sub-until",
-      "aria-label": "Absent until" });
+    const untilInput = el("input", { type: "date", class: "chrx-sub-until chrx-sub-field", id: "chrx-sub-until",
+      min: state.date, "aria-label": "Absent until" });
+    const rangeMessage = el("p", { class: "chrx-sub-hint", role: "status" });
+    const rangeList = el("div", { class: "chrx-sub-cover-ranges" });
+    function renderRanges() {
+      rangeList.replaceChildren();
+      for (const range of (APP.school.substitutionCoverRanges || []).slice().reverse()) {
+        const names = range.teacherIds.map((id) => APP.school._idx?.teacherById?.[id]?.name || id);
+        const details = el("details", state.date >= range.start && state.date <= range.end ? { open: "" } : null,
+          el("summary", null, `${names.join(", ")} · ${range.start} to ${range.end}`));
+        const days = el("div", { class: "chrx-sub-cover-dates" });
+        for (const date of range.dates) days.appendChild(el("button", {
+          type: "button", class: "chrx-sub-btn", "aria-label": `Edit cover for ${date}`,
+          onclick: () => { state.date = date; S.renderTab("classwise"); },
+        }, date));
+        details.appendChild(days);
+        rangeList.appendChild(details);
+      }
+    }
     const applyRange = el("button", { type: "button", class: "chrx-sub-btn", id: "chrx-sub-apply-range",
-      title: "Record the selected teachers as absent on every school day up to this date",
       onclick: () => {
-        const until = untilInput.value;
-        if (!until || until <= state.date || !state.absent.length) return;
-        let days = 0;
-        for (let d = addDays(state.date, 1); d <= until; d = addDays(d, 1)) {
-          if (S.ymdToDay(d) < 0) continue;
-          for (const tid of state.absent) if (S.recordAbsence) S.recordAbsence(school, { date: d, teacherId: tid });
-          days++;
+        if (!state.absent.length) {
+          rangeMessage.textContent = "Select at least one absent teacher first.";
+          return;
         }
-        applyRange.textContent = `Recorded for ${days} more day(s)`;
-      } }, "Absent until…");
+        if (!untilInput.value || untilInput.value <= state.date) {
+          rangeMessage.textContent = "Choose an end date after the selected date.";
+          return;
+        }
+        const dates = S.generateCoverRange(APP.school, {
+          start: state.date, end: untilInput.value, teacherIds: state.absent,
+          type: state.absentType, periods: periodsValue(),
+        });
+        rangeMessage.textContent = dates
+          ? `Cover planned for ${dates.length} school days. Select a date below to edit its assignments.`
+          : "Choose a range of up to 366 days that includes a scheduled school day.";
+        renderRanges();
+      },
+    }, "Generate long-term cover");
 
     host.appendChild(el("div", { class: "chrx-sub-row chrx-sub-row--col" },
       el("label", { class: "chrx-sub-lbl" }, "Absent teachers"),
       chips,
       el("div", { class: "chrx-sub-search-wrap" }, search, dropdown),
-      el("div", { class: "chrx-sub-row" }, copyPrev, untilInput, applyRange),
+      copyPrev,
     ));
+    host.appendChild(el("section", { class: "chrx-sub-lifecycle" },
+      el("h3", null, "Long-term cover"),
+      el("p", null, "Start on the selected date. Cover is generated for each scheduled school day in the range, skipping dated holidays. Existing assignments stay in place."),
+      el("div", { class: "chrx-sub-row" },
+        el("label", { for: "chrx-sub-until" }, "Absent until"), untilInput, applyRange),
+      rangeMessage, rangeList,
+    ));
+    renderRanges();
 
     // ---- absence type (the standalone planner records why someone is out;
     // it is what the memo and the log show, and it drives nothing else) ----
@@ -264,11 +271,11 @@ import "./candidate_ranker.js";
     ));
 
     function persistTypes() {
-      const school2 = APP.school;
-      for (const tid of state.absent) {
-        const row = (school2.absences || []).find(a => a.date === state.date && a.teacherId === tid);
-        if (row) row.type = state.absentType;
-      }
+      S.mutateCompat("Set absence reason", (school) => {
+        for (const row of school.absences || []) {
+          if (row.date === state.date && state.absent.includes(row.teacherId)) row.type = state.absentType;
+        }
+      });
     }
 
     // ---- on-duty pool: teachers already on duty that day are the cheapest,
@@ -339,10 +346,10 @@ import "./candidate_ranker.js";
     ));
 
     function updateGenerate() {
-      const day = S.ymdToDay(state.date);
-      generateBtn.disabled = state.absent.length === 0 || day < 0;
-      generateBtn.title = day < 0
-        ? "Sunday — pick a school day."
+      const schoolDay = coverDates(APP.school, state.date, state.date)?.length;
+      generateBtn.disabled = state.absent.length === 0 || !schoolDay;
+      generateBtn.title = !schoolDay
+        ? "Pick a date with scheduled lessons."
         : (state.absent.length ? "" : "Pick at least one absent teacher.");
     }
 
@@ -351,9 +358,7 @@ import "./candidate_ranker.js";
   }
 
   function generate(state, onGenerate, summaryEl) {
-    const day = S.ymdToDay(state.date);
-    if (day < 0) return;
-    if (!state.absent.length) return;
+    if (!coverDates(APP.school, state.date, state.date)?.length || !state.absent.length) return;
 
     const school = APP.school;
     // Build the day's plan (one slot per absent card), then let the policy fill
@@ -361,9 +366,6 @@ import "./candidate_ranker.js";
     // class-wise board, the toolbar and this button all drive the same engine.
     const plan = S.buildPlan(school, state.date, { absentIds: state.absent });
     plan.absent = state.absent.slice();
-    plan.absentTypes = Object.fromEntries(
-      state.absent.map((teacherId) => [teacherId, state.absentType || "Sick"])
-    );
     plan.dutyPool = (state.dutyPool || []).slice();
     state.dutyPool = plan.dutyPool;
 

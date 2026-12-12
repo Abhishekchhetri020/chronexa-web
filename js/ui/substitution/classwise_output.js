@@ -2,6 +2,7 @@
 import "../state.js";
 import "./main.js";
 import "./candidate_ranker.js";
+import { describeAssignment, teachingPeriods } from "./lifecycle_model.js";
 import "./planner_model.js";
 
 /**
@@ -72,6 +73,19 @@ import "./planner_model.js";
     host.innerHTML = "";
     const plan = currentPlan();
     const slots = plan.slots || [];
+    const refresh = () => {
+      if (typeof onRefresh === "function") onRefresh();
+      else render(host, state, onRefresh);
+    };
+    host.appendChild(el("p", { class: "chrx-sub-day-label" }, `Substitutions for ${plan.date}`));
+    const options = S.lessonOptions(APP.school, plan);
+    if (options.length) {
+      host.appendChild(el("div", { class: "chrx-sub-row" },
+        el("button", { type: "button", class: "chrx-sub-btn",
+          onclick: () => lessonDialog(plan, options, refresh),
+        }, "Change a scheduled lesson"),
+      ));
+    }
 
     if (!slots.length) {
       host.appendChild(el("div", { class: "chrx-sub-empty" },
@@ -83,11 +97,6 @@ import "./planner_model.js";
       ));
       return;
     }
-
-    const refresh = () => {
-      if (typeof onRefresh === "function") onRefresh();
-      else render(host, state, onRefresh);
-    };
 
     host.appendChild(banner(plan));
     host.appendChild(toolbar(plan, refresh));
@@ -128,7 +137,7 @@ import "./planner_model.js";
 
     return el("div", { class: "chrx-sub-row chrx-sub-row--actions", style: "gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 10px" },
       smart,
-      !anyPending && (plan.slots || []).length ? el("span", { class: "chrx-sub-hint" }, "All slots covered") : null,
+      !anyPending && (plan.slots || []).length ? el("span", { class: "chrx-sub-hint" }, "No open lessons") : null,
       el("button", {
         class: "chrx-sub-btn",
         style: "display:inline-flex;align-items:center;gap:6px",
@@ -143,7 +152,7 @@ import "./planner_model.js";
         style: "display:inline-flex;align-items:center;gap:6px",
         onclick: () => {
           for (const s of plan.slots) {
-            if (s.status !== "PENDING") {
+            if (P().isFilled(s)) {
               s.status = "PENDING";
               s.type = "SUB";
               s.substituteTeacherId = null;
@@ -156,18 +165,18 @@ import "./planner_model.js";
           S.persistPlan(APP.school, plan, "Clear substitutions");
           refresh();
         },
-        title: "Clear every assignment for this day",
+        title: "Clear every substitute assignment for this day",
       }, icNode("refresh", 14), "Clear"),
     );
   }
 
   function board(plan, refresh) {
-    const table = el("table", { class: "chrx-sub-table" },
+    const table = el("table", { class: "chrx-sub-table", role: "table", "aria-label": "Daily lesson changes" },
       el("thead", null, el("tr", null,
         el("th", null, "Period"),
         el("th", null, "Class"),
         el("th", null, "Subject"),
-        el("th", null, "Absent"),
+        el("th", null, "Original teacher"),
         el("th", null, "Substitute / action"),
         el("th", null, "Match"),
       )),
@@ -175,12 +184,13 @@ import "./planner_model.js";
     const tbody = el("tbody");
     for (const slot of plan.slots) tbody.appendChild(slotRow(plan, slot, refresh));
     table.appendChild(tbody);
-    return el("div", { class: "chrx-sub-tablewrap" }, table);
+    return el("div", { class: "chrx-sub-tablewrap chrx-sub-board" }, table);
   }
 
   function slotRow(plan, slot, refresh) {
     const filled = P().isFilled(slot);
     const challenged = slot.status === "CANCELLED";
+    const shifted = slot.status === "SHIFTED";
     const tier = challenged ? "is-tier-none" : tierClass(slot.smartScore);
     const tr = el("tr", { class: `chrx-sub-tr ${tier}` });
 
@@ -194,7 +204,9 @@ import "./planner_model.js";
 
     const cell = el("td", { class: "chrx-sub-subcell" });
     if (challenged) {
-      cell.appendChild(el("span", { class: "chrx-sub-cancelled", style: "color:#b91c1c;font-weight:600" }, "— Cancelled (free period) —"));
+      cell.appendChild(el("span", { class: "chrx-sub-cancelled", style: "color:#b91c1c;font-weight:600" }, describeAssignment({ cancelled: true, cancellationReason: slot.cancellationReason })));
+    } else if (shifted) {
+      cell.appendChild(el("span", null, `Shifted · ${slot.absentTeacher || "original teacher"}`));
     } else if (filled) {
       const supervision = slot.status === "SUPERVISED";
       cell.appendChild(el("span", null,
@@ -216,22 +228,18 @@ import "./planner_model.js";
     // Secondary actions, always available (the planner's whole point is that a
     // coordinator can resolve a slot however the day actually went).
     const acts = el("div", { style: "display:flex;gap:6px;margin-top:6px;flex-wrap:wrap" });
-    if (!challenged) {
+    if (!challenged && !shifted) {
       acts.appendChild(miniBtn("pick", () => openChooser(plan, slot, refresh), "lesson"));
       acts.appendChild(miniBtn("supervise", () => openChooser(plan, slot, refresh, { supervision: true }), "users"));
     }
-    acts.appendChild(miniBtn("move", () => moveDialog(plan, slot, refresh), "clock"));
-    acts.appendChild(miniBtn("merge", () => mergeDialog(plan, slot, refresh), "link"));
+    if (!challenged) acts.appendChild(miniBtn("move", () => moveDialog(plan, slot, refresh), "clock"));
+    if (!challenged && !shifted) acts.appendChild(miniBtn("merge", () => mergeDialog(plan, slot, refresh), "link"));
     if (challenged) acts.appendChild(miniBtn("uncancel", () => {
       S.setCancelled(plan, slot.slotKey, false);
       S.persistPlan(APP.school, plan, "Un-cancel period");
       refresh();
     }, "refresh"));
-    else acts.appendChild(miniBtn("cancel", () => {
-      S.setCancelled(plan, slot.slotKey, true);
-      S.persistPlan(APP.school, plan, "Cancel period");
-      refresh();
-    }));
+    else acts.appendChild(miniBtn("cancel", () => cancelDialog(plan, slot, refresh)));
     if (filled) acts.appendChild(miniBtn("clear", () => {
       S.setSubstitute(plan, slot.slotKey, null);
       S.persistPlan(APP.school, plan, "Clear substitute");
@@ -247,7 +255,7 @@ import "./planner_model.js";
 
   function miniBtn(label, onClick) {
     return el("button", {
-      class: "chrx-sub-btn",
+      class: "chrx-sub-btn", type: "button",
       style: "font-size:11px;padding:2px 8px",
       onclick: (e) => { e.stopPropagation(); onClick(); },
     }, label);
@@ -422,70 +430,104 @@ import "./planner_model.js";
     paint();
   }
 
-  // ── move a period ───────────────────────────────────────────────────────
-
-  function moveDialog(plan, slot, refresh) {
+  function actionSheet(title) {
+    const previousFocus = document.activeElement;
+    const close = () => {
+      scrim.remove();
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
     const scrim = el("div", { class: "chrx-sub-sheet-scrim",
-      onclick: (e) => { if (e.target === scrim) scrim.remove(); } });
-    const sheet = el("div", { class: "chrx-sub-sheet", style: "max-width:420px" });
-    sheet.appendChild(el("header", { class: "chrx-sub-sheet__head" },
-      el("h3", null, `Move ${slot.classSection} ${slot.subject}`),
-      el("button", { class: "chrx-sub-sheet__x", onclick: () => scrim.remove() }, "×"),
-    ));
-    sheet.appendChild(el("p", { style: "padding:8px 16px;color:#64748b;font-size:12px" },
-      `Currently P${slot.period}. Moving it lets the class be taught later instead of covered — the substitute assignment is cleared and must be re-picked.`));
-
-    const periods = [];
-    const periodsPerDay = (APP.school.bell?.periods || []).length || (APP.school.periodsPerDay || 8);
-    for (let p = 1; p <= periodsPerDay; p++) periods.push(p);
-
-    const warn = el("div", { style: "padding:0 16px;color:#b45309;font-size:12px;min-height:18px" });
-    const row = el("div", { style: "display:flex;gap:6px;flex-wrap:wrap;padding:8px 16px 16px" });
-    let armed = null;
-    for (const p of periods) {
-      const clash = p === slot.period ? null : S.periodClash(APP.school, plan, slot, p);
-      const btn = el("button", {
-        class: `chrx-sub-btn ${p === slot.period ? "chrx-sub-btn--primary" : ""}`,
-        onclick: () => {
-          if (clash && armed !== p) {
-            // Moving onto a period the class already occupies would double-book
-            // it; the app must not do that silently.
-            armed = p;
-            warn.textContent = `${slot.classSection} already has ${clash.subject} in P${p} — click P${p} again to move anyway.`;
-            return;
-          }
-          S.movePeriod(plan, slot.slotKey, p);
-          S.persistPlan(APP.school, plan, "Move period");
-          scrim.remove();
-          refresh();
-        },
-      }, clash ? `P${p} ⚠` : `P${p}`);
-      row.appendChild(btn);
-    }
-    sheet.appendChild(warn);
-    sheet.appendChild(row);
-    if (slot.movedFrom != null) {
-      sheet.appendChild(el("div", { style: "padding:0 16px 14px" },
-        el("button", {
-          class: "chrx-sub-btn",
-          onclick: () => {
-            S.movePeriod(plan, slot.slotKey, slot.movedFrom);
-            slot.movedFrom = null;
-            S.persistPlan(APP.school, plan, "Restore period");
-            scrim.remove();
-            refresh();
-          },
-        }, `Back to P${slot.movedFrom}`),
-      ));
-    }
+      onclick: (e) => { if (e.target === scrim) close(); },
+    });
+    const sheet = el("div", { class: "chrx-sub-sheet", role: "dialog", "aria-modal": "true", "aria-label": title });
+    const closeButton = el("button", { type: "button", class: "chrx-sub-sheet__x",
+      "aria-label": "Close", onclick: close,
+    }, "×");
+    sheet.appendChild(el("header", { class: "chrx-sub-sheet__head" }, el("h3", null, title), closeButton));
     scrim.appendChild(sheet);
     document.body.appendChild(scrim);
+    closeButton.focus();
+    return { sheet, close };
+  }
+
+  function lessonDialog(plan, options, refresh) {
+    const { sheet, close } = actionSheet("Change a scheduled lesson");
+    const picker = el("select", { "aria-label": "Scheduled lesson", class: "chrx-sub-field" },
+      ...options.map((slot, index) => el("option", { value: index },
+        `P${slot.period} · ${slot.classSection} · ${slot.subject} · ${slot.absentTeacher}`)));
+    sheet.appendChild(el("div", { class: "chrx-sub-action-body" },
+      picker,
+      el("div", { class: "chrx-sub-row" },
+        miniBtn("Move lesson", () => { close(); moveDialog(plan, options[Number(picker.value)], refresh); }),
+        miniBtn("Cancel lesson", () => { close(); cancelDialog(plan, options[Number(picker.value)], refresh); }),
+      ),
+    ));
+    picker.focus();
+  }
+
+  function cancelDialog(plan, slot, refresh) {
+    const { sheet, close } = actionSheet(`Cancel P${slot.period} · ${slot.classSection} ${slot.subject}`);
+    const reason = el("textarea", { id: "chrx-sub-cancel-reason", class: "chrx-sub-field",
+      rows: 3, maxlength: 300, required: "required",
+      placeholder: "For example, school assembly",
+      oninput: () => reason.setCustomValidity(""),
+    });
+    const form = el("form", { class: "chrx-sub-action-body", onsubmit: (e) => {
+      e.preventDefault();
+      if (!reason.value.trim()) {
+        reason.setCustomValidity("Enter a reason for the cancellation.");
+        reason.reportValidity();
+        return;
+      }
+      if (!plan.slots.includes(slot)) plan.slots.push(slot);
+      S.setCancelled(plan, slot.slotKey, true, reason.value);
+      S.persistPlan(APP.school, plan, "Cancel lesson");
+      close();
+      refresh();
+    } },
+    el("label", { for: "chrx-sub-cancel-reason" }, "Cancellation reason (included in the staff copy)"),
+    reason,
+    el("div", { class: "chrx-sub-row" },
+      el("button", { type: "submit", class: "chrx-sub-btn chrx-sub-btn--primary" }, "Cancel lesson"),
+      miniBtn("Keep lesson", close),
+    ));
+    sheet.appendChild(form);
+    reason.focus();
+  }
+
+  function moveDialog(plan, slot, refresh) {
+    const { sheet, close } = actionSheet(`Move ${slot.classSection} ${slot.subject}`);
+    const warn = el("p", { class: "chrx-sub-shift-message", role: "status" });
+    const row = el("div", { class: "chrx-sub-row" });
+    for (const period of teachingPeriods(APP.school)) {
+      if (period === slot.period) continue;
+      const members = plan.slots.filter((s) => s.cardId === slot.cardId);
+      const clash = (members.length ? members : [slot]).map((member) =>
+        S.shiftConflict(APP.school, plan, member, period)).find(Boolean);
+      row.appendChild(el("button", {
+        type: "button", class: "chrx-sub-btn",
+        "aria-label": clash ? `P${period}, unavailable` : `P${period}`,
+        onclick: () => {
+          if (clash) { warn.textContent = clash; return; }
+          if (!plan.slots.includes(slot)) plan.slots.push(slot);
+          if (!S.movePeriod(APP.school, plan, slot, period)) return;
+          S.persistPlan(APP.school, plan, "Move lesson");
+          close();
+          refresh();
+        },
+      }, clash ? `P${period} ⚠` : `P${period}`));
+    }
+    sheet.appendChild(el("div", { class: "chrx-sub-action-body" },
+      el("p", null, `Currently P${slot.period}. Choose another period on this date. Periods marked ⚠ are unavailable.`),
+      row, warn,
+    ));
   }
 
   // ── merge two classes into one supervised room ──────────────────────────
 
   function mergeDialog(plan, slot, refresh) {
-    const partners = (plan.slots || []).filter((s) => s !== slot && s.period === slot.period);
+    const partners = plan.slots.filter((s) => s !== slot && s.period === slot.period &&
+      s.status !== "CANCELLED" && s.status !== "SHIFTED");
     const scrim = el("div", { class: "chrx-sub-sheet-scrim",
       onclick: (e) => { if (e.target === scrim) scrim.remove(); } });
     const sheet = el("div", { class: "chrx-sub-sheet", style: "max-width:520px" });

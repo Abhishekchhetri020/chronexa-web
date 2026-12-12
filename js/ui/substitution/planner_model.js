@@ -103,6 +103,7 @@ export const STATUS = Object.freeze({
   SUPERVISED: "SUPERVISED",
   CANCELLED: "CANCELLED",
   RESCHEDULE: "RESCHEDULE",
+  SHIFTED: "SHIFTED",
 });
 
 /**
@@ -152,6 +153,30 @@ export function timetableRows(school) {
     });
   }
   return rows;
+}
+
+export const timetableCardId = (card) =>
+  card.cardId || card.id || `placed_${card.lessonId}_${card.day}_${card.period}`;
+
+/** Apply date-only cancellations, shifts and cover to the recurring timetable. */
+export function effectiveDayRows(school, plan, rows = timetableRows(school)) {
+  const byCard = new Map();
+  for (const slot of plan.slots || []) {
+    if (!byCard.has(slot.cardId)) byCard.set(slot.cardId, []);
+    byCard.get(slot.cardId).push(slot);
+  }
+  return rows.filter((row) => row.card.day === plan.day).flatMap((row) => {
+    const cardId = timetableCardId(row.card);
+    const slots = byCard.get(cardId) || [];
+    if (slots.some((slot) => slot.status === STATUS.CANCELLED)) return [];
+    const shifted = slots.find((slot) => slot.movedFrom != null);
+    const replacements = slots.filter(isFilled);
+    const teacherIds = row.teacherIds.filter((id) =>
+      !replacements.some((slot) => slot.absentTeacherId === id));
+    for (const slot of replacements) teacherIds.push(slot.substituteTeacherId);
+    const card = shifted ? { ...row.card, cardId, period: shifted.period } : row.card;
+    return [{ ...row, card, teacherIds }];
+  });
 }
 
 /** Teachers per (day|period) → Set of teacher ids with a lesson then. */
@@ -263,7 +288,11 @@ export function buildSlotContext(school, plan, slot, rows) {
   const day = plan.day;
   const period = slot.period;
   const timetable = rows || timetableRows(school);
-  const busy = busySets(school, day, timetable);
+  const busy = busySets(school, day, effectiveDayRows(school, { ...plan, slots: plan.slots?.map((s) =>
+    isFilled(s) ? { ...s, substituteTeacherId: null } : s) }, timetable));
+  for (const duty of school.classroomsupervisions || []) {
+    if (+duty.day === day) busy.get(duty.teacherId || duty.teacherid)?.add(+duty.period);
+  }
   const absent = new Set(absentIdsOf(plan));
   const ctMap = classTeacherMap(school);
   const mother = motherTeacherMap(school);
