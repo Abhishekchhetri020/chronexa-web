@@ -134,14 +134,18 @@ test("both teacher-wise tables can be reached and scrolled with a keyboard at 39
   await openPlanner(page);
   await addAbsent(page);
   await page.getByRole("button", { name: "Generate substitutions" }).click();
-  await page.evaluate(() => {
+  await expect(page.getByRole("button", { name: "Change a scheduled lesson" })).toBeVisible();
+  const longName = "Venkatanarasimharajasekharasubramaniam";
+  await page.evaluate((name) => {
     const { school, substitution } = window.APP;
     const slot = substitution.slots.find(({ substituteTeacherId }) => substituteTeacherId);
-    school._idx.teacherById[slot.substituteTeacherId].name = "Venkatanarasimharajasekharasubramaniam";
-  });
+    school._idx.teacherById[slot.substituteTeacherId].name = name;
+  }, longName);
   await page.getByRole("button", { name: /3. Teacher-wise/ }).click();
   const teacherwise = page.getByRole("region", { name: "Teacher-wise substitutions", exact: true });
   const workload = page.getByRole("region", { name: "Workload — today & past 7 days", exact: true });
+  await expect(teacherwise).toContainText(longName);
+  await expect(workload).toContainText(longName);
   await expectScrollableTable(page, teacherwise, "Load", page.getByRole("button", { name: "Close", exact: true }));
   await expectScrollableTable(page, workload, "Combined", teacherwise);
 });
