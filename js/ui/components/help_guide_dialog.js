@@ -7,7 +7,7 @@
     {
       num: "1",
       title: "Start from a template, blank school, or existing file",
-      body: "On the home screen, choose “Start with a school template” to use a template or start blank. Choose “Open timetable” to import an existing aSc XML timetable.",
+      body: "On the home screen, choose “New timetable” to use a template or start blank. Choose “Open timetable” to import an existing aSc XML timetable.",
     },
     {
       num: "2",
