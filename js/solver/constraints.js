@@ -270,7 +270,7 @@ export function CKritSluzba(assignment, lessonsById, schoolData) {
     // A multi-period card (lab double) occupies period..period+len-1; mark
     // every occupied period, not just the start, so a supervision on the
     // second half is still caught.
-    const len = (l && (l.lessonLength || (l.isLabDouble ? 2 : 1))) || 1;
+    const len = (l && (l.lessonLength || l.periodsPerCard || (l.isLabDouble ? 2 : 1))) || 1;
     for (const tid of tids) {
       for (let ep = 0; ep < len; ep++) {
         taught.add(`${tid}|${a.day | 0}|${(a.period | 0) + ep}`);
@@ -308,7 +308,7 @@ export function CKritCourseGroup(assignment, lessonsById, schoolData) {
     if (!subjectSlots.has(subjectId)) subjectSlots.set(subjectId, []);
     // Span-aware (audit #14): a lab-double occupies the next period too, so
     // a course-group sibling at the tail sees the lesson as occupying it.
-    const len = (l && (l.lessonLength || (l.isLabDouble ? 2 : 1))) || 1;
+    const len = (l && (l.lessonLength || l.periodsPerCard || (l.isLabDouble ? 2 : 1))) || 1;
     for (let s = 0; s < len; s++) {
       subjectSlots.get(subjectId).push(`${a.day | 0}|${(a.period | 0) + s}`);
     }
@@ -365,7 +365,7 @@ export function CKritTriedny(assignment, lessonsById, schoolData) {
     const l = lookup && lookup.get(a.lessonId);
     // A multi-period card counts if ANY occupied period is the last one —
     // keying on the start period alone missed a double ending at lastPeriod.
-    const len = (l && (l.lessonLength || (l.isLabDouble ? 2 : 1))) || 1;
+    const len = (l && (l.lessonLength || l.periodsPerCard || (l.isLabDouble ? 2 : 1))) || 1;
     const start = a.period | 0;
     if (lastPeriod < start || lastPeriod >= start + len) continue;
     const tids = (l && l.teacherIds && l.teacherIds.length)
@@ -445,7 +445,7 @@ export function CKritVhodneNaSpojenie(assignment, lessonsById, schoolData) {
     if (!subjectId) continue;
     // Span-aware (audit #14): a lab double at (day, period) occupies the
     // next period as well; both must register in the same-subject bucket.
-    const len = (l && (l.lessonLength || (l.isLabDouble ? 2 : 1))) || 1;
+    const len = (l && (l.lessonLength || l.periodsPerCard || (l.isLabDouble ? 2 : 1))) || 1;
     for (let s = 0; s < len; s++) {
       const key = `${a.day | 0}|${(a.period | 0) + s}|${subjectId}`;
       if (!buckets.has(key)) buckets.set(key, []);
@@ -1000,7 +1000,7 @@ export function checkPlacement(school, lessonId, day, period, roomId) {
   const myTeachers = new Set(lesson.teacherIds || []);
   const rid = roomId || lesson.preferredRoomId;
   const room = rid ? idx.classroomById[rid] : null;
-  const span = lesson.lessonLength || (lesson.isLabDouble ? 2 : 1);
+  const span = lesson.lessonLength || lesson.periodsPerCard || (lesson.isLabDouble ? 2 : 1);
   // A double is stored as one card PER PERIOD (aSc XML and solver output
   // alike). When the card being checked already sits here and its partner
   // card is next to it, it covers only its own period — spanning it again
@@ -1055,7 +1055,7 @@ export function checkPlacement(school, lessonId, day, period, roomId) {
 function _cardOccupies(idx, card, period) {
   if (card.period === period) return true;
   const other = idx && idx.lessonById && idx.lessonById[card.lessonId];
-  const span = other?.lessonLength || (other?.isLabDouble ? 2 : 1);
+  const span = other?.lessonLength || other?.periodsPerCard || (other?.isLabDouble ? 2 : 1);
   if (span < 2) return false;
   // Per-period storage: the partner card speaks for its own period.
   const partner = sameDayPeriods(card.lessonId, card.day);

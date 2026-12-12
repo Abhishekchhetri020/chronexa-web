@@ -187,17 +187,28 @@ import { coverDates, dateToDay } from "./lifecycle_model.js";
     const copyPrev = el("button", { type: "button", class: "chrx-sub-btn", id: "chrx-sub-copy-prev",
       title: "Mark everyone absent on the previous school day as absent today",
       onclick: () => {
+        // Previous SCHOOL day: step back over Sundays and dated holidays.
         let prev = addDays(state.date, -1);
-        if (S.ymdToDay(prev) < 0) prev = addDays(prev, -1); // skip Sunday
-        const ids = (school.absences || []).filter(a => a.date === prev).map(a => a.teacherId);
+        for (let guard = 0; guard < 7; guard++) {
+          const isSunday = S.ymdToDay(prev) < 0;
+          const isHoliday = S.isDatedHoliday && S.isDatedHoliday(school, prev);
+          if (!isSunday && !isHoliday) break;
+          prev = addDays(prev, -1);
+        }
+        const prevRows = (school.absences || []).filter(a => a.date === prev);
         let added = 0;
-        for (const tid of ids) {
+        for (const row of prevRows) {
+          const tid = row.teacherId;
           if (state.absent.includes(tid)) continue;
           state.absent.push(tid);
-          if (S.recordAbsence) S.recordAbsence(school, { date: state.date, teacherId: tid });
+          // Preserve the previous day's type/periods/reason, not defaults.
+          if (S.recordAbsence) S.recordAbsence(school, {
+            date: state.date, teacherId: tid,
+            type: row.type, periods: row.periods, reason: row.reason || "",
+          });
           added++;
         }
-        copyPrev.textContent = ids.length ? `Copied ${added} from ${prev}` : `Nobody was absent on ${prev}`;
+        copyPrev.textContent = prevRows.length ? `Copied ${added} from ${prev}` : `Nobody was absent on ${prev}`;
         renderChips();
         updateGenerate();
       } }, "Copy previous day's absentees");
@@ -281,6 +292,14 @@ import { coverDates, dateToDay } from "./lifecycle_model.js";
     // ---- on-duty pool: teachers already on duty that day are the cheapest,
     // best substitutes (the standalone planner pays them +200) ----
     if (!Array.isArray(state.dutyPool)) state.dutyPool = [];
+    // Persist duty-pool edits immediately (they were memory-only and
+    // vanished on tab switch, silently losing the +200 duty bonus).
+    function persistDutyPool() {
+      S.mutateCompat("Set duty pool", (sc) => {
+        sc.dutyPool = (sc.dutyPool || []).filter((d) => d && d.date !== state.date);
+        if (state.dutyPool.length) sc.dutyPool.push({ date: state.date, teacherIds: state.dutyPool.slice() });
+      });
+    }
     const dutyChips = el("div", { class: "chrx-sub-chips" });
     function renderDutyChips() {
       dutyChips.innerHTML = "";
@@ -295,6 +314,7 @@ import { coverDates, dateToDay } from "./lifecycle_model.js";
           el("button", { class: "chrx-sub-chip__x", "aria-label": "Remove", type: "button",
             onclick: () => {
               state.dutyPool = state.dutyPool.filter(x => x !== tid);
+              persistDutyPool();
               renderDutyChips();
             } }, "×"),
         ));
@@ -315,7 +335,7 @@ import { coverDates, dateToDay } from "./lifecycle_model.js";
       for (const t of out) {
         dutyDropdown.appendChild(el("div", { class: "chrx-sub-opt",
           onclick: () => {
-            if (!state.dutyPool.includes(t.id)) state.dutyPool.push(t.id);
+            if (!state.dutyPool.includes(t.id)) { state.dutyPool.push(t.id); persistDutyPool(); }
             dutySearch.value = "";
             dutyDropdown.classList.add("is-hidden");
             renderDutyChips();

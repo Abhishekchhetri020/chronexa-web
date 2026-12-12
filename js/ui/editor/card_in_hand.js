@@ -55,7 +55,7 @@ import { entityShort } from "../../util/entity_label.js";
               originDay: d.day, originPeriod: d.period,
               originClassroomId: d.originClassroomId,
               fromPending: !!d.fromPending,
-              blockLen: Math.max(1, parseInt(d.blockLen, 10) || (lesson && (lesson.lessonLength || (lesson.isLabDouble ? 2 : 1))) || 1),  // double-period block moves as one
+              blockLen: Math.max(1, parseInt(d.blockLen, 10) || (lesson && (lesson.lessonLength || lesson.periodsPerCard || (lesson.isLabDouble ? 2 : 1))) || 1),  // double-period block moves as one
               rowKey: d.rowKey,
               sourceRetained: !!d.sourceRetained,
               // Set when this card was pushed off the grid by a swap. cancel()

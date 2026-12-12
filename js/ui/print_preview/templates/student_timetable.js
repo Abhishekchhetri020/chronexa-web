@@ -31,18 +31,14 @@ import { studentIndexesForLesson } from "../../../solver/student_blocks.js";
     (school.cards || []).forEach((card) => {
       const lesson = lessonById.get(card.lessonId);
       if (!lesson) return;
-      const sis = studentIndexesForLesson(school, lesson);
-      const core = (lesson.classIds || []).some((cid) => students.some((s, si) => s.classId === cid && sis.includes(si)));
-      // A core class lesson applies to every student of that class even when
-      // not enrolled-shaped: include students of the class not in sis only
-      // when the lesson has no enrollments at all.
+      // sis indexes the FULL students array; this render is sliced to
+      // MAX_STUDENTS (a prefix), so indexes align below the slice and must
+      // be filtered above it (unguarded, they crashed cellsByStudent).
+      const sis = studentIndexesForLesson(school, lesson).filter((si) => si < students.length);
+      // No class-matched enrollments → whole-class lesson for its classes.
       const applies = new Set(sis);
       if (!applies.size) {
         students.forEach((s, si) => { if ((lesson.classIds || []).includes(s.classId)) applies.add(si); });
-      } else if (core) {
-        students.forEach((s, si) => {
-          if ((lesson.classIds || []).includes(s.classId) && !sis.length) applies.add(si);
-        });
       }
       const subj = subjectById.get(lesson.subjectId);
       const label = subj ? (subj.abbr || subj.name || lesson.subjectId) : lesson.subjectId;

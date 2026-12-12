@@ -127,12 +127,14 @@ import "./main.js";
     const subsToday = Object.create(null);
 
     const assignments = [];
+    const chosenByPeriod = new Set(); // `${teacherId}|${period}` — never double-book one period
     for (const slot of slots) {
       const candidates = [];
       const slotKey = `${slot.period}::${slot.classId || slot.classSection}::${slot.teacherId}`;
 
       for (const t of teachers) {
         if (absentSet.has(t.id)) continue;
+        if (chosenByPeriod.has(`${t.id}|${slot.period}`)) continue;
         if (busyByTeacher[t.id].has(slot.period)) continue;
         if (offAt(t.timeOff, day, slot.period)) continue;
 
@@ -180,6 +182,7 @@ import "./main.js";
       const chosen = top3[0] || null;
       if (chosen) {
         subsToday[chosen.teacherId] = (subsToday[chosen.teacherId] || 0) + 1;
+        chosenByPeriod.add(`${chosen.teacherId}|${slot.period}`);
       }
 
       assignments.push({

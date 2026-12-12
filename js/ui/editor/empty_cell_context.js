@@ -50,7 +50,7 @@ import "./placement_validator.js";
     const out = [];
    for (const l of lessons) {
      if (!matchesRow(l)) continue;
-     const len = l.lessonLength || (l.isLabDouble ? 2 : 1);
+     const len = l.lessonLength || l.periodsPerCard || (l.isLabDouble ? 2 : 1);
      const ppw = Math.ceil(l.periodsPerWeek || 0);
      const need = ppw > 0 ? Math.max(1, Math.round(ppw / len)) : 0;
      // Count occurrences, not rows: imported doubles store one row per
@@ -89,7 +89,7 @@ import "./placement_validator.js";
     if (!S) return;
     const lesson = S._idx?.lessonById?.[lessonId];
     const cid = lesson ? lesson.preferredRoomId : undefined;
-    const span = lesson ? Math.max(1, lesson.lessonLength || (lesson.isLabDouble ? 2 : 1)) : 1;
+    const span = lesson ? Math.max(1, lesson.lessonLength || lesson.periodsPerCard || (lesson.isLabDouble ? 2 : 1)) : 1;
     function doIt() {
       // Place the whole occurrence: a double needs `span` consecutive
       // rows, not a lone first half (which verification flags split).

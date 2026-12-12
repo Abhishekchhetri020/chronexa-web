@@ -510,17 +510,27 @@ def _student_indexes_for_lesson(school, lesson):
         return []
     students = school.get("students") or []
     idx_by_id = {s["id"]: i for i, s in enumerate(students)}
-    out = []
+    explicit = lesson.get("studentIds") or []
+    if explicit:
+        out, seen = [], set()
+        for sid in explicit:
+            si = idx_by_id.get(sid)
+            if si is not None and si not in seen:
+                seen.add(si)
+                out.append(si)
+        return out
+    out, seen = [], set()
     for e in school.get("studentSubjects") or []:
         if not e or e.get("subjectId") != lesson.get("subjectId") or e.get("studentId") is None:
             continue
         si = idx_by_id.get(e["studentId"])
-        if si is None:
+        if si is None or si in seen:  # duplicate enrollment rows must not double-count
             continue
         stu = students[si]
         lclasses = lesson.get("classIds") or []
-        if stu.get("classId") is not None and lclasses and stu["classId"] not in lclasses:
+        if stu.get("classId") and lclasses and stu["classId"] not in lclasses:
             continue
+        seen.add(si)
         out.append(si)
     return out
 
@@ -566,15 +576,23 @@ def _student_clashes_py(school, assignment):
         if not sis:
             continue
         wk, tm = _calendar_scope(school, lesson)
-        span = max(1, int(lesson.get("lessonLength") or lesson.get("periodsPerCard")
+        span = max(1, int(lesson.get("periodsPerCard") or lesson.get("lessonLength")
                           or (2 if lesson.get("isLabDouble") else 1)))
         for off in range(span):
             for si in sis:
                 per_slot.setdefault((si, c["day"], c["period"] + off), []).append(
                     (c["lessonId"], wk, tm))
+    def _slices_overlap(a, b):
+        # Empty scope set = unrestricted on that axis.
+        return (not a[1] or not b[1] or a[1] & b[1]) and (not a[2] or not b[2] or a[2] & b[2])
+
     out = []
     for (si, d, p), entries in sorted(per_slot.items()):
         if len({e[0] for e in entries}) < 2:
+            continue
+        # Slice-disjoint lessons (e.g. Week A vs Week B) never clash.
+        if not any(entries[a][0] != entries[b][0] and _slices_overlap(entries[a], entries[b])
+                   for a in range(len(entries)) for b in range(a + 1, len(entries))):
             continue
         out.append({"studentId": students[si]["id"] if si < len(students) else str(si),
                     "day": d, "period": p,
@@ -650,7 +668,7 @@ def _assign_supervisions_py(school, assignment):
         L = lesson_by_id.get(c.get("lessonId"))
         if not L:
             continue
-        span = max(1, int(L.get("lessonLength") or L.get("periodsPerCard")
+        span = max(1, int(L.get("periodsPerCard") or L.get("lessonLength")
                          or (2 if L.get("isLabDouble") else 1)))
         rows_p = list(range(c["period"], c["period"] + span)) \
             if span > 1 and same_day.get((c["lessonId"], c["day"])) == 1 else [c["period"]]
