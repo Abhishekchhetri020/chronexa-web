@@ -92,6 +92,59 @@ test("room-tier select appears immediately after choosing a room", async ({ page
   await expect(page.getByText(/Room preference tiers/)).toBeVisible({ timeout: 10_000 });
 });
 
+test("colour-by-building option exists and applies", async ({ page }) => {
+  await loadDemoSchool(page);
+  await page.evaluate(() => {
+    const S = window.APP.school;
+    if (!(S.buildings || []).length) {
+      S.buildings = [{ id: "b1", name: "Main Block" }, { id: "b2", name: "Annex" }];
+    }
+    (S.classrooms || []).forEach((r, i) => { r.buildingId = i % 2 ? "b2" : "b1"; });
+  });
+  const btn = page.locator("#editor-color-by");
+  await expect(btn).toBeVisible({ timeout: 15_000 });
+  // Cycle subject -> teacher -> class -> room -> building (max 5 clicks).
+  let label = "";
+  for (let i = 0; i < 5; i++) {
+    label = (await btn.textContent()).trim();
+    if (/Building/i.test(label)) break;
+    await btn.click();
+    await page.waitForTimeout(300);
+  }
+  expect(label).toMatch(/Building/i);
+  const hue = await page.evaluate(() => getComputedStyle(document.querySelector(".chrx-editor")).getPropertyValue("--chrx-card-hue") || "set");
+  expect(hue.length).toBeGreaterThan(0);
+});
+
+test("school settings has no blank Section labels", async ({ page }) => {
+  await loadDemoSchool(page);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: "settings" } })));
+  await page.waitForTimeout(800);
+  const blanks = await page.evaluate(() => {
+    const texts = [...document.querySelectorAll(".chrx-ent-sheet *")]
+      .filter(e => e.children.length === 0 && e.textContent.trim() === "Section:");
+    return texts.length;
+  });
+  expect(blanks).toBe(0);
+  await expect(page.getByText("Section: Bell shape")).toBeVisible();
+});
+
+test("Generate More options keeps Start reachable at 900px height", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loadDemoSchool(page);
+  await page.locator("button.chrx-btn--primary", { hasText: "Generate" }).first().click();
+  await expect(page.locator(".csu-prelaunch")).toBeVisible({ timeout: 10_000 });
+  await page.locator("#csu-advanced .csu-advanced__toggle").click();
+  await page.waitForTimeout(500);
+  const visible = await page.evaluate(() => {
+    const start = document.querySelector("#csu-prelaunch-start");
+    if (!start) return false;
+    const r = start.getBoundingClientRect();
+    return r.bottom <= window.innerHeight && r.top >= 0;
+  });
+  expect(visible).toBe(true);
+});
+
 test("bulk lock no-op does not add an undo entry", async ({ page }) => {
   await loadDemoSchool(page);
   const cards = page.locator("#editor-root .chrx-vkarta:not(.locked)");

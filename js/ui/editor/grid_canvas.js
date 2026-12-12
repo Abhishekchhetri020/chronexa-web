@@ -1284,8 +1284,8 @@ window.Editor = (function () {
   const PERSPECTIVES = ["class", "teacher", "room", "subject", "student", "supervision"];
   const PERSPECTIVE_LABEL = { class: "By Class", teacher: "By Teacher", room: "By Room", subject: "By Subject", student: "By Student", supervision: "By Supervision" };
   const PERSPECTIVE_PLURAL = { class: "classes", teacher: "teachers", room: "rooms", subject: "subjects", student: "students", supervision: "areas" };
-  const COLOR_AXES = ["subject", "teacher", "class", "room"];
-  const COLOR_LABEL = { subject: "Color: Subject", teacher: "Color: Teacher", class: "Color: Class", room: "Color: Room" };
+  const COLOR_AXES = ["subject", "teacher", "class", "room", "building"];
+  const COLOR_LABEL = { subject: "Color: Subject", teacher: "Color: Teacher", class: "Color: Class", room: "Color: Room", building: "Color: Building" };
 
   function icon(name, size) {
     return window.ChrxIcons ? window.ChrxIcons.svg(name, size || 16) : "";
@@ -3158,6 +3158,11 @@ window.Editor = (function () {
     else if (axis === "room") {
       const rid = (card && card.classroomId) || (lesson && lesson.preferredRoomId);
       ent = rid ? S._idx.classroomById[rid] : null;
+    } else if (axis === "building") {
+      const rid = (card && card.classroomId) || (lesson && lesson.preferredRoomId);
+      const room = rid ? S._idx.classroomById[rid] : null;
+      const bid = room && (room.buildingId || room.buildingid);
+      ent = bid ? (S.buildings || []).find((b) => b && b.id === bid) : null;
     }
     const hex = ent && /^#?[0-9a-f]{6}$/i.test(String(ent.color || "")) ? "#" + String(ent.color).replace("#", "")
       : hslHex(hue, 62, 60);
@@ -3190,6 +3195,13 @@ window.Editor = (function () {
       const rid = (card && card.classroomId) || (lesson && lesson.preferredRoomId);
       const r = rid ? S._idx.classroomById[rid] : null;
       return (r && hexHue(r.color)) ?? hashHue(r && (r.short || r.name));
+    }
+    if (axis === "building") {
+      const rid = (card && card.classroomId) || (lesson && lesson.preferredRoomId);
+      const r = rid ? S._idx.classroomById[rid] : null;
+      const bid = r && (r.buildingId || r.buildingid);
+      const b = bid ? (S.buildings || []).find((x) => x && x.id === bid) : null;
+      return (b && hexHue(b.color)) ?? hashHue(b && (b.short || b.name)) ?? hashHue(bid);
     }
     return subjectHue(subject);
   }
