@@ -31,6 +31,19 @@ import "../../state.js";
         ]},
         { icon: "⬆",  label: "Export", disabled: !has(), run: () => fire("app:export-dialog"), sub: [
           { icon: "📤", label: "Export dialog…", hint: "⌘E", run: () => fire("app:export-dialog") },
+          { icon: "📤", label: "Available teachers (.xlsx)…", run: () => {
+              const name = window.prompt("Available teachers — subject filter (leave blank for all teachers):", "");
+              let subjectId = null;
+              if (name) {
+                const s = APP.school;
+                const hit = ((s && s.subjects) || []).find(x =>
+                  (x.name || "").toLowerCase() === name.trim().toLowerCase()
+                  || (x.abbr || "").toLowerCase() === name.trim().toLowerCase()
+                  || x.id === name.trim());
+                subjectId = hit ? hit.id : name.trim();
+              }
+              fire("app:export-excel", { kind: "available", subjectId });
+            } },
           { icon: "🔗", label: "Publish timetable…", run: () => fire("app:publish-timetable") },
         ]},
         { icon: "⇄",  label: "Compare", disabled: !has(), sub: [
