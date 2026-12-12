@@ -429,6 +429,7 @@ import { teacherContractRows, contractLimitOf } from "../entities/contract_total
       selected = { classId, subjectId };
       refreshSelection();
       renderInspector();
+      if (contractsOpen) renderContracts();
     }
 
     function refreshSelection() {
@@ -474,7 +475,25 @@ import { teacherContractRows, contractLimitOf } from "../entities/contract_total
         entry.td.style.setProperty("--teacher-strip", colors.length
           ? `linear-gradient(to bottom,${colors.map((c, i) => `${c} ${i * 100 / colors.length}% ${(i + 1) * 100 / colors.length}%`).join(",")})`
           : "transparent");
-        entry.td.querySelectorAll(".chrx-matrix-star,.chrx-matrix-multi").forEach(n => n.remove());
+        entry.td.querySelectorAll(".chrx-matrix-star,.chrx-matrix-multi,.chrx-matrix-split").forEach(n => n.remove());
+        // aSc draws a divided cell as stacked bars, one per group stream, each
+        // with its own teacher stripe and "*N" count.
+        const grouped = streams.filter(l => !groupProfile(draft, l, entry.classId).whole);
+        entry.td.classList.toggle("is-split", grouped.length > 1);
+        if (grouped.length > 1) {
+          const split = el("div", { class: "chrx-matrix-split", "aria-hidden": "true" });
+          for (const l of streams) {
+            const t = teachers.find(x => x.id === (l.teacherIds || [])[0]);
+            const g = (draft.groups || []).find(x => x.id === (l.groupIds || [])[0]);
+            split.appendChild(el("span", {
+              class: "chrx-matrix-split-bar" + ((l.teacherIds || []).length ? "" : " is-short"),
+              style: `--bar:${(t && t.color) || "#cbd5e1"}`,
+              title: `${g ? (g.name || g.id) : "Whole class"}: ${positiveCount(l)}/week${t ? " · " + (t.name || t.short || t.id) : " · no teacher"}`,
+            }, `${groupProfile(draft, l, entry.classId).whole ? "" : "*"}${positiveCount(l)}`));
+          }
+          entry.td.appendChild(split);
+          entry.input.setAttribute("aria-label", `${streams.length} group streams, ${value} periods`);
+        }
         if (streams.some(l => model.starred.has(l.id))) entry.td.appendChild(el("span", { class: "chrx-matrix-star" }, "★"));
         if (streams.length > 1) entry.td.appendChild(el("span", { class: "chrx-matrix-multi" }, `×${streams.length}`));
       }
@@ -561,6 +580,20 @@ import { teacherContractRows, contractLimitOf } from "../entities/contract_total
           el("button", { onclick: jumpToGrid }, "Jump to timetable"),
           el("button", { class: "is-primary", onclick: addParallelStream }, "Add stream")));
       inspector.appendChild(top);
+      // aSc cell menu: "Divide class into groups >" / "Cancel division".
+      const divisions = divisionsOf(selected.classId);
+      const isWhole = l => groupProfile(draft, l, selected.classId).whole;
+      if (streams.length === 1 && isWhole(streams[0]) && divisions.size) {
+        const divSel = el("select", { "aria-label": "Division to divide by" });
+        for (const [key, list] of divisions) divSel.appendChild(el("option", { value: key }, list.map(g => g.name || g.id).join(" / ")));
+        inspector.appendChild(el("div", { class: "chrx-matrix-divide" },
+          el("span", null, "Divide class into groups:"), divSel,
+          el("button", { onclick: () => divideCell(divSel.value) }, "Divide")));
+      } else if (streams.some(l => !isWhole(l))) {
+        inspector.appendChild(el("div", { class: "chrx-matrix-divide" },
+          el("span", null, "This cell is divided into groups."),
+          el("button", { onclick: cancelDivision }, "Cancel division")));
+      }
       if (!streams.length) {
         inspector.appendChild(el("div", { class: "chrx-matrix-empty-inspector" },
           "Type a count in the cell or add a stream, then assign teachers, a group and a classroom."));
@@ -714,6 +747,40 @@ import { teacherContractRows, contractLimitOf } from "../entities/contract_total
         return [...ids];
       }
       return [];
+    }
+
+    function divisionsOf(classId) {
+      const byDivision = new Map();
+      for (const g of classGroups(draft, classId, false)) {
+        const key = String(g.divisionTag == null ? 0 : g.divisionTag);
+        if (!byDivision.has(key)) byDivision.set(key, []);
+        byDivision.get(key).push(g);
+      }
+      for (const [k, list] of byDivision) if (list.length < 2) byDivision.delete(k);
+      return byDivision;
+    }
+    function divideCell(divisionKey) {
+      if (!selected) return;
+      const [base] = lessonsForCell(draft, selected.classId, selected.subjectId);
+      const groups = divisionsOf(selected.classId).get(divisionKey) || [];
+      if (!base || groups.length < 2) return;
+      groups.forEach((g, i) => {
+        const lesson = i === 0 ? base : createStream(selected.classId, selected.subjectId, positiveCount(base));
+        lesson.groupIds = [g.id];
+        lesson.classGroupMap = { [selected.classId]: g.id };
+      });
+      markDirty(); refreshAll();
+    }
+    function cancelDivision() {
+      if (!selected) return;
+      const streams = lessonsForCell(draft, selected.classId, selected.subjectId);
+      if (!streams.length) return;
+      const keep = streams.find(l => (l.teacherIds || []).length) || streams[0];
+      keep.periodsPerWeek = Math.max(...streams.map(positiveCount));
+      keep.groupIds = [];
+      delete keep.classGroupMap;
+      for (const l of streams) if (l !== keep && (l.classIds || []).length === 1) l.periodsPerWeek = 0;
+      markDirty(); refreshAll();
     }
 
     function addParallelStream() {
@@ -962,7 +1029,7 @@ import { teacherContractRows, contractLimitOf } from "../entities/contract_total
 .chrx-matrix-close{background:none;border:0;font-size:22px;cursor:pointer;color:#64748b;padding:0 4px}
 .chrx-matrix-hint{padding:6px 16px;background:#fef9c3;color:#854d0e;font-size:11px;border-bottom:1px solid #fde68a}
 .chrx-matrix-summary{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:7px 16px;border-bottom:1px solid #e2e8f0;background:#f8fafc;font-size:11px;color:#475569}.chrx-summary-danger{color:#b91c1c;font-weight:700}.chrx-summary-ok{color:#15803d;font-weight:700}
-.chrx-matrix-body{flex:1;min-height:0;display:flex}.chrx-matrix-contracts{flex:0 0 290px;border-left:1px solid #cbd5e1;background:#fff;overflow:auto;font-size:12px}.chrx-matrix-contracts[hidden]{display:none}.chrx-matrix-contracts-head{position:sticky;top:0;background:#f8fafc;padding:8px 12px;border-bottom:1px solid #e2e8f0;display:flex;flex-direction:column;gap:2px}.chrx-matrix-contracts-head span{font-size:11px;color:#64748b}.chrx-matrix-contract{display:grid;grid-template-columns:10px minmax(0,1fr) auto 34px auto;align-items:center;gap:6px;padding:4px 10px;border-bottom:1px solid #f1f5f9}.chrx-matrix-contract.is-unqualified{opacity:.6}.chrx-matrix-contract-swatch{width:10px;height:14px;border-radius:2px;background:#cbd5e1}.chrx-matrix-contract-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chrx-matrix-contract-load{color:#475569;font-variant-numeric:tabular-nums}.chrx-matrix-contract-delta{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}.chrx-matrix-contract-delta.is-free{color:#15803d}.chrx-matrix-contract-delta.is-over{color:#b91c1c}.chrx-matrix-contract-delta.is-full{color:#475569}.chrx-matrix-contract-assign{border:1px solid #16a34a;background:#16a34a;color:#fff;border-radius:6px;padding:3px 8px;font-size:11px;cursor:pointer}.chrx-matrix-contract-assign:disabled{opacity:.35;cursor:not-allowed}.chrx-matrix-contracts-btn[aria-pressed=true]{background:#dcfce7!important;border-color:#16a34a!important}.chrx-matrix-inspector .chrx-matrix-stream-fields{grid-template-columns:1fr 1fr}.chrx-matrix-inspector{flex:0 0 400px;border-left:1px solid #cbd5e1;background:#f8fafc;overflow:auto}.chrx-matrix-empty-inspector{padding:12px 16px;font-size:12px;color:#64748b}.chrx-matrix-inspector-top{position:sticky;top:0;z-index:2;background:#f8fafc;display:flex;align-items:center;justify-content:space-between;padding:8px 16px;border-bottom:1px solid #e2e8f0;gap:12px}.chrx-matrix-inspector-top>div:first-child{display:flex;flex-direction:column;gap:2px}.chrx-matrix-inspector-top span{font-size:11px;color:#64748b}
+.chrx-matrix-body{flex:1;min-height:0;display:flex}.chrx-matrix-divide{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 16px;border-bottom:1px solid #e2e8f0;font-size:12px}.chrx-matrix-divide select{font-size:12px;max-width:180px}.chrx-matrix-divide button{border:1px solid #cbd5e1;background:#fff;border-radius:7px;padding:4px 9px;font-size:11px;cursor:pointer}.chrx-matrix-cell.is-split input{color:transparent}.chrx-matrix-cell.is-split:before{display:none}.chrx-matrix-split{position:absolute;inset:1px;display:flex;flex-direction:column;gap:1px;pointer-events:none}.chrx-matrix-split-bar{flex:1;min-height:0;display:flex;align-items:center;justify-content:flex-end;padding-right:3px;font-size:9px;line-height:1;font-weight:700;color:#1e293b;background:#f1f5f9;border-left:3px solid var(--bar)}.chrx-matrix-split-bar.is-short{background:#fee2e2;color:#b91c1c}.chrx-matrix-cell.is-split .chrx-matrix-star,.chrx-matrix-cell.is-split .chrx-matrix-multi{display:none}.chrx-matrix-contracts{flex:0 0 290px;border-left:1px solid #cbd5e1;background:#fff;overflow:auto;font-size:12px}.chrx-matrix-contracts[hidden]{display:none}.chrx-matrix-contracts-head{position:sticky;top:0;background:#f8fafc;padding:8px 12px;border-bottom:1px solid #e2e8f0;display:flex;flex-direction:column;gap:2px}.chrx-matrix-contracts-head span{font-size:11px;color:#64748b}.chrx-matrix-contract{display:grid;grid-template-columns:10px minmax(0,1fr) auto 34px auto;align-items:center;gap:6px;padding:4px 10px;border-bottom:1px solid #f1f5f9}.chrx-matrix-contract.is-unqualified{opacity:.6}.chrx-matrix-contract-swatch{width:10px;height:14px;border-radius:2px;background:#cbd5e1}.chrx-matrix-contract-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chrx-matrix-contract-load{color:#475569;font-variant-numeric:tabular-nums}.chrx-matrix-contract-delta{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}.chrx-matrix-contract-delta.is-free{color:#15803d}.chrx-matrix-contract-delta.is-over{color:#b91c1c}.chrx-matrix-contract-delta.is-full{color:#475569}.chrx-matrix-contract-assign{border:1px solid #16a34a;background:#16a34a;color:#fff;border-radius:6px;padding:3px 8px;font-size:11px;cursor:pointer}.chrx-matrix-contract-assign:disabled{opacity:.35;cursor:not-allowed}.chrx-matrix-contracts-btn[aria-pressed=true]{background:#dcfce7!important;border-color:#16a34a!important}.chrx-matrix-inspector .chrx-matrix-stream-fields{grid-template-columns:1fr 1fr}.chrx-matrix-inspector{flex:0 0 400px;border-left:1px solid #cbd5e1;background:#f8fafc;overflow:auto}.chrx-matrix-empty-inspector{padding:12px 16px;font-size:12px;color:#64748b}.chrx-matrix-inspector-top{position:sticky;top:0;z-index:2;background:#f8fafc;display:flex;align-items:center;justify-content:space-between;padding:8px 16px;border-bottom:1px solid #e2e8f0;gap:12px}.chrx-matrix-inspector-top>div:first-child{display:flex;flex-direction:column;gap:2px}.chrx-matrix-inspector-top span{font-size:11px;color:#64748b}
 .chrx-matrix-stream-list{padding:8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(410px,1fr));gap:8px}.chrx-matrix-stream{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:8px;box-shadow:0 1px 2px rgba(15,23,42,.05)}.chrx-matrix-stream-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px;font-size:12px}.chrx-matrix-stream-fields{display:grid;grid-template-columns:90px minmax(130px,1fr) minmax(180px,1.6fr) minmax(150px,1fr);gap:7px}.chrx-matrix-field{display:flex;flex-direction:column;gap:3px;font-size:10px;color:#64748b}.chrx-matrix-field input,.chrx-matrix-field select{min-width:0;border:1px solid #cbd5e1;border-radius:6px;padding:4px;background:#fff;font:inherit;color:#0f172a}.chrx-matrix-stream-note{margin-top:5px;font-size:10px;color:#7c3aed}
 .chrx-matrix-wrap{flex:1;min-width:0;overflow:auto;padding:0 12px 12px}.chrx-matrix-table{border-collapse:separate;border-spacing:0;font-size:11px}.chrx-matrix-table th,.chrx-matrix-table td{border-right:1px solid #cbd5e1;border-bottom:1px solid #cbd5e1;padding:0;text-align:center}.chrx-matrix-corner{position:sticky;left:0;top:0;z-index:5;background:#1e3a8a;color:#fff;font-weight:600;font-size:11px;padding:7px 9px;white-space:nowrap;min-width:120px;text-align:left}.chrx-matrix-subhead{position:sticky;top:0;z-index:3;background:#f1f5f9;color:#1e3a8a;font-weight:600;padding:6px 4px;writing-mode:vertical-rl;text-orientation:mixed;min-width:30px;height:82px;cursor:pointer}.chrx-matrix-subhead:hover{background:#dbeafe}.chrx-matrix-classhead{position:sticky;left:0;z-index:2;background:#f8fafc;font-weight:600;padding:4px 8px;text-align:left;white-space:nowrap;min-width:120px;cursor:pointer}.chrx-matrix-classhead:hover{background:#dbeafe}
 .chrx-matrix-cell{background:#fff;position:relative;box-shadow:inset 4px 0 0 transparent}.chrx-matrix-cell:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--teacher-strip,transparent)}.chrx-matrix-cell input{width:38px;height:27px;border:0;text-align:center;font-size:12px;font-family:inherit;background:transparent;outline:none}.chrx-matrix-cell input:focus{background:#dbeafe}.chrx-matrix-cell input[readonly]{cursor:pointer;color:#4338ca;font-weight:700}.chrx-matrix-cell.is-selected{outline:2px solid var(--chrx-accent,#0d4f54);outline-offset:-2px;z-index:1}.chrx-matrix-cell.is-short input{color:#dc2626;font-weight:700}.chrx-matrix-star{position:absolute;top:1px;right:2px;font-size:8px;line-height:1;color:#b45309;pointer-events:none}.chrx-matrix-multi{position:absolute;bottom:1px;right:2px;font-size:7px;line-height:1;color:#4338ca;pointer-events:none}.chrx-matrix-rowtotal{position:sticky;right:0;z-index:2;background:#f1f5f9;font-weight:600;color:#475569;padding:3px 7px;font-size:10px;min-width:72px;white-space:nowrap}.chrx-matrix-rowtotal span{display:block}.chrx-matrix-rowtotal .is-balanced{color:#15803d}.chrx-matrix-rowtotal .is-capacity-bad{color:#b45309}.chrx-matrix-shortage{color:#dc2626;font-size:8px}
