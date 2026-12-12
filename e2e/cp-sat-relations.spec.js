@@ -165,6 +165,62 @@ test('n_19 strict: reserve space keeps free slots for reserved demand', async ({
   expect(reserveSpaceViolations(school)).toHaveLength(0);
 });
 
+test('a_28 strict: weekly internal gaps within budget', async ({ page }) => {
+  await page.goto('/');
+  const school = baseSchool();
+  school.lessons[0].periodsPerWeek = 3;
+  school.relations = [{ typ: 'a_28', subjectids: ['a'], classids: ['ca'], param1: 1, importance: 'strict' }];
+  const result = await solveWasm(page, school);
+  verifyNoViolations(school, result, 'a_28');
+});
+
+test('a_61 strict: subject spans at most param1 sections', async ({ page }) => {
+  await page.goto('/');
+  const school = baseSchool(); // A=mat/ca, B needs subject a in cb:
+  school.lessons[1].subjectId = 'a';
+  school.relations = [{ typ: 'a_61', subjectids: ['a'], param1: 1, importance: 'strict' }];
+  const result = await solveWasm(page, school);
+  verifyNoViolations(school, result, 'a_61');
+});
+
+test('a_63 strict: parallel classes keep week-end pacing equal (lead 0)', async ({ page }) => {
+  await page.goto('/');
+  const school = baseSchool();
+  school.lessons[1].subjectId = 'a'; // mat in cb too
+  school.lessons[1].periodsPerWeek = 2;
+  school.relations = [{ typ: 'a_63', subjectids: ['a'], classids: ['ca', 'cb'], param1: 0, importance: 'strict' }];
+  const result = await solveWasm(page, school);
+  verifyNoViolations(school, result, 'a_63');
+});
+
+test('a_64 strict: day-end pacing lead at most 1', async ({ page }) => {
+  await page.goto('/');
+  const school = baseSchool();
+  school.lessons[1].subjectId = 'a';
+  school.relations = [{ typ: 'a_64', subjectids: ['a'], classids: ['ca', 'cb'], param1: 1, importance: 'strict' }];
+  const result = await solveWasm(page, school);
+  verifyNoViolations(school, result, 'a_64');
+});
+
+test('a_86 strict: min free days across week boundary', async ({ page }) => {
+  await page.goto('/');
+  const school = baseSchool();
+  school.daysPerWeek = 5;
+  school.weeks = [{ id: '0', name: 'Week A' }, { id: '1', name: 'Week B' }];
+  school.weeksDefs = [
+    { id: 'WA', name: 'Week A', bits: '10' },
+    { id: 'WB', name: 'Week B', bits: '01' },
+  ];
+  school.lessons = [
+    { id: 'A', subjectId: 'a', teacherIds: ['ta'], classIds: ['ca'], periodsPerWeek: 1, weeksDefId: 'WA' },
+    { id: 'B', subjectId: 'a', teacherIds: ['tb'], classIds: ['ca'], periodsPerWeek: 1, weeksDefId: 'WB' },
+  ];
+  school.relations = [{ typ: 'a_86', subjectids: ['a'], classids: ['ca'], param1: 2, importance: 'strict' }];
+  const result = await solveWasm(page, school);
+  expect(result.assignment).toHaveLength(2);
+  verifyNoViolations(school, result, 'a_86');
+});
+
 test('unsupported advanced type is reported, not silently ignored', async ({ page }) => {
   await page.goto('/');
   const school = baseSchool();
