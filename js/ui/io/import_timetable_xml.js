@@ -3,6 +3,34 @@ import "../state.js";
 import "../../xml/parse_timetable_xml.js";
 import "../ribbon/topbar.js";
 
+export function showParallelImportSummary(school, status) {
+  const report = school._meta?.parallelSubgroups;
+  if (!report) return;
+  const summary = `${report.created} parallel-subgroup ${report.created === 1 ? "set" : "sets"} created`;
+  if (status) {
+    const line = document.createElement("div");
+    line.textContent = summary;
+    status.append(line);
+  }
+  if (report.nearMisses.length && window.EntityDialog) {
+    const { el, openSheet } = window.EntityDialog;
+    const index = school._idx;
+    const nearMisses = report.nearMisses.map(({ classId, division, lessonIds }) => {
+      const className = index.classById[classId]?.name || classId;
+      const labels = lessonIds.map(id => {
+        const lesson = index.lessonById[id];
+        return index.subjectById[lesson.subjectId]?.name || id;
+      });
+      return el("li", null, `${className} · Division ${division} · ${labels.join(" / ")}`);
+    });
+    openSheet(el("div", null, el("p", null, summary),
+      el("p", null, "These possible sets differ by one slot. Review them in Card relationships before adding a relation."),
+      el("ul", null, ...nearMisses)), { title: "Parallel subgroups import summary" });
+  } else if (report.created) {
+    window._chrxNotify?.(summary);
+  }
+}
+
 /* Import wrapper around the existing js/xml/parse_timetable_xml.js.
  * Adds the demo loader and wires the "Open / Import / Demo" UI to APP.school.
  */
@@ -41,6 +69,7 @@ import "../ribbon/topbar.js";
     window.dispatchEvent(new CustomEvent("app:school-loaded", { detail: { school } }));
     const c = school._meta?.counts || {};
     notify(`Loaded · ${c.classes || 0} classes · ${c.teachers || 0} teachers · ${c.lessons || 0} lessons`);
+    showParallelImportSummary(school);
   }
 
   async function importTimetableXml() {

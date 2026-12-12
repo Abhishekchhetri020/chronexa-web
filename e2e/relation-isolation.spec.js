@@ -15,7 +15,7 @@ async function openRelations(page) {
       { id:"demo-simultaneous", typ:"n_13", subjectids, classids:[...classids, ...peer.classIds], note:"One teacher at the same time" },
       { id:"demo-advanced", typ:"a_6", subjectids, classids, param1:2, note:"Advanced example" },
     ];
-    school.relations.push(...rows);
+    school.relations = rows;
     return JSON.stringify({ cards:school.cards, relations:school.relations });
   });
   const nav = page.getByRole("complementary", { name:"Navigation sidebar" });

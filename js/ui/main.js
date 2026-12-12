@@ -15,6 +15,7 @@ import "./wizard/wizard_walkthrough.js";
 import "./editor/activator.js";
 import "./editor/grid_canvas.js";
 import "./start_screen.js";
+import { showParallelImportSummary } from "./io/import_timetable_xml.js";
 
 /**
  * Orchestrator — step navigation, XML upload, search, language toggle.
@@ -576,7 +577,10 @@ import "./start_screen.js";
         // Fire school-loaded event so EditorActivator can hook
         document.dispatchEvent(new CustomEvent("app:school-loaded", { detail: { source: "upload-xml" } }));
         // Auto-advance to the Editor (was School Info; users want the grid first)
-        setTimeout(() => showStep(6), 250);
+        setTimeout(() => {
+          showStep(6);
+          showParallelImportSummary(school, status);
+        }, 250);
       } catch (err) {
         console.error(err);
         const msg = (err && err.message) ? err.message : "Could not read XML file.";

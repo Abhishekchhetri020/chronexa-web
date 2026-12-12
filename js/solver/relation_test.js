@@ -1,5 +1,6 @@
 import { searchRelationPlacements } from "./csp_solver.js";
 import { lessonBells, orderedSubjects, relationKey, relationLessonMatcher, TYPS } from "./relation_enforcer.js";
+import { validParallelShape } from "./parallel_subgroups.js";
 
 function cardSpan(lesson) {
   return Number(lesson.periodsPerCard) || (lesson.isLabDouble ? 2 : 1);
@@ -29,6 +30,9 @@ function isolationLimitation(school, relation, lessons) {
     return "This relationship uses scope or position settings the isolation test cannot check.";
   }
   if (!lessons.length) return "No lessons match this relationship.";
+  if (relation.typ === "n_18" && !validParallelShape(relation, lessons)) {
+    return "Parallel subgroups need at least two lessons with equal occurrence counts and periods per card.";
+  }
   if (meta.binary) {
     const [a, b] = orderedSubjects(relation);
     if (a.length !== 1 || b.length !== 1 || a[0] === b[0] ||

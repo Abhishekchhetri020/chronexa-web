@@ -323,21 +323,44 @@ function updateCards(root, school, original) {
   }
 }
 
-const RELATION_LISTS = ["subjectids", "subject2ids", "classids"];
+const RELATION_LISTS = ["subjectids", "subject2ids", "classids", "lessonids"];
 const RELATION_FIELDS = ["typ", "importance", "positions"];
 
 function updateRelations(root, school, original) {
   const current = school.relations;
-  if (!current || JSON.stringify(current) === JSON.stringify(original?.relations ?? [])) return;
+  if (!current) return;
+  const importedSets = original?._meta.parallelSubgroups.created || 0;
+  if (!importedSets && JSON.stringify(current) === JSON.stringify(original?.relations ?? [])) return;
+  const retainedRows = new Map();
+  const originalRows = root.querySelectorAll("cx\\:relations > cx\\:relation[typ], relations > relation[typ]");
+  let index = 0;
+  for (const row of originalRows) {
+    if (!row.getAttribute("typ")) continue;
+    const key = JSON.stringify(original?.relations[index++]);
+    if (!retainedRows.has(key)) retainedRows.set(key, []);
+    retainedRows.get(key).push(row);
+  }
+  const parallelReviewed = importedSets || current.some(relation => relation.typ === "n_18") ||
+    Array.from(root.children).some(node => node.localName === "relations" && node.getAttribute("parallel-reviewed") === "1");
   for (const element of Array.from(root.children)) {
     if (element.localName === "relations" && [null, CX_NAMESPACE].includes(element.namespaceURI)) element.remove();
   }
-  if (!current.length) return;
+  if (!current.length && !parallelReviewed) return;
   const doc = root.ownerDocument;
   const block = doc.createElementNS(CX_NAMESPACE, "cx:relations");
+  // Remember explicit deletions so an unchanged timetable cannot grow the
+  // deleted relations back on the next import.
+  if (parallelReviewed) block.setAttribute("parallel-reviewed", "1");
   for (const relation of current) {
     if (!relation.typ) continue;
     const row = doc.createElementNS(CX_NAMESPACE, "cx:relation");
+    const retained = retainedRows.get(JSON.stringify(relation))?.shift();
+    if (retained) {
+      for (const attr of retained.attributes) row.setAttributeNS(attr.namespaceURI, attr.name, attr.value);
+      for (const child of retained.childNodes) row.appendChild(child.cloneNode(true));
+      block.appendChild(row);
+      continue;
+    }
     for (const field of RELATION_FIELDS) {
       if (relation[field] != null) row.setAttribute(field, relation[field]);
     }

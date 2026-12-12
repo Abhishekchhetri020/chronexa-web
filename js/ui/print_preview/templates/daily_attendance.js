@@ -11,7 +11,7 @@ import "../../state.js";
   "use strict";
   const U = window.APP.printTemplateUtils;
   if (!U) return;
-  const { el, page, header, footer, emptyPage, DAYS, cardAtFor, subjectLabel, teacherList } = U;
+  const { el, page, header, footer, emptyPage, DAYS, cardsAtFor, subjectLabel, teacherList } = U;
 
   function render(school /*, cards */) {
     if (!school || !school.classes || !school.classes.length) return [emptyPage("No classes")];
@@ -20,7 +20,7 @@ import "../../state.js";
     const pages = [];
 
     for (const c of school.classes) {
-      const list = byClass[c.id] || [];
+      const list = U.timetableEntries(byClass[c.id], school._idx);
       for (let d = 0; d < DAYS.length; d++) {
         const p = page(false);
         p.appendChild(header(c.name + " — " + DAYS[d] + " daily attendance",
@@ -39,23 +39,26 @@ import "../../state.js";
 
         const tbody = el("tbody");
         for (const per of periods) {
-          const card = cardAtFor(list, d, per.index);
-          const tr = el("tr");
-          tr.appendChild(el("td", { style: U.tdCSS() + ";text-align:center;font-weight:600" },
-            "P" + per.index, el("div", { style: "font-weight:400;font-size:8.5px;color:#666" }, per.label || "")));
-          if (card) {
-            tr.appendChild(el("td", { style: U.tdCSS() },
-              el("div", { style: "font-weight:600" }, subjectLabel(card)),
-              el("div", { style: "font-size:8.5px;color:#666" }, teacherList(card))));
-            tr.appendChild(el("td", { style: U.tdCSS() }, card.classroom || ""));
-          } else {
-            tr.appendChild(el("td", { style: U.tdCSS() + ";color:#bbb;text-align:center" }, "—"));
-            tr.appendChild(el("td", { style: U.tdCSS() }, ""));
+          const cards = cardsAtFor(list, d, per.index);
+          for (const [index, card] of (cards.length ? cards : [null]).entries()) {
+            const tr = el("tr");
+            if (index === 0) tr.appendChild(el("td", {
+              style: U.tdCSS() + ";text-align:center;font-weight:600",
+              rowspan: cards.length > 1 ? cards.length : null,
+            }, "P" + per.index, el("div", { style: "font-weight:400;font-size:8.5px;color:#666" }, per.label || "")));
+            if (card) {
+              tr.appendChild(el("td", { style: U.tdCSS() },
+                el("div", { style: "font-weight:600" }, subjectLabel(card)),
+                el("div", { style: "font-size:8.5px;color:#666" }, teacherList(card))));
+            } else {
+              tr.appendChild(el("td", { style: U.tdCSS() + ";color:#bbb;text-align:center" }, "—"));
+            }
+            tr.appendChild(el("td", { style: U.tdCSS() }, card?.classroom || ""));
+            tr.appendChild(el("td", { style: U.tdCSS() + ";min-width:50px" }, ""));
+            tr.appendChild(el("td", { style: U.tdCSS() + ";min-width:50px" }, ""));
+            tr.appendChild(el("td", { style: U.tdCSS() + ";min-width:80px" }, ""));
+            tbody.appendChild(tr);
           }
-          tr.appendChild(el("td", { style: U.tdCSS() + ";min-width:50px" }, ""));
-          tr.appendChild(el("td", { style: U.tdCSS() + ";min-width:50px" }, ""));
-          tr.appendChild(el("td", { style: U.tdCSS() + ";min-width:80px" }, ""));
-          tbody.appendChild(tr);
         }
         tbl.appendChild(tbody);
         p.appendChild(tbl);

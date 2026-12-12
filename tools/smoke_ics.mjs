@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 
 // [vite-esm] The 2026-07 Vite migration added ESM import/export lines to the
@@ -33,8 +33,7 @@ globalThis.URL       = dom.window.URL;
 dom.window.APP = { school: null };
 
 // Load parser
-const parserSrc = fs.readFileSync(path.join(repoRoot, "js/xml/parse_timetable_xml.js"), "utf8");
-vm.runInThisContext(stripVite(parserSrc), { filename: "parse_timetable_xml.js" });
+await import(pathToFileURL(path.join(repoRoot, "js/xml/parse_timetable_xml.js")).href);
 const parseTimetableXml = globalThis.window.parseTimetableXml;
 
 // Load XML

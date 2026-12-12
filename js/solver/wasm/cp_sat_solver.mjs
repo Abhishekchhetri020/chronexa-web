@@ -20,6 +20,7 @@ import { CpModel, CpSolver, CpSolverSolutionCallback, LinearExpr } from './dist/
 import { __test_internals as __jsInternals, lessonConditionalPeriods, nonTeacherTimeOffFailure } from '../csp_solver.js';
 import { conditionalPeriods, unavailableInBlock } from '../time_off.js';
 import { orderedSubjects } from '../relation_enforcer.js';
+import { crossesParallelBreak, parallelMembers, subgroupDivision, validParallelShape } from '../parallel_subgroups.js';
 const jsBuildModel = __jsInternals.buildModel;
 
 function teachingPeriods(school) {
@@ -123,22 +124,8 @@ export async function buildAndSolve(school, options = {}) {
     const classes = L.classIds || [];
     const subject = L.subjectId;
     const clsOcc = new Map();
-    const gids = (L.groupIds || []).filter((g) => groupsById.has(g));
     for (const c of classes) {
-      const mine = gids
-        .map((g) => groupsById.get(g))
-        .filter((g) => g.classId === c);
-      const whole = !mine.length || mine.some((g) => g.entireClass);
-      if (whole) clsOcc.set(c, ['W', 'W']);
-      else {
-        const div = mine[0].divisionTag ?? 0;
-        const gkey = mine
-          .filter((g) => (g.divisionTag ?? 0) === div)
-          .map((g) => g.id)
-          .sort()
-          .join('|');
-        clsOcc.set(c, ['D', div, gkey]);
-      }
+      clsOcc.set(c, subgroupDivision(L, c, groupsById));
     }
     const rooms = (Array.isArray(L.requiredRoomIds) && L.requiredRoomIds.length)
       ? L.requiredRoomIds
@@ -190,6 +177,7 @@ export async function buildAndSolve(school, options = {}) {
     for (const [d, p] of slots) {
       if (card.fixed_day != null && d !== card.fixed_day) continue;
       if (card.fixed_period != null && p !== card.fixed_period) continue;
+      if (jm.parallelBreaks.length && jm.parallelMember[card.lesson_idx] && crossesParallelBreak(jm.parallelBreaks, p, card.length)) continue;
       if (card.fixed_day == null && lockedDaysSet.has(d)) continue;
       // aSc a_32 / a_33 — subject may not start or end on a banned period.
       // a_60 — this lesson may only start inside the relation's window.
@@ -338,20 +326,17 @@ export async function buildAndSolve(school, options = {}) {
 
   for (const [k, entries] of clsAt) {
     const byDiv = new Map();
-    const byDivGroup = new Map();
+    const byGroup = new Map();
     for (const [occ, v] of entries) {
-      // Per-scheme division key, matching Python's ("D", div) tuple. The port
-      // originally used the literal 'D' (occ[0]), which collapsed every
-      // division scheme of a class into ONE bucket — so two different schemes
-      // could co-occur in the same slot, splitting the class two ways at once.
-      const dk = occ[0] === 'W' ? 'W' : `D${occ[1]}`;
-      const gk = occ[1] === 'W' ? 'W' : `${dk}|${occ[1]}|${occ[2]}`;
+      const dk = occ?.division ?? null;
       if (!byDiv.has(dk)) byDiv.set(dk, []);
       byDiv.get(dk).push(v);
-      if (!byDivGroup.has(gk)) byDivGroup.set(gk, []);
-      byDivGroup.get(gk).push(v);
+      for (const groupId of occ?.groupIds ?? [null]) {
+        if (!byGroup.has(groupId)) byGroup.set(groupId, []);
+        byGroup.get(groupId).push(v);
+      }
     }
-    for (const vs of byDivGroup.values()) if (vs.length > 1) atMost(m, sum(vs), 1);
+    for (const vs of byGroup.values()) if (vs.length > 1) atMost(m, sum(vs), 1);
     if (byDiv.size > 1 && options.divisionForm === "maxeq") {
       // Python-reference formulation (backend/solver_cpsat.py): one aux bool
       // per division key (including W), addMaxEquality, then sum(active) <= 1.
@@ -475,7 +460,11 @@ export async function buildAndSolve(school, options = {}) {
       slotidxVar.push(sv);
     }
     for (const cis of lessonCards.values()) {
-      for (let i = 0; i < cis.length - 1; i++) lt(m, slotidxVar[cis[i]], slotidxVar[cis[i + 1]]);
+      for (let i = 0; i < cis.length - 1; i++) {
+        const a = cis[i], b = cis[i + 1];
+        const order = lt(m, slotidxVar[a], slotidxVar[b]);
+        if (jm.parallelMember[cards[a].lesson_idx]) order.onlyEnforceIf([placed[a], placed[b]]);
+      }
     }
   }
 
@@ -493,13 +482,15 @@ export async function buildAndSolve(school, options = {}) {
   }
   // --- Hard card-relations -------------------------------------------------
   // CP-SAT MODELS every hard n_* relation directly (n_0,n_1,n_2,n_5,n_6,n_7,
-  // n_8,n_9,n_10,n_12,n_13,n_16), so it can optimise within them instead of
+  // n_8,n_9,n_10,n_12,n_13,n_16,n_18), so it can optimise within them instead of
   // just preserving them. Matching + pairing mirror the JS solver (gatherMatched
   // / pairCrossSubject). Only relations whose encoding would exceed the
   // constraint budget fall back to LOCKING the bound cards to their warm-start
   // slot (Improve mode only). Soft types (n_3/n_4/n_11/n_14/n_15/n_17) are not
   // hard-enforced here (the JS draft biases toward them).
+  const sourceLessons = new Map(school.lessons.map(lesson => [lesson.id, lesson]));
   const matchRel = (rel) => {
+    if (rel.typ === 'n_18') return parallelMembers(rel, sourceLessons);
     const subjSet = new Set([...(rel.subjectids || []), ...(rel.subject2ids || [])]);
     const classSet = new Set(rel.classids || []);
     if (!subjSet.size && !classSet.size) return [];
@@ -540,7 +531,7 @@ export async function buildAndSolve(school, options = {}) {
   // negated occupancy term helper (for "A <= B"-shaped constraints)
   const neg = (vars) => (vars || []).map((v) => LinearExpr.term(v, -1));
 
-  const ENCODE_TYPS = new Set(['n_0','n_1','n_2','n_5','n_6','n_7','n_8','n_9','n_10','n_12','n_13','n_16']);
+  const ENCODE_TYPS = new Set(['n_0','n_1','n_2','n_5','n_6','n_7','n_8','n_9','n_10','n_12','n_13','n_16','n_18']);
   const REL_BUDGET = 60000;
   let relCons = 0;
   const relationLockedLessons = new Set();
@@ -550,28 +541,63 @@ export async function buildAndSolve(school, options = {}) {
   const cardTiming = new Map();
   const timing = ci => {
     if (!cardTiming.has(ci)) {
-      const day = [], period = [], negativePeriod = [];
+      const day = [], period = [], negativePeriod = [], startSlot = [];
       for (const [skey, variable] of assign[ci]) {
         const [d, p] = skey.split(',').map(Number);
         day.push(term(variable, d));
         period.push(term(variable, p));
         negativePeriod.push(term(variable, -p));
+        startSlot.push(term(variable, slotIndex.get(skey) + 1));
       }
-      cardTiming.set(ci, { day, period, negativePeriod });
+      cardTiming.set(ci, { day, period, negativePeriod, startSlot });
     }
     return cardTiming.get(ci);
   };
+
+  function encodeParallel(relation, members) {
+    const shape = validParallelShape(relation, members);
+    const occurrences = members.map(lesson => lessonCards.get(lesson.id) || []);
+    const slicesOverlap = (a, b) => cards[a].slices.some(slice => cards[b].slices.includes(slice));
+    for (let i = 0; i < occurrences.length; i++) for (let j = i + 1; j < occurrences.length; j++) {
+      const left = occurrences[i], right = occurrences[j];
+      if (shape) {
+        for (let k = 0; k < shape.count; k++) {
+          const a = left[k], b = right[k];
+          if (!slicesOverlap(a, b)) continue;
+          // Each side has at most one start. Equality of their slot indices
+          // is equivalent to equality of all one-hot start variables.
+          m.addEquality(sumEq(timing(a).startSlot, m), sumEq(timing(b).startSlot, m))
+            .onlyEnforceIf([placed[a], placed[b]]);
+          relCons++;
+        }
+      } else {
+        for (const a of left) for (const b of right) {
+          if (!slicesOverlap(a, b)) continue;
+          for (const [slotA, x] of assign[a]) for (const [slotB, y] of assign[b]) {
+            if (slotA !== slotB && slotA.split(',')[0] === slotB.split(',')[0]) {
+              atMost(m, sum([x, y]), 1);
+              relCons++;
+            }
+          }
+        }
+      }
+    }
+  }
 
   for (const rel of school.relations || []) {
     if (!rel || rel.disabled) continue;
     const matched = matchRel(rel);
     if (matched.length < (rel.typ === 'n_16' ? 1 : 2)) continue;
     const typ = rel.typ;
+    if (!ENCODE_TYPS.has(typ)) continue;  // soft or unknown
+    if (typ === 'n_18') {
+      encodeParallel(rel, matched);
+      continue;
+    }
     const pairs = matched.length * (matched.length - 1) / 2;
     // Rough upper-bound estimate; lock instead of encoding if it would blow up.
     const est = (typ === 'n_16') ? matched.length * periods.length
       : pairs * days.length * periods.length * periods.length;
-    if (!ENCODE_TYPS.has(typ)) continue;                                  // soft/unknown: not hard-enforced (no lock)
     if (typ !== 'n_9' && relCons + est > REL_BUDGET) { lockMatched(matched); continue; }   // n_9 uses two constraints per card pair
     const A = matched, n = matched.length;
     if (typ === 'n_2') {                         // no two matched at same (d,p)

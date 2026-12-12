@@ -6,6 +6,7 @@ import { lessonMatchesFilter, hiddenCardCount, visibleCardCount } from "./view_f
 import { buildStudentCardLookup, rowsFor as studentRowsFor } from "./student_view.js";
 import { buildSupervisionLookup, rowsFor as supervisionRowsFor, supervisionChipHtml, supervisionSummary } from "./supervision_view.js";
 import "./card_selection.js";
+import { classGroupConflict, classGroupMask } from "../../solver/constraints.js";
 
 /**
  * Editor.render(rootEl) — writable timetable grid.
@@ -2438,15 +2439,20 @@ window.Editor = (function () {
         if (t) teacherNames.add(t.abbr || t.name);
       });
     }
-    const bySlot = Object.create(null);
+    const bySlot = new Map();
+    const masks = new Map();
     for (const c of (S.cards || [])) {
       const L = S._idx.lessonById[c.lessonId];
       if (!L || !(L.classIds || []).includes(classId)) continue;
       if (!lessonMatchesFilter(L, filter, S)) continue;
       const key = c.day + "_" + c.period;
-      bySlot[key] = (bySlot[key] || 0) + 1;
+      if (!masks.has(L.id)) masks.set(L.id, classGroupMask(S, L, classId));
+      if (!bySlot.has(key)) bySlot.set(key, []);
+      bySlot.get(key).push(masks.get(L.id));
     }
-    conflicts = Object.values(bySlot).filter(n => n > 1).length;
+    for (const masksAtSlot of bySlot.values()) {
+      if (masksAtSlot.some((mask, i) => masksAtSlot.slice(i + 1).some(other => classGroupConflict(mask, other)))) conflicts++;
+    }
     return {
       pending,
       placed,

@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<timetable importtype="database">
+  <globals><global name="Parallel Subgroups Fixture"/></globals>
+  <periods>
+    <period period="1" name="P1" starttime="08:00" endtime="08:30"/>
+    <period period="2" name="P2" starttime="08:30" endtime="09:00"/>
+    <period period="3" name="P3" starttime="09:00" endtime="09:30"/>
+    <period period="4" name="P4" starttime="09:30" endtime="10:00"/>
+    <period period="5" name="P5" starttime="10:00" endtime="10:30"/>
+    <period period="6" name="P6" starttime="10:30" endtime="11:00"/>
+    <period period="7" name="P7" starttime="11:00" endtime="11:30"/>
+    <period period="8" name="P8" starttime="11:30" endtime="12:00"/>
+  </periods>
+  <breaks>
+    <break break="5" name="First break" starttime="10:00" endtime="10:15"/>
+    <break break="7" name="Second break" starttime="11:00" endtime="11:15"/>
+  </breaks>
+  <daysdefs>
+    <daysdef id="d0" name="Monday" days="100000"/>
+    <daysdef id="d1" name="Tuesday" days="010000"/>
+    <daysdef id="d2" name="Wednesday" days="001000"/>
+    <daysdef id="d3" name="Thursday" days="000100"/>
+    <daysdef id="d4" name="Friday" days="000010"/>
+    <daysdef id="d5" name="Saturday" days="000001"/>
+  </daysdefs>
+  <classes>
+    <class id="vi" name="VI A"/>
+    <class id="vii" name="VII A"/>
+    <class id="viii" name="VIII A"/>
+    <class id="ixa" name="IX A"/>
+    <class id="ixb" name="IX B"/>
+    <class id="ixc" name="IX C"/>
+    <class id="x" name="X A"/>
+  </classes>
+  <subjects>
+    <subject id="san" name="Sanskrit" short="Sanskrit"/>
+    <subject id="urd" name="Urdu" short="Urdu"/>
+    <subject id="hin" name="Hindi" short="Hindi"/>
+  </subjects>
+  <teachers>
+    <teacher id="ts" name="Sanskrit Teacher"/>
+    <teacher id="tu" name="Urdu Teacher"/>
+    <teacher id="th" name="Hindi Teacher A"/>
+    <teacher id="tb" name="Hindi Teacher B"/>
+    <teacher id="tc" name="Hindi Teacher C"/>
+  </teachers>
+  <classrooms>
+    <classroom id="rs" name="Room Sanskrit"/>
+    <classroom id="ru" name="Room Urdu"/>
+    <classroom id="rh" name="Room Hindi A"/>
+    <classroom id="rb" name="Room Hindi B"/>
+    <classroom id="rc" name="Room Hindi C"/>
+  </classrooms>
+  <groups>
+    <group id="vi-san" classid="vi" name="Sanskrit" divisiontag="2" entireclass="0"/>
+    <group id="vi-urd" classid="vi" name="Urdu" divisiontag="2" entireclass="0"/>
+    <group id="vii-san" classid="vii" name="Sanskrit" divisiontag="2" entireclass="0"/>
+    <group id="vii-urd" classid="vii" name="Urdu" divisiontag="2" entireclass="0"/>
+    <group id="viii-san" classid="viii" name="Sanskrit" divisiontag="2" entireclass="0"/>
+    <group id="viii-urd" classid="viii" name="Urdu" divisiontag="2" entireclass="0"/>
+    <group id="ixa-hin" classid="ixa" name="Hindi" divisiontag="3" entireclass="0"/>
+    <group id="ixa-urd" classid="ixa" name="Urdu" divisiontag="3" entireclass="0"/>
+    <group id="ixa-san" classid="ixa" name="Sanskrit" divisiontag="3" entireclass="0"/>
+    <group id="ixb-san" classid="ixb" name="Sanskrit" divisiontag="3" entireclass="0"/>
+    <group id="ixc-san" classid="ixc" name="Sanskrit" divisiontag="3" entireclass="0"/>
+    <group id="ixb-hin" classid="ixb" name="Hindi" divisiontag="3" entireclass="0"/>
+    <group id="ixc-hin" classid="ixc" name="Hindi" divisiontag="3" entireclass="0"/>
+    <group id="ixa-all" classid="ixa" name="Entire class" divisiontag="3" entireclass="1"/>
+    <group id="x-hin" classid="x" name="Hindi" divisiontag="3" entireclass="0"/>
+    <group id="x-urd" classid="x" name="Urdu" divisiontag="3" entireclass="0"/>
+    <group id="vi-shell1" classid="vi" name="Boys" divisiontag="2" entireclass="0"/>
+    <group id="vi-shell2" classid="vi" name="Girls" divisiontag="2" entireclass="0"/>
+  </groups>
+  <lessons>
+    <lesson id="vi-san" subjectid="san" teacherids="ts" classids="vi" groupids="vi-san" periodsperweek="3" periodspercard="1" classroomids="rs"/>
+    <lesson id="vi-urd" subjectid="urd" teacherids="tu" classids="vi" groupids="vi-urd" periodsperweek="3" periodspercard="1" classroomids="ru"/>
+    <lesson id="vii-san" subjectid="san" teacherids="ts" classids="vii" groupids="vii-san" periodsperweek="3" periodspercard="1" classroomids="rs"/>
+    <lesson id="vii-urd" subjectid="urd" teacherids="tu" classids="vii" groupids="vii-urd" periodsperweek="3" periodspercard="1" classroomids="ru"/>
+    <lesson id="viii-san" subjectid="san" teacherids="ts" classids="viii" groupids="viii-san" periodsperweek="3" periodspercard="1" classroomids="rs"/>
+    <lesson id="viii-urd" subjectid="urd" teacherids="tu" classids="viii" groupids="viii-urd" periodsperweek="3" periodspercard="1" classroomids="ru"/>
+    <lesson id="ixa-hin" subjectid="hin" teacherids="th" classids="ixa" groupids="ixa-hin" periodsperweek="6" periodspercard="1" classroomids="rh"/>
+    <lesson id="ixa-urd" subjectid="urd" teacherids="tu" classids="ixa" groupids="ixa-urd" periodsperweek="6" periodspercard="1" classroomids="ru"/>
+    <lesson id="ix-san" subjectid="san" teacherids="ts" classids="ixa,ixb,ixc" groupids="ixa-san,ixb-san,ixc-san" periodsperweek="6" periodspercard="1" classroomids="rs"/>
+    <lesson id="ixb-hin" subjectid="hin" teacherids="tb" classids="ixb" groupids="ixb-hin" periodsperweek="6" periodspercard="1" classroomids="rb"/>
+    <lesson id="ixc-hin" subjectid="hin" teacherids="tc" classids="ixc" groupids="ixc-hin" periodsperweek="6" periodspercard="1" classroomids="rc"/>
+    <lesson id="ixa-whole" subjectid="hin" teacherids="th" classids="ixa" groupids="ixa-all" periodsperweek="1" periodspercard="1" classroomids="rh"/>
+    <lesson id="x-hin" subjectid="hin" teacherids="th" classids="x" groupids="x-hin" periodsperweek="8" periodspercard="2" classroomids="rh"/>
+    <lesson id="x-urd" subjectid="urd" teacherids="tu" classids="x" groupids="x-urd" periodsperweek="8" periodspercard="2" classroomids="ru"/>
+  </lessons>
+  <cards>
+    <card lessonid="vi-san" days="001000" period="7" classroomids="rs"/>
+    <card lessonid="vi-san" days="000010" period="8" classroomids="rs"/>
+    <card lessonid="vi-san" days="000001" period="3" classroomids="rs"/>
+    <card lessonid="vi-urd" days="001000" period="7" classroomids="ru"/>
+    <card lessonid="vi-urd" days="000010" period="8" classroomids="ru"/>
+    <card lessonid="vi-urd" days="000001" period="3" classroomids="ru"/>
+    <card lessonid="vii-san" days="100000" period="5" classroomids="rs"/>
+    <card lessonid="vii-san" days="010000" period="3" classroomids="rs"/>
+    <card lessonid="vii-san" days="000001" period="4" classroomids="rs"/>
+    <card lessonid="vii-urd" days="100000" period="5" classroomids="ru"/>
+    <card lessonid="vii-urd" days="010000" period="3" classroomids="ru"/>
+    <card lessonid="vii-urd" days="000001" period="4" classroomids="ru"/>
+    <card lessonid="viii-san" days="100000" period="3" classroomids="rs"/>
+    <card lessonid="viii-san" days="010000" period="4" classroomids="rs"/>
+    <card lessonid="viii-san" days="000100" period="1" classroomids="rs"/>
+    <card lessonid="viii-urd" days="100000" period="3" classroomids="ru"/>
+    <card lessonid="viii-urd" days="010000" period="4" classroomids="ru"/>
+    <card lessonid="viii-urd" days="000100" period="1" classroomids="ru"/>
+    <card lessonid="ixa-hin" days="100000" period="4" classroomids="rh"/>
+    <card lessonid="ixa-hin" days="010000" period="6" classroomids="rh"/>
+    <card lessonid="ixa-hin" days="001000" period="8" classroomids="rh"/>
+    <card lessonid="ixa-hin" days="000100" period="6" classroomids="rh"/>
+    <card lessonid="ixa-hin" days="000010" period="4" classroomids="rh"/>
+    <card lessonid="ixa-hin" days="000001" period="7" classroomids="rh"/>
+    <card lessonid="ixa-urd" days="100000" period="4" classroomids="ru"/>
+    <card lessonid="ixa-urd" days="010000" period="6" classroomids="ru"/>
+    <card lessonid="ixa-urd" days="001000" period="8" classroomids="ru"/>
+    <card lessonid="ixa-urd" days="000100" period="6" classroomids="ru"/>
+    <card lessonid="ixa-urd" days="000010" period="4" classroomids="ru"/>
+    <card lessonid="ixa-urd" days="000001" period="7" classroomids="ru"/>
+    <card lessonid="ix-san" days="100000" period="4" classroomids="rs"/>
+    <card lessonid="ix-san" days="010000" period="6" classroomids="rs"/>
+    <card lessonid="ix-san" days="001000" period="8" classroomids="rs"/>
+    <card lessonid="ix-san" days="000100" period="6" classroomids="rs"/>
+    <card lessonid="ix-san" days="000010" period="4" classroomids="rs"/>
+    <card lessonid="ix-san" days="000001" period="7" classroomids="rs"/>
+    <card lessonid="ixb-hin" days="100000" period="4" classroomids="rb"/>
+    <card lessonid="ixb-hin" days="010000" period="6" classroomids="rb"/>
+    <card lessonid="ixb-hin" days="001000" period="8" classroomids="rb"/>
+    <card lessonid="ixb-hin" days="000100" period="6" classroomids="rb"/>
+    <card lessonid="ixb-hin" days="000010" period="4" classroomids="rb"/>
+    <card lessonid="ixb-hin" days="000001" period="7" classroomids="rb"/>
+    <card lessonid="ixc-hin" days="100000" period="4" classroomids="rc"/>
+    <card lessonid="ixc-hin" days="010000" period="6" classroomids="rc"/>
+    <card lessonid="ixc-hin" days="001000" period="8" classroomids="rc"/>
+    <card lessonid="ixc-hin" days="000100" period="6" classroomids="rc"/>
+    <card lessonid="ixc-hin" days="000010" period="4" classroomids="rc"/>
+    <card lessonid="ixc-hin" days="000001" period="7" classroomids="rc"/>
+    <card lessonid="ixa-whole" days="000001" period="8" classroomids="rh"/>
+    <card lessonid="x-hin" days="100000" period="1" classroomids="rh"/>
+    <card lessonid="x-hin" days="100000" period="2" classroomids="rh"/>
+    <card lessonid="x-hin" days="010000" period="7" classroomids="rh"/>
+    <card lessonid="x-hin" days="010000" period="8" classroomids="rh"/>
+    <card lessonid="x-hin" days="001000" period="5" classroomids="rh"/>
+    <card lessonid="x-hin" days="001000" period="6" classroomids="rh"/>
+    <card lessonid="x-hin" days="000100" period="3" classroomids="rh"/>
+    <card lessonid="x-hin" days="000100" period="4" classroomids="rh"/>
+    <card lessonid="x-urd" days="100000" period="1" classroomids="ru"/>
+    <card lessonid="x-urd" days="100000" period="2" classroomids="ru"/>
+    <card lessonid="x-urd" days="010000" period="7" classroomids="ru"/>
+    <card lessonid="x-urd" days="010000" period="8" classroomids="ru"/>
+    <card lessonid="x-urd" days="001000" period="5" classroomids="ru"/>
+    <card lessonid="x-urd" days="001000" period="6" classroomids="ru"/>
+    <card lessonid="x-urd" days="000100" period="3" classroomids="ru"/>
+    <card lessonid="x-urd" days="000100" period="4" classroomids="ru"/>
+  </cards>
+</timetable>

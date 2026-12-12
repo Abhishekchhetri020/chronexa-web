@@ -17,6 +17,7 @@
  */
 
 import { advancedViolations } from "./advanced_violations.js";
+import { overlappingParallelScope, parallelCalendarScope, parallelMembers, validParallelShape } from "./parallel_subgroups.js";
 
 const TYPS = Object.freeze({
     n_0:  { label: "cannot follow",                                  binary: false, hard: true,  scope: "consecutive" },
@@ -44,6 +45,7 @@ const TYPS = Object.freeze({
     n_15: { label: "Cards must be evenly spaced across the week",    binary: false, hard: false, scope: "evenSpacing" },
     n_16: { label: "Subject must be first or last",                  binary: false, hard: true,  scope: "position" },
     n_17: { label: "The selected subjects can be in the afternoon",  binary: false, hard: false, scope: "afternoon" },
+    n_18: { label: "Parallel subgroups",                            binary: false, hard: true,  scope: "parallel" },
   });
 
 // Both modern A/B subject lists and older [A, B] relations are supported.
@@ -86,6 +88,10 @@ export function relationKey(relation, index) {
 
 /** The CSP scope used for classic relationships. */
 export function relationLessonMatcher(relation) {
+  if (relation.typ === "n_18") {
+    const ids = new Set(relation.lessonids || []);
+    return lesson => ids.has(lesson.srcId ?? lesson.id);
+  }
   const subjects = new Set([...(relation.subjectids || []), ...(relation.subject2ids || [])]);
   const classes = new Set(relation.classids || []);
   return lesson => (!subjects.size || subjects.has(lesson.subjectId)) &&
@@ -108,6 +114,7 @@ export function relationLessonMatcher(relation) {
 
   function lessonMatches(lesson, rel) {
     if (!lesson || !rel) return false;
+    if (rel.typ === "n_18") return (rel.lessonids || []).includes(lesson.id);
     const ss = rel.subjectids || [];
     if (ss.length && !ss.includes(lesson.subjectId)) return false;
     const cs = rel.classids || [];
@@ -135,7 +142,78 @@ export function relationLessonMatcher(relation) {
     return out;
   }
 
-  function check(school, lessonId, day, period) {
+  function parallelStarts(cards, lessonId, span) {
+    const calendarKey = card => JSON.stringify([card.weeks || "", card.terms || ""]);
+    const ordered = cards.filter(card => card.lessonId === lessonId)
+      .sort((a, b) => calendarKey(a).localeCompare(calendarKey(b)) || a.day - b.day || a.period - b.period);
+    const starts = [];
+    let lastStart = null;
+    let lastPeriod = 0;
+    for (const card of ordered) {
+      // Imported aSc cards have one row per period. Generated cards only
+      // carry their start, so a tail row exists only when it is adjacent.
+      if (!lastStart || card.day !== lastStart.day || card.period !== lastPeriod + 1 ||
+          card.period >= lastStart.period + span || calendarKey(card) !== calendarKey(lastStart)) {
+        lastStart = card;
+        starts.push(card);
+      }
+      lastPeriod = card.period;
+    }
+    return starts.sort((a, b) => a.day - b.day || a.period - b.period);
+  }
+
+  function checkParallel(school, result, rel, lesson, byId, day, period, candidate) {
+    const label = TYPS.n_18.label;
+    const members = parallelMembers(rel, byId);
+    const partners = members.filter(member => member.id !== lesson.id);
+    const cards = school.cards || [];
+    const shape = validParallelShape(rel, members);
+    if (!shape) {
+      result.soft.push(`${label} requires equal occurrence counts and periods per card`);
+      const sourceScope = parallelCalendarScope(school, lesson, candidate);
+      if (partners.some(partner => cards.some(card => card.lessonId === partner.id && card.day === day && card.period !== period &&
+          overlappingParallelScope(sourceScope, parallelCalendarScope(school, partner, card))))) {
+        result.hard.push(`${label} must start at the same period when partners are on the same day`);
+      }
+      return;
+    }
+
+    const ownStarts = parallelStarts(cards, lesson.id, shape.span);
+    const placed = candidate || cards.find(card => card.lessonId === lesson.id && card.day === day && card.period === period);
+    // Report once per occurrence, including when both periods of a double
+    // are stored as rows. A move can be checked at its proposed destination.
+    if (placed?.day === day && placed.period === period && !ownStarts.includes(placed)) return;
+    const atSlot = card => card.day === day && card.period === period;
+    const sourceScope = parallelCalendarScope(school, lesson, placed);
+    const failures = [];
+    for (const partner of partners) {
+      const expected = overlappingParallelScope(sourceScope, parallelCalendarScope(school, partner));
+      if (!expected) continue;
+      const scopeOf = card => parallelCalendarScope(school, partner, card);
+      const starts = parallelStarts(cards, partner.id, shape.span).filter(card => overlappingParallelScope(expected, scopeOf(card)));
+      const at = starts.filter(atSlot).map(scopeOf);
+      const slices = expected.map(axis => axis ? [...axis] : [null]);
+      if (slices[0].every(week => slices[1].every(term => at.some(([weeks, terms]) =>
+        (!weeks || week == null || weeks.has(week)) && (!terms || term == null || terms.has(term)))))) continue;
+      const name = namesOf(school, "subjects", [partner.subjectId])[0] || partner.id;
+      // Match already-shared slots first. The XML stores positions without an
+      // occurrence index, so a missing earlier card must not shift the rest.
+      const sameSlot = (a, b) => a.day === b.day && a.period === b.period;
+      const mine = ownStarts.filter(card => overlappingParallelScope(sourceScope, parallelCalendarScope(school, lesson, card)) &&
+        !starts.some(other => sameSlot(card, other)));
+      const unmatched = starts.filter(card => !ownStarts.some(other => sameSlot(card, other)));
+      const ordinal = mine.indexOf(placed);
+      const other = unmatched[ordinal < 0 ? 0 : ordinal];
+      const weekday = other && (["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][other.day] || `Day ${other.day + 1}`);
+      failures.push(other ? `${name} is at ${weekday} P${other.period}` : `${name} is unplaced`);
+    }
+    if (failures.length) {
+      const className = namesOf(school, "classes", rel.classids).join(", ");
+      result.hard.push(`${label}${className ? ` (${className})` : ""} occurrence is unpaired (${failures.join("; ")})`);
+    }
+  }
+
+  function check(school, lessonId, day, period, candidate) {
     const result = { hard: [], soft: [] };
     if (!school || !school.relations || !school.relations.length) return result;
     const lessonById = (school._idx && school._idx.lessonById) ||
@@ -155,6 +233,9 @@ export function relationLessonMatcher(relation) {
       const sink = meta.hard ? result.hard : result.soft;
 
       switch (meta.scope) {
+        case "parallel":
+          checkParallel(school, result, rel, lesson, new Map((school.lessons || []).map(l => [l.id, l])), day, period, candidate);
+          break;
         // Item 9 — n_2 "must not be at same time" (no same-period for
         // any other matched lesson). Hard violation if any matched
         // lesson is at the SAME (day, period).

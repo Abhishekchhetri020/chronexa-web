@@ -35,6 +35,7 @@ Two/three-phase solve (so quality never un-places cards):
 """
 import math
 import re
+import warnings
 from collections import defaultdict
 from ortools.sat.python import cp_model
 
@@ -85,6 +86,48 @@ def _lesson_ids_matching(school, rel):
     return out
 
 
+def _division_tag(group):
+    try:
+        return int(group.get("divisionTag") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _parallel_shape(lesson):
+    try:
+        span = float(lesson.get("periodsPerCard") or (2 if lesson.get("isLabDouble") else 1))
+        ppw = float(lesson.get("periodsPerWeek") or 0)
+    except (TypeError, ValueError):
+        return None
+    if not span.is_integer() or span < 1 or ppw < span:
+        return None
+    count = ppw / span
+    return (int(span), int(count)) if count.is_integer() else None
+
+
+def _calendar_scope(school, lesson):
+    scope = []
+    for field in ("weeks", "terms"):
+        defn = next((d for d in school.get(f"{field}Defs") or [] if d.get("id") == lesson.get(f"{field}DefId")), {})
+        bits = defn.get("bits") or defn.get(field) or ",".join(defn.get("vals") or []) or lesson.get(field) or ""
+        scope.append({i for row in str(bits).split(",") for i, bit in enumerate(row.strip()) if bit == "1"})
+    return scope
+
+
+def _parallel_sets(school):
+    by_id = {lesson["id"]: lesson for lesson in school["lessons"]}
+    for rel in school.get("relations") or []:
+        if rel.get("typ") != "n_18" or rel.get("disabled"):
+            continue
+        ids = list(dict.fromkeys(rel.get("lessonids") or []))
+        members = [by_id[lid] for lid in ids if lid in by_id]
+        shape = _parallel_shape(members[0]) if len(members) >= 2 else None
+        if not shape or len(ids) != len(members) or any(_parallel_shape(lesson) != shape for lesson in members):
+            warnings.warn(f"Parallel subgroups require equal occurrence counts and spans: {ids}", stacklevel=2)
+            shape = None
+        yield members, shape
+
+
 def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                     progress_fn=None, cancel_check=None, soft=True, gaps=False):
     # daysPerWeek is optional in the payload; a missing key used to raise
@@ -101,6 +144,9 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
     slot_index = {s: i for i, s in enumerate(slots)}
 
     groups_by_id = {g["id"]: g for g in school.get("groups", [])}
+    parallel_sets = list(_parallel_sets(school))
+    parallel_members = {lesson["id"] for members, shape in parallel_sets if shape for lesson in members}
+    break_boundaries = {int(str(b.get("index"))) for b in school.get("breaks", []) if str(b.get("index")).isdigit()}
 
     # aSc daysdefid — a lesson's day pattern restricts which weekdays it may use
     # (see js/solver/csp_solver.js, added with B2). Bits are one per weekday,
@@ -148,17 +194,19 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
         teachers = L.get("teacherIds") or []
         classes = L.get("classIds") or []
         subject = L.get("subjectId")
-        # class -> (divkey, groupkey): "W" = whole class
+        # class -> (division, group IDs). Disjointness is known only within
+        # one division. A whole-class or multi-division member conflicts
+        # with any other lesson of the class in that slot.
         cls_occ = {}
         gids = [g for g in (L.get("groupIds") or []) if g in groups_by_id]
         for c in classes:
             mine = [groups_by_id[g] for g in gids if groups_by_id[g].get("classId") == c]
-            whole = (not mine) or any(g.get("entireClass") for g in mine)
-            if whole:
-                cls_occ[c] = ("W", "W")
+            divisions = {_division_tag(g) for g in mine}
+            if len(divisions) != 1 or any(g.get("entireClass") for g in mine):
+                cls_occ[c] = ("W", (None,))
             else:
-                div = mine[0].get("divisionTag", 0)
-                gkey = tuple(sorted(g["id"] for g in mine if g.get("divisionTag", 0) == div))
+                div = divisions.pop()
+                gkey = tuple(dict.fromkeys(g["id"] for g in mine))
                 cls_occ[c] = (("D", div), gkey)
         # requiredRoomIds (aSc import pin) is a hard allowed-rooms list and
         # wins over every softer derivation; _lessonRoomIds is the legacy
@@ -264,6 +312,8 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                 continue
             if pidx[p] + card["length"] - 1 >= len(periods):
                 continue  # cannot fit remaining periods of this block
+            if card["lesson_id"] in parallel_members and any(p < b < p + card["length"] for b in break_boundaries):
+                continue
             invalid_block = False
             for offset in range(card["length"]):
                 curr_p = periods[pidx[p] + offset]
@@ -312,7 +362,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
     # ---- occupancy maps over occupied (period) slots ---------------------
     t_occ = defaultdict(list)               # (teacher, ps) -> [vars]
     room_occ = defaultdict(list)            # (room, ps) -> [vars]
-    cls_at = defaultdict(list)              # (class, ps) -> [(divkey, groupkey, var)]
+    cls_at = defaultdict(list)              # (class, ps) -> [(division, groups, var)]
     for ci, card in enumerate(cards):
         for start, avar in assign[ci].items():
             covered = cover(card, start)
@@ -392,11 +442,12 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
     # group-aware class no-overlap, per occupied slot
     for (c, ps), entries in cls_at.items():
         by_div = defaultdict(list)
-        by_div_group = defaultdict(list)
-        for dk, gk, v in entries:
+        by_group = defaultdict(list)
+        for dk, group_ids, v in entries:
             by_div[dk].append(v)
-            by_div_group[(dk, gk)].append(v)
-        for k, vs in by_div_group.items():
+            for group_id in group_ids:
+                by_group[group_id].append(v)
+        for vs in by_group.values():
             if len(vs) > 1:
                 m.Add(sum(vs) <= 1)
         if len(by_div) > 1:
@@ -502,7 +553,30 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
             # whole model INFEASIBLE (`NOSLOT < NOSLOT` is false). That turned
             # any tight instance — relations, per-day caps, a busy teacher —
             # into "0 placed" instead of "these cards could not be placed".
-            m.Add(slotidx_var[a] <= slotidx_var[b])
+            order = m.Add(slotidx_var[a] <= slotidx_var[b])
+            if lid in parallel_members:
+                order.OnlyEnforceIf([placed[a], placed[b]])
+
+    for members, shape in parallel_sets:
+        scopes = [_calendar_scope(school, lesson) for lesson in members]
+        for i, left in enumerate(members):
+            for j, right in enumerate(members[i + 1:], start=i + 1):
+                if any(a and b and a.isdisjoint(b) for a, b in zip(scopes[i], scopes[j])):
+                    continue
+                left_cards = lesson_cards[left["id"]]
+                right_cards = lesson_cards[right["id"]]
+                if shape:
+                    # A placed card's slot index is its unique one-hot start.
+                    for a, b in zip(left_cards, right_cards):
+                        m.Add(slotidx_var[a] == slotidx_var[b]).OnlyEnforceIf([placed[a], placed[b]])
+                else:
+                    # Mismatched lessons retain the legacy same-day implication.
+                    for a in left_cards:
+                        for b in right_cards:
+                            for (da, pa), x in assign[a].items():
+                                for (db, pb), y in assign[b].items():
+                                    if da == db and pa != pb:
+                                        m.Add(x + y <= 1)
 
     saved = defaultdict(list)
     for c in (school.get("cards") or []):

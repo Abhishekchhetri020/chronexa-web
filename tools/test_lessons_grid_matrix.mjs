@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 // [vite-esm] The 2026-07 Vite migration added ESM import/export lines to the
 // classic UI modules. Strip them so vm.runInThisContext keeps working; the
@@ -219,8 +219,7 @@ function baseSchool() {
 }
 
 {
-  const parserSrc = fs.readFileSync(path.join(repoRoot, "js/xml/parse_timetable_xml.js"), "utf8");
-  vm.runInThisContext(stripVite(parserSrc), { filename: "parse_timetable_xml.js" });
+  await import(pathToFileURL(path.join(repoRoot, "js/xml/parse_timetable_xml.js")).href);
   const parsed = window.parseTimetableXml.parseText(`<?xml version="1.0"?>
     <timetable displayname="Metadata test">
       <periods><period period="1" name="1" short="1" starttime="08:00" endtime="08:40"/></periods>
