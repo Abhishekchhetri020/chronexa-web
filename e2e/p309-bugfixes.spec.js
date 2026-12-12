@@ -245,3 +245,66 @@ test("version-history side-by-side grids do not overlap at 1440px", async ({ pag
   const sideBySide = b.left >= a.right - 1 || a.left >= b.right - 1;
   expect(stacked || sideBySide).toBe(true);
 });
+
+test("version grid draws double spans and abbreviates weekday headers when narrow", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await loadDemoSchool(page);
+  await page.evaluate(async () => {
+    const VH = window.VersionHistory;
+    const S = window.APP.school;
+    const src = (S.lessons || []).find(l => (l.classIds || []).length === 1 && l.subjectId);
+    // A double stored solver-style: ONE card row at its start period.
+    S.lessons.push({
+      id: "zz-dbl", subjectId: src.subjectId, teacherIds: src.teacherIds || [],
+      classIds: src.classIds, periodsPerWeek: 2, periodsPerCard: 2, lessonLength: 2,
+    });
+    S.cards.push({ lessonId: "zz-dbl", day: 2, period: 1, classroomId: (src.roomIds || [])[0] || null });
+    await VH.record(S, { force: true });
+    S.cards = S.cards.filter(c => c.lessonId !== "zz-dbl");
+    await VH.record(S, { force: true });
+    window.dispatchEvent(new CustomEvent("app:open-version-history"));
+  });
+  const panel = page.locator(".chrx-vh-panel");
+  await expect(panel).toBeVisible({ timeout: 15_000 });
+  const compareBtns = panel.locator('[data-vh-act="diff"]');
+  await compareBtns.last().click();
+  const grids = panel.locator("[data-vh-grids] table");
+  await expect(grids).toHaveCount(2, { timeout: 15_000 });
+  // Wednesday (day 2) period 2 cell in the Before grid holds the double's
+  // subject — the tail period is drawn, not blank.
+  const tailText = await page.evaluate(() => {
+    const t = document.querySelector("[data-vh-grids] table");
+    const rows = t.querySelectorAll("tbody tr");
+    // rows are periods in bell order; period 2 is the second row (period 1 first).
+    const row = rows[1];
+    const cells = row.querySelectorAll("td");
+    return cells[2] ? cells[2].textContent.trim() : "MISSING";
+  });
+  expect(tailText.length).toBeGreaterThan(0);
+  // Narrow viewport: abbreviated weekday headers, full names hidden.
+  const narrow = await page.evaluate(() => {
+    const full = document.querySelector(".chrx-vh-dayfull");
+    const short = document.querySelector(".chrx-vh-dayshort");
+    return {
+      fullVisible: full ? getComputedStyle(full).display !== "none" : null,
+      shortVisible: short ? getComputedStyle(short).display !== "none" : null,
+      shortText: short ? short.textContent.trim() : null,
+    };
+  });
+  expect(narrow.fullVisible).toBe(false);
+  expect(narrow.shortVisible).toBe(true);
+  expect(narrow.shortText.length).toBeLessThanOrEqual(3);
+  // Wide again: full weekday names return.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForTimeout(300);
+  const wide = await page.evaluate(() => {
+    const full = document.querySelector(".chrx-vh-dayfull");
+    const short = document.querySelector(".chrx-vh-dayshort");
+    return {
+      fullVisible: full ? getComputedStyle(full).display !== "none" : null,
+      shortVisible: short ? getComputedStyle(short).display !== "none" : null,
+    };
+  });
+  expect(wide.fullVisible).toBe(true);
+  expect(wide.shortVisible).toBe(false);
+});

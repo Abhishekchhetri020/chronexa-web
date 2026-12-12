@@ -288,15 +288,43 @@ export function gridDiffForEntity(before, after, perspective, entityId) {
     if (perspective === "teacher") return (lesson.teacherIds || []).includes(entityId);
     return (lesson.classIds || []).includes(entityId);
   };
+  const spanOf = (l) => Math.max(1, l.lessonLength || l.periodsPerCard || (l.isLabDouble ? 2 : 1));
   const cellsOf = (school) => {
     const lessonById = new Map(((school && school.lessons) || []).map((l) => [l.id, l]));
     const cells = new Map();
+    const addCell = (day, period, lessonId) => {
+      const k = `${day}|${period}`;
+      if (!cells.has(k)) cells.set(k, []);
+      if (!cells.get(k).includes(lessonId)) cells.get(k).push(lessonId);
+    };
+    // Group rows per (lesson, day) and expand spans like the editor:
+    // solver cards are one row per occurrence (start period only), while
+    // imported cards are one row per occupied period. A consecutive run
+    // shorter than the lesson span is a single-row occurrence and expands
+    // to the full span; longer runs are already per-period rows.
+    const byLessonDay = new Map();
     for (const card of (school && school.cards) || []) {
       const lesson = lessonById.get(card.lessonId);
       if (!belongs(school, lesson)) continue;
-      const k = `${card.day}|${card.period}`;
-      if (!cells.has(k)) cells.set(k, []);
-      if (!cells.get(k).includes(card.lessonId)) cells.get(k).push(card.lessonId);
+      const gk = `${card.lessonId}|${card.day}`;
+      if (!byLessonDay.has(gk)) byLessonDay.set(gk, { lesson, day: card.day, periods: new Set() });
+      byLessonDay.get(gk).periods.add(card.period);
+    }
+    for (const { lesson, day, periods } of byLessonDay.values()) {
+      const span = spanOf(lesson);
+      const sorted = [...periods].sort((a, b) => a - b);
+      let i = 0;
+      while (i < sorted.length) {
+        let j = i + 1;
+        while (j < sorted.length && sorted[j] === sorted[j - 1] + 1) j++;
+        const run = sorted.slice(i, j);
+        if (span > 1 && run.length < span) {
+          for (let p = run[0]; p < run[0] + span; p++) addCell(day, p, lesson.id);
+        } else {
+          for (const p of run) addCell(day, p, lesson.id);
+        }
+        i = j;
+      }
     }
     return cells;
   };
@@ -638,6 +666,9 @@ function ensureStyles() {
 .chrx-vh-gridwrap h4{margin:4px 0;font-size:13px}
 .chrx-vh-grid{border-collapse:collapse;font-size:12px;width:100%}
 .chrx-vh-grid th,.chrx-vh-grid td{border:1px solid var(--chrx-line,#cbd5e1);padding:3px 6px;text-align:left;min-width:44px}
+.chrx-vh-grid th{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chrx-vh-dayshort{display:none}
+@media (max-width:640px){.chrx-vh-dayfull{display:none}.chrx-vh-dayshort{display:inline}}
 .chrx-vh-cell.is-added{background:#dcfce7}
 .chrx-vh-cell.is-removed{background:#fee2e2}
 .chrx-vh-cell.is-changed{background:#fef9c3}
@@ -743,7 +774,11 @@ function gridTableHtml(title, grid, side, school) {
   };
   const byKey = new Map(grid.cells.map((c) => [`${c.day}|${c.period}`, c]));
   let html = `<div class="chrx-vh-gridwrap"><h4>${esc(title)}</h4><table class="chrx-vh-grid"><thead><tr><th></th>`;
-  for (let d = 0; d < grid.days; d++) html += `<th>${esc(dayLabel(school, d))}</th>`;
+  for (let d = 0; d < grid.days; d++) {
+    const full = dayLabel(school, d);
+    const short = full.length > 3 ? full.slice(0, 3) : full;
+    html += `<th><span class="chrx-vh-dayfull">${esc(full)}</span><span class="chrx-vh-dayshort">${esc(short)}</span></th>`;
+  }
   html += `</tr></thead><tbody>`;
   for (const p of grid.periods) {
     html += `<tr><th>${esc(periodLabel(school, p))}</th>`;
