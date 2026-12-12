@@ -24,6 +24,11 @@ test.describe("UI_SPEC P1-5 & P1-6 — aSc entity dialogs", () => {
     await expect(rail).toBeVisible();
     await expect(rail.locator(".chrx-ent-rail__btn")).toHaveCount(6);
 
+    const railClipped = await rail.locator(".chrx-ent-rail__label").evaluateAll((els) =>
+      els.filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.textContent)
+    );
+    expect(railClipped).toEqual([]);
+
     for (const step of expected.slice(1)) {
       const btn = rail.locator(`[data-rail-entity="${step.kind}"]`);
       await btn.click();
