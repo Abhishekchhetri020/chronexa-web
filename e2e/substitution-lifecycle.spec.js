@@ -30,16 +30,21 @@ async function addAbsent(page) {
   await page.locator(".chrx-sub-opt").filter({ hasText: teacher }).first().click();
 }
 
-async function expectPhoneTable(page, name, lastColumn) {
+async function expectDialogFitsViewport(page) {
   const dialogBody = page.locator(".chrx-sub-body");
-  const region = page.getByRole("region", { name, exact: true });
-  const header = region.getByRole("columnheader", { name: lastColumn, exact: true });
   expect(await dialogBody.evaluate((body) => body.scrollWidth - body.clientWidth)).toBe(0);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize().width);
+}
+
+async function expectScrollableTable(page, region, lastColumn, previousTabStop) {
+  const header = region.getByRole("columnheader", { name: lastColumn, exact: true });
+  await expectDialogFitsViewport(page);
   await expect(header).toBeAttached();
   expect(await region.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeGreaterThan(0);
 
-  await region.focus();
+  await expect(region).toHaveAttribute("tabindex", "0");
+  await previousTabStop.focus();
+  await page.keyboard.press("Tab");
   await expect(region).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect.poll(() => region.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
@@ -53,13 +58,21 @@ async function expectPhoneTable(page, name, lastColumn) {
     });
   });
   expect(lastColumnFits).toBe(true);
-  expect(await dialogBody.evaluate((body) => body.scrollLeft)).toBe(0);
+  expect(await page.locator(".chrx-sub-body").evaluate((body) => body.scrollLeft)).toBe(0);
 }
 
 test("cancel a scheduled lesson on a phone and show the reason in each output", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await loadDemoSchool(page);
   await openPlanner(page);
+  const close = page.getByRole("button", { name: "Close", exact: true });
+  const tabs = await page.locator(".chrx-sub-tabs").getByRole("button").all();
+  expect(tabs).toHaveLength(5);
+  for (const target of [close, ...tabs]) {
+    const { width, height } = await target.boundingBox();
+    expect(width).toBeGreaterThanOrEqual(44);
+    expect(height).toBeGreaterThanOrEqual(44);
+  }
   await page.getByRole("button", { name: /Class-wise/ }).click();
   await page.getByRole("button", { name: "Change a scheduled lesson" }).click();
   await page.getByRole("button", { name: "Cancel lesson", exact: true }).click();
@@ -70,15 +83,70 @@ test("cancel a scheduled lesson on a phone and show the reason in each output", 
   await expect(page.getByText(wideReason, { exact: false })).toBeVisible();
   await page.getByRole("button", { name: /4. Print memo/ }).click();
   await expect(page.locator(".chrx-sub-memo")).toContainText(wideReason);
-  await expectPhoneTable(page, "Class-wise substitutions", "Sign");
-  await page.emulateMedia({ media: "print" });
   const printRegion = page.getByRole("region", { name: "Class-wise substitutions" });
+  await expectScrollableTable(page, printRegion, "Sign", page.getByRole("button", { name: "Print memo", exact: true }));
+  await page.emulateMedia({ media: "print" });
   await expect(printRegion.getByRole("table")).toHaveCSS("display", "table");
   await expect(printRegion).toHaveCSS("overflow-x", "visible");
   await expect(page.locator(".chrx-sub-print-toolbar")).toBeHidden();
 });
 
-test("the draft and published Change columns are reachable at 390px", async ({ page }) => {
+test("the memo fits tablet widths and tab stops follow actual overflow", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loadDemoSchool(page);
+  await openPlanner(page);
+  await addAbsent(page);
+  await page.getByRole("button", { name: "Generate substitutions" }).click();
+  await page.getByRole("button", { name: "cancel", exact: true }).first().click();
+  await page.getByRole("textbox", { name: /Cancellation reason/ }).fill(
+    "Hall booked for InterSchoolAssemblyRehearsalAndDistrictChampionship2026");
+  await page.getByRole("button", { name: "Cancel lesson", exact: true }).click();
+  await page.getByRole("button", { name: /4. Print memo/ }).click();
+
+  const classwise = page.getByRole("region", { name: "Class-wise substitutions", exact: true });
+  const summary = page.getByRole("region", { name: "Substitute teacher summary", exact: true });
+  const print = page.getByRole("button", { name: "Print memo", exact: true });
+  const notes = page.locator(".chrx-sub-memo__notes");
+  await expect(summary).toBeVisible();
+  for (const region of [classwise, summary]) {
+    expect(await region.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
+    expect(await region.getAttribute("tabindex")).toBeNull();
+  }
+  await print.focus();
+  await page.keyboard.press("Tab");
+  await expect(notes).toBeFocused();
+
+  for (const width of [768, 561]) {
+    await page.setViewportSize({ width, height: 1024 });
+    await classwise.evaluate((node) => { node.scrollLeft = 0; });
+    await expectScrollableTable(page, classwise, "Sign", print);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(() => classwise.getAttribute("tabindex")).toBeNull();
+  await print.focus();
+  await page.keyboard.press("Tab");
+  await expect(notes).toBeFocused();
+});
+
+test("both teacher-wise tables can be reached and scrolled with a keyboard at 390px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await loadDemoSchool(page);
+  await openPlanner(page);
+  await addAbsent(page);
+  await page.getByRole("button", { name: "Generate substitutions" }).click();
+  await page.evaluate(() => {
+    const { school, substitution } = window.APP;
+    const slot = substitution.slots.find(({ substituteTeacherId }) => substituteTeacherId);
+    school._idx.teacherById[slot.substituteTeacherId].name = "Venkatanarasimharajasekharasubramaniam";
+  });
+  await page.getByRole("button", { name: /3. Teacher-wise/ }).click();
+  const teacherwise = page.getByRole("region", { name: "Teacher-wise substitutions", exact: true });
+  const workload = page.getByRole("region", { name: "Workload — today & past 7 days", exact: true });
+  await expectScrollableTable(page, teacherwise, "Load", page.getByRole("button", { name: "Close", exact: true }));
+  await expectScrollableTable(page, workload, "Combined", teacherwise);
+});
+
+test("the draft and published Change columns are reachable at 390px and publication prints in A4", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await loadDemoSchool(page);
   await openPlanner(page);
@@ -88,10 +156,24 @@ test("the draft and published Change columns are reachable at 390px", async ({ p
   await page.getByRole("textbox", { name: /Cancellation reason/ }).fill(wideReason);
   await page.getByRole("button", { name: "Cancel lesson", exact: true }).click();
   await page.getByRole("button", { name: /5. Publish/ }).click();
-  await expectPhoneTable(page, "Substitution changes", "Change");
-  await page.getByRole("button", { name: "Publish day", exact: true }).click();
+  const publish = page.getByRole("button", { name: "Publish day", exact: true });
+  await expectScrollableTable(page, page.getByRole("region", { name: "Substitution changes", exact: true }), "Change", publish);
+  await publish.click();
   await expect(page.getByRole("status")).toContainText("Published in this browser.");
-  await expectPhoneTable(page, "Published substitution changes", "Change");
+  const published = page.getByRole("region", { name: "Published substitution changes", exact: true });
+  await expectScrollableTable(page, published, "Change", page.getByRole("button", { name: "Print published copy" }));
+
+  await page.emulateMedia({ media: "print" });
+  await expect(published).toHaveCSS("overflow-x", "visible");
+  await expect(published).toHaveCSS("overflow-y", "visible");
+  await expect(published.getByRole("table")).toHaveCSS("display", "table");
+  await expect(page.getByRole("button", { name: "Print published copy" })).toBeHidden();
+  const pdf = await page.pdf({ path: testInfo.outputPath("published-a4.pdf"), preferCSSPageSize: true });
+  const pages = [...pdf.toString("latin1").matchAll(/\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/g)];
+  expect(pages).toHaveLength(1);
+  const [, width, height] = pages[0];
+  expect(Math.abs(Number(width) - 595.28)).toBeLessThan(1);
+  expect(Math.abs(Number(height) - 841.89)).toBeLessThan(1);
 });
 
 test("a same-day shift rejects a clash and keeps its new period when reopened", async ({ page }) => {

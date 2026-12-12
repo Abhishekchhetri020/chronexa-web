@@ -88,7 +88,8 @@ import { describeAssignment, describePeriod } from "./lifecycle_model.js";
       ));
     });
     table.appendChild(tbody);
-    host.appendChild(el("div", { class: "chrx-sub-tablewrap" }, table));
+    host.appendChild(el("div", { class: "chrx-sub-tablewrap chrx-sub-scroll-region",
+      role: "region", "aria-label": "Teacher-wise substitutions" }, table));
 
     const changes = state.assignments.filter((a) => a.cancelled || a.movedFrom != null);
     if (changes.length) {
@@ -105,7 +106,7 @@ import { describeAssignment, describePeriod } from "./lifecycle_model.js";
     if (planner && plan.slots) {
       const rows = planner.teacherLoad(APP.school, plan);
       if (rows.length) {
-        host.appendChild(el("h3", { style: "margin:14px 0 6px;font-size:13px" },
+        host.appendChild(el("h3", { id: "chrx-sub-workload-heading", style: "margin:14px 0 6px;font-size:13px" },
           "Workload — today & past 7 days"));
         const wl = el("table", { class: "chrx-sub-table" },
           el("thead", null, el("tr", null,
@@ -124,7 +125,8 @@ import { describeAssignment, describePeriod } from "./lifecycle_model.js";
           ));
         }
         wl.appendChild(wb);
-        host.appendChild(el("div", { class: "chrx-sub-tablewrap" }, wl));
+        host.appendChild(el("div", { class: "chrx-sub-tablewrap chrx-sub-scroll-region",
+          role: "region", "aria-labelledby": "chrx-sub-workload-heading" }, wl));
       }
     }
   }

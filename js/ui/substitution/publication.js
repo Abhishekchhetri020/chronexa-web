@@ -70,8 +70,8 @@ export function renderPublication(host, school, plan, ui) {
       el("header", { class: "chrx-sub-memo__head" },
         el("h1", null, "DAILY SUBSTITUTIONS"),
         el("div", { class: "chrx-sub-memo__meta" }, published.schoolName, " · ", published.date)),
-      el("div", { class: "chrx-sub-publication-table", role: "region",
-        "aria-label": "Published substitution changes", tabindex: "0" }, publicationTable(el, published)),
+      el("div", { class: "chrx-sub-publication-table chrx-sub-scroll-region",
+        role: "region", "aria-label": "Published substitution changes" }, publicationTable(el, published)),
     );
     if (published.acting.length) memo.appendChild(el("div", null,
       el("h2", { class: "chrx-sub-memo__h2" }, "Acting class teachers"),
@@ -95,8 +95,8 @@ export function renderPublication(host, school, plan, ui) {
       section.appendChild(group);
     }
   } else if (content.rows.length || content.acting.length) {
-    section.appendChild(el("div", { class: "chrx-sub-tablewrap chrx-sub-publication-table", role: "region",
-      "aria-label": "Substitution changes", tabindex: "0" }, publicationTable(el, content)));
+    section.appendChild(el("div", { class: "chrx-sub-tablewrap chrx-sub-publication-table chrx-sub-scroll-region",
+      role: "region", "aria-label": "Substitution changes" }, publicationTable(el, content)));
   } else {
     section.appendChild(el("p", null, "Add an absence or change a lesson for this date before publishing."));
   }
