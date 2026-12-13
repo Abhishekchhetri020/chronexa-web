@@ -266,7 +266,9 @@ import { allowedRooms, mergeSinglesToDouble } from "./grid_actions.js";
     sub.className = "chrx-classroom-menu";
     sub.hidden = true;
     button.setAttribute("aria-expanded", "false");
-    button.after(sub);
+    button.setAttribute("aria-haspopup", "menu");
+    sub.setAttribute("role", "menu");
+    sub.setAttribute("aria-label", "Classroom");
     const rooms = lesson.requiredRoomIds?.length ? lesson.requiredRoomIds : allowedRooms(lesson);
     const current = card.classroomId || lesson.preferredRoomId;
     const slices = new Set(lessonSliceIndexes(school, lesson));
@@ -284,6 +286,7 @@ import { allowedRooms, mergeSinglesToDouble } from "./grid_actions.js";
     for (const room of choices) {
       const item = document.createElement("button");
       item.type = "button";
+      item.setAttribute("role", "menuitem");
       item.textContent = (room.id === current ? "✓ " : "") + room.name + (busy.has(room.id) ? " · Busy" : "");
       item.disabled = busy.has(room.id) || room.id === current;
       item.onclick = () => {
@@ -294,6 +297,7 @@ import { allowedRooms, mergeSinglesToDouble } from "./grid_actions.js";
       sub.append(item);
     }
     function show() {
+      if (!sub.isConnected) menu.append(sub);
       const rect = button.getBoundingClientRect();
       sub.hidden = false;
       button.setAttribute("aria-expanded", "true");

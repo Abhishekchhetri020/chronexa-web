@@ -59,7 +59,7 @@ const first = '#editor-root .chrx-vkarta[data-classroom-id="current"][data-day="
 test("Classroom lists allowed rooms free first and switches just this card", async ({ page }) => {
   await page.locator(first).first().click({ button: "right" });
   await page.locator("#chrx-card-ctx").getByText("Classroom ›").hover();
-  const rooms = page.locator(".chrx-classroom-menu button");
+  const rooms = page.getByRole("menu", { name: "Classroom" }).getByRole("menuitem");
   await expect(rooms).toHaveText(["✓ current", "free", "busy · Busy"]);
   await rooms.nth(1).click();
   expect(await page.evaluate(() => window.APP.school.cards.map(c => c.classroomId))).toEqual(["free","current","busy"]);
