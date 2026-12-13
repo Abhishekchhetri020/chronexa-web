@@ -331,23 +331,19 @@ import { lessonMatchesFilter } from "./view_filter.js";
   // Re-render the editor whenever an entity changes (so the hero card swaps to grid).
   // Debounced: rapid-fire undo/redo bursts dispatch many entity:changed events; coalesce them.
   let _entityChangedTimer = null;
-  const onEntityChanged = () => {
+  const refreshEditor = () => {
+    const step = document.getElementById("step-6");
+    if (step && !step.classList.contains("hidden")) activate();
+  };
+  const onEntityChanged = (event) => {
     clearTimeout(_entityChangedTimer);
-    _entityChangedTimer = setTimeout(() => {
-      if (document.getElementById("step-6") && !document.getElementById("step-6").classList.contains("hidden")) {
-        activate();
-      }
-    }, 80);
+    // Finish rebuilding the form before the next entry. A delayed reset can
+    // silently file the next name under a different entity type.
+    if (event.detail?.source === "hero-quick-add") return refreshEditor();
+    _entityChangedTimer = setTimeout(refreshEditor, 80);
   };
   window.addEventListener("entity:changed", onEntityChanged);
-  document.addEventListener("entity:changed", () => {
-    clearTimeout(_entityChangedTimer);
-    _entityChangedTimer = setTimeout(() => {
-      if (document.getElementById("step-6") && !document.getElementById("step-6").classList.contains("hidden")) {
-        activate();
-      }
-    }, 80);
-  });
+  document.addEventListener("entity:changed", onEntityChanged);
 
   global.EditorActivator = { openQuickAdd, activate, deactivate, updatePendingCount };
 })(window);
