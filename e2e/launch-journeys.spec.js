@@ -140,7 +140,12 @@ test("blank school through verification, print and file recovery", async ({ page
   const xml = await readFile(file, "utf8");
   expect([...xml.matchAll(/<card [^>]*days="([01]+)"/g)].map(m => m[1].length)).toEqual([6, 6, 6, 6, 6]);
   await page.reload();
-  await page.locator("#editor-root .chrx-vkarta").first().waitFor();
+  // Reload during the autosave debounce offers recovery instead of reopening directly.
+  const card = page.locator("#editor-root .chrx-vkarta").first();
+  const restore = page.locator(".chrx-restore-card [data-restore]");
+  await card.or(restore).first().waitFor();
+  if (await restore.isVisible()) await restore.click();
+  await card.waitFor();
   await reopen(page, file);
   expect(await schoolData(page)).toEqual(before);
 });
