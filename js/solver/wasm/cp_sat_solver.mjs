@@ -17,7 +17,7 @@ import { CpModel, CpSolver, CpSolverSolutionCallback, LinearExpr } from './dist/
 // school-data parsing (time-off masks, windows, tags, caps, homerooms…).
 // The extended soft-constraint section reuses it so the two backends can
 // never drift on data interpretation.
-import { __test_internals as __jsInternals, lessonConditionalPeriods, nonTeacherTimeOffFailure } from '../csp_solver.js';
+import { resolveSolverBells, __test_internals as __jsInternals, lessonConditionalPeriods, nonTeacherTimeOffFailure } from '../csp_solver.js';
 import { conditionalPeriods, unavailableInBlock, holidayBlockedCells } from '../time_off.js';
 import { orderedSubjects, relationSideMatchers, compileTimeMap, normalizeApplyTo } from '../relation_enforcer.js';
 import { crossesParallelBreak, mixedParallelMismatch, parallelMembers, subgroupDivision, validParallelShape } from '../parallel_subgroups.js';
@@ -68,6 +68,7 @@ const atLeast = (m, expr, lb) => m.addLinearConstraint(expr.minus(lb), 0, 1e18);
 const lt = (m, a, b) => m.addLinearConstraint(a.minus(b), -1e18, -1);
 
 export async function buildAndSolve(school, options = {}) {
+  school = resolveSolverBells(school);
   if (!(school.lessons || []).some(lesson => lesson.cardPatterns?.length)) return solveFixedPatterns(school, options);
   const { addUnplaced, improveOnly } = generatorCardModes(options);
   const preserve = addUnplaced || improveOnly || (options.mode !== "generate" && (options.improve || options.mode === "improve"));
@@ -616,7 +617,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
   const lastP = periods[periods.length - 1];
   const nextP = new Map(periods.map((p, i) => [p, periods[i + 1] ?? null]));
   const prevP = new Map(periods.map((p, i) => [p, periods[i - 1] ?? null]));
-  const breakVals = (school.bell.periods || []).filter((p) => p.isTeaching === false).map((p) => p.index);
+  const breakVals = (school.bell?.periods || []).filter((p) => p.isTeaching === false).map((p) => p.index);
   // negated occupancy term helper (for "A <= B"-shaped constraints)
   const neg = (vars) => (vars || []).map((v) => LinearExpr.term(v, -1));
 
@@ -2541,7 +2542,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     // back-to-back nicety (an explicit user preference should beat it) but well
     // below spread (1000) and placement. Per source lesson (group = its cards).
     const W_SOFTREL = 250;
-    const periodsPerDay = (school.bell.periods || []).length || periods.length;
+    const periodsPerDay = (school.bell?.periods || []).length || periods.length;
     const halfPoint = Math.floor(periodsPerDay / 2);
     const SOFT_TYPS = new Set(['n_3', 'n_4', 'n_11', 'n_14', 'n_15', 'n_17']);
     // periodBool(lid,p) = 1 iff lid has a card at period p on any day.
@@ -2662,7 +2663,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
 
       // ---- shared lookups ------------------------------------------------
       const ppdJS = jm.periodsPerDay;
-      const bellPeriods = school.bell.periods || [];
+      const bellPeriods = school.bell?.periods || [];
       const bellPosOf = new Map(bellPeriods.map((bp, i) => [bp.index, i]));
       const tIdxOf = new Map(jm.teacherIds.map((id, i) => [id, i]));
       const cIdxOf = new Map(jm.classIds.map((id, i) => [id, i]));

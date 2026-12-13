@@ -366,7 +366,10 @@ window.Curtain = (function () {
     let hue = "";
     let from = "panel";
     if (lastHueCard && document.contains(lastHueCard)) {
-      hue = (getComputedStyle(lastHueCard).getPropertyValue("--chrx-card-hue") || "").trim();
+      // Reading computed styles on hover can flush layout for the whole
+      // timetable during drag. Grid cards already carry their resolved hue.
+      hue = (lastHueCard.style.getPropertyValue("--chrx-card-hue")
+          || getComputedStyle(lastHueCard).getPropertyValue("--chrx-card-hue") || "").trim();
       if (hue) from = "card";
     }
     if (!hue) {

@@ -1779,7 +1779,17 @@ window.Editor = (function () {
     const fontPx = parseFloat(cs.fontSize) || 11.5;
     const slotW = Math.max(10, slot.clientWidth - 12);
     const ctx = (autoFitSubjectCodes._c || (autoFitSubjectCodes._c = document.createElement("canvas").getContext("2d")));
-    const wOf = (t, size) => { ctx.font = `${weight} ${size || fontPx}px ${fam}`; return ctx.measureText(t).width; };
+    // A weekly subject repeats across many rows. Measure each text and
+    // font-size pair once per render, scoped to this font and zoom level.
+    const widths = new Map();
+    const wOf = (t, size) => {
+      const key = (size || fontPx) + ":" + t;
+      if (!widths.has(key)) {
+        ctx.font = `${weight} ${size || fontPx}px ${fam}`;
+        widths.set(key, ctx.measureText(t).width);
+      }
+      return widths.get(key);
+    };
     // Measure every target BEFORE writing anything: the write pass below mutates
     // text and font, which invalidates layout, so interleaving the two would
     // force a reflow per card. 971 cards must stay one layout.

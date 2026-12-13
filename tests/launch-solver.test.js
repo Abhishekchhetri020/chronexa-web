@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { lessonSpans } from "../js/solver/card_patterns.js";
-import { solve } from "../js/solver/csp_solver.js";
+import { solve, resolveSolverBells } from "../js/solver/csp_solver.js";
 import { parseTimetableXml } from "../js/xml/parse_timetable_xml.js";
 import { electiveSchool } from "./fixtures/elective_school.mjs";
 import { launchSchoolXml } from "./fixtures/launch-school.js";
@@ -22,6 +22,17 @@ test.each([
   expect(result.stats).toMatchObject({ placed: total, unplaced: 0, hardConflicts: 0 });
   expect(Number.isFinite(result.stats.softScore)).toBe(true);
   expect(result.assignment).toHaveLength(total);
+  const { bell, bells } = resolveSolverBells(school);
+  const teaching = new Map(school.classes.map(cls => {
+    const schedule = bells?.find(b => b.id != null && b.id === cls.bellId) || bell;
+    return [cls.id, new Set(schedule.periods.filter(p => p.isTeaching !== false).map(p => p.index))];
+  }));
+  const lessons = new Map(school.lessons.map(l => [l.id, l]));
+  for (const card of result.assignment) {
+    for (const id of lessons.get(card.lessonId).classIds) {
+      expect(teaching.get(id).has(card.period), card.lessonId).toBe(true);
+    }
+  }
   const counts = new Map();
   for (const c of result.assignment) counts.set(c.lessonId, (counts.get(c.lessonId) || 0) + 1);
   for (const l of school.lessons) {
