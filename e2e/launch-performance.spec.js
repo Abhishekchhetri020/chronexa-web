@@ -1,3 +1,4 @@
+import { runWasm } from "../tests/fixtures/launch-wasm.js";
 import { test, expect } from "@playwright/test";
 import { launchSchoolXml } from "../tests/fixtures/launch-school.js";
 import { loadDemoSchool } from "./helpers.js";
@@ -78,10 +79,27 @@ test("2,800-card overview, scroll, drag, lesson grid, verification and Quick gen
   for (const key of ["overview", "lessonGrid", "verification"]) expect.soft(metrics[key], key).toBeLessThan(margin);
   for (const key of ["maxScrollTask", "maxDragTask"]) expect.soft(metrics[key], key).toBeLessThan(process.env.CI ? 1200 : 300);
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:generate")));
+  await page.locator("#csu-advanced > summary").click();
   await page.locator('.csu-modebtn[data-mode="generate"]').click();
   await page.locator('.chrx-preset-card[data-preset="fast"]').click();
   const start = Date.now();
   await page.locator("#csu-prelaunch-start").click();
   await expect(page.locator("#csu-result-apply")).toBeVisible({ timeout: 100_000 });
   console.log("Quick", Date.now() - start, await page.locator(".csu-result").innerText());
+});
+
+test("WASM resolves legacy bells and uses only teaching periods", async ({ page }) => {
+  await loadDemoSchool(page);
+  const school = {
+    daysPerWeek: 1, periodsPerDay: 3, classes: [{ id: "c" }], teachers: [{ id: "t" }],
+    subjects: [{ id: "s" }, { id: "u" }], classrooms: [], cards: [], settings: {},
+    lessons: ["s", "u"].map(id => ({ id, subjectId: id, teacherIds: ["t"], classIds: ["c"], periodsPerWeek: 1 })),
+  };
+  const options = { timeLimitSec: 10, soft: false };
+  const fallback = await runWasm(page, school, options);
+  expect(fallback.stats).toMatchObject({ placed: 2, hardConflicts: 0 });
+  const bells = [{ id: "other", periods: [{ index: 1 }] },
+    { id: "default", periods: [{ label: "1" }, { label: "BREAK" }, { label: "2" }] }];
+  const named = await runWasm(page, { ...school, bells, bell: "default" }, options);
+  expect(named.assignment.map(c => c.period).sort()).toEqual([1, 3]);
 });
