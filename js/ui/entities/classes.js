@@ -512,6 +512,9 @@ import { openBulkGroupRename } from "./bulk_group_rename.js";
     const focusId = opts.focusTimeoff || opts.focusConstraintId || opts.focusEdit;
     D.open({
       entity:"classes", title:"Classes",
+      // Classes with no lessons (aSc files carry floor-duty pseudo-classes)
+      // list after the real classes.
+      sortLast: r => !r.count,
       columns:columns(), rows:rows(),
       getRows: rows, getColumns: columns,
       initialSelectedId: focusId,

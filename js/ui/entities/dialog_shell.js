@@ -540,13 +540,17 @@ import "../components/help_tooltip.js";
       });
     }
     if (sortKey) {
+      const last = typeof cfg.sortLast === "function" ? cfg.sortLast : null;
       out = out.slice().sort((a,b) => {
+        // Rows the dialog marks as "not really one of these" (e.g. empty
+        // pseudo-classes) stay at the bottom whatever the sort.
+        if (last) { const la = !!last(a), lb = !!last(b); if (la !== lb) return la ? 1 : -1; }
         const av = a[sortKey], bv = b[sortKey];
         if (av == null && bv == null) return 0;
         if (av == null) return 1;
         if (bv == null) return -1;
         if (typeof av === "number" && typeof bv === "number") return (av - bv) * sortDir;
-        return String(av).localeCompare(String(bv), undefined, { numeric:true }) * sortDir;
+        return romanKey(av).localeCompare(romanKey(bv), undefined, { numeric:true }) * sortDir;
       });
     }
     return out;
@@ -606,6 +610,21 @@ import "../components/help_tooltip.js";
   function currentRows() {
     if (!cfg || !selectedIds.size) return [];
     return (cfg.rows || []).filter(r => selectedIds.has(r.id));
+  }
+
+  // School class names start with Roman numerals (I A, IV B, IX C). Sort
+  // them as numbers so IX follows VIII, not I.
+  const ROMAN = { I:1, V:5, X:10 };
+  function romanKey(v) {
+    const s = String(v);
+    const m = /^(X{0,3}(?:IX|IV|V?I{0,3}))(?=\s|$)/.exec(s);
+    if (!m || !m[1]) return s;
+    let n = 0;
+    for (let i = 0; i < m[1].length; i++) {
+      const cur = ROMAN[m[1][i]], next = ROMAN[m[1][i + 1]] || 0;
+      n += cur < next ? -cur : cur;
+    }
+    return String(n).padStart(3, "0") + s.slice(m[1].length);
   }
 
   function fireAction(cmd) {

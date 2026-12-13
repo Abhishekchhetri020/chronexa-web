@@ -33,7 +33,7 @@ test("relations list is readable at 390px and Test still opens", async ({ page }
   const typCell = row.locator("td").nth(1);
   const classesCell = row.locator("td").nth(5);
   await expect(typCell).toBeVisible();
-  await expect(typCell).toContainText("n_1");
+  await expect(typCell).toContainText("Same / different day");
   await expect(classesCell).toBeVisible();
   await expect(classesCell).toContainText(seeded.className);
 
