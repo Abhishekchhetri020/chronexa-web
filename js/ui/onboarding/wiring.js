@@ -98,6 +98,12 @@ import "./tour.js";
     const S = global.APP && global.APP.school;
     if (!S) return;
     function isSample(name) { return /sample|replace with real/i.test(name || ""); }
+    const removed = new Set((S.lessons || []).filter(l =>
+      l.id.startsWith("starter_") && l.teacherIds?.includes("t_seed") &&
+      S.teachers.some(t => t.id === "t_seed" && isSample(t.name))
+    ).map(l => l.id));
+    S.lessons = S.lessons.filter(l => !removed.has(l.id));
+    S.cards = S.cards.filter(c => !removed.has(c.lessonId));
     S.teachers   = (S.teachers   || []).filter(t => !isSample(t.name));
     S.classes    = (S.classes    || []).filter(c => !isSample(c.name));
     S.classrooms = (S.classrooms || []).filter(r => !isSample(r.name));

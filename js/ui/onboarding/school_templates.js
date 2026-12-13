@@ -9,7 +9,7 @@ import "./data_library.js";
  * Exposes window.SchoolTemplates.{ choices, applyChoice(id, opts) }.
  *
  * Triggered from the wizard's "Create new" flow. Each choice loads
- * subjects + 1 sample teacher + 1 sample class + a bell schedule.
+ * subjects + 1 sample teacher + 3 sample classes, starter lessons + a bell schedule.
  */
 (function (global) {
   "use strict";
@@ -101,6 +101,17 @@ import "./data_library.js";
           id: "t_seed", name: t + " — replace with real teachers", color: "#10b981",
         }];
       }
+      // Give Generate a small working example even before the first edit.
+      if (currentSchool.teachers.length && currentSchool.subjects.length) {
+        currentSchool.lessons = currentSchool.classes.map((cls, i) => ({
+          id: "starter_" + cls.id,
+          subjectId: currentSchool.subjects[i % currentSchool.subjects.length].id,
+          classIds: [cls.id],
+          teacherIds: [currentSchool.teachers[0].id],
+          periodsPerWeek: 1,
+          lessonLength: 1,
+        }));
+      }
       // Seed two sample rooms
       const roomPattern = data.ROOM_PATTERNS["Numbered"];
       if (roomPattern) {
@@ -131,7 +142,7 @@ import "./data_library.js";
     ).join("");
     return `
       <h3 class="chrx-tpl-title">Pick a starting point</h3>
-      <p class="chrx-tpl-sub">We'll seed subjects, a bell schedule, and 3 sample classes. You can change everything later.</p>
+      <p class="chrx-tpl-sub">We'll seed subjects, a bell schedule, 3 sample classes, and a lesson per class. You can change everything later.</p>
       <div class="chrx-tpl-grid">${tiles}</div>`;
   }
 

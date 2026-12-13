@@ -96,6 +96,7 @@ import "../state.js";
       // New schools start gapless-by-default (visible in School settings;
       // turn off there to honour plain discontinuous days).
       settings: { classesNoGaps: true },
+      daysPerWeek: 6,
       bell: JSON.parse(JSON.stringify(DEFAULT_BELL)),
       teachers: [],
       classes: [],
