@@ -124,7 +124,11 @@ window.CanvasGeometry = (function () {
     if (window.Editor) wrap();
     else document.addEventListener("DOMContentLoaded", wrap, { once: true });
     document.addEventListener("editor:place",  run);
-    document.addEventListener("editor:pickup", run);
+    document.addEventListener("editor:pickup", event => {
+      // Retained pickups leave the timetable and its verification halos
+      // unchanged. Recheck on commit, or when pickup removes a card.
+      if (!event.detail?.sourceRetained) run();
+    });
     new MutationObserver(run).observe(document.documentElement,
       { attributes: true, attributeFilter: ["data-skin"] });
     if (document.readyState === "loading")

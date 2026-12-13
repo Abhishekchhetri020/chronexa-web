@@ -85,7 +85,11 @@ test("2,800-card overview, scroll, drag, lesson grid, verification and Quick gen
   const start = Date.now();
   await page.locator("#csu-prelaunch-start").click();
   await expect(page.locator("#csu-result-apply")).toBeVisible({ timeout: 100_000 });
-  console.log("Quick", Date.now() - start, await page.locator(".csu-result").innerText());
+  const placed = await page.locator(".csu-result__tile--ok .csu-result__num").first().innerText();
+  const counts = placed.replace(/[^0-9/]/g, "").split("/").map(Number);
+  console.log("Quick (ms)", Date.now() - start, placed);
+  expect(counts[1]).toBe(2800);
+  expect(counts[0]).toBeGreaterThan(0);
 });
 
 test("WASM resolves legacy bells and uses only teaching periods", async ({ page }) => {

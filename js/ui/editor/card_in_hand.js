@@ -87,10 +87,11 @@ import { entityShort } from "../../util/entity_label.js";
       const hue = subjectHue(subj);
       // The ghost is the card itself, lifted: size it from the element the
       // user grabbed (min. a readable 84×44) so the lift reads as physical.
-      const srcEl = d.fromPending
+      const srcEl = d.sourceRect ? null : d.fromPending
         ? document.querySelector(`.chrx-pending-strip .chrx-vkarta[data-card-id="${d.cardId}"]`)
         : document.querySelector(`.chrx-editor .chrx-vkarta[data-card-id="${d.cardId}"]`);
-      const srcRect = srcEl ? srcEl.getBoundingClientRect() : null;
+      // Reuse the pre-shading pointer measurement to avoid a full grid reflow.
+      const srcRect = d.sourceRect || srcEl?.getBoundingClientRect();
       const gw = Math.round(Math.max(84, Math.min(220, srcRect ? srcRect.width : 96)));
       const gh = Math.round(Math.max(44, Math.min(96, srcRect ? srcRect.height : 48)));
       ghost = document.createElement("div");
@@ -390,7 +391,6 @@ import { entityShort } from "../../util/entity_label.js";
   function flush() {
     rafId = 0;
     if (!ghost) return;
-    apply();
     updateAutoScroll();
     if (scrollVX !== 0 || scrollVY !== 0) {
       scrollByDrag(scrollVX, scrollVY);
@@ -402,6 +402,9 @@ import { entityShort } from "../../util/entity_label.js";
     }
     const now = performance.now();
     if (now - lastValidate >= VALIDATE_MS) { lastValidate = now; paint(px, py); }
+    // Hit-test before changing the ghost transform so the geometry reads
+    // do not force another style pass on every pointer frame.
+    apply();
   }
 
   // Scroll the grid's nearest scrollable ancestor. The grid body scrolls via
