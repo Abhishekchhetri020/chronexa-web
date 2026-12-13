@@ -1,3 +1,4 @@
+import { weekdayBell } from "./weekday_bells.js";
 // SmartCspSolver — JS v1 port of the Kotlin solver.
 //
 // Algorithm (mirrors Kotlin):
@@ -162,6 +163,10 @@ function buildModel(school, { relationTest = false } = {}) {
     }
     return m;
   }
+  const weekdayMasks = Array.from({ length: days }, (_, day) => {
+    const profile = weekdayBell(school, day);
+    return profile ? _maskFromPeriods(profile.periods) : 0xffffffff;
+  });
   const _defaultMask = _maskFromPeriods(_defaultBellPeriods);
   const classValidPeriodMask = new Uint32Array(classIds.length);
   const emptyBellWarnings = new Map();
@@ -1060,7 +1065,7 @@ function buildModel(school, { relationTest = false } = {}) {
         if ((w & 0x1) === 0) { p += 1; }
         // multi-period: need all consecutive periods on the same day.
         const span = lessonSpan[i];
-        if (!fitsTeachingPeriods(lessonTeachingMask[i], p, span, periodsPerDay)) {
+        if (!fitsTeachingPeriods(lessonTeachingMask[i] & weekdayMasks[d], p, span, periodsPerDay)) {
           m = (m & ~(1 << p)) >>> 0;
           continue;
         }
@@ -2092,7 +2097,7 @@ function buildModel(school, { relationTest = false } = {}) {
     classTimeOff, subjectTimeOff, roomTimeOff, hasNonTeacherTimeOff,
     classMaxPerDay, classMaxConsec, classMinPerDay, subjectMinParallel,
     classValidPeriodMask,
-    lessonTeachingMask,
+    lessonTeachingMask, weekdayMasks,
     classLunchMask,
     classTeachingMask,
     classBlockMask,
@@ -2580,7 +2585,7 @@ export function nonTeacherTimeOffFailure(model, lessonIdx, roomIdx, day, period,
   return null;
 }
 
-function fitsTeachingPeriods(mask, period, span, periodsPerDay) {
+export function fitsTeachingPeriods(mask, period, span, periodsPerDay) {
   if (period + span > periodsPerDay) return false;
   const occupied = ((1 << span) - 1) << period;
   return (mask & occupied) === occupied;
@@ -2591,7 +2596,7 @@ function canPlace(model, state, lessonIdx, slot, roomIdx) {
   const period = model.slotPeriod[slot];
   const span = model.lessonSpan[lessonIdx];
   if (period + span > model.periodsPerDay) return FAIL.LAB_DOUBLE_OOB;
-  if (!fitsTeachingPeriods(model.lessonTeachingMask[lessonIdx], period, span, model.periodsPerDay)) {
+  if (!fitsTeachingPeriods(model.lessonTeachingMask[lessonIdx] & model.weekdayMasks[model.slotDay[slot]], period, span, model.periodsPerDay)) {
     return FAIL.CLASS_BELL_PERIOD_INVALID;
   }
   if (model.parallelBreaks.length && model.parallelMember[lessonIdx] &&

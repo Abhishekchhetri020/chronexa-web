@@ -1,3 +1,4 @@
+import { weekdayClosed } from "./weekday_bells.js";
 // Constraint catalog — mirrors the SmartCspSolver weights and failure
 // reason names. Lives separately so other modules (UI, violations list,
 // XML writer) can import the same identifiers.
@@ -1044,6 +1045,9 @@ export function checkPlacement(school, lessonId, day, period, roomId, candidate)
     result.hard.push(`${subjName} is fixed to period ${lesson.fixedPeriod} (not P${period})`);
   }
 
+  for (const p of _periodsToCheck) {
+    if (weekdayClosed(school, day, p)) result.hard.push(`${dayLabel(day)} bell has no teaching period ${p}`);
+  }
   // 2. Every occupied period must exist and be teaching in each class bell.
   const periods = (school.bell && school.bell.periods) || [];
   for (const { classId, periods: bellPeriods } of lessonBells(school, lesson)) {

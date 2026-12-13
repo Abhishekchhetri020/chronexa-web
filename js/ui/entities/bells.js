@@ -14,7 +14,7 @@ import "./dialog_shell.js";
 
   function ensure() {
     const s = window.APP.school = window.APP.school || {};
-    if (!Array.isArray(s.bells)) {
+    if (!Array.isArray(s.bells) || !s.bells.length) {
       // If `s.bell` exists (from parser) seed it as the first row.
       s.bells = [];
       if (s.bell && Array.isArray(s.bell.periods) && s.bell.periods.length) {
@@ -101,8 +101,10 @@ import "./dialog_shell.js";
   }
 
   function openPeriods(r) {
-    const ref = r._ref;
-    ref.periods = ref.periods || [];
+    // Stage changes until Done so cancel and undo preserve the active profile.
+    const ref = { ...r._ref, periods: (r._ref.periods || []).map(p => ({
+      ...p, starttime: p.starttime || minToTime(p.startMin), endtime: p.endtime || minToTime(p.endMin),
+    })) };
     const tbl = D.el("table", { class:"chrx-ent-subtable" });
     function render() {
       tbl.innerHTML = "";
@@ -134,7 +136,7 @@ import "./dialog_shell.js";
         const del = D.el("button", { type:"button", class:"chrx-btn chrx-btn--danger",
           onclick:()=>{ ref.periods.splice(i,1); render(); } }, "Delete");
         tb.appendChild(D.el("tr", null,
-          D.el("td", null, String(i+1)), D.el("td", null, fLbl),
+          D.el("td", null, String(p.index)), D.el("td", null, fLbl),
           D.el("td", null, fSt), D.el("td", null, fEt),
           D.el("td", null, fTe), D.el("td", null, fTr), D.el("td", null, del)));
       });
@@ -142,15 +144,25 @@ import "./dialog_shell.js";
     }
     render();
     const add = D.el("button", { type:"button", class:"chrx-btn", onclick:()=>{
-      ref.periods.push({ index: ref.periods.length+1, label: String(ref.periods.length+1),
+      ref.periods.push({ index: Math.max(0, ...ref.periods.map(p => +p.index))+1, label: String(ref.periods.length+1),
         starttime: "", endtime: "", isTeaching: true });
       render();
     } }, "+ Add period");
-    D.openSheet(D.el("div", null, tbl, D.el("div", { class:"chrx-ent-row" }, add),
+    const copy = D.el("button", { type:"button", class:"chrx-btn", onclick:()=>{
+      ref.periods = window.APP.school.bell.periods.map(p => ({
+        index:p.index, label:p.label, isTeaching:p.isTeaching,
+        starttime:minToTime(p.startMin), endtime:minToTime(p.endMin),
+      }));
+      copy.remove();
+      render();
+    } }, "Copy school periods");
+    D.openSheet(D.el("div", null, tbl, D.el("div", { class:"chrx-ent-row" }, add,
+      !ref.periods.length && window.APP.school.bell?.periods?.length ? copy : null),
       D.el("div", { class:"chrx-ent-form__foot" },
         D.el("button", { type:"button", class:"chrx-btn chrx-btn--primary",
           onclick:()=>{
             window.APP.mutate("Edit bell periods", (school) => {
+              r._ref.periods = ref.periods;
               // (do NOT stash APP.audit on the school — undo deep-clones the
               // school and its functions cannot be structured-cloned)
               window.APP.audit.append({ entity:"bells", op:"periods", id:ref.id, after: ref.periods.slice() });
@@ -183,13 +195,40 @@ import "./dialog_shell.js";
     ), { title:`Periods — ${ref.name}` });
   }
 
+  function openWeekdays() {
+    const school = window.APP.school;
+    const names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    const fields = names.slice(0, school.daysPerWeek || school.settings?.daysPerWeek || 6).map((label, day) => {
+      const control = D.el("select", { "aria-label":label },
+        D.el("option", { value:"" }, "Usual schedule"));
+      for (const b of ensure()) {
+        const count = (b.periods || []).filter(p => p.isTeaching !== false).length;
+        control.appendChild(D.el("option", { value:b.id }, `${b.name} (${count} teaching periods)`));
+      }
+      control.value = school.weekdayBellIds?.[day] || "";
+      return { label, control };
+    });
+    D.buildEditSheet({
+      title:"Bells by weekday",
+      fields:[{ label:null, control:D.el("p", null,
+        "Use Periods to edit times or remove periods from a named schedule. Missing periods and breaks close those slots for all classes.") }, ...fields],
+      onSave:()=>{
+        const ids = {};
+        fields.forEach(({control}, day) => { if (control.value) ids[day] = control.value; });
+        window.APP.mutate("Assign weekday bells", s => { s.weekdayBellIds = ids; });
+        D.closeSheet();
+      },
+    });
+  }
+
   function open() {
     ensure();
     D.open({
       entity:"bells", title:"Bell schedules",
       columns:columns(), rows:rows(),
-      extras:[ { id:"periods", label:"Periods", needRow:false } ],
+      extras:[ { id:"weekdays", label:"Bells by weekday", needRow:false }, { id:"periods", label:"Periods", needRow:false } ],
       onAction:(cmd, row) => {
+        if (cmd === "weekdays") return openWeekdays();
         if (cmd === "new") return openEdit(null);
         if (cmd === "edit" && row) return openEdit(row);
         if (cmd === "delete" && row) {
@@ -198,6 +237,8 @@ import "./dialog_shell.js";
           if (i >= 0) {
             window.APP.mutate("Delete bell schedule", () => {
               const removed = all.splice(i,1)[0];
+              const ids = window.APP.school.weekdayBellIds;
+              for (const day of Object.keys(ids || {})) if (ids[day] === removed.id) delete ids[day];
               window.APP.audit.append({ entity:"bells", op:"remove", before:{...removed} });
             });
             D.refresh(rows());

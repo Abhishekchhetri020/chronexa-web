@@ -40,6 +40,7 @@ const VERBATIM = [
   "js/solver/student_blocks.js",
   "js/solver/seminars.js",
   "js/solver/time_off.js",
+  "js/solver/weekday_bells.js",
   "assets",
   "manifest.json",
   "404.html",
