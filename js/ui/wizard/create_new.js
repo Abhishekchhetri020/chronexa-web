@@ -54,6 +54,7 @@ import "../state.js";
     const subjectById = {};   for (const s of school.subjects || [])   subjectById[s.id]   = s;
     const classById = {};     for (const c of school.classes || [])    classById[c.id]     = c;
     const classroomById = {}; for (const r of school.classrooms || []) classroomById[r.id] = r;
+    const groupById = Object.fromEntries((school.groups || []).map(g => [g.id, g]));
     const lessonById = {};    for (const l of school.lessons || [])    lessonById[l.id]    = l;
 
     const cardsByClass = {};
@@ -74,7 +75,7 @@ import "../state.js";
     }
 
     return {
-      teacherById, subjectById, classById, classroomById, lessonById,
+      teacherById, subjectById, classById, classroomById, lessonById, groupById,
       cardsByClass, cardsByTeacher, cardsByRoom,
       days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
     };

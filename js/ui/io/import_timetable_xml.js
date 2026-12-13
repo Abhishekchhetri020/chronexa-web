@@ -75,19 +75,25 @@ export function showTimetableImportSummary(school, status) {
     });
   }
 
-  async function applySchool(school) {
+  async function applySchool(school, { source } = {}) {
     APP.school = school;
     document.querySelectorAll(".needs-school").forEach(b => b.disabled = false);
-    window.dispatchEvent(new CustomEvent("app:school-loaded", { detail: { school } }));
+    window.dispatchEvent(new CustomEvent("app:school-loaded", { detail: { school, source } }));
+    if (source === "snapshot") {
+      document.dispatchEvent(new CustomEvent("app:school-loaded", { detail: { school, source } }));
+      window.showStep?.(6);
+      return;
+    }
     const c = school._meta?.counts || {};
     notify(`Loaded · ${c.classes || 0} classes · ${c.teachers || 0} teachers · ${c.lessons || 0} lessons`);
     showTimetableImportSummary(school);
   }
 
   async function importTimetableXml() {
-    const f = await pickFile();
+    const f = await pickFile(".xml,.chronexa,application/xml,text/xml");
     if (!f) return;
     try {
+      if (/\.chronexa$/i.test(f.name)) return await APP.io.importProject(await f.text());
       const s = await loadFromFile(f);
       await applySchool(s);
     } catch (e) { notify("Import failed: " + e.message, "error"); console.error(e); }

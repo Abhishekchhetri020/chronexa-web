@@ -27,7 +27,7 @@ import "../ribbon/topbar.js";
     catch { return []; }
   }
   function save(list) {
-    try { localStorage.setItem(KEY, JSON.stringify(list)); }
+    try { localStorage.setItem(KEY, JSON.stringify(list)); return true; }
     catch (e) { notify("Snapshot store full — clear history first.", "warn"); }
   }
   function listForSchool(schoolName) {
@@ -47,12 +47,12 @@ import "../ribbon/topbar.js";
       tag: opts.tag || "",
       cards: (school.cards || []).length,
       lessons: (school.lessons || []).length,
-      payload: structuredClone ? structuredClone(school) : JSON.parse(JSON.stringify(school)),
+      payload: JSON.parse(JSON.stringify({ ...school, _idx: undefined })),
     };
     list.push(snap);
     // Keep only the last 50 snapshots
     while (list.length > 50) list.shift();
-    save(list);
+    if (!save(list)) return null;
     notify(`📸 Snapshot saved — ${snap.note}`);
     return snap;
   }

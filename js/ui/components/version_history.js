@@ -374,7 +374,7 @@ export function describeDiff(school, diff) {
 
 function toMeta(rec) {
   return {
-    id: rec.id, ts: rec.ts, bytes: rec.bytes, sizeKB: rec.sizeKB, hash: rec.hash,
+    id: rec.id, historyKey: rec.historyKey, ts: rec.ts, bytes: rec.bytes, sizeKB: rec.sizeKB, hash: rec.hash,
     label: rec.label, schoolName: rec.schoolName, cards: rec.cards, lessons: rec.lessons,
   };
 }
@@ -493,12 +493,12 @@ export function createBackupStore(adapter, limits) {
     const bytes = json.length;   // UTF-16 code units: a close-enough ASCII size
     const hash = hashString(json);
     const metas = await adapter.list();
-    const newest = metas.slice().sort((a, b) => (b.ts - a.ts))[0] || null;
+    const newest = metas.filter(m => m.historyKey === o.historyKey).sort((a, b) => (b.ts - a.ts))[0] || null;
     // Nothing changed since the newest version — do not burn a ring slot.
     if (!o.force && newest && newest.hash === hash) return null;
     const ts = Number.isFinite(o.ts) ? o.ts : Date.now();
     const rec = {
-      id: newId(ts),
+      id: newId(ts), historyKey: o.historyKey,
       ts: ts,
       bytes: bytes,
       sizeKB: Math.max(1, Math.round(bytes / 1024)),
@@ -556,6 +556,39 @@ export function configure(adapter, limits) {
 
 export function currentStore() { return activeStore; }
 
+// Schools with identical names can belong to different people. Keep the
+// browser-local history key outside the school and out of portable files.
+const historyKeys = new WeakMap();
+export function attachHistory(school, key) {
+  if (key) historyKeys.set(school, key);
+}
+export function historyKey(school) {
+  if (!historyKeys.has(school)) {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    historyKeys.set(school, Array.from(bytes, b => b.toString(16).padStart(2, "0")).join(""));
+  }
+  return historyKeys.get(school);
+}
+
+export async function exportVersions(school) {
+  const key = historyKey(school);
+  const rows = (await list()).filter(row => row.historyKey === key);
+  return Promise.all(rows.map(async row => {
+    const { ts, label, payload } = await get(row.id);
+    return { ts, label, payload };
+  }));
+}
+
+export async function importVersions(school, versions) {
+  if (!versions.length) return;
+  if (!activeStore.available) throw new Error("Version storage is unavailable in this browser.");
+  if (versions.length > MAX_VERSIONS) throw new Error("Too many project versions.");
+  const key = historyKey(school);
+  for (const v of versions.slice().reverse()) {
+    await activeStore.record(v.payload, { historyKey: key, ts: v.ts, label: v.label, force: true });
+  }
+}
+
 export function record(school, opts) {
   if (!activeStore.available) {
     if (!warnMissingOnce) {
@@ -564,7 +597,7 @@ export function record(school, opts) {
     }
     return Promise.resolve(null);
   }
-  return activeStore.record(school, opts).catch(() => {
+  return activeStore.record(school, { ...opts, historyKey: historyKey(school) }).catch(() => {
     if (!warnMissingOnce) {
       warnMissingOnce = true;
       notify("Backup skipped (storage error) — your autosave is unaffected.", "warn");

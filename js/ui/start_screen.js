@@ -190,7 +190,7 @@ window.StartScreen = (function () {
   // The accepted input formats, stated in exactly one place. main.js reuses
   // this string for the #xml-status rejection message (start_screen.js is
   // imported by main.js before boot(), so window.StartScreen is always set).
-  const INPUT_FORMATS = "Opens .xml (Classic/ASC, GP-Untis) and .har files.";
+  const INPUT_FORMATS = "Opens .xml (Classic/ASC, GP-Untis), .har and .chronexa files.";
   const EXPORT_FORMATS = "GP-Untis DIF, Excel, HTML, ICS, PowerSchool, and Atlantis ROZ are export formats.";
 
   let sampleInfoDialog = null;
