@@ -80,7 +80,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
         }
         const n = (typeof periods === "number" && periods > 0) ? periods : PERIODS_DEFAULT;
         return Array.from({length: n}, (_, i) => ({
-          id: i+1, name: ordinal(i+1), abbr: ordinal(i+1), _dim: "period",
+          id: i+1, name: String(i+1), abbr: String(i+1), _dim: "period",
         }));
       }
       case "week":
@@ -391,15 +391,10 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
     return layout;
   }
 
-  function ordinal(n) {
-    const suff = ["th","st","nd","rd"];
-    const v = n % 100;
-    return n + (suff[(v-20)%10] || suff[v] || suff[0]);
-  }
-
   function periodLabel(p, i) {
-    const label = (p && p.label) ? String(p.label) : ordinal(i + 1);
-    return /^\d+$/.test(label) ? ordinal(Number(label)) : label;
+    const raw = (p && p.label) ? String(p.label).trim() : String(i + 1);
+    const m = raw.match(/^(\d+)(?:st|nd|rd|th)$/i);
+    return m ? m[1] : raw;
   }
 
   function pickName(t) {
@@ -658,7 +653,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
       page.appendChild(el("div", {
         // data-chrx-scope names the page for warnings and jump-lists
         "data-chrx-scope": pageTitle,
-        style: "text-align:center;font-weight:700;font-size:18px;font-family:'Fraunces',serif;font-style:italic;letter-spacing:-.01em",
+        style: "text-align:center;font-weight:700;font-size:18px;font-family:var(--chrx-font-sans,system-ui,-apple-system,sans-serif);font-style:normal;letter-spacing:-.01em",
       }, pageTitle));
     }
     // Sub-header: school name left + class teacher right (only for class-paged reports)

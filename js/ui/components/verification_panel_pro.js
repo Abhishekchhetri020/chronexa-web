@@ -439,6 +439,9 @@ body.chrx-vpro-docked .chrx-grid-scroll{padding-bottom:calc(var(--chrx-vpro-dock
 .chrx-vpro-panel footer{grid-column:1;grid-row:4;justify-content:flex-start;border-top:0;background:none;padding:8px 14px}
 .chrx-vpro-list{grid-column:2;grid-row:2/5;min-height:0;border-left:1px solid var(--chrx-line);padding:6px 12px}
 }
+@media (min-width:768px){
+body:has(.chrx-shell:not(.is-side-hidden) .chrx-sidebar) .chrx-vpro-root{left:216px}
+}
     `;
     document.head.appendChild(s);
   }
