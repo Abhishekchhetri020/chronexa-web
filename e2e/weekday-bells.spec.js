@@ -35,7 +35,14 @@ test("a short Saturday reaches the grid, print and generated demo timetable", as
   await page.locator("#csu-prelaunch-start").click();
   await expect(page.locator(".csu-result__tile--ok").first()).toBeVisible({ timeout:100_000 });
   const apply = page.locator("#csu-result-apply");
-  if (await apply.isVisible() && await apply.isEnabled()) await apply.click();
+  if (await apply.isEnabled()) {
+    await apply.click();
+    // Shortening Saturday reduces capacity. The demo already has every
+    // card placed, so applying a partial result requires confirmation.
+    const replace = page.getByRole("button", { name:"Replace anyway" });
+    if (await replace.isVisible()) await replace.click();
+    await expect(apply).toBeDisabled();
+  }
   const cards = await page.evaluate(() => window.APP.school.cards.filter(c => c.day === 5));
   expect(cards.length).toBeGreaterThan(0);
   expect(cards.filter(c => c.period + (c.span || 1) - 1 > 5)).toEqual([]);
