@@ -426,9 +426,17 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
     }
 
     // 2. ROW HEADER CONTEXT MENU (in All classes / Overview)
-    const overviewBtn = page.locator('[data-focus-nav="overview"], button:has-text("All classes")').first();
-    await overviewBtn.click();
-    await page.waitForTimeout(250);
+    // Card-menu cleanup can leave the sidebar open after Escape. Restore
+    // the demo's fullscreen layout before measuring and clicking row labels.
+    const shell = page.locator("#chrx-shell");
+    async function restoreFullscreen() {
+      if (!await shell.evaluate(el => el.classList.contains("is-fullscreen"))) {
+        await page.getByRole("button", { name: "Toggle fullscreen editor" }).click();
+      }
+      await expect(shell).toHaveClass(/is-fullscreen/);
+    }
+    await restoreFullscreen();
+    await page.locator('[data-focus-nav="overview"]').click();
 
     const firstRow = page.locator(".chrx-row:not(.chrx-row-head) .chrx-rowlabel").first();
     await expect(firstRow).toBeVisible({ timeout: 8000 });
@@ -457,7 +465,8 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
         report.rowContext.push({ label, status: "COVERED_ELSEWHERE", effect: rowSkips[skipKey] });
         continue;
       }
-      await page.locator(".chrx-row:not(.chrx-row-head) .chrx-rowlabel").first().click({ button: "right" });
+      await restoreFullscreen();
+      await firstRow.click({ button: "right" });
       await page.waitForTimeout(100);
       const before = await captureSignature(page);
       await page.locator("#chrx-row-ctx button").nth(idx).click();
