@@ -195,6 +195,15 @@ import "./dialog_shell.js";
     ), { title:`Periods — ${ref.name}` });
   }
 
+  // Refresh the grid after bell edits, including undo and redo. The editor
+  // listens for entity changes, while mutate alone emits app:school-changed.
+  const bellChanges = new Set(["Assign weekday bells", "Edit bell periods", "Edit bell schedule", "Delete bell schedule"]);
+  document.addEventListener("app:school-changed", ({ detail }) => {
+    if (bellChanges.has(detail?.label)) {
+      document.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "bells" } }));
+    }
+  });
+
   function openWeekdays() {
     const school = window.APP.school;
     const names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
