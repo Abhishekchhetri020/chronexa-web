@@ -379,6 +379,9 @@ import { ChrxIcons } from "./components/icons.js";
       e.preventDefault();
       togglePanel("fs");
     } else if (e.key === "Escape") {
+      // Capture-phase dialogs consume Escape before the shell. Print preview
+      // closes in the bubble phase and may still be waiting for its turn.
+      if (e.defaultPrevented || document.querySelector(".chrx-preview-overlay.is-open")) return;
       const p = document.getElementById("chrx-palette");
       if (p && p.classList.contains("is-open")) {
         closePalette();

@@ -33,6 +33,7 @@ import { supportsSupervisionSection } from "./supervision_section.js";
   let pages = [];
   let currentTemplate = "class";
   let zoom = 1;
+  let autoZoom = true;
 
   function ensureOverlay() {
     if (overlay) return overlay;
@@ -546,6 +547,7 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     mainArea.appendChild(tuningDrawer);
     
     shell.appendChild(mainArea);
+    autoZoom = true;
     overlay.classList.add("is-open");
     // App chrome (onboarding tour, notebook tips) must not sit over the sheet.
     document.body.classList.add("chrx-previewing");
@@ -900,8 +902,13 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     // Now the page is in the live DOM with real geometry — run the measure-
     // and-fit pass so cell text shrinks to fit instead of ballooning rows.
     try { autofitMountedPage(pages[i]); } catch (e) { /* never break preview */ }
-    applyZoom();
     try { updateFitBadge(); } catch {}
+    // Measure and fit at paper size first. Screen zoom must run last because
+    // the printable-area check sets its own page scale.
+    if (autoZoom) {
+      zoom = Math.min(Number(pages[i].style.zoom) || 1, widthScale(pages[i]));
+    }
+    applyZoom();
   }
 
   /* Preview zoom (screen only — the actual print uses the real A4 page size).
@@ -915,17 +922,21 @@ import { supportsSupervisionSection } from "./supervision_section.js";
   }
 
   function setZoom(z) {
+    autoZoom = false;
     zoom = Math.max(0.3, Math.min(2.5, Math.round(z * 100) / 100));
     applyZoom();
+  }
+
+  function widthScale(page) {
+    const style = getComputedStyle(docShell);
+    const available = docShell.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    return page.offsetWidth && available > 0 ? Math.floor(100 * available / page.offsetWidth) / 100 : 1;
   }
 
   function fitToWidth() {
     const page = pages[pageIdx];
     if (!page || !docShell) return;
-    page.style.zoom = "1";
-    const avail = docShell.clientWidth - 24;
-    const pageW = page.getBoundingClientRect().width;
-    if (pageW > 0) setZoom(avail / pageW);
+    setZoom(widthScale(page));
   }
 
   /* aSc-style shrink-to-fit. The CSS cqi+clamp() in the cell renderer is a
@@ -1329,6 +1340,7 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     pages = scopePages;
     pageIdx = 0;
 
+    autoZoom = true;
     overlay.classList.add("is-open");
     // App chrome (onboarding tour, notebook tips) must not sit over the sheet.
     document.body.classList.add("chrx-previewing");
