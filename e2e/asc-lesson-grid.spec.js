@@ -162,3 +162,20 @@ test("the lesson grid zooms, finds a class or subject, and can show subject name
   await page.getByRole("button", { name: "Horizontal headers" }).click();
   await expect(head).toHaveCSS("writing-mode", "horizontal-tb");
 });
+
+test("the lesson grid is readable in dark mode and its tools stay reachable on a phone", async ({ page }) => {
+  await page.addInitScript(() => { try { localStorage.setItem("chronexa.theme", "dark"); } catch {} });
+  await openInlineGrid(page);
+  const lum = (rgb) => { const [r, g, b] = rgb.match(/\d+/g).map(Number); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const input = page.locator(".chrx-matrix-cell input").first();
+  const ink = await input.evaluate((n) => getComputedStyle(n).color);
+  const paper = await page.locator(".chrx-matrix-cell").first().evaluate((n) => getComputedStyle(n).backgroundColor);
+  expect(Math.abs(lum(ink) - lum(paper))).toBeGreaterThan(120);
+  expect(lum(paper)).toBeLessThan(80);
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:lessons-matrix", { detail: { inline: false } })));
+  const contracts = page.getByRole("button", { name: "Contracts", exact: true });
+  await contracts.scrollIntoViewIfNeeded();
+  await expect(contracts).toBeInViewport();
+});
