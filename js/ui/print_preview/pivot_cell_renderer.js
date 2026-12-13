@@ -328,12 +328,6 @@ import { entityLabel } from "./entity_label.js";
       document.documentElement.getAttribute("data-theme") === "dark";
   }
 
-  function ordinal(n) {
-    const suff = ["th","st","nd","rd"];
-    const v = n % 100;
-    return n + (suff[(v-20)%10] || suff[v] || suff[0]);
-  }
-
   function printPeriods(school) {
     const periods = school?._printPeriods || school?.bell?.periods || [];
     return Array.isArray(periods) ? periods : [];
@@ -350,8 +344,9 @@ import { entityLabel } from "./entity_label.js";
       const p = periods[i] || {};
       const idx = periodIndexValue(p, i);
       if (idx === period) {
-        const label = p.label ? String(p.label) : ordinal(i + 1);
-        const displayLabel = /^\d+$/.test(label) ? ordinal(Number(label)) : label;
+        const raw = p.label ? String(p.label).trim() : String(i + 1);
+        const m = raw.match(/^(\d+)(?:st|nd|rd|th)$/i);
+        const displayLabel = m ? m[1] : raw;
         return { ...p, index: idx, label: displayLabel, abbr: displayLabel };
       }
     }
