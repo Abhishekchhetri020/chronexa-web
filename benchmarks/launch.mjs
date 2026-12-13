@@ -53,7 +53,10 @@ try {
       const result = mode !== "Best" ? solve(school, options) :
         await runWasm(page, school, options);
       const negative = ["large_school", "overlap", "overrun"].includes(name);
-      if (name === "publisher" || (negative ? !result.stats.unplaced :
+      if (name === "publisher") {
+        // Publishing tests deliberately reference a missing class.
+        if (result.status !== "ERROR" || result.stats.placed !== 0) failed = true;
+      } else if (result.status === "ERROR" || (negative ? !result.stats.unplaced :
           result.stats.hardConflicts || result.stats.unplaced || !result.assignment?.length)) failed = true;
       console.log(JSON.stringify({ name, mode, ms: Math.round(performance.now() - start), status: result.status, ...result.stats }));
     } catch (error) {

@@ -2664,7 +2664,7 @@ window.Editor = (function () {
     dispatch("editor:pickup", { cardId, lessonId, day, period, originClassroomId, rowKey, blockLen: Number(vk.dataset.blockLen) || 1, sourceRetained: true, mode: "click", cardsBefore });
   }
 
-  function startDragPickup(vk, startX, startY, pointerId, grabRatioX, grabRatioY) {
+  function startDragPickup(vk, startX, startY, pointerId, grabRatioX, grabRatioY, sourceRect) {
     if (window.APP?.editor?.perspective === "student") return;
     const cardId = vk.dataset.cardId;
     const lessonId = vk.dataset.lessonId;
@@ -2692,7 +2692,7 @@ window.Editor = (function () {
     window.APP.editor.cardInHand = { cardId, lessonId, originDay: day, originPeriod: period, originClassroomId, blockLen, sourceRetained: true, mode: "drag" };
     syncCardInHandClass();
     dispatch("editor:pickup", { cardId, lessonId, day, period, originClassroomId, blockLen,
-      sourceX: startX, sourceY: startY, pointerId, grabRatioX, grabRatioY,
+      sourceX: startX, sourceY: startY, pointerId, grabRatioX, grabRatioY, sourceRect,
       sourceRetained: true, mode: "drag", cardsBefore });
     if (held) {
       const host = vk.closest(".chrx-editor");
@@ -3124,7 +3124,7 @@ window.Editor = (function () {
         if (Math.hypot(dx, dy) > 5) {
           dragTriggered = true;
           cleanup();
-          startDragPickup(vk, moveEv.clientX, moveEv.clientY, pointerId, grabRatioX, grabRatioY);
+          startDragPickup(vk, moveEv.clientX, moveEv.clientY, pointerId, grabRatioX, grabRatioY, rect);
         }
       }
 
