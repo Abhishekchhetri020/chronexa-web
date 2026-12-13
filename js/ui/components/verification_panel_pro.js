@@ -295,8 +295,8 @@ import { rowMatcher } from "../editor/grid_actions.js";
       "aria-labelledby": "chrx-vpro-title", tabindex: "-1" });
 
     // Resize handle (drag + arrow keys), height persisted.
-    let dockH = 220;
-    try { dockH = Math.min(420, Math.max(140, parseInt(localStorage.getItem("chrx-vpro-height") || "220", 10) || 220)); } catch (_) {}
+    let dockH = 260;
+    try { dockH = Math.min(420, Math.max(140, parseInt(localStorage.getItem("chrx-vpro-height") || "260", 10) || 260)); } catch (_) {}
     panel.style.setProperty("--chrx-vpro-h", dockH + "px");
     document.documentElement.style.setProperty("--chrx-vpro-dock-h", dockH + "px");
     document.body.classList.add("chrx-vpro-docked");
