@@ -704,6 +704,7 @@ import { showTimetableImportSummary } from "./io/import_timetable_xml.js";
       const apply = (on) => {
         if (on) html.setAttribute("data-classic-menus", "on");
         else html.removeAttribute("data-classic-menus");
+        document.body.classList.toggle("chrx-classic-menus", on);
         menusBtn.classList.toggle("is-on", on);
         menusBtn.setAttribute("aria-pressed", String(on));
         // The editor fits its rows to the space left under the menus.
