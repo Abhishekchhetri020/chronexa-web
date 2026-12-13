@@ -132,7 +132,7 @@ test("blank school through verification, print and file recovery", async ({ page
   expect(before.periods[0][1]).toBe(480);
   // Save is a browser snapshot. Export also gives us a portable file.
   await sidebar(page, "Save");
-  const dialog = page.getByRole("dialog").filter({ hasText: "Pick a name for this snapshot" });
+  const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Save as…" }) });
   await dialog.getByLabel("Name").fill("Oak and Elm");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText(/Saved as · Oak and Elm/)).toBeVisible();
