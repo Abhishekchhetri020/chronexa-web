@@ -17,7 +17,7 @@ import { CpModel, CpSolver, CpSolverSolutionCallback, LinearExpr } from './dist/
 // school-data parsing (time-off masks, windows, tags, caps, homerooms…).
 // The extended soft-constraint section reuses it so the two backends can
 // never drift on data interpretation.
-import { resolveSolverBells, __test_internals as __jsInternals, lessonConditionalPeriods, nonTeacherTimeOffFailure } from '../csp_solver.js';
+import { resolveSolverBells, fitsTeachingPeriods, __test_internals as __jsInternals, lessonConditionalPeriods, nonTeacherTimeOffFailure } from '../csp_solver.js';
 import { conditionalPeriods, unavailableInBlock, holidayBlockedCells } from '../time_off.js';
 import { orderedSubjects, relationSideMatchers, compileTimeMap, normalizeApplyTo } from '../relation_enforcer.js';
 import { crossesParallelBreak, mixedParallelMismatch, parallelMembers, subgroupDivision, validParallelShape } from '../parallel_subgroups.js';
@@ -220,6 +220,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
       if (jm.parallelBreaks.length && jm.parallelMember[card.lesson_idx] && crossesParallelBreak(jm.parallelBreaks, p, card.length)) continue;
       if (card.fixed_day == null && lockedDaysSet.has(d)) continue;
       if (holidayBlockedFor(card, d)) continue;
+      if (!fitsTeachingPeriods(jm.weekdayMasks[d], p - 1, card.length, jm.periodsPerDay)) continue;
       // aSc a_32 / a_33 — subject may not start or end on a banned period.
       // a_60 — this lesson may only start inside the relation's window.
       if (jm.lessonAllowedDays && card.lesson_idx != null) {

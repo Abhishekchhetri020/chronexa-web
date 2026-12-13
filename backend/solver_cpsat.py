@@ -1191,6 +1191,15 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                 prev = target.get(lid)
                 target[lid] = masks if prev is None else [a | b for a, b in zip(prev, masks)]
 
+    # JSON object keys are strings, while solver day numbers are integers.
+    named = {b["id"]: {int(row["index"]) for row in b["periods"]
+                       if row.get("isTeaching") is not False}
+             for b in school.get("bells") or []
+             if b.get("id") and isinstance(b.get("periods"), list)}
+    weekday_periods = {int(day): named[bid]
+                       for day, bid in (school.get("weekdayBellIds") or {}).items()
+                       if bid in named and str(day).isdigit()}
+
     def valid_starts(card):
         out = []
         allowed = allowed_start_masks.get(relation_key(card))
@@ -1214,7 +1223,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
             invalid_block = False
             for offset in range(card["length"]):
                 curr_p = periods[pidx[p] + offset]
-                if curr_p != p + offset:
+                if curr_p != p + offset or (d in weekday_periods and curr_p not in weekday_periods[d]):
                     invalid_block = True
                     break
                 bit = 1 << _pos_of(curr_p)
