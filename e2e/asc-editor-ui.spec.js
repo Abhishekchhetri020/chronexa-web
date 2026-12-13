@@ -203,3 +203,32 @@ test("Options > Customize sets theme, card colours, density and classic menus in
   await dlg.getByLabel("Theme").selectOption("system");
   await expect(page.locator("html")).not.toHaveAttribute("data-theme", /.+/);
 });
+
+test("Classes list in school order: Roman numerals sort as numbers and empty pseudo-classes go last", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loadDemoSchool(page, { view: null });
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: "classes" } })));
+  const dlg = page.locator('[data-entity="classes"]');
+  await expect(dlg).toBeVisible();
+  const names = (await dlg.locator(".chrx-ent-tr td:nth-child(2), .chrx-ent-tr td:nth-child(1)").allTextContents()).map((t) => t.trim()).filter((t) => /^(I|V|X|\d)/.test(t));
+  const iVIII = names.findIndex((n) => /^VIII\b/.test(n));
+  const iIX = names.findIndex((n) => /^IX\b/.test(n));
+  const iII = names.findIndex((n) => /^II\b/.test(n));
+  expect(iII).toBeGreaterThan(-1);
+  expect(iIX).toBeGreaterThan(iVIII);
+  const floor = names.findIndex((n) => /Floor/.test(n));
+  if (floor > -1) expect(floor).toBeGreaterThan(names.findIndex((n) => /^X\b/.test(n)));
+});
+
+test("Lessons dialog shows every column, through Classrooms, beside the contracts panel at 1440", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loadDemoSchool(page, { view: null });
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: "lessons" } })));
+  const dlg = page.locator('[data-entity="lessons"]');
+  await expect(dlg).toBeVisible();
+  const wrap = await dlg.locator(".chrx-ent-table-wrap").first().boundingBox();
+  const head = dlg.locator("th", { hasText: /^\s*classroom/i }).first();
+  await expect(head).toBeVisible();
+  const box = await head.boundingBox();
+  expect(box.x + box.width).toBeLessThanOrEqual(wrap.x + wrap.width + 1);
+});

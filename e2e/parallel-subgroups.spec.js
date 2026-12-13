@@ -127,7 +127,7 @@ test("F-F/E: the import lists a near miss and the relation picker saves the sele
 
   await page.evaluate(() => window.EntityRelations.open());
   const dialog = page.locator('[data-entity="relations"]');
-  await expect(dialog.getByRole("row").filter({ hasText: "n_18" })).toHaveCount(6);
+  await expect(dialog.getByRole("row").filter({ has: page.locator(".chrx-rel-typ-badge[title=\"Type n_18\"]") })).toHaveCount(6);
   await dialog.getByRole("button", { name: /^New\b/ }).click();
   const form = page.getByRole("dialog", { name: "New relation" });
   // Single-screen two-column sheet: Condition picker + scope all visible at once.
@@ -140,7 +140,7 @@ test("F-F/E: the import lists a near miss and the relation picker saves the sele
   await page.getByRole("checkbox", { name: /^Urdu ·/ }).check();
   await page.getByRole("button", { name: "Use selection" }).click();
   await form.getByRole("button", { name: "Save" }).click();
-  await expect(dialog.getByRole("row").filter({ hasText: "n_18" })).toHaveCount(7);
+  await expect(dialog.getByRole("row").filter({ has: page.locator(".chrx-rel-typ-badge[title=\"Type n_18\"]") })).toHaveCount(7);
 
   const school = await page.evaluate(() => {
     const { _idx, _meta, ...base } = window.APP.school;

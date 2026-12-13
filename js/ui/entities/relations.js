@@ -452,7 +452,8 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
   // Raw type codes (n_18, a_84) are demoted to a small badge whose tooltip
   // carries the code; the human Description stays the primary text (3.1).
   function typBadge(row) {
-    return D.el("span", { class:"chrx-rel-typ-badge", title:`Type ${row.typ}` }, row.typ);
+    // The badge names the kind of rule in words; the raw code stays in the tooltip.
+    return D.el("span", { class:"chrx-rel-typ-badge", title:`Type ${row.typ}` }, TYP_BY_CODE[row.typ]?.category || row.typ);
   }
   function statusBadge(row) {
     const off = row.disabled === "off";
@@ -465,7 +466,7 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
   function columns() { return [
     // typ first so dialog_shell's default sort (columns[0].key) honours
     // the spec's "Sort by type by default" rule.
-    { key:"typ",        label:"Typ",        render: typBadge },
+    { key:"typ",        label:"Type",       render: typBadge },
     { key:"active",     label:"Active",     render: statusBadge },
     { key:"label",      label:"Description" },
     { key:"subjects",   label:"Subjects" },
@@ -523,8 +524,10 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
         if (!items.length) return;
         const grp = D.el("optgroup", { label: cat });
         items.forEach(t => {
-          const opt = D.el("option", { value:t.code },
-            `${t.code} — ${t.label}`);
+          // Readable condition first (aSc shows words, not codes); the code
+          // stays searchable and in the tooltip.
+          const opt = D.el("option", { value:t.code, title:t.code },
+            t.label.charAt(0).toUpperCase() + t.label.slice(1));
           if (t.code === cur) opt.selected = true;
           grp.appendChild(opt);
         });
@@ -1089,7 +1092,10 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
     const disChk = D.el("input", { type:"checkbox",
       checked: draft.disabled ? "checked" : null,
       onchange:(e)=>draft.disabled = e.target.checked });
-    L.appendChild(D.buildField("Disabled", disChk));
+    L.appendChild(D.el("label", { class:"chrx-rel-disabled",
+      style:"display:flex;align-items:center;gap:8px;justify-content:flex-start;margin:6px 0;cursor:pointer;" },
+      disChk, D.el("span", null, "Disabled"),
+      D.el("small", { style:"color:var(--chrx-fg-tertiary,#94a3b8)" }, "kept, but not applied")));
     if (draft.typ === "n_18") return wrap;
 
     // Advanced fields — audit §4.3-4.5. Surface positions / positions2
