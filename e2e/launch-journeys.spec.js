@@ -66,7 +66,7 @@ function schoolData(page) {
       periods: s.bell.periods.map(p => [p.label, p.startMin, p.endMin]),
       days: s.daysPerWeek,
       lessons: s.lessons.map(l => [l.id, l.classIds, l.subjectId, l.teacherIds, l.periodsPerWeek, l.preferredRoomId]).sort(),
-      cards: s.cards.map(c => [c.lessonId, c.day, c.period, c.classroomId]).sort(),
+      cards: s.cards.map(c => [c.lessonId, c.day, c.period, c.classroomId ?? null]).sort(),
     };
   });
 }
@@ -114,10 +114,10 @@ test("blank school through verification, print and file recovery", async ({ page
   await teacher.selectOption(await teacher.locator("option").filter({ hasText: "Bob" }).getAttribute("value"));
   await button(page, "Save Lesson Grid").click();
   await generate(page);
-  await page.getByTitle("Verification", { exact: true }).click();
+  await button(page, "Verification").click();
   await expect(page.getByText(/No violations — your timetable is clean/)).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.getByTitle("Print preview", { exact: true }).click();
+  await button(page, "Print preview").click();
   const preview = page.locator(".chrx-preview-doc .chrx-preview-page").first();
   await expect(preview).toContainText("Oak");
   await expect(preview).toContainText("Math");
@@ -130,6 +130,12 @@ test("blank school through verification, print and file recovery", async ({ page
   expect([before.subjects, before.classes, before.teachers, before.rooms, before.lessons, before.cards].map(a => a.length))
     .toEqual([3, 2, 3, 2, 2, 5]);
   expect(before.periods[0][1]).toBe(480);
+  // Save is a browser snapshot. Export also gives us a portable file.
+  await sidebar(page, "Save");
+  const dialog = page.getByRole("dialog").filter({ hasText: "Pick a name for this snapshot" });
+  await dialog.getByLabel("Name").fill("Oak and Elm");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText(/Saved as · Oak and Elm/)).toBeVisible();
   const file = await exportXml(page, info);
   const xml = await readFile(file, "utf8");
   expect([...xml.matchAll(/<card [^>]*days="([01]+)"/g)].map(m => m[1].length)).toEqual([6, 6, 6, 6, 6]);
@@ -151,9 +157,20 @@ test("aSc XML fixture generates and round-trips all entities", async ({ page }, 
   const original = await counts();
   expect(original).toEqual([7, 5, 3, 5, 14, 65]);
   await generate(page);
-  expect(await counts()).toEqual(original);
+  // The fixture lists each period separately. Generation combines eight
+  // pairs into doubles, so 57 starts must still cover all 65 periods.
+  const generated = await counts();
+  expect(generated).toEqual([...original.slice(0, -1), 57]);
+  const periodLoads = () => page.evaluate(() => {
+    const s = window.APP.school;
+    return s.lessons.map(l => [l.id, s.cards.filter(c => c.lessonId === l.id)
+      .reduce((sum, c) => sum + (c.span || l.periodsPerCard || 1), 0)]).sort();
+  });
+  const required = await page.evaluate(() => window.APP.school.lessons.map(l => [l.id, l.periodsPerWeek]).sort());
+  expect(await periodLoads()).toEqual(required);
   await reopen(page, await exportXml(page, info));
-  expect(await counts()).toEqual(original);
+  expect(await counts()).toEqual(generated);
+  expect(await periodLoads()).toEqual(required);
 });
 
 test("template supports manual moves, undo, redo and locked regeneration", async ({ page }) => {
@@ -197,6 +214,9 @@ test("cover today's absence, confirm and print the published day", async ({ page
   await page.locator(".chrx-sub-opt").filter({ hasText: teacher }).first().click();
   await button(page, "Generate substitutions").click();
   await expect(page.locator(".chrx-sub-table tbody tr").first()).toBeVisible();
+  expect(await page.evaluate(() => window.APP.school.substitutions.some(
+    row => row.substituteTeacherId && row.substituteTeacherId !== row.absentTeacherId
+  ))).toBe(true);
   await button(page, /5. Publish/).click();
   await button(page, "Confirm day").click();
   await expect(page.locator(".chrx-sub-day-state")).toHaveText("Confirmed");
@@ -217,7 +237,9 @@ test("phone switches class, opens a lesson and reaches substitutions", async ({ 
   const lesson = await card.getAttribute("data-lesson-id");
   await card.dblclick();
   await expect(page.locator(`.chrx-ent-dialog [data-id="${lesson}"]`)).toHaveClass(/is-selected/);
-  await page.keyboard.press("Escape");
+  const edit = page.getByRole("dialog", { name: "Edit lesson" });
+  await edit.getByRole("button", { name: "Close", exact: true }).click();
+  await page.locator(".chrx-ent-dialog footer").getByRole("button", { name: "Close", exact: true }).click();
   await sidebar(page, "Substitutions");
   await expect(page.getByRole("heading", { name: "Substitution planner" })).toBeVisible();
 });
