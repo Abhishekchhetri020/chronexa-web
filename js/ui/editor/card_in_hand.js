@@ -1010,15 +1010,7 @@ import { entityShort } from "../../util/entity_label.js";
       (window._chrxNotify || function () {})(
         `${name} is now Unplaced — place it again from the pending tray.`, "warn");
     }
-    // A displaced card has nowhere to fly back to: finalise synchronously. The
-    // animated path below delays finalise() by 240ms, and finalise() nulls
-    // cardInHand — which wiped a pickup the user started in the meantime and
-    // left the newly picked card unaccounted for.
-    if (displacedBySwap) {
-      finalise();
-      return;
-    }
-    if (ghost) {
+    if (ghost && !displacedBySwap) {
       const target = !inHand.fromPending ? document.querySelector(
         `.chrx-editor .chrx-slot[data-day="${inHand.originDay}"][data-period="${inHand.originPeriod}"]`) : null;
       if (target) {
@@ -1027,14 +1019,16 @@ import { entityShort } from "../../util/entity_label.js";
         ghost.style.setProperty("--e3-ghost-w", Math.round(r.width) + "px");
         ghost.style.setProperty("--e3-ghost-h", Math.round(r.height) + "px");
         ghost.style.transform = `translate(${r.left}px, ${r.top}px)`;
-        setTimeout(finalise, 240);
       } else {
         ghost.classList.add("chrx-card-ghost-fade");
-        setTimeout(finalise, 160);
       }
-    } else {
-      finalise();
+      // Only the visual return is asynchronous. Leaving pointerup active
+      // during the animation lets a release after Escape commit a drop.
+      const returning = ghost;
+      ghost = null;
+      setTimeout(() => returning.remove(), target ? 240 : 160);
     }
+    finalise();
     function finalise() {
       // Capture before cleanup(): cleanup() clears `inHand`, and reading it
       // afterwards threw (Cannot read properties of null) on the Escape path.

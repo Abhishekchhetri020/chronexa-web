@@ -33,6 +33,17 @@ for (const [width, height] of [[1440, 900], [1280, 720], [820, 1180], [390, 844]
       const { lessonId, day, period } = await card.evaluate(el => ({ ...el.dataset }));
       const placement = page.locator(`#editor-root .chrx-vkarta[data-lesson-id="${lessonId}"][data-day="${day}"][data-period="${period}"]`);
       const tray = page.locator("#chrx-curtain-handle h3");
+      if (width === 1440) {
+        await card.hover();
+        await page.mouse.down();
+        await tray.hover();
+        await expect(page.locator(".chrx-card-ghost")).toBeVisible();
+        await page.keyboard.press("Escape");
+        await page.mouse.up();
+        await expect(page.locator(".chrx-card-ghost")).toHaveCount(0);
+        await expect(placement.first()).toBeVisible();
+        await expect(page.locator("#pending-count")).toHaveText("(0 unplaced)");
+      }
       await card.dragTo(tray);
       await expect.poll(() => tray.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
       await expect(placement).toHaveCount(0);
