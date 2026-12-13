@@ -181,6 +181,9 @@ import { historyKey, attachHistory } from "./version_history.js";
     const full = Object.assign({}, meta, { payload: clean });
     try {
       localStorage.setItem(KEY, JSON.stringify(full));
+      // An explicit save (e.g. School settings) already includes pending
+      // edits. Do not turn it into an interrupted edit on pagehide.
+      cancelPending();
       lastSaveTs = meta.ts;
       adoptedTs = meta.ts;
       if (!opts?.silent) flashIndicator("✓");
