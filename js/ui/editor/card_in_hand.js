@@ -567,7 +567,7 @@ import { entityShort } from "../../util/entity_label.js";
   // Is the point over the Pending Cards area (strip, its region, or header)?
   function overPending(x, y) {
     const el = document.elementFromPoint(x, y);
-    return !!(el && el.closest && el.closest(".chrx-pending-strip, #pending-strip-root, .chrx-pending-region"));
+    return !!(el && el.closest && el.closest(".chrx-pending-strip, #pending-strip-root, .chrx-pending-region, #chrx-curtain-handle"));
   }
 
   // Drop a placed card onto the Pending area → unplace it (remove from grid;

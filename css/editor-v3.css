@@ -1771,7 +1771,7 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
 .chrx-shell .chrx-editor--zoom-far .chrx-overview-bar .chrx-entbar__btn { height: 24px; font-size: 12px; }
 /* Narrow screens: icons only; the title still names each. */
 @media (max-width: 1280px) { .chrx-shell .chrx-entbar__btn span { display: none; } }
-@media (max-width: 767px) { .chrx-shell .chrx-entbar { display: none; } }
+@media (max-width: 767px) { .chrx-shell .chrx-focus-boardbar .chrx-entbar { display: none; } }
 
 /* Sidebar open: the bar loses ~215px, which pushed Generate off-screen at
    1470px. Same compaction the bar uses ~215px earlier without the sidebar. */
@@ -1964,7 +1964,7 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
 .chrx-shell .chrx-pers-tab:hover { color: var(--chrx-fg); background: var(--chrx-bg-tile); }
 .chrx-shell .chrx-pers-tab[aria-selected="true"] { background: var(--chrx-bg-tile); color: var(--chrx-accent, var(--chrx-fg)); border-color: var(--chrx-accent, var(--chrx-line)); }
 .chrx-shell .chrx-pers-tab:focus-visible { outline: 2px solid var(--chrx-accent, #0ea5e9); outline-offset: 1px; }
-@media (max-width: 767px) { .chrx-shell .chrx-pers-rail { display: none; } }
+
 
 /* aSc: a firm line between days (cards already use the school's own subject
    colours with dark ink through the classic skin). */
@@ -2121,4 +2121,42 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
   .chrx-shell #pending-strip-root .chrx-pending-scroll {
     padding: 3px 6px 4px;
   }
+}
+
+
+/* On phones the overview has one day across. Keep its actions and view
+   switcher above the grid instead of taking space from the seven periods. */
+@media (max-width: 767px) {
+  .chrx-shell .chrx-overview-bar .chrx-entbar {
+    order: 2;
+    flex: 1 0 100%;
+    justify-content: space-between;
+  }
+  .chrx-shell .chrx-overview-bar .chrx-ob-stat { padding-inline: 3px; gap: 3px; }
+  .chrx-shell .chrx-editor--zoom-far .chrx-overview-bar .chrx-entbar__btn {
+    min-height: 34px;
+    padding-inline: 8px;
+  }
+  .chrx-shell .chrx-overview-body { flex-direction: column; }
+  .chrx-shell .chrx-pers-rail, .chrx-shell .chrx-pers-tabs {
+    flex-direction: row;
+    padding: 0;
+  }
+  .chrx-shell .chrx-pers-rail { overflow-x: auto; justify-content: safe space-between; }
+  .chrx-shell .chrx-pers-tab {
+    writing-mode: horizontal-tb;
+    transform: none;
+    padding: 0 5px;
+    margin: 0;
+    min-height: 36px;
+    border-radius: 6px;
+    white-space: nowrap;
+  }
+}
+
+/* The open sidebar takes another 216px from the desktop toolbar. */
+@media (min-width: 1024px) and (max-width: 1420px) {
+  .chrx-shell:not(.is-side-hidden) { grid-template-rows: auto 1fr 36px; }
+  .chrx-shell:not(.is-side-hidden) .chrx-topbar { flex-wrap: wrap; padding-block: 4px; row-gap: 4px; }
+  .chrx-shell:not(.is-side-hidden) .chrx-topbar-editor-tools { order: 1; flex: 1 0 100%; margin-left: 0; }
 }

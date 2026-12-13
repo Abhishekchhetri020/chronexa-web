@@ -479,3 +479,10 @@ body.chrx-previewing [class*="tour-"],
 body.chrx-previewing .chrx-notebook-tip {
   display: none !important;
 }
+
+/* Preserve paper geometry on small screens. Zoomed pages scroll from the
+   left edge instead of losing their first columns outside the scroll area. */
+@media screen {
+  .chrx-preview-shell .chrx-preview-doc { justify-content: safe center; }
+  .chrx-preview-doc > .chrx-preview-page { flex-shrink: 0; }
+}
