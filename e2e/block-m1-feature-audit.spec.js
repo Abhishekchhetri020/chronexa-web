@@ -374,7 +374,6 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
   });
 
   test("M1-2b: Card context menu + Row context menu strict before/after effect check", async ({ page }) => {
-    test.setTimeout(90000);
     const pageErrors = [];
     page.on("pageerror", (e) => pageErrors.push(e.message || String(e)));
 
