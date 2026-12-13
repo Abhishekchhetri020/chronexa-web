@@ -31,7 +31,7 @@ async function sidebar(page, name) {
 
 async function generate(page) {
   await button(page, "Generate").click();
-  await page.locator('[data-preset="fast"]').click();
+  await page.getByRole("radio", { name: /^Quick/ }).click();
   await page.locator("#csu-prelaunch-start").click();
   await expect(page.locator(".csu-result")).toBeVisible({ timeout: 90000 });
   await button(page, "Use this timetable").click();
