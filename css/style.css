@@ -311,17 +311,22 @@ table.preview tr:nth-child(even) { background: var(--chrx-bg-tile); }
 }
 
 /* ───── Dark-mode: print-preview surfaces ────────────────────────────────
-   The .chrx-preview-* components in design-v3.css read the v3 --paper /
-   --ink aliases exported by tokens.css. Re-assign them under
-   [data-theme="dark"] so the print preview reads dark. */
+   Keep the preview backdrop dark to match the dark app chrome while keeping the
+   physical paper sheet and its table cells bright paper + dark ink. */
 :root[data-theme="dark"] .chrx-preview-doc {
   background: var(--chrx-bg-canvas);
   color: var(--chrx-fg);
 }
 :root[data-theme="dark"] .chrx-preview-page {
-  background: var(--chrx-bg-elev);
-  color: var(--chrx-fg);
-  border-color: var(--chrx-line);
+  --chrx-fg: #111111;
+  --chrx-fg-secondary: #444444;
+  --chrx-fg-tertiary: #555555;
+  --chrx-bg-elev: #ffffff;
+  --chrx-bg-tile: #f8fafc;
+  --chrx-line: #cbd5e1;
+  background: #ffffff;
+  color: #111111;
+  border-color: #cbd5e1;
 }
 :root[data-theme="dark"] .chrx-preview-th-corner,
 :root[data-theme="dark"] .chrx-preview-th-day,
@@ -331,18 +336,21 @@ table.preview tr:nth-child(even) { background: var(--chrx-bg-tile); }
 :root[data-theme="dark"] .chrx-print-th-day,
 :root[data-theme="dark"] .chrx-print-th-period,
 :root[data-theme="dark"] .chrx-print-th-break {
-  background: var(--chrx-bg-tile);
-  color: var(--chrx-fg-secondary);
+  background: #fafafa;
+  color: #111111;
 }
 :root[data-theme="dark"] .chrx-tune-drawer,
 :root[data-theme="dark"] .chrx-tuning-drawer {
   background: var(--chrx-bg-elev);
   color: var(--chrx-fg);
 }
-:root[data-theme="dark"] .chrx-print-td-break,
+:root[data-theme="dark"] .chrx-print-td-break {
+  background: #f3f0e8;
+  color: #333333;
+}
 :root[data-theme="dark"] .chrx-pivot-datacell {
-  background: var(--chrx-bg-tile);
-  color: var(--chrx-fg);
+  background: #ffffff;
+  color: #111111;
 }
 
 /* ───── Error slot: an empty slot is invisible, so it must not eat clicks ──
