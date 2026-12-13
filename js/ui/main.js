@@ -535,10 +535,10 @@ import { showTimetableImportSummary } from "./io/import_timetable_xml.js";
       if (!f) return;
       const status = document.getElementById("xml-status");
       const name = f.name || "";
-      // accept=".xml,.har" greys other files out in the picker, but drag and
+      // accept=".xml,.har,.chronexa" greys other files out in the picker, but drag and
       // drop straight onto the card bypasses it. Name the accepted formats
       // instead of failing later with a generic parse error.
-      if (!/\.(xml|har)$/i.test(name)) {
+      if (!/\.(xml|har|chronexa)$/i.test(name)) {
         const ext = (name.match(/\.[a-z0-9]+$/i) || [""])[0];
         // window.StartScreen is imported above, so it is always defined here.
         const formats = window.StartScreen.INPUT_FORMATS;
@@ -548,6 +548,13 @@ import { showTimetableImportSummary } from "./io/import_timetable_xml.js";
       }
       status.innerHTML = `<span class="text-slate-500">${escapeHtml(t("parsing"))}</span>`;
       try {
+        if (/\.chronexa$/i.test(name)) {
+          await window.APP.io.importProject(await f.text());
+          status.textContent = "Opened Chronexa project.";
+          input.value = "";
+          showStep(6);
+          return;
+        }
         if (/\.har$/i.test(f.name || "")) {
           if (!window.APP.school) throw new Error("Open or create a timetable before importing a HAR file.");
           if (!window.APP.io || !window.APP.io.importCardRelationshipsHARFile) {
@@ -587,7 +594,7 @@ import { showTimetableImportSummary } from "./io/import_timetable_xml.js";
           status.innerHTML = `<span class="text-rose-700 font-semibold">${escapeHtml(t("parseFail"))} ${escapeHtml(msg)}</span> <span class="text-slate-600">${escapeHtml(window.StartScreen.INPUT_FORMATS)}</span>`;
         }
         if (typeof window._chrxNotify === "function") {
-          window._chrxNotify("Could not open XML: " + msg, "error");
+          window._chrxNotify("Could not open file: " + msg, "error");
         }
         input.value = "";
       }

@@ -59,6 +59,7 @@ import "../components/help_tooltip.js";
     if (!kind || (cfg && cfg.entity === kind)) return;
     const entry = CORE_SWITCH_ENTITIES.find(e => e.kind === kind);
     if (!entry) return;
+    if (!mayDiscard()) return;
     pendingRailSwitch = true;
     closeSubSheet();
     closeSheet();
@@ -100,6 +101,7 @@ import "../components/help_tooltip.js";
 
   // ---- open / close -------------------------------------------------------
   function open(c) {
+    if (!mayDiscard()) return;
     const switchingInPlace = Boolean(host && host.isConnected && cfg);
     const keepRailFocus = pendingRailSwitch && !c.initialAction && c.initialSelectedId == null;
     pendingRailSwitch = false;
@@ -146,6 +148,7 @@ import "../components/help_tooltip.js";
     }, 30);
   }
   function close() {
+    if (!mayDiscard()) return;
     document.removeEventListener("keydown", onKey, true);
     document.removeEventListener("app:school-changed", onSchoolChanged);
     document.removeEventListener("customfields:changed", onSchoolChanged);
@@ -165,19 +168,32 @@ import "../components/help_tooltip.js";
   let sheetOpener = null;
   let sheetOnClose = null;
   let standaloneKeyHandler = null;
+  // Guard user dismissals only. Programmatic closeSheet() after a
+  // successful save must never ask the user to discard committed work.
+  function mayDiscard() {
+    if (!sheet?.dataset.unsaved) return true;
+    if (!window.confirm("Discard unsaved changes? Choose Cancel to keep editing.")) return false;
+    delete sheet.dataset.unsaved;
+    return true;
+  }
+  function dismissSheet() {
+    if (mayDiscard()) closeSheet();
+  }
+
   function openSheet(node, opts) {
+    if (!mayDiscard()) return;
     closeSubSheet();
     closeSheet();
     sheetOpener = document.activeElement;
     sheetOnClose = opts?.onClose;
     const titleId = opts?.title ? uid("chrx-sheet-title") : null;
     sheet = el("div", { class:"chrx-ent-sheet-scrim",
-      onclick:(e)=>{ if (e.target === sheet) closeSheet(); } },
+      onclick:(e)=>{ if (e.target === sheet) dismissSheet(); } },
       el("div", { class:"chrx-ent-sheet", role:"dialog", "aria-modal":"true", "aria-labelledby":titleId, tabindex:"-1" },
         opts && opts.title ? el("header", { class:"chrx-ent-sheet__head" },
           el("h3", { id:titleId }, opts.title),
           opts.headerExtras || null,
-          el("button", { class:"chrx-ent-sheet__x", "aria-label":"Close", onclick:closeSheet }, "×"),
+          el("button", { class:"chrx-ent-sheet__x", "aria-label":"Close", onclick:dismissSheet }, "×"),
         ) : null,
         el("div", { class:"chrx-ent-sheet__body" }, node),
       ),
@@ -194,7 +210,7 @@ import "../components/help_tooltip.js";
           e.preventDefault();
           e.stopPropagation();
           if (subSheet) closeSubSheet();
-          else closeSheet();
+          else dismissSheet();
         }
       };
       document.addEventListener("keydown", standaloneKeyHandler, true);
@@ -665,7 +681,7 @@ import "../components/help_tooltip.js";
       const context = cfg.contextAction && host.querySelector(".chrx-ent-context:popover-open");
       if (context) { e.preventDefault(); context.hidePopover(); return; }
       if (subSheet) { e.preventDefault(); closeSubSheet(); return; }
-      if (sheet) { e.preventDefault(); closeSheet(); return; }
+      if (sheet) { e.preventDefault(); e.stopPropagation(); dismissSheet(); return; }
       e.preventDefault(); close(); return;
     }
     if ((e.metaKey || e.ctrlKey) && (e.key === "n" || e.key === "N")) {
@@ -771,7 +787,7 @@ import "../components/help_tooltip.js";
     SWATCHES.forEach(c => wrap.appendChild(el("button", {
       type:"button", class:"chrx-ent-swatch__dot",
       title:c, style:`background:${c}`,
-      onclick:()=>{ hex.value = c; onChange(c); },
+      onclick:()=>{ hex.value = c; hex.dispatchEvent(new Event("input", { bubbles: true })); },
     })));
     wrap.appendChild(hex);
     return wrap;
@@ -802,7 +818,7 @@ import "../components/help_tooltip.js";
     });
     form.appendChild(el("div", { class:"chrx-ent-form__foot" },
       el("button", { type:"button", class:"chrx-btn", onclick:()=>{
-        opts.onCancel ? opts.onCancel() : closeSheet();
+        if (mayDiscard()) opts.onCancel ? opts.onCancel() : closeSheet();
       } }, "Cancel"),
       el("button", { type:"submit", class:"chrx-btn chrx-btn--primary" }, "Save"),
     ));
@@ -843,6 +859,11 @@ import "../components/help_tooltip.js";
     }
 
     openSheet(form, { title: opts.title, headerExtras });
+    const markChanged = e => {
+      if (sheet?.contains(form) && !e.target.matches('input[type="search"]')) sheet.dataset.unsaved = "true";
+    };
+    form.addEventListener("input", markChanged);
+    form.addEventListener("change", markChanged);
     setTimeout(()=> { if (form && form.isConnected) form.querySelector("input,select,textarea")?.focus(); }, 30);
     return form;
   }

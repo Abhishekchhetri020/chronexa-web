@@ -2,7 +2,7 @@
 import "../state.js";
 import "../wizard/create_new.js";
 import "../io/snapshots.js";
-import "./version_history.js";
+import { historyKey, attachHistory } from "./version_history.js";
 
 /* Auto-save — silent localStorage (+ IndexedDB fallback) snapshots.
  *
@@ -170,18 +170,20 @@ import "./version_history.js";
     const meta = {
       ts: now,
       tabId: TAB_ID,
+      historyKey: historyKey(school),
       schoolName: school.schoolName || "(untitled)",
       cards: (school.cards || []).length,
       lessons: (school.lessons || []).length,
       source: currentSource || "unknown",
       autoRestore: !!currentAutoRestore,
+      offerRestore: !!opts?.offerRestore,
     };
     const full = Object.assign({}, meta, { payload: clean });
     try {
       localStorage.setItem(KEY, JSON.stringify(full));
       lastSaveTs = meta.ts;
       adoptedTs = meta.ts;
-      if (!opts.silent) flashIndicator("✓");
+      if (!opts?.silent) flashIndicator("✓");
     } catch (e) {
       // Exceeded localStorage quota (e.g. very large XML with sourceText):
       // persist full school in IndexedDB and store a tiny pointer in localStorage.
@@ -190,7 +192,7 @@ import "./version_history.js";
         idbPut(clean).then(() => {
           lastSaveTs = meta.ts;
           adoptedTs = meta.ts;
-          if (!opts.silent) flashIndicator("✓");
+          if (!opts?.silent) flashIndicator("✓");
         }).catch((err) => {
           flashIndicator("⚠", "warn");
           console.warn("[autosave] idb fallback failed:", err);
@@ -219,6 +221,8 @@ import "./version_history.js";
   function applyRestoredSchool(schoolPayload) {
     const APP = window.APP;
     if (!APP || !schoolPayload) return false;
+    attachHistory(schoolPayload, restore()?.historyKey);
+    currentAutoRestore = true;
     APP.school = schoolPayload;
     if (window.CreateNew && typeof window.CreateNew.refreshIndex === "function") {
       window.CreateNew.refreshIndex();
@@ -249,14 +253,27 @@ import "./version_history.js";
   function onEntityChange() {
     currentAutoRestore = true;
     clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => save({ autoRestore: true }), DEBOUNCE_MS);
+    debounceTimer = setTimeout(flushPending, DEBOUNCE_MS);
   }
 
   let changeTimer = null;
   function onSchoolChanged() {
     currentAutoRestore = true;
     clearTimeout(changeTimer);
-    changeTimer = setTimeout(() => save({ autoRestore: true }), window.VersionHistory?.CHANGE_DEBOUNCE_MS || 800);
+    changeTimer = setTimeout(flushPending, window.VersionHistory?.CHANGE_DEBOUNCE_MS || 800);
+  }
+
+  // A reload can happen during the debounce window. Flush only pending
+  // changes, preserving the untouched-demo and newer-tab protections.
+  function flushPending(event) {
+    if (!changeTimer && !debounceTimer) return;
+    cancelPending();
+    save({ autoRestore: true, silent: event?.type === "pagehide", offerRestore: event?.type === "pagehide" });
+  }
+  function cancelPending() {
+    clearTimeout(changeTimer);
+    clearTimeout(debounceTimer);
+    changeTimer = debounceTimer = null;
   }
 
   function ensureIndicator() {
@@ -310,7 +327,7 @@ import "./version_history.js";
     const saved = restore();
     if (!saved) return;
 
-    if (saved.autoRestore) {
+    if (saved.autoRestore && !saved.offerRestore) {
       adoptedTs = saved.ts || Date.now();
       if (saved.idbFallback) {
         idbGet().then((payload) => {
@@ -330,7 +347,7 @@ import "./version_history.js";
       }
     }
 
-    // Untouched demo snapshot: keep start screen on reload and offer optional restore card
+    // Offer interrupted edits and untouched demos without replacing an open school.
     setTimeout(() => {
       if (window.APP?.school || window.__CHRX_CTA_IN_PROGRESS__ || window.__CHRX_EARLY_CLICK__ || isViewerPage()) return;
       try { if (sessionStorage.getItem("chrx-queued-cta")) return; } catch (_) {}
@@ -367,9 +384,9 @@ import "./version_history.js";
       card.querySelector("[data-restore]").onclick = () => {
         card.remove();
         if (latest.idbFallback) {
-          idbGet().then((p) => { if (p) applyRestoredSchool(p); }).catch(() => {});
-        } else {
-          applyRestoredSchool(latest.payload);
+          idbGet().then((p) => { if (p && applyRestoredSchool(p)) save({ silent: true }); }).catch(() => {});
+        } else if (applyRestoredSchool(latest.payload)) {
+          save({ silent: true });
         }
       };
       card.querySelector("[data-discard]").onclick = () => { discardSaved(); card.remove(); };
@@ -386,6 +403,7 @@ import "./version_history.js";
     // Both window and document listeners may receive the same logical load
     if (ev && ev === lastHandledLoadEvent) return;
     lastHandledLoadEvent = ev;
+    cancelPending();
     const detail = (ev && ev.detail) || {};
     if (detail.school === null || !window.APP?.school) {
       currentSource = "";
@@ -410,6 +428,10 @@ import "./version_history.js";
 
   function boot() {
     schedulePeriodic();
+    window.addEventListener("pagehide", flushPending);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") flushPending();
+    });
     window.addEventListener("entity:changed", onEntityChange);
     document.addEventListener("entity:changed", onEntityChange);
     document.addEventListener("app:school-changed", onSchoolChanged);
