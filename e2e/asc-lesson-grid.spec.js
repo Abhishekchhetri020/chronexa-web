@@ -179,3 +179,19 @@ test("the lesson grid is readable in dark mode and its tools stay reachable on a
   await contracts.scrollIntoViewIfNeeded();
   await expect(contracts).toBeInViewport();
 });
+
+test("on a phone the lesson grid's load column does not cover subject cells and Close stays visible", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await loadDemoSchool(page, { view: null });
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:lessons-matrix", { detail: { inline: false } })));
+  await expect(page.locator(".chrx-matrix-root")).toBeVisible();
+  await expect(page.locator(".chrx-matrix-close").first()).toBeInViewport();
+  const overlap = await page.evaluate(() => {
+    const total = document.querySelector("tbody .chrx-matrix-rowtotal").getBoundingClientRect();
+    return [...document.querySelectorAll("tbody tr:first-child .chrx-matrix-cell")].some((td) => {
+      const r = td.getBoundingClientRect();
+      return r.right > total.left + 1 && r.left < total.right - 1;
+    });
+  });
+  expect(overlap).toBe(false);
+});
