@@ -327,11 +327,16 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     const zoomIn = el("button", { class: "chrx-tb-btn", type: "button", title: "Zoom in", onclick: () => setZoom(zoom + 0.1) }, "➕");
     const fitBtn = el("button", { class: "chrx-tb-btn", type: "button", title: "Fit page to width", onclick: fitToWidth }, "⤢ Fit");
 
-    const close = el("button", { class: "chrx-tb-btn chrx-tb-btn--danger", type: "button",
+    const close = el("button", { class: "chrx-tb-btn chrx-tb-btn--danger chrx-preview-close", type: "button",
       style: "margin-left:auto", onclick: closePreview }, "✕ Close preview");
 
-    [prev, next, print, indicator, fitBadge, sel, layoutsBtn, colorToggleBtn, dutiesToggleBtn, zoomOut, zoomReadout, zoomIn, fitBtn, filterBtn, tuningBtn, structBtn, extraBtn, styleBtn, sizeBtn, designBtn, colorBtn, globalBtn, close]
-      .forEach(c => bar.appendChild(c));
+    const primaryRow = el("div", { class: "chrx-preview-controls__primary" });
+    const toolsRow = el("div", { class: "chrx-preview-controls__tools" });
+    [prev, next, print, indicator, fitBadge, sel, close].forEach(c => primaryRow.appendChild(c));
+    [layoutsBtn, colorToggleBtn, dutiesToggleBtn, zoomOut, zoomReadout, zoomIn, fitBtn, filterBtn, tuningBtn, structBtn, extraBtn, styleBtn, sizeBtn, designBtn, colorBtn, globalBtn]
+      .forEach(c => toolsRow.appendChild(c));
+    bar.appendChild(primaryRow);
+    bar.appendChild(toolsRow);
     bar._indicator = indicator;
     return bar;
   }

@@ -2043,3 +2043,82 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
 .chrx-h-period[data-availability="ok"]{background:#bbf7d0 !important;color:#14532d}
 .chrx-h-period[data-availability="soft-conflict"]{background:#fde68a !important;color:#713f12}
 .chrx-h-period[data-availability="hard-conflict"]{background:#fecaca !important;color:#7f1d1d}
+
+/* Narrow viewports (<= 900px / 390px phone): keep the bottom bar title unclipped
+   and give peek tray cards full space without inspector squeezing or tab clipping. */
+@media (max-width: 900px) {
+  #chrx-curtain.chrx-curtain[data-state="peek"] .chrx-curtain__body {
+    padding: 4px 6px 6px;
+    gap: 4px;
+  }
+  #chrx-curtain.chrx-curtain[data-state="peek"] .chrx-curtain__inspector {
+    display: none;
+  }
+  #chrx-curtain.chrx-curtain[data-state="expanded"] .chrx-curtain__inspector {
+    max-height: 82px;
+  }
+}
+@media (max-width: 600px) {
+  #chrx-curtain.chrx-curtain[data-state="peek"][data-count-nonzero="1"] {
+    min-height: 192px;
+  }
+  #chrx-curtain.chrx-curtain .chrx-curtain__head {
+    gap: 4px;
+    padding: 4px 6px 2px 8px;
+  }
+  #chrx-curtain.chrx-curtain .chrx-curtain__handle {
+    gap: 4px;
+    padding: 0 2px;
+  }
+  #chrx-curtain.chrx-curtain .chrx-curtain__handle h3 {
+    gap: 4px;
+    font-size: 11px;
+  }
+  #chrx-curtain.chrx-curtain .chrx-curtain__handle h3 .chrx-ic {
+    width: 13px;
+    height: 13px;
+  }
+  #chrx-curtain.chrx-curtain .chrx-curtain__handle h3 #pending-count {
+    font-size: 10.5px;
+  }
+  #chrx-curtain.chrx-curtain #chrx-bottom-entities.chrx-bottom-entities {
+    gap: 1px;
+    padding: 0 2px;
+    margin-right: 2px;
+  }
+  #chrx-curtain.chrx-curtain #chrx-bottom-entities .chrx-bottom-entity-btn {
+    width: 20px;
+    height: 22px;
+  }
+  #chrx-curtain.chrx-curtain .chrx-curtain__toggle {
+    width: 24px;
+    height: 24px;
+  }
+  .chrx-shell #pending-strip-root .chrx-pending-toolbar {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    gap: 3px;
+    padding: 3px 6px;
+    min-height: 0;
+  }
+  .chrx-shell #pending-strip-root .chrx-pending-search {
+    flex: 1 1 120px;
+    min-width: 0;
+    height: 20px;
+  }
+  .chrx-shell #pending-strip-root .chrx-pending-groupby {
+    margin-left: 0;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .chrx-shell #pending-strip-root .chrx-pending-tab {
+    height: 18px;
+    padding: 0 5px;
+    font-size: 10.5px;
+    flex: 1 1 auto;
+    text-align: center;
+  }
+  .chrx-shell #pending-strip-root .chrx-pending-scroll {
+    padding: 3px 6px 4px;
+  }
+}

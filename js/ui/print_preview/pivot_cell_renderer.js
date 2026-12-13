@@ -312,7 +312,7 @@ import { entityLabel } from "./entity_label.js";
     // periods) print white, so coloured teaching cards stand out against
     // them. This wins over the colour key.
     const hasTeacher = (card.teacherIds || []).length > 0;
-    if (!hasTeacher) return isDarkTheme() ? "var(--chrx-bg-tile)" : "#ffffff";
+    if (!hasTeacher) return "#ffffff";
     let id = null;
     if (key === "subject")   id = card.subjectId;
     else if (key === "teacher")   id = (card.teacherIds || [])[0];
@@ -707,39 +707,82 @@ import { entityLabel } from "./entity_label.js";
       byAnchor.get(anchorKey).push({ text, style });
     }
 
+    // Group elements by vertical band ("top", "middle", "bottom") so corner
+    // labels in one band (e.g. teacher bottom-right) never squeeze centered
+    // elements in another band (e.g. subject middle-center), and corner labels
+    // use the full available row width instead of a fixed 32% slice.
+    const bandGroups = { top: new Map(), middle: new Map(), bottom: new Map() };
     for (const [anchorKey, items] of byAnchor) {
-      const anchor = ANCHOR_TO_FLEX[anchorKey] || ANCHOR_TO_FLEX["middle-center"];
-      // Opposite corners must not share the same horizontal band: a long subject
-      // on the left used to print straight through the classroom label on the
-      // right ("Sleeping Time" over "Sleeping Room"). Each side keeps to its own
-      // share of the cell.
-      // Three non-overlapping horizontal BANDS, because the subject is centred
-      // and the classroom sits top-right: a full-width centre box ran straight
-      // into the room label ("Sleeping Time" + "Room" printed on top of each
-      // other). Left band keeps the right 55%, right band keeps the left 55%,
-      // centre keeps 22% on both sides.
-      // The top band is shared by the subject (centred) and the classroom
-      // (right). Give the right-hand element a fixed 34% slice and reserve that
-      // slice on the centred element, so a long subject is never cut short and
-      // the room label can never print over it. Left-aligned elements keep the
-      // full cell; they sit in the bottom band with the teacher.
-      const hasRightNeighbour = [...byAnchor.keys()].some((k) => (ANCHOR_TO_FLEX[k] || {}).text === "right");
-      const sideInset = anchor.text === "right"
-        ? "right:2%;width:32%;left:auto"
-        : (anchor.text === "center" && hasRightNeighbour)
-          ? "left:2%;right:36%"
-          : "left:2%;right:2%";
-      const wrap = el("div", {
-        style: "position:absolute;top:0;bottom:0;" + sideInset + ";display:flex;flex-direction:column;justify-content:" + anchor.justify +
-          ";align-items:" + anchor.align +
-          ";text-align:" + anchor.text +
-          ";padding:" + tune.padding + "px;pointer-events:none;overflow:hidden",
-      });
-      for (const { text, style } of items) {
-        const elNode = renderElement(text, style, tune.fontSize);
-        if (elNode) wrap.appendChild(elNode);
+      const band = String(anchorKey || "middle-center").split("-")[0];
+      const bucket = bandGroups[band] || bandGroups.middle;
+      bucket.set(anchorKey, items);
+    }
+
+    for (const bandName of ["top", "middle", "bottom"]) {
+      const group = bandGroups[bandName];
+      if (!group.size) continue;
+
+      const bandAnchors = [...group.keys()];
+      const hasLeft = bandAnchors.some((k) => (ANCHOR_TO_FLEX[k] || {}).text === "left");
+      const hasCenter = bandAnchors.some((k) => (ANCHOR_TO_FLEX[k] || {}).text === "center");
+      const hasRight = bandAnchors.some((k) => (ANCHOR_TO_FLEX[k] || {}).text === "right");
+
+      // Edge bands without a centered element use a single full-width flex row
+      // so left (room) and right (teacher) labels share all horizontal space
+      // dynamically instead of truncating at 32% when the rest of the row is free.
+      if (bandName !== "middle" && !hasCenter && (hasLeft || hasRight)) {
+        const alignItems = bandName === "top" ? "flex-start" : "flex-end";
+        const vPos = bandName === "top" ? "top:0;bottom:auto" : "top:auto;bottom:0";
+        const row = el("div", {
+          style: "position:absolute;left:2%;right:2%;" + vPos + ";display:flex;align-items:" + alignItems +
+            ";gap:4px;padding:" + tune.padding + "px;pointer-events:none;overflow:hidden",
+        });
+        for (const alignSide of ["left", "right"]) {
+          const matchingKeys = bandAnchors.filter((k) => (ANCHOR_TO_FLEX[k] || {}).text === alignSide);
+          if (!matchingKeys.length) continue;
+          const col = el("div", {
+            style: "display:flex;flex-direction:column;min-width:0;max-width:100%;" +
+              (alignSide === "right"
+                ? "margin-left:auto;align-items:flex-end;text-align:right;flex:0 1 auto"
+                : "align-items:flex-start;text-align:left;flex:0 1 auto"),
+          });
+          for (const k of matchingKeys) {
+            for (const { text, style } of group.get(k)) {
+              const elNode = renderElement(text, style, tune.fontSize);
+              if (elNode) col.appendChild(elNode);
+            }
+          }
+          row.appendChild(col);
+        }
+        cell.appendChild(row);
+        continue;
       }
-      cell.appendChild(wrap);
+
+      for (const [anchorKey, items] of group) {
+        const anchor = ANCHOR_TO_FLEX[anchorKey] || ANCHOR_TO_FLEX["middle-center"];
+        const sameBandRight = bandAnchors.some((k) => k !== anchorKey && (ANCHOR_TO_FLEX[k] || {}).text === "right");
+        const sameBandLeft = bandAnchors.some((k) => k !== anchorKey && (ANCHOR_TO_FLEX[k] || {}).text === "left");
+        const sideInset = anchor.text === "right"
+          ? ((hasCenter || hasLeft) ? "right:2%;width:32%;left:auto" : "left:2%;right:2%")
+          : (anchor.text === "center" && sameBandRight && sameBandLeft)
+            ? "left:30%;right:30%"
+            : (anchor.text === "center" && sameBandRight)
+              ? "left:2%;right:36%"
+              : (anchor.text === "center" && sameBandLeft)
+                ? "left:36%;right:2%"
+                : "left:2%;right:2%";
+        const wrap = el("div", {
+          style: "position:absolute;top:0;bottom:0;" + sideInset + ";display:flex;flex-direction:column;justify-content:" + anchor.justify +
+            ";align-items:" + anchor.align +
+            ";text-align:" + anchor.text +
+            ";padding:" + tune.padding + "px;pointer-events:none;overflow:hidden",
+        });
+        for (const { text, style } of items) {
+          const elNode = renderElement(text, style, tune.fontSize);
+          if (elNode) wrap.appendChild(elNode);
+        }
+        cell.appendChild(wrap);
+      }
     }
 
     return cell;
