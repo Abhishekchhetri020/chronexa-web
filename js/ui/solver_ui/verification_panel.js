@@ -62,7 +62,25 @@ import "./backend_client.js";
   function normalise(raw) {
     if (!Array.isArray(raw)) return [];
     const out = [];
+    // One row per lesson, not per weekly session: a lesson with 5 unfitted
+    // sessions used to produce 5 identical rows ("weekly session 2 of 6 …",
+    // "3 of 6 …"), which is how a 37-lesson problem showed as 205 issues.
+    const sessionGroups = new Map();
     for (const v of raw) {
+      const desc0 = v.description || "";
+      const sm = /^(.*?) — weekly session (\d+) of (\d+) (.*)$/.exec(desc0);
+      if (sm && v.lessonId) {
+        const key = (v.ruleId || "") + "|" + v.lessonId + "|" + sm[4];
+        const g = sessionGroups.get(key);
+        if (g) { g.sessions.push(+sm[2]); continue; }
+        const row = {
+          id: key, ruleId: v.ruleId, kind: inferKind(v.ruleId), level: inferLevel(v.ruleId),
+          title: sm[1], body: "", cardId: v.lessonId,
+        };
+        sessionGroups.set(key, { row, sessions: [+sm[2]], total: +sm[3], detail: sm[4] });
+        out.push(row);
+        continue;
+      }
       // Human descriptions are "Label — detail". Title = label, body = the
       // detail — so the row no longer repeats the same line twice (and raw
       // lesson-id descriptions from older results still degrade gracefully).
@@ -80,6 +98,13 @@ import "./backend_client.js";
         body,
         cardId: v.lessonId || inferCardId(v.description || ""),
       });
+    }
+    for (const g of sessionGroups.values()) {
+      const n = g.sessions.length;
+      g.row.body = n === 1
+        ? `weekly session ${g.sessions[0]} of ${g.total} ${g.detail}`
+        : `${n} of ${g.total} weekly sessions ${g.detail}`;
+      g.row.count = n;
     }
     return out;
   }

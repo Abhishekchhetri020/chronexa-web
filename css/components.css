@@ -723,18 +723,37 @@
 }
 .chrx-verification-panel.is-open { transform: translateY(0); }
 .chrx-verification-panel__handle {
-  position: relative; height: 44px;
+  position: relative; height: 44px; flex: 0 0 44px;
   display: flex; align-items: center;
-  padding: 0 var(--chrx-space-4); gap: 10px;
-  cursor: pointer; user-select: none;
+  padding: 0 var(--chrx-space-2) 0 0; gap: 4px;
+  user-select: none;
 }
-.chrx-verification-panel__handle::before {
-  content: ""; position: absolute;
-  top: 6px; left: 50%; transform: translateX(-50%);
-  width: 38px; height: 4px;
-  background: var(--chrx-line);
-  border-radius: var(--chrx-radius-pill);
+.chrx-verification-panel.is-dismissed { display: none; }
+.chrx-verification-panel__toggle {
+  flex: 1; align-self: stretch; min-width: 0;
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 var(--chrx-space-4);
+  background: none; border: 0; color: inherit; font: inherit; text-align: left;
+  cursor: pointer;
 }
+.chrx-verification-panel__chev {
+  font-size: var(--chrx-font-small); color: var(--chrx-fg-secondary);
+  padding: 3px 8px; border-radius: var(--chrx-radius-pill);
+}
+.chrx-verification-panel__toggle:hover .chrx-verification-panel__chev { background: var(--chrx-line-soft); color: var(--chrx-fg); }
+.chrx-verification-panel__close {
+  width: 32px; height: 32px; flex: 0 0 32px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: none; border: 0; border-radius: var(--chrx-radius-sm);
+  font-size: 22px; line-height: 1; color: var(--chrx-fg-secondary); cursor: pointer;
+}
+.chrx-verification-panel__close:hover { background: var(--chrx-line-soft); color: var(--chrx-fg); }
+.chrx-verification-panel__toggle:focus-visible,
+.chrx-verification-panel__close:focus-visible { outline: 2px solid var(--chrx-accent); outline-offset: -2px; }
+/* Let the grid scroll its last rows clear of the drawer instead of hiding
+   them underneath (the drawer is fixed over the bottom of the window). */
+body.chrx-verify-open .chrx-grid-scroll { padding-bottom: calc(50vh + 12px); scroll-padding-bottom: calc(50vh + 12px); }
+body.chrx-verify-collapsed .chrx-grid-scroll { padding-bottom: 56px; scroll-padding-bottom: 56px; }
 .chrx-verification-panel__title { font-size: var(--chrx-font-section); font-weight: var(--chrx-fw-semibold); }
 .chrx-verification-panel__chip {
   display: inline-flex; align-items: center; gap: 5px;

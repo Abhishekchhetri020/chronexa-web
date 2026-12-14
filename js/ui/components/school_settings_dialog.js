@@ -3,6 +3,7 @@ import "../state.js";
 import "../entities/dialog_shell.js";
 import "../entities/custom_fields.js";
 import "../entities/bells.js";
+import "../entities/bell_times.js";
 import "../entities/days.js";
 import "../entities/terms.js";
 import "../entities/weeks.js";
@@ -15,7 +16,7 @@ import { classesNoGapsOn } from "../../solver/constraints.js";
  * 23 `globals.settings` fields documented in legacy-research.
  *
  * Now mirrors the Classic "Settings" dialog layout:
- *   - "Bell times" link → EntityBells
+ *   - "Bell times & breaks" link → BellTimes (sub-sheet over this one)
  *   - "Rename days" link → EntityDays
  *   - "Define terms" / "Define weeks" shown when multi-term is checked
  *
@@ -126,9 +127,15 @@ import { classesNoGapsOn } from "../../solver/constraints.js";
         // ── Bell shape ──
         field("Periods per day:", (() => {
           const wrap = D.el("span", { style: "display:flex;align-items:center;gap:8px" });
-          wrap.appendChild(num(draft.periodsPerDay, 1, 20, 1, v => draft.periodsPerDay = v));
-          wrap.appendChild(link("Bell times", () => {
-            if (window.EntityBells) window.EntityBells.open();
+          const ppd = num(draft.periodsPerDay, 1, 20, 1, v => draft.periodsPerDay = v);
+          wrap.appendChild(ppd);
+          // Opens ON TOP of this sheet (sub-sheet) with periods and breaks
+          // on one timeline; adding/removing periods there updates this field.
+          wrap.appendChild(link("Bell times & breaks", () => {
+            if (window.BellTimes) window.BellTimes.open({ onApplied: ({ periodsPerDay }) => {
+              draft.periodsPerDay = periodsPerDay;
+              ppd.value = String(periodsPerDay);
+            } });
           }));
           return wrap;
         })()),
