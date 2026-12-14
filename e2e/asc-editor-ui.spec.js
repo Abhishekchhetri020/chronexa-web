@@ -20,7 +20,7 @@ test("overview rows stretch to fill the window like aSc", async ({ page }) => {
 test("the editor bar carries aSc's timetable actions", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await loadDemoSchool(page, { view: null });
-  const bar = page.locator(".chrx-overview-bar .chrx-entbar");
+  const bar = page.locator(".chrx-command-strip");
   for (const [event, name] of [["app:generate-cloud", "Generate in cloud"], ["app:verify", "Verification"], ["app:print-preview", "Print preview"]]) {
     const btn = bar.getByRole("button", { name, exact: true });
     await expect(btn).toBeVisible();
@@ -118,25 +118,24 @@ test("the rail opens the lesson grid inline beside the view tabs, with the cell 
   await expect(root).toHaveCount(0);
 });
 
-test("Classic menus shows the aSc menu bar above the editor and remembers it", async ({ page }) => {
+test("Desktop opens with two rows and keeps the editor grid in view", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await loadDemoSchool(page, { view: null });
   const bar = page.locator("#chrx-ribbon .chrx-menubar");
-  await expect(bar).toBeHidden();
-  const btn = page.locator("#editor-toggle-menus");
-  await btn.click();
-  await expect(btn).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#editor-toggle-menus")).toHaveCount(0);
   await expect(bar).toBeVisible();
   for (const name of ["Main", "Files", "Specification", "View", "Timetable", "Options", "Help"]) {
     await expect(bar.getByRole("menuitem", { name, exact: true }).or(bar.getByRole("button", { name, exact: true })).first()).toBeVisible();
   }
   // The grid still fills the space under the menus.
   const grid = await page.locator("#editor-root .chrx-grid-scroll").boundingBox();
-  const ribbon = await page.locator("#chrx-ribbon").boundingBox();
+  const ribbon = await page.locator(".chrx-command-strip").boundingBox();
   expect(grid.y).toBeGreaterThanOrEqual(ribbon.y + ribbon.height - 1);
+  expect(grid.y).toBeLessThanOrEqual(150);
   await page.reload();
   await page.waitForFunction(() => window.APP && window.Editor);
-  await expect(page.locator("#editor-toggle-menus")).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#cta-landing-demo").click();
+  await expect(bar).toBeVisible();
 });
 
 test("the topbar search finds classic menu commands and only one palette opens", async ({ page }) => {
@@ -184,7 +183,7 @@ test("Verification docks full width under the grid with the issue list beside th
   expect(list.height).toBeGreaterThan(box.height * 0.6);
 });
 
-test("Options > Customize sets theme, card colours, density and classic menus in one place", async ({ page }) => {
+test("Options > Customize sets theme, card colours, density in one place", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await loadDemoSchool(page, { view: null });
   await page.locator(".chrx-kbd-search").click();
@@ -198,7 +197,6 @@ test("Options > Customize sets theme, card colours, density and classic menus in
   await expect.poll(() => page.evaluate(() => window.APP.editor.colorBy)).toBe("teacher");
   await dlg.getByLabel("Grid density").selectOption("mid");
   await expect.poll(() => page.evaluate(() => window.APP.editor.zoom)).toBe("mid");
-  await dlg.getByRole("checkbox", { name: /Classic menus/ }).check();
   await expect(page.locator("#chrx-ribbon .chrx-menubar")).toBeVisible();
   await dlg.getByLabel("Theme").selectOption("system");
   await expect(page.locator("html")).not.toHaveAttribute("data-theme", /.+/);
@@ -231,4 +229,31 @@ test("Lessons dialog shows every column, through Classrooms, beside the contract
   await expect(head).toBeVisible();
   const box = await head.boundingBox();
   expect(box.x + box.width).toBeLessThanOrEqual(wrap.x + wrap.width + 1);
+});
+
+test("desktop ribbon fits at 1024px and changes view without leaving the editor", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await loadDemoSchool(page, { view: null });
+  const strip = page.locator(".chrx-command-strip");
+  await expect(strip.getByRole("button", { name: "Close editor" })).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#chrx-bottom-entities")).toBeHidden();
+  await expect(page.locator("#chrx-tray-stats")).toContainText("placed");
+  const picker = strip.getByTitle("Timetable view");
+  const menu = page.locator(".chrx-menu-panel");
+  await picker.click();
+  await menu.getByText("Teachers", { exact: true }).click();
+  await expect(page.locator("#editor-root .chrx-grid")).toHaveAttribute("data-perspective", "teacher");
+  await expect(picker).toContainText("Teachers");
+  await picker.click();
+  await menu.getByText("Lesson grid").click();
+  await expect(page.locator(".chrx-matrix-root.is-inline")).toBeVisible();
+  await expect(picker).toContainText("Lesson grid");
+  await page.keyboard.press("Escape");
+  await expect(picker).toContainText("Teachers");
+  await strip.getByRole("button", { name: "More save options" }).click();
+  await expect(menu.getByText("Open…")).toBeVisible();
+  await expect(menu.getByText("Save as…")).toBeVisible();
+  const download = page.waitForEvent("download");
+  await menu.getByText("Download project").click();
+  expect((await download).suggestedFilename()).toMatch(/\.chronexa$/);
 });

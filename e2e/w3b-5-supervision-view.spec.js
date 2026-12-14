@@ -1,15 +1,12 @@
 import { test, expect } from "@playwright/test";
 import { loadDemoSchool } from "./helpers.js";
 
-/** Rotate the header perspective button until the Supervision view is active. */
+/** Select the perspective so the Supervision view is active. */
 async function switchToSupervision(page) {
-  const persBtn = page.locator("#editor-perspective");
-  for (let i = 0; i < 8; i++) {
-    const text = await persBtn.textContent();
-    if (/by supervision/i.test(text || "")) break;
-    await persBtn.click();
-  }
-  await expect(persBtn).toHaveText(/by supervision/i);
+  const picker = page.getByTitle("Timetable view", { exact: true });
+  await picker.click();
+  await page.locator(".chrx-menu-panel").getByText("Supervision", { exact: true }).click();
+  await expect(picker).toContainText(/supervision/i);
 }
 
 test("Supervision view: empty plan says so, seeded duties show the supervisor per area/day/period", async ({ page }) => {
@@ -129,11 +126,9 @@ test("Supervision view is read-only: chips cannot be picked up, dropped or right
   await expect(page.getByText("Place lesson here")).toHaveCount(0);
 
   // Returning to the By-Class grid still works and still drags.
-  const persBtn = page.locator("#editor-perspective");
-  for (let i = 0; i < 8; i++) {
-    if (/by class/i.test((await persBtn.textContent()) || "")) break;
-    await persBtn.click();
-  }
-  await expect(persBtn).toHaveText(/by class/i);
+  const picker = page.getByTitle("Timetable view", { exact: true });
+  await picker.click();
+  await page.locator(".chrx-menu-panel").getByText("Classes", { exact: true }).click();
+  await expect(picker).toContainText(/class/i);
   await expect(page.locator("#editor-root .chrx-vkarta").first()).toBeVisible();
 });

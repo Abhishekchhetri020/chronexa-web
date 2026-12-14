@@ -35,8 +35,9 @@ test.describe("W3-2 Named views manager", () => {
     expect(stateBefore.colorBy).toBe("teacher");
     expect(stateBefore.zoom).toBe("far");
 
-    // 3. Open Saved Views Manager via topbar button #editor-saved-views
-    const viewsBtn = page.locator('#editor-saved-views');
+    // 3. Open Saved Views Manager via View
+    const viewsBtn = page.locator(".chrx-menu-panel").getByText("Manage saved views…", { exact: true });
+    await page.locator('[data-menu="view"]').click();
     await expect(viewsBtn).toBeVisible();
     await viewsBtn.click();
 
@@ -84,6 +85,8 @@ test.describe("W3-2 Named views manager", () => {
     expect(changedState.viewMode).toBe("focus");
 
     // 5. Re-open Saved Views Manager and apply "Staff Overview Far"
+    await page.locator('[data-menu="view"]').click();
+    await expect(viewsBtn).toBeVisible();
     await viewsBtn.click();
     await expect(manager).toBeVisible();
     const applyBtn = manager.locator('li:has-text("Staff Overview Far") button:has-text("Apply")');
@@ -104,6 +107,8 @@ test.describe("W3-2 Named views manager", () => {
     expect(restoredState.zoom).toBe("far");
 
     // 7. Open manager again to test second save, rename, delete
+    await page.locator('[data-menu="view"]').click();
+    await expect(viewsBtn).toBeVisible();
     await viewsBtn.click();
     await expect(manager).toBeVisible();
     await expect(manager.locator('text="Staff Overview Far"')).toBeVisible();

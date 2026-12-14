@@ -161,7 +161,7 @@ import { ChrxIcons } from "./components/icons.js";
     // and the grid reclaims that row for taller cards.
     const editorToolsSlot = el("div", { class: "chrx-topbar-editor-tools", id: "chrx-topbar-editor-slot" });
 
-    const search = el("div", { class: "chrx-kbd-search",
+    const search = el("button", { type: "button", class: "chrx-kbd-search",
       onclick: () => openPalette() });
     const searchIc = el("span", { class: "chrx-kbd-search__icon" });
     searchIc.innerHTML = global.ChrxIcons ? global.ChrxIcons.svg("search", 14) : "";
@@ -510,6 +510,8 @@ import { ChrxIcons } from "./components/icons.js";
     // Move existing app content into main
     for (const node of existing) main.appendChild(node);
 
+    const ribbon = document.getElementById("chrx-ribbon");
+    if (ribbon) shell.querySelector("header.chrx-topbar").prepend(ribbon);
     applyStoredPanels(shell);
     mounted = true;
   }

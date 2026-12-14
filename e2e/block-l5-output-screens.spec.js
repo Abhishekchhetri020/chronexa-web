@@ -164,6 +164,7 @@ test.describe("Block L5/L6 — Output screens, local-date exports & strict subst
     // Close planner and check dated grid shows substitution for 2026-11-23
     await page.keyboard.press("Escape");
     await page.waitForTimeout(200);
+    await page.locator('[data-menu="view"]').click();
     const topDate = page.locator("#editor-date-input");
     await expect(topDate).toBeVisible();
     await topDate.fill("2026-11-23");
@@ -194,14 +195,15 @@ test.describe("Block L5/L6 — Output screens, local-date exports & strict subst
       await allClassesBtn.click();
       await page.waitForTimeout(150);
     }
-    const focusBtnBox = await page.locator('button[data-focus-nav="focus"]').first().boundingBox();
+    await page.locator('[data-menu="view"]').click();
+    const focusBtnBox = await page.locator('.chrx-view-tools button:has-text("Focus board")').first().boundingBox();
     expect(focusBtnBox).not.toBeNull();
     expect(focusBtnBox.height).toBeLessThanOrEqual(40);
-    await page.locator('button[data-focus-nav="focus"]').first().click();
+    await page.locator('.chrx-view-tools button:has-text("Focus board")').first().click();
     await page.waitForTimeout(150);
 
     // 1. Pre-launch 4 conflicts + progress hides Balance + Result explains earlier conflicts resolved
-    await page.locator(".chrx-topbar button", { hasText: "Generate" }).first().click();
+    await page.locator(".chrx-command-strip button", { hasText: "Generate" }).first().click();
     await expect(page.locator(".csu-prelaunch")).toBeVisible({ timeout: 5_000 });
     expect(await page.locator("#csu-prelaunch-summary").innerText()).toMatch(/4 conflicts/i);
 

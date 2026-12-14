@@ -9,6 +9,7 @@ test("W3c-1 topbar date field has sufficient width for full date/placeholder at 
   await loadDemoSchool(page);
   await page.waitForTimeout(500);
 
+  await page.locator('[data-menu="view"]').click();
   const measure = async (width) => {
     await page.setViewportSize({ width, height: 727 });
     await page.waitForTimeout(300);

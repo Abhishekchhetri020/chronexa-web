@@ -51,7 +51,7 @@ import "../state.js";
       if (e.sep)     { panel.appendChild(el("div", { class: "chrx-menu-sep" })); continue; }
       if (e.section) { panel.appendChild(el("div", { class: "chrx-menu-section" }, e.section)); continue; }
       const cls = "chrx-menu-item";
-      const item = el("div", { class: cls, role: "menuitem", "aria-disabled": e.disabled ? "true" : null });
+      const item = el("div", { class: cls, role: "menuitem", tabindex: e.disabled ? null : "0", "aria-disabled": e.disabled ? "true" : null });
       if (e.icon != null) item.appendChild(el("span", { class: "chrx-menu-item__icon" }, e.icon));
       item.appendChild(el("span", { class: "chrx-menu-item__label" }, e.label));
       if (e.hint) item.appendChild(el("span", { class: "chrx-menu-item__hint" }, e.hint));
@@ -75,6 +75,12 @@ import "../state.js";
           try { e.run(); } catch (err) { console.error(err); notify("Action failed: " + err.message, "error"); }
         });
       }
+      item.addEventListener("keydown", ev => {
+        if (ev.target === item && (ev.key === "Enter" || ev.key === " ")) {
+          ev.preventDefault();
+          item.click();
+        }
+      });
       panel.appendChild(item);
     }
     return panel;
@@ -91,7 +97,30 @@ import "../state.js";
 
   const MENUS = []; let activeMenu = null, activePanel = null;
   function registerMenu(m) { MENUS.push(m); renderMenubar(); }
+  // Reuse the wired compact controls, including their live labels and popovers.
+  const parked = new Map();
+  function addViewTools(panel) {
+    const tools = el("div", { class: "chrx-view-tools" });
+    panel.prepend(tools);
+    for (const selector of ["[data-toggle=fs]", "#editor-density",
+      "#editor-view-filter", "#editor-legend", "#editor-dated-view"]) {
+      const node = document.querySelector(selector);
+      if (!node) continue;
+      const marker = document.createComment(selector);
+      parked.set(node, marker);
+      node.replaceWith(marker);
+      tools.appendChild(node);
+    }
+    const focus = document.querySelector("[data-focus-nav=focus]");
+    if (focus) tools.prepend(el("button", { type: "button", onclick: () => focus.click() }, "Focus board"));
+    tools.addEventListener("click", e => {
+      const btn = e.target.closest("button");
+      if (btn && !btn.closest("#editor-dated-view")) closeAllMenus();
+    });
+  }
   function closeAllMenus() {
+    for (const [node, marker] of parked) marker.replaceWith(node);
+    parked.clear();
     if (activePanel) activePanel.remove();
     if (activeMenu) activeMenu.setAttribute("aria-expanded", "false");
     activePanel = null; activeMenu = null;
@@ -101,6 +130,7 @@ import "../state.js";
     const def = MENUS.find(m => m.key === key); if (!def) return;
     const btn = anchor || document.querySelector(`[data-menu="${key}"]`); if (!btn) return;
     const panel = buildMenuPanel(def.build());
+    if (key === "view" && matchMedia("(min-width:1024px)").matches) addViewTools(panel);
     const r = btn.getBoundingClientRect();
     Object.assign(panel.style, { position: "fixed", left: r.left + "px", top: (r.bottom + 2) + "px" });
     if (key === "view") Object.assign(panel.style, { maxHeight: (innerHeight - r.bottom - 12) + "px", overflowY: "auto" });
@@ -131,25 +161,15 @@ import "../state.js";
     }
   });
 
-  let _perspective = "class", _zoom = 100;
-  function setPerspective(p) {
-    _perspective = p;
-    document.querySelectorAll(".chrx-tb-pill button").forEach(b =>
-      b.classList.toggle("is-on", b.dataset.persp === p));
-    dispatch("app:perspective", { kind: p });
-  }
+  let _zoom = 100;
+  const views = { class: "Classes", teacher: "Teachers", room: "Classrooms", lesson: "Lesson grid",
+    subject: "Subjects", student: "Students", supervision: "Supervision" };
+  function setPerspective(kind) { dispatch("app:perspective", { kind }); }
   function setZoom(z) {
     _zoom = z;
     const lbl = document.querySelector(".chrx-tb-zoom__label");
     if (lbl) lbl.textContent = z + "%";
     dispatch("app:zoom", { zoom: z });
-  }
-  function toggleTheme() {
-    const html = document.documentElement, cur = html.getAttribute("data-theme");
-    const next = cur === "dark" ? "light" : "dark";
-    html.setAttribute("data-theme", next);
-    try { localStorage.setItem("chronexa.theme", next); } catch {}
-    notify("Theme: " + next);
   }
   try { const t = localStorage.getItem("chronexa.theme"); if (t) document.documentElement.setAttribute("data-theme", t); } catch {}
 
@@ -158,112 +178,74 @@ import "../state.js";
     host.innerHTML = ""; host.classList.add("chrx-ribbon-host");
     host.appendChild(el("nav", { class: "chrx-menubar", role: "menubar" }));
 
-    const tb = el("div", { class: "chrx-topbar" });
+    const tb = el("nav", { class: "chrx-command-strip", "aria-label": "Specification" });
     host.appendChild(tb);
-
-    tb.appendChild(group([
-      splitBtn("💾 Save", () => dispatch("app:save"), [
-        { icon: "💾", label: "Save", hint: "⌘S", run: () => dispatch("app:save") },
-        { icon: "📋", label: "Save as…", hint: "⇧⌘S", run: () => dispatch("app:save-as") },
-        { sep: true },
-        { icon: "🕘", label: "Version history…", run: () => dispatch("app:open-snapshot") },
-      ]),
-      iconBtn("📂 Open", () => dispatch("app:open-file"), "⌘O"),
-    ]));
-    tb.appendChild(group([
-      iconBtn("🧪 Test", () => dispatch("app:test")),
-      primaryBtn("⚡ Generate", () => dispatch("app:generate")),
-      iconBtn("☁︎ Cloud", () => dispatch("app:generate-cloud"), null, "Generate in cloud"),
-      iconBtn("✓ Verify", () => dispatch("app:verify")),
-    ]));
-    tb.appendChild(group([
-      iconBtn("🖨 Print", () => dispatch("app:print-preview")),
-      iconBtn("✕ Close", () => dispatch("app:close"), null, null, "danger"),
-    ]));
-    tb.appendChild(group([searchBox()]));
-    tb.appendChild(group([zoomBtn()]));
-    tb.appendChild(group([perspectivePill()]));
-    tb.appendChild(group([meBtn()]));
-
+    function command(icon, label, event, kind) {
+      const btn = el("button", { type: "button", class: "chrx-command",
+        title: kind ? "Open " + label : label, "data-open-entity": kind,
+        "data-entbar-action": kind ? null : event,
+        onclick: () => dispatch(event, kind ? { kind } : {}) },
+        el("span", { html: window.ChrxIcons.svg(icon, 30) }), el("span", null, label));
+      tb.appendChild(btn);
+      return btn;
+    }
+    command("save", "Save", "app:save").setAttribute("aria-label", "Save project");
+    const more = el("button", { type: "button", class: "chrx-save-more", "aria-label": "More save options" }, "▾");
+    tb.appendChild(more);
+    popup(more, () => [
+      { label: "Open…", hint: "⌘O", run: () => dispatch("app:open-file") },
+      { label: "Save as…", hint: "⇧⌘S", run: () => dispatch("app:save-as") },
+      { label: "Download project", run: () => dispatch("app:download-project") },
+      { label: "Version history…", run: () => dispatch("app:open-version-history") },
+    ]);
+    const picker = el("button", { type: "button", title: "Timetable view" });
+    const zoom = el("button", { type: "button", title: "Zoom" }, "Zoom ", el("span", { class: "chrx-tb-zoom__label" }, "100%"), " ▾");
+    tb.appendChild(el("div", { class: "chrx-pickers" }, picker, zoom));
+    function syncPicker() {
+      const kind = document.body.classList.contains("chrx-lesson-grid-inline") ? "lesson" : APP.editor?.perspective;
+      picker.textContent = (views[kind] || views.class) + " ▾";
+    }
+    syncPicker();
+    // Saved views and the lesson matrix can also change the active view.
+    new MutationObserver(syncPicker).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    const grid = document.getElementById("editor-root");
+    if (grid) new MutationObserver(syncPicker).observe(grid, { childList: true });
+    popup(picker, () => Object.entries(views).map(([kind, label]) => ({
+      label, icon: kind === APP.editor.perspective ? "✓" : " ", run: () => setPerspective(kind),
+    })));
+    popup(zoom, () => [25,50,75,100,125,150,200].map(z => ({
+      icon: z === _zoom ? "✓" : " ", label: z + "%", run: () => setZoom(z),
+    })));
+    for (const [kind, icon, label] of [
+      ["school", "school", "School"], ["subjects", "subject", "Subjects"], ["classes", "class", "Classes"],
+      ["classrooms", "room", "Classrooms"], ["teachers", "teacher", "Teachers"], ["lessons", "lesson", "Lessons"],
+      ["students", "users", "Students / Seminars"], ["relations", "link", "Relations"],
+    ]) command(icon, label, "app:open-entity", kind);
+    command("flask", "Test", "app:test");
+    command("bolt", "Generate", "app:generate").classList.add("chrx-btn--primary");
+    command("cloud", "Generate in cloud", "app:generate-cloud");
+    command("shield", "Verification", "app:verify");
+    command("print", "Print preview", "app:print-preview");
+    command("info", "Help", "app:help-center");
+    command("x", "Close", "app:close").setAttribute("aria-label", "Close editor");
     renderMenubar();
   }
 
-  function group(kids) { const g = el("div", { class: "chrx-topbar__group" }); kids.forEach(k => g.appendChild(k)); return g; }
-  function iconBtn(label, fn, hint, title, variant) {
-    const b = el("button", { class: "chrx-tb-btn" + (variant === "danger" ? " chrx-tb-btn--danger" : ""),
-      type: "button", title: title || label, onclick: fn });
-    b.appendChild(el("span", null, label));
-    if (hint) b.appendChild(el("span", { class: "chrx-kbd", style: "margin-left:6px" }, hint));
-    return b;
-  }
-  function primaryBtn(label, fn) {
-    return el("button", { class: "chrx-tb-btn chrx-tb-btn--primary", type: "button", onclick: fn }, label);
-  }
-  function splitBtn(label, primaryFn, dropEntries) {
-    const wrap = el("div", { class: "chrx-tb-btn--split" });
-    wrap.appendChild(el("button", { class: "chrx-tb-btn", type: "button", title: label + " (⌘S)", onclick: primaryFn }, label));
-    const drop = el("button", { class: "chrx-tb-btn", type: "button", "aria-label": "More save options" }, "▼");
-    drop.addEventListener("click", (ev) => {
-      ev.stopPropagation(); closeAllMenus();
-      const panel = buildMenuPanel(dropEntries);
-      const r = drop.getBoundingClientRect();
-      Object.assign(panel.style, { position: "fixed", left: r.left + "px", top: (r.bottom + 2) + "px" });
-      document.body.appendChild(panel); activePanel = panel;
-    });
-    wrap.appendChild(drop); return wrap;
-  }
-  function searchBox() {
-    const wrap = el("div", { class: "chrx-tb-search" });
-    const inp = el("input", { type: "search", placeholder: "Search anything…", "aria-label": "Search" });
-    let st; inp.addEventListener("input", () => {
-      clearTimeout(st); st = setTimeout(() => dispatch("app:search", { query: inp.value.trim() }), 120);
-    });
-    wrap.appendChild(inp); return wrap;
-  }
-  function zoomBtn() {
-    const lbl = el("span", { class: "chrx-tb-zoom__label" }, _zoom + "%");
-    const btn = el("button", { class: "chrx-tb-btn", type: "button", title: "Zoom" }, "🔍 ", lbl, " ▾");
-    btn.addEventListener("click", () => {
+  function popup(button, entries) {
+    button.setAttribute("aria-haspopup", "menu");
+    button.addEventListener("click", ev => {
+      ev.stopPropagation();
+      const wasOpen = activeMenu === button;
       closeAllMenus();
-      const panel = buildMenuPanel([25,50,75,100,125,150,200].map(z => ({
-        icon: z === _zoom ? "✓" : " ", label: z + "%", run: () => setZoom(z),
-      })));
-      const r = btn.getBoundingClientRect();
-      Object.assign(panel.style, { position: "fixed", left: r.left + "px", top: (r.bottom + 2) + "px" });
-      document.body.appendChild(panel); activePanel = panel;
+      if (wasOpen) return;
+      const panel = buildMenuPanel(entries());
+      const r = button.getBoundingClientRect();
+      Object.assign(panel.style, { position: "fixed", left: r.left + "px", top: r.bottom + "px" });
+      document.body.appendChild(panel);
+      button.setAttribute("aria-expanded", "true");
+      activePanel = panel;
+      activeMenu = button;
     });
-    return btn;
-  }
-  function perspectivePill() {
-    const pill = el("div", { class: "chrx-tb-pill", role: "tablist", "aria-label": "Perspective" });
-    [["class","Class"],["teacher","Teacher"],["room","Room"],["lesson","Lesson"]].forEach(([k, lbl]) => {
-      pill.appendChild(el("button", {
-        type: "button", "data-persp": k, role: "tab",
-        class: k === _perspective ? "is-on" : "", onclick: () => setPerspective(k),
-      }, lbl));
-    });
-    return pill;
-  }
-  function meBtn() {
-    const init = (APP.user && APP.user.initials) || "ME";
-    const b = el("button", { class: "chrx-tb-me", type: "button", title: "Account" });
-    b.appendChild(el("span", { class: "chrx-tb-me__avatar" }, init));
-    b.appendChild(el("span", null, " Me ▾"));
-    b.addEventListener("click", () => {
-      closeAllMenus();
-      const panel = buildMenuPanel([
-        { icon: "👤", label: APP.user?.name || "Me", disabled: true },
-        { sep: true },
-        { icon: "⚙︎", label: "Preferences",  run: () => openMenu("options") },
-        { icon: "🎨", label: "Toggle theme", run: toggleTheme },
-        { sep: true },
-        { icon: "↩", label: "Sign out", disabled: true },
-      ]);
-      const r = b.getBoundingClientRect();
-      Object.assign(panel.style, { position: "fixed", left: (r.right - 220) + "px", top: (r.bottom + 2) + "px" });
-      document.body.appendChild(panel); activePanel = panel;
-    });
-    return b;
   }
 
   function renderMenubar() {
@@ -274,7 +256,7 @@ import "../state.js";
         class: "chrx-menubar__item", "data-menu": def.key, type: "button",
         "aria-haspopup": "menu", "aria-expanded": "false",
         onclick: (e) => { e.stopPropagation(); openMenu(def.key); },
-        onmouseenter: () => { if (activeMenu && activeMenu !== document.querySelector(`[data-menu="${def.key}"]`)) openMenu(def.key); },
+        onmouseenter: () => { if (activeMenu?.dataset.menu && activeMenu !== document.querySelector(`[data-menu="${def.key}"]`)) openMenu(def.key); },
       }, def.label);
       mb.appendChild(b);
     }
@@ -282,7 +264,7 @@ import "../state.js";
 
   APP.ribbon = {
     mount, registerMenu, openMenu, closeMenu: closeAllMenus,
-    setPerspective, getPerspective: () => _perspective,
+    setPerspective, getPerspective: () => APP.editor?.perspective || "class",
     setZoom, getZoom: () => _zoom, notify,
     // Read-only accessor for command palette / cross-module consumers.
     // Returns the live menu definition list (each: { key, label, build() }).

@@ -2,8 +2,6 @@ import { test, expect } from "@playwright/test";
 import { loadDemoSchool } from "./helpers.js";
 
 async function menu(page, key, label) {
-  // View and Options live in the classic menu bar (the editor's Menus switch).
-  if (await page.locator("#editor-toggle-menus").getAttribute("aria-pressed") !== "true") await page.locator("#editor-toggle-menus").click();
   await page.locator(`#chrx-ribbon .chrx-menubar__item[data-menu="${key}"]`).click();
   if (key === "options") await page.locator(".chrx-menu-item__label").filter({ hasText: /^Tools$/ }).click();
   await page.locator(".chrx-menu-item__label").filter({ hasText: label }).first().click();

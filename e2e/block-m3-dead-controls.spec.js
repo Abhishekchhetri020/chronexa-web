@@ -5,9 +5,10 @@ test("M3-1: school toolbar actions reach their dialogs", async ({ page }) => {
   await loadDemoSchool(page);
 
   if (await page.locator("#chrx-shell.is-fullscreen").count()) {
+    await page.locator('[data-menu="view"]').click();
     await page.getByRole("button", { name: "Toggle fullscreen editor" }).click();
   }
-  const toolbar = page.getByRole("toolbar", { name: "Entity toolbar" });
+  const toolbar = page.getByRole("navigation", { name: "Specification" });
   await toolbar.getByTitle("Test", { exact: true }).click();
   await expect(page.getByRole("heading", { name: "Test the timetable", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -43,9 +44,10 @@ test("M3: toolbar cloud generation shows the browser fallback after a 503", asyn
   await page.evaluate(url => { window.CHRONEXA_BACKEND_URL = url; }, cloudUrl);
 
   if (await page.locator("#chrx-shell.is-fullscreen").count()) {
+    await page.locator('[data-menu="view"]').click();
     await page.getByRole("button", { name: "Toggle fullscreen editor" }).click();
   }
-  const toolbar = page.getByRole("toolbar", { name: "Entity toolbar" });
+  const toolbar = page.getByRole("navigation", { name: "Specification" });
   await toolbar.getByTitle("Generate in cloud", { exact: true }).click();
   const response = page.waitForResponse(startUrl);
   await page.getByRole("button", { name: "Build timetable", exact: true }).click();
@@ -64,9 +66,10 @@ test("M3: toolbar cloud generation keeps Best timetable in the cloud", async ({ 
   await page.evaluate(url => { window.CHRONEXA_BACKEND_URL = url; }, cloudUrl);
 
   if (await page.locator("#chrx-shell.is-fullscreen").count()) {
+    await page.locator('[data-menu="view"]').click();
     await page.getByRole("button", { name: "Toggle fullscreen editor" }).click();
   }
-  await page.getByRole("toolbar", { name: "Entity toolbar" })
+  await page.getByRole("navigation", { name: "Specification" })
     .getByTitle("Generate in cloud", { exact: true }).click();
   const generate = page.getByRole("dialog", { name: "Generate timetable", exact: true });
   await generate.getByRole("button", { name: /Best timetable/ }).click();
@@ -103,9 +106,10 @@ test("M3: browser generation finishes after repeated cloud polling failures", as
   await page.evaluate(url => { window.CHRONEXA_BACKEND_URL = url; }, cloudUrl);
 
   if (await page.locator("#chrx-shell.is-fullscreen").count()) {
+    await page.locator('[data-menu="view"]').click();
     await page.getByRole("button", { name: "Toggle fullscreen editor" }).click();
   }
-  await page.getByRole("toolbar", { name: "Entity toolbar" })
+  await page.getByRole("navigation", { name: "Specification" })
     .getByTitle("Generate in cloud", { exact: true }).click();
   const generate = page.locator(".csu-dialog").filter({
     has: page.getByRole("heading", { name: "Generate timetable", exact: true }),
@@ -148,9 +152,10 @@ test("M3: cancelling cloud generation before start returns retires the late job"
   await page.evaluate(url => { window.CHRONEXA_BACKEND_URL = url; }, cloudUrl);
 
   if (await page.locator("#chrx-shell.is-fullscreen").count()) {
+    await page.locator('[data-menu="view"]').click();
     await page.getByRole("button", { name: "Toggle fullscreen editor" }).click();
   }
-  await page.getByRole("toolbar", { name: "Entity toolbar" })
+  await page.getByRole("navigation", { name: "Specification" })
     .getByTitle("Generate in cloud", { exact: true }).click();
   const started = page.waitForRequest(startUrl);
   await page.getByRole("button", { name: "Build timetable", exact: true }).click();
@@ -168,9 +173,6 @@ test("M3: cancelling cloud generation before start returns retires the late job"
 
 test("M3-2: ribbon applies view changes and offers working cloud generation", async ({ page }) => {
   await loadDemoSchool(page, { view: "overview" });
-  // The modern shell hides the classic ribbon. Reveal its real buttons to
-  // exercise their actual click handlers without opening menus through JS.
-  await page.addStyleTag({ content: ".chrx-shell #chrx-ribbon { display: block; }" });
   const ribbon = page.locator("#chrx-ribbon");
   const menu = page.locator(".chrx-menu-panel:visible");
   const choose = (label) => menu.getByRole("menuitem").filter({

@@ -103,6 +103,7 @@ import "../topbar.js";
         { icon: tick(APP.editor.colorBy==="class"),   label: "Class",    run: () => setColorBy("class") },
         { icon: tick(APP.editor.colorBy==="room"),    label: "Room",     run: () => setColorBy("room") },
         { sep: true },
+        { icon: tick(APP.editor.colorBy==="building"), label: "Building", run: () => setColorBy("building") },
         { section: "Saved views" },
         { icon: "💾", label: "Save current view…", run: saveCurrentView },
         { icon: "⚙️", label: "Manage saved views…", run: () => { if (window.SavedViews && window.SavedViews.openManager) window.SavedViews.openManager(); } },

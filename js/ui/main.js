@@ -369,6 +369,7 @@ import { showTimetableImportSummary } from "./io/import_timetable_xml.js";
       if (chip && chip.parentNode === tools) chip.after(moreBtn);
       else tools.prepend(moreBtn);
     }
+    slot.closest(".chrx-shell")?.classList.toggle("editing", editorActive);
     slot.style.display = editorActive ? "flex" : "none";
   }
 
@@ -701,30 +702,6 @@ import { showTimetableImportSummary } from "./io/import_timetable_xml.js";
       window.addEventListener("app:school-loaded", syncAfterLoad);
       document.addEventListener("app:school-loaded", syncAfterLoad);
       syncHistoryTools();
-    }
-
-    // ─── Classic menus (aSc ribbon: Main / Files / Specification / View /
-    //     Timetable / Options / Help) above the editor, remembered. ──────
-    const menusBtn = document.getElementById("editor-toggle-menus");
-    if (menusBtn) {
-      const html = document.documentElement;
-      const apply = (on) => {
-        if (on) html.setAttribute("data-classic-menus", "on");
-        else html.removeAttribute("data-classic-menus");
-        document.body.classList.toggle("chrx-classic-menus", on);
-        menusBtn.classList.toggle("is-on", on);
-        menusBtn.setAttribute("aria-pressed", String(on));
-        // The editor fits its rows to the space left under the menus.
-        window.dispatchEvent(new Event("resize"));
-      };
-      let saved = false;
-      try { saved = localStorage.getItem("chronexa.classicMenus") === "on"; } catch {}
-      apply(saved);
-      menusBtn.onclick = () => {
-        const on = html.getAttribute("data-classic-menus") !== "on";
-        try { localStorage.setItem("chronexa.classicMenus", on ? "on" : "off"); } catch {}
-        apply(on);
-      };
     }
 
     // ─── Classic skin toggle in editor header ──────────────────

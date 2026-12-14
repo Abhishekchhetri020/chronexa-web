@@ -23,13 +23,17 @@ import "../grid_view.js";
       if (host && window.GridView?.applyFilter) window.GridView.applyFilter(host);
     });
 
-    // Perspective → map to legacy step nav
-    window.addEventListener("app:perspective", (e) => {
-      const k = e.detail?.kind;
-      const stepFor = { class: 3, teacher: 4, room: 5, lesson: 3 }[k] || 3;
+    // Stay in the editor, including when applying a saved view.
+    window.addEventListener("app:perspective", ({ detail }) => {
       if (!APP.school) return;
-      const btn = document.querySelector(`.step-btn[data-step="${stepFor}"]`);
-      if (btn) btn.click();
+      const perspective = detail.kind;
+      if (perspective === "lesson") {
+        window.dispatchEvent(new CustomEvent("app:lessons-matrix", { detail: { inline: true } }));
+        return;
+      }
+      APP.editor.perspective = perspective;
+      window.EditorActivator.activate();
+      window.dispatchEvent(new CustomEvent("app:editor-perspective", { detail: { perspective } }));
     });
 
     // School-loaded notification → re-render any visible grid

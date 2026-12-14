@@ -4,14 +4,11 @@ import { loadDemoSchool } from "./helpers.js";
 test("switch to Student perspective, pick student, verify lessons and drag disabled", async ({ page }) => {
   await loadDemoSchool(page);
 
-  // 1. Switch perspective to "Student" using the header rotator button
-  const persBtn = page.locator("#editor-perspective");
-  for (let i = 0; i < 6; i++) {
-    const text = await persBtn.textContent();
-    if (/by student/i.test(text || "")) break;
-    await persBtn.click();
-  }
-  await expect(persBtn).toHaveText(/by student/i);
+  // 1. Switch perspective to "Student" using the view picker
+  const picker = page.getByTitle("Timetable view", { exact: true });
+  await picker.click();
+  await page.locator(".chrx-menu-panel").getByText("Students", { exact: true }).click();
+  await expect(picker).toContainText(/student/i);
 
   // 2. Focus board shows Student perspective and read-only hint
   const hint = page.locator(".chrx-student-hint");
@@ -108,13 +105,10 @@ test("student search filter in student rail and picker", async ({ page }) => {
   await loadDemoSchool(page);
 
   // Rotate to Student perspective
-  const persBtn = page.locator("#editor-perspective");
-  for (let i = 0; i < 6; i++) {
-    const text = await persBtn.textContent();
-    if (/by student/i.test(text || "")) break;
-    await persBtn.click();
-  }
-  await expect(persBtn).toHaveText(/by student/i);
+  const picker = page.getByTitle("Timetable view", { exact: true });
+  await picker.click();
+  await page.locator(".chrx-menu-panel").getByText("Students", { exact: true }).click();
+  await expect(picker).toContainText(/student/i);
 
   // Test rail search filter input
   const filterInput = page.locator("[data-student-filter]");

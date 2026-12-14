@@ -1136,6 +1136,8 @@ window.Editor = (function () {
   /* ── Overview-header stats — computed once per render, cheap. ── */
   function fillOverviewStats(rootEl, S, rows, perspective) {
     const host = rootEl.querySelector("#chrx-ob-stats");
+    const tray = document.getElementById("chrx-tray-stats");
+    if (tray) tray.replaceChildren();
     if (!host) return;
     const filter = currentViewFilter();
     const hidden = hiddenCardCount(S, filter);
@@ -1171,6 +1173,10 @@ window.Editor = (function () {
       if (hidden > 0) els.push(stat(hidden, "hidden by filter", true));
     }
     host.innerHTML = els.map((e, i) => (i > 0 ? '<div class="chrx-ob-divider"></div>' : "") + e).join("");
+    // The tray heading already gives the unplaced count.
+    if (tray) {
+      tray.innerHTML = els.filter((_, i) => perspective === "supervision" || i !== 4).join("");
+    }
     function stat(v, label, warn) {
       return `<div class="chrx-ob-stat${warn ? " chrx-ob-stat--warn" : ""}"><b>${esc(String(v))}</b><span>${esc(label)}</span></div>`;
     }

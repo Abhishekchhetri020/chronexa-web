@@ -456,6 +456,7 @@ window.Curtain = (function () {
         '<div class="chrx-curtain__handle" id="chrx-curtain-handle" role="separator" ' +
              'aria-orientation="horizontal" tabindex="0" ' +
              'aria-label="Resize the lesson curtain"></div>' +
+        '<div class="chrx-ob-stats" id="chrx-tray-stats"></div>' +
         '<button type="button" class="chrx-curtain__toggle" id="chrx-curtain-toggle" ' +
                 'aria-controls="chrx-curtain-body">' + CHEVRON + '</button>' +
       '</div>' +
@@ -472,6 +473,17 @@ window.Curtain = (function () {
 
     applyHeight(heightFor(state));
     host.appendChild(root);
+
+    // On compact screens this remains the quick-tools status button.
+    const chip = document.getElementById("editor-unplaced-count");
+    if (chip) {
+      const home = document.createComment("compact placement status");
+      chip.before(home);
+      const desktop = matchMedia("(min-width: 1024px)");
+      const dockStatus = () => desktop.matches ? toggleBtn.before(chip) : home.after(chip);
+      desktop.addEventListener("change", dockStatus);
+      dockStatus();
+    }
 
     handle.addEventListener("pointerdown", beginDrag);
     handle.addEventListener("keydown", onHandleKeydown);

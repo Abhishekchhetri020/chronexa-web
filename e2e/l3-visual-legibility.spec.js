@@ -202,6 +202,7 @@ test("L3-B16 the density control is not a dead control in the default view", asy
   // It must still be there for the grid it does drive.
   await page.locator(OVERVIEW).click();
   await page.waitForTimeout(400);
+  await page.locator('[data-menu="view"]').click();
   const overview = await read();
   expect(overview.viewMode).toBe("overview");
   expect(overview.painted).toBe(true);
@@ -213,7 +214,7 @@ test("L3-B7 no two editor controls share a label", async ({ page }) => {
   await loadDemoOverview(page);
 
   const labels = await page.evaluate(() =>
-    [...document.querySelectorAll("#editor-quick-tools button")]
+    [...document.querySelectorAll(".chrx-command-strip button")]
       .filter((b) => b.offsetParent && getComputedStyle(b).display !== "none")
       .map((b) => b.textContent.trim())
       .filter(Boolean)

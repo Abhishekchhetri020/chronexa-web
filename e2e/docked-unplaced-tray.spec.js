@@ -2,16 +2,16 @@ import { test, expect } from "@playwright/test";
 import { loadDemoSchool } from "./helpers.js";
 
 test.describe("UI_SPEC 1.6 & GAPS #12 · docked unplaced tray", () => {
-  test("bottom bar shows quick-jump entity icons even when empty and opens dialogs", async ({ page }) => {
+  test("ribbon shows quick-jump entity icons even when empty and opens dialogs", async ({ page }) => {
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     await page.setViewportSize({ width: 1440, height: 900 });
     await loadDemoSchool(page);
 
-    const bar = page.locator("#chrx-bottom-entities");
+    const bar = page.locator(".chrx-command-strip");
     await expect(bar).toBeVisible();
     for (const kind of ["school", "classes", "teachers", "subjects", "classrooms"]) {
-      await expect(bar.locator(`[data-entity-kind="${kind}"]`)).toBeVisible();
+      await expect(bar.locator(`[data-open-entity="${kind}"]`)).toBeVisible();
     }
 
     // Bottom bar stays slim (< 60px) while collapsed with 0 unplaced cards
@@ -19,11 +19,11 @@ test.describe("UI_SPEC 1.6 & GAPS #12 · docked unplaced tray", () => {
     expect(curtainH).toBeLessThan(60);
 
     // Quick-jump buttons open their entity dialogs
-    await bar.locator('[data-entity-kind="teachers"]').click();
+    await bar.locator('[data-open-entity="teachers"]').click();
     await expect(page.locator('.chrx-ent-dialog[data-entity="teachers"]')).toBeVisible({ timeout: 5_000 });
     await page.keyboard.press("Escape");
 
-    await bar.locator('[data-entity-kind="classes"]').click();
+    await bar.locator('[data-open-entity="classes"]').click();
     await expect(page.locator('.chrx-ent-dialog[data-entity="classes"]')).toBeVisible({ timeout: 5_000 });
     await page.keyboard.press("Escape");
 

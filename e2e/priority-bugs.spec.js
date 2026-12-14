@@ -102,16 +102,9 @@ test("colour-by-building option exists and applies", async ({ page }) => {
     (S.classrooms || []).forEach((r, i) => { r.buildingId = i % 2 ? "b2" : "b1"; });
   });
   const btn = page.locator("#editor-color-by");
-  await expect(btn).toBeVisible({ timeout: 15_000 });
-  // Cycle subject -> teacher -> class -> room -> building (max 5 clicks).
-  let label = "";
-  for (let i = 0; i < 5; i++) {
-    label = (await btn.textContent()).trim();
-    if (/Building/i.test(label)) break;
-    await btn.click();
-    await page.waitForTimeout(300);
-  }
-  expect(label).toMatch(/Building/i);
+  await page.locator('[data-menu="view"]').click();
+  await page.locator(".chrx-menu-panel").getByText("Building", { exact: true }).click();
+  await expect(btn).toHaveText(/Building/i);
   const hue = await page.evaluate(() => getComputedStyle(document.querySelector(".chrx-editor")).getPropertyValue("--chrx-card-hue") || "set");
   expect(hue.length).toBeGreaterThan(0);
 });

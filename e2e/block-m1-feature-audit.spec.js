@@ -316,7 +316,8 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
         .filter(Boolean);
     });
 
-    for (const b of topbarSelectors) {
+    // Close ends the editing session, so exercise it after the board controls.
+    for (const b of topbarSelectors.filter(b => b.label !== "Close")) {
       const btn = page.locator(`.chrx-topbar button[data-m1-tb="${b.tag}"]`).first();
       if (!(await btn.isVisible())) continue;
       const before = await captureSignature(page);
@@ -341,7 +342,8 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
         .map((el) => (el.innerText || el.getAttribute("aria-label") || el.title || "").trim().replace(/\s+/g, " "))
         .filter(Boolean)
     );
-    expect(boardLabels.length).toBeGreaterThanOrEqual(8);
+    expect(boardLabels.length).toBeGreaterThanOrEqual(3);
+    expect(report.topbar.length).toBeGreaterThanOrEqual(16);
 
     for (const label of boardLabels) {
       const btn = page.locator(".chrx-focus-boardbar button")
@@ -356,7 +358,8 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
 
       if (/all classes|all teachers/i.test(label)) {
         // Click "Focus board" to return to Focus mode and verify THAT button works too!
-        const backFocus = page.locator(".chrx-overview-bar__back, button:has-text('Focus board')").first();
+        await page.locator('[data-menu="view"]').click();
+        const backFocus = page.locator(".chrx-view-tools").getByText("Focus board");
         const bfBefore = await captureSignature(page);
         await backFocus.click();
         await page.waitForTimeout(160);
@@ -369,6 +372,8 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
       }
     }
 
+    await page.getByRole("button", { name: "Close editor" }).click();
+    await expect(page.locator("#step-1")).toBeVisible();
     fs.writeFileSync(path.resolve("docs/neon/m1b-shell-effects.json"), JSON.stringify(report, null, 2));
     expect(pageErrors, `Uncaught page errors: ${pageErrors.join("; ")}`).toEqual([]);
   });
@@ -430,6 +435,7 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
     const shell = page.locator("#chrx-shell");
     async function restoreFullscreen() {
       if (!await shell.evaluate(el => el.classList.contains("is-fullscreen"))) {
+        await page.locator('[data-menu="view"]').click();
         await page.getByRole("button", { name: "Toggle fullscreen editor" }).click();
       }
       await expect(shell).toHaveClass(/is-fullscreen/);

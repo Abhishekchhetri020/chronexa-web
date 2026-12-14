@@ -4,6 +4,7 @@
 (function (global) {
   "use strict";
   const P = {
+    save:     '<path d="M4 3h13l4 4v14H3V3zM7 3v6h9V3M7 21v-8h10v8"/>',
     class:    '<path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-5h6v5"/><path d="M9 11h.01M15 11h.01M12 11h.01"/>',
     teacher:  '<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',
     room:     '<path d="M4 21V5a2 2 0 0 1 2-2h9v18"/><path d="M15 21h5V9h-5"/><path d="M11 12h.01"/>',
