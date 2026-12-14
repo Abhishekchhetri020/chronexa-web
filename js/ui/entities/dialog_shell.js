@@ -115,6 +115,7 @@ import "../components/help_tooltip.js";
     }
     if (!switchingInPlace) {
       lastFocused = document.activeElement;
+      parkStandaloneSheet();
       if (host) host.remove();
       host = buildShell();
       document.body.appendChild(host);
@@ -156,7 +157,31 @@ import "../components/help_tooltip.js";
     closeSheet();
     if (host) { host.remove(); host = null; }
     cfg = null;
+    restoreParkedSheet();
     if (lastFocused) try { lastFocused.focus(); } catch(e) {}
+  }
+
+  // A list opened from a standalone sheet (School settings → Rename days,
+  // Define terms/weeks, Bell schedules…) used to mount UNDER it (z-index 80
+  // vs 5000), and the first edit sheet it opened called closeSheet(), which
+  // threw the settings sheet and its unsaved draft away. Park the standalone
+  // sheet while the list is open and put it back, draft intact, on close.
+  let parked = null;
+  function parkStandaloneSheet() {
+    if (!standaloneHost || !sheet || parked) return;
+    parked = { host: standaloneHost, sheet, keyHandler: standaloneKeyHandler, opener: sheetOpener };
+    if (standaloneKeyHandler) document.removeEventListener("keydown", standaloneKeyHandler, true);
+    closeSubSheet();
+    standaloneHost.remove();
+    standaloneHost = null; sheet = null; standaloneKeyHandler = null; sheetOpener = null;
+  }
+  function restoreParkedSheet() {
+    if (!parked) return;
+    const p = parked; parked = null;
+    standaloneHost = p.host; sheet = p.sheet; sheetOpener = p.opener;
+    standaloneKeyHandler = p.keyHandler;
+    document.body.appendChild(standaloneHost);
+    if (standaloneKeyHandler) document.addEventListener("keydown", standaloneKeyHandler, true);
   }
   function refresh(rows, cols) {
     if (!cfg) return;

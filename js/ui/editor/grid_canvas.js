@@ -3356,8 +3356,10 @@ window.Editor = (function () {
   /* aSc fills the whole editor height with the overview: rows stretch so the
      timetable ends at the bottom of the window instead of leaving a blank band.
      Never shrinks below the chosen density's row height (scrolling then takes
-     over as before) and never grows past 64px, so tiny schools do not get
-     giant cards. Overview only; the focus board keeps its own sizing. */
+     over as before) and never grows past FIT_ROW_MAX, so views with few rows
+     (9 classrooms) do not get giant 64px cards; leftover height stays blank,
+     as in aSc's Classrooms view. Overview only; the focus board keeps its own sizing. */
+  const FIT_ROW_MAX = 36;
   function fitRowsToHeight(rootEl) {
     const grid = rootEl.querySelector(".chrx-grid");
     const scroll = rootEl.querySelector(".chrx-grid-scroll");
@@ -3372,7 +3374,7 @@ window.Editor = (function () {
     const top = scroll.getBoundingClientRect().top;
     const avail = Math.floor(window.innerHeight - top - headH - 48);
     const current = rows[0].getBoundingClientRect().height;
-    const fit = Math.min(64, Math.floor(avail / rows.length));
+    const fit = Math.min(FIT_ROW_MAX, Math.floor(avail / rows.length));
     if (!(fit > current)) return;
     grid.style.setProperty("--chrx-fit-row-h", fit + "px");
     grid.setAttribute("data-fit-rows", "");
