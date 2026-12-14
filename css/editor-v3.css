@@ -230,7 +230,7 @@
    painted nothing: the default view shipped a visible, disabled density control
    whose only explanation was a tooltip. */
 .chrx-shell #editor-quick-tools button[hidden] { display: none !important; }
-.chrx-shell #editor-quick-tools #editor-unplaced-count {
+.chrx-shell :is(#editor-quick-tools, #chrx-curtain) #editor-unplaced-count {
   display: inline-flex; align-items: center; gap: 5px;
   height: 26px; padding: 0 9px 0 7px; margin: 0 2px 0 0;
   border-radius: 7px;
@@ -239,8 +239,8 @@
   font: 600 12px/1 var(--chrx-font-sans);
   white-space: nowrap;
 }
-.chrx-shell #editor-quick-tools #editor-unplaced-count.is-pending { background: var(--chrx-amber-bg); color: var(--chrx-amber) !important; }
-.chrx-shell #editor-quick-tools #editor-unplaced-count::before {
+.chrx-shell :is(#editor-quick-tools, #chrx-curtain) #editor-unplaced-count.is-pending { background: var(--chrx-amber-bg); color: var(--chrx-amber) !important; }
+.chrx-shell :is(#editor-quick-tools, #chrx-curtain) #editor-unplaced-count::before {
   content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor;
 }
 
@@ -2159,4 +2159,80 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
   .chrx-shell:not(.is-side-hidden) { grid-template-rows: auto 1fr 36px; }
   .chrx-shell:not(.is-side-hidden) .chrx-topbar { flex-wrap: wrap; padding-block: 4px; row-gap: 4px; }
   .chrx-shell:not(.is-side-hidden) .chrx-topbar-editor-tools { order: 1; flex: 1 0 100%; margin-left: 0; }
+}
+
+/* The phone focus board has no entity strip, so keep its tray shortcuts. */
+@media screen and (min-width: 768px) {
+  #chrx-shell.editing #chrx-bottom-entities { display: none; }
+}
+@media screen and (max-width: 767px) {
+  #chrx-shell.editing:has(.chrx-overview-bar) #chrx-bottom-entities { display: none; }
+}
+
+/* Desktop editor. The shell owns both rows so the grid can use the entire main area. */
+#chrx-tray-stats { display: none; }
+@media screen and (min-width: 1024px) {
+  #chrx-shell.editing { grid-template-rows: 114px minmax(0,1fr) 32px; grid-template-columns: 216px minmax(0,1fr); }
+  #chrx-shell.editing.is-side-hidden { grid-template-columns: 0 minmax(0,1fr); }
+  #chrx-shell.editing.is-fullscreen { grid-template-rows: 114px minmax(0,1fr) 0; }
+  #chrx-shell.editing > header.chrx-topbar {
+    display: grid; grid-template-columns: auto auto auto minmax(0,1fr);
+    grid-template-rows: 32px 81px; padding: 0; gap: 0 4px; min-width: 0;
+  }
+  #chrx-shell.editing #chrx-ribbon { display: contents; }
+  .editing .chrx-topbar > [data-toggle=side] { grid-area: 1 / 1; }
+  #chrx-shell.editing .chrx-kbd-search {
+    grid-area: 1 / 2; display: flex; min-width: 0; width: clamp(114px,13vw,196px);
+    height: 25px; gap: 5px; padding: 0 6px; font-size: 11px; border-radius: 4px;
+  }
+  #chrx-shell.editing .chrx-kbd-search span { display: block; white-space: nowrap; }
+  #chrx-shell.editing .chrx-kbd-search span:nth-child(2) { flex: 1; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+  #chrx-shell.editing #chrx-topbar-editor-slot, #chrx-shell.editing #editor-quick-tools { display: contents !important; }
+  #chrx-shell.editing #editor-quick-tools > :not(.chrx-history-tool):not(#editor-unplaced-count),
+  #chrx-shell.editing header > :is(.chrx-action-row,.chrx-crumbs,.chrx-topbar__spacer,[data-toggle=fs]),
+  #chrx-shell.editing .chrx-overview-bar, #chrx-shell.editing .chrx-entbar,
+  #chrx-shell.editing #entity-toolbar-mount,
+  #chrx-shell.editing #editor-banner { display: none !important; }
+  #chrx-shell.editing #editor-quick-tools .chrx-history-tool { grid-area: 1 / 3; width: 29px; height: 26px !important; padding: 0 !important; justify-content: center; }
+  #chrx-shell.editing #editor-undo { margin-right: 30px; }
+  #chrx-shell.editing #editor-redo { margin-left: 30px; }
+  #chrx-shell.editing .chrx-history-tool span { display: none !important; }
+  #chrx-shell.editing #editor-unplaced-count { font-size: 11px; height: 22px; margin-right: 5px; }
+  #chrx-tray-stats .chrx-ob-stat { gap: 3px; padding: 0 6px; }
+  #chrx-tray-stats .chrx-ob-stat b { font-size: 12px; }
+  #chrx-ribbon .chrx-menubar { grid-area: 1 / 4; padding: 0; gap: 0; border: 0; min-height: 0; overflow-x: auto; }
+  #chrx-ribbon .chrx-menubar__item { padding: 5px clamp(5px,.75vw,14px); font-size: 12px; line-height: 20px; }
+  .chrx-command-strip {
+    grid-area: 2 / 1 / 3 / -1; display: flex; align-items: stretch; padding: 4px 5px;
+    background: var(--chrx-bg-panel); border-top: 1px solid var(--line); overflow-x: auto;
+  }
+  .chrx-command-strip .chrx-command, .chrx-save-more {
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    padding: 5px 2px; min-width: 46px; flex: 1 1 76px; max-width: 90px;
+    font-size: clamp(10px,.91vw,12px); line-height: 1.12; font-weight: 500;
+    border-radius: 5px; color: var(--chrx-fg); cursor: pointer;
+  }
+  .chrx-command-strip .chrx-command svg { color: var(--chrx-accent); stroke-width: 1.65; }
+  .chrx-command-strip .chrx-command:is([data-open-entity=students],[data-entbar-action="app:generate-cloud"],[data-entbar-action="app:print-preview"]) span:last-child { max-width: 6em; }
+  .chrx-command-strip .chrx-command:is([data-open-entity=classrooms],[data-entbar-action="app:verify"]) { flex-basis: 92px; min-width: 62px; }
+  .chrx-command-strip .chrx-command:is(:first-child,:last-child) { max-width: 60px; }
+  .chrx-command-strip .chrx-command:last-child { margin-left: auto; }
+  .chrx-command-strip .chrx-command:last-child svg { color: var(--chrx-red); }
+  .chrx-command-strip .chrx-command[data-entbar-action="app:test"] svg { color: var(--chrx-green); }
+  .chrx-command-strip .chrx-command.chrx-btn--primary { color: var(--chrx-accent-on); }
+  .chrx-command-strip .chrx-command.chrx-btn--primary svg { color: inherit; }
+  .chrx-command-strip .chrx-save-more { flex: 0 0 16px; min-width: 16px; justify-content: center; }
+  .chrx-pickers { display: grid; align-content: center; gap: 4px; padding: 0 6px; flex: 1 0 105px; max-width: 155px; }
+  .chrx-pickers button { text-align: left; background: var(--chrx-bg-elev); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; font-size: 12px; white-space: nowrap; }
+  .chrx-command-strip :is(.chrx-pickers,[data-open-entity=relations],[data-entbar-action="app:verify"],[data-entbar-action="app:print-preview"]) { border-right: 1px solid var(--line); }
+  .chrx-command-strip button:not(.chrx-btn--primary):hover, .chrx-view-tools > button:hover { background: var(--chrx-bg-tile); }
+  #chrx-shell.editing #chrx-tray-stats { display: flex; width: auto; flex-wrap: nowrap; white-space: nowrap; margin: 0 8px; }
+  .chrx-view-tools { display: grid; padding: 4px; border-bottom: 1px solid var(--chrx-line); }
+  .chrx-view-tools > button:not([hidden]), .chrx-view-tools #editor-dated-view {
+    display: flex !important; gap: 9px; align-items: center; padding: 6px 10px;
+    color: var(--chrx-fg); font: 500 13px/18px var(--chrx-font-sans); border-radius: 4px;
+  }
+  .chrx-view-tools [data-toggle=fs]::after { content: "Fullscreen"; }
+  .chrx-view-tools #editor-density::before { content: "Density"; }
+  .chrx-view-tools #editor-date-input { width: 145px; color: inherit; background: var(--chrx-bg-elev); }
 }

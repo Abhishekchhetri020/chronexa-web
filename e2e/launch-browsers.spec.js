@@ -81,9 +81,11 @@ for (const [width, height] of [[1440, 900], [1280, 720], [820, 1180], [390, 844]
     await dismiss(preview, preview.getByRole("button", { name: /Close preview/ }));
 
     if (width === 1280) {
+      await page.locator('[data-menu="view"]').click();
       const toggle = page.getByRole("button", { name: "Toggle fullscreen editor" });
       await toggle.click();
       await fits(generate);
+      await page.locator('[data-menu="view"]').click();
       await fits(toggle);
       await toggle.click();
     }

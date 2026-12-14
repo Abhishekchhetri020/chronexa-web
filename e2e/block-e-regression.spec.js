@@ -84,6 +84,7 @@ test.describe("Block E regressions (E-03 weeks/terms UI sync + XML round-trip, E
 
     // 4. Grid week/term filter exposes Week A and updates label
     const filterBtn = page.locator("#editor-view-filter");
+    await page.locator('[data-menu="view"]').click();
     await filterBtn.click();
     const vfPanel = page.locator(".chrx-view-filter-panel");
     await expect(vfPanel).toBeVisible();

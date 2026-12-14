@@ -25,10 +25,10 @@ test.describe("Public launch", () => {
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
     }
-    for (const entity of ["Subjects", "Classes", "Rooms", "Teachers", "Lessons", "Relations"]) {
+    for (const entity of ["Subjects", "Classes", "Classrooms", "Teachers", "Lessons", "Relations"]) {
       await test.step(entity, async () => {
         await open("Open " + entity);
-        const key = entity === "Rooms" ? "classrooms" : entity.toLowerCase();
+        const key = entity === "Classrooms" ? "classrooms" : entity.toLowerCase();
         await dismiss(page.locator(`.chrx-ent-dialog[data-entity="${key}"]`));
       });
     }
@@ -37,6 +37,7 @@ test.describe("Public launch", () => {
     await open("Print preview");
     await dismiss(page.locator(".chrx-preview-overlay"));
     if (await page.locator("#chrx-shell.is-fullscreen").count()) {
+      await page.locator('[data-menu="view"]').click();
       await page.getByRole("button", { name: "Toggle fullscreen editor" }).click();
     }
     const sidebar = page.getByRole("complementary", { name: "Navigation sidebar" });

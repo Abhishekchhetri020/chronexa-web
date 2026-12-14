@@ -14,7 +14,7 @@ async function ensureOverview(page) {
     await expect.poll(() => page.evaluate(() => window.APP?.editor?.viewMode)).toBe("overview");
   }
   if (!(await density.isVisible().catch(() => false))) {
-    const more = page.locator("#editor-tools-more");
+    const more = page.locator('#editor-tools-more:visible, [data-menu="view"]:visible');
     if (await more.isVisible().catch(() => false)) await more.click();
   }
   await expect(density).toBeVisible({ timeout: 10_000 });
@@ -45,6 +45,7 @@ for (const width of [1440, 900, 390]) {
     expect(class2).not.toBe(class1);
     if (width > 767) expect(h2).not.toBe(h1);
 
+    if (width >= 1024) await page.locator('[data-menu="view"]').click();
     await page.locator("#editor-legend").click();
     await expect(page.locator("#chrx-legend-panel")).toBeVisible({ timeout: 10_000 });
     await page.keyboard.press("Escape");
@@ -61,7 +62,7 @@ for (const width of [1440, 390]) {
     // Legend stays reachable and working in focus.
     const legend = page.locator("#editor-legend");
     if (!(await legend.isVisible().catch(() => false))) {
-      const more = page.locator("#editor-tools-more");
+      const more = page.locator('#editor-tools-more:visible, [data-menu="view"]:visible');
       if (await more.isVisible().catch(() => false)) await more.click();
     }
     await expect(page.locator("#editor-density")).toBeHidden({ timeout: 10_000 });
@@ -77,7 +78,7 @@ test("density is enabled on a fresh desktop load (overview default, no stale syn
   await expect.poll(() => page.evaluate(() => window.APP?.editor?.viewMode)).toBe("overview");
   const density = page.locator("#editor-density");
   if (!(await density.isVisible().catch(() => false))) {
-    const more = page.locator("#editor-tools-more");
+    const more = page.locator('#editor-tools-more:visible, [data-menu="view"]:visible');
     if (await more.isVisible().catch(() => false)) await more.click();
   }
   await expect(density).toBeVisible({ timeout: 10_000 });

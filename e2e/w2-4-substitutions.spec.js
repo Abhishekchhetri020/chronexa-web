@@ -48,6 +48,7 @@ test("mark a teacher absent for a date, assign a substitute, see it on the grid 
   await expect(dialog).not.toBeVisible();
 
   // 7. Verify the editor date input is set to 2026-09-25
+  await page.locator('[data-menu="view"]').click();
   const editorDateInput = page.locator("#editor-date-input");
   await expect(editorDateInput).toBeVisible();
   await editorDateInput.fill("2026-09-25");

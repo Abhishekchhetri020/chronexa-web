@@ -181,7 +181,8 @@ test("aSc XML fixture generates and round-trips all entities", async ({ page }, 
 test("template supports manual moves, undo, redo and locked regeneration", async ({ page }) => {
   await start(page, /CBSE school/);
   await generate(page);
-  await page.locator('[data-focus-nav="focus"]').click();
+  await page.locator('[data-menu="view"]').click();
+  await page.locator(".chrx-view-tools").getByText("Focus board").click();
   const card = page.locator("#editor-root .chrx-vkarta").first();
   await expect(card).toBeVisible();
   const original = await card.evaluate(el => ({ ...el.dataset }));

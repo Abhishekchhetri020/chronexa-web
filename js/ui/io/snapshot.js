@@ -162,6 +162,17 @@ import "../ribbon/topbar.js";
     scrim.addEventListener("click", (e) => { if (e.target === scrim) closeScrim(); });
     return scrim;
   }
+  async function downloadProject(school) {
+    const json = await exportProject(APP.school);
+    const a = el("a", { download: schoolSlug(school) + ".chronexa",
+      href: URL.createObjectURL(new Blob([json], { type: "application/json" })) });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  window.addEventListener("app:download-project", () => {
+    downloadProject(APP.school).catch(err => notify("Download failed: " + err.message, "error"));
+  });
+
   function promptName(suggest, cb) {
     const inp = el("input", { type: "text", value: suggest });
     setTimeout(() => { inp.focus(); inp.select(); }, 50);
@@ -175,11 +186,7 @@ import "../ribbon/topbar.js";
     download.onclick = async () => {
       download.disabled = true;
       try {
-        const json = await exportProject(APP.school);
-        const a = el("a", { download: schoolSlug({ schoolName: inp.value }) + ".chronexa",
-          href: URL.createObjectURL(new Blob([json], { type: "application/json" })) });
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        await downloadProject({ schoolName: inp.value });
         wrap.remove();
       } catch (err) {
         notify("Download failed: " + err.message, "error");

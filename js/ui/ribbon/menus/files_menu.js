@@ -12,6 +12,7 @@ import "../../state.js";
     key: "files", label: "Files",
     build() {
       return [
+        { section: document.querySelector("#chrx-crumbs span")?.textContent || "Timetable" },
         { icon: "🆕", label: "New",             run: () => fire("app:new") },
         { icon: "📂", label: "Open…",  hint: "⌘O", run: () => fire("app:open-file") },
         { icon: "✕",  label: "Close",  disabled: !has(), run: () => fire("app:close") },

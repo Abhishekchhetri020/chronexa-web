@@ -22,7 +22,10 @@ function cardsFor(page, lessonId) {
 async function openFilterPanel(page) {
   const btn = page.locator("#editor-view-filter");
   const panel = page.locator(".chrx-view-filter-panel");
-  if (!(await panel.isVisible().catch(() => false))) await btn.click();
+  if (!(await panel.isVisible())) {
+    if (!(await btn.isVisible())) await page.locator('[data-menu="view"]').click();
+    await btn.click();
+  }
   await expect(panel).toBeVisible();
   return panel;
 }
@@ -80,6 +83,7 @@ test.describe("Lane W3b-7: week / term filters in the grid", () => {
 
     // 1. Default state: no filter, the control says so and hides nothing.
     const filterBtn = page.locator("#editor-view-filter");
+    await page.locator('[data-menu="view"]').click();
     await expect(filterBtn).toBeVisible();
     await expect(filterBtn).toHaveText(/all weeks/i);
 
