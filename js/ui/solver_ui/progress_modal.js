@@ -138,13 +138,13 @@ import "./backend_client.js";
         el("span", { class: "csu-phase__icon" }, ic(p.icon, 12)),
         el("span", { class: "csu-phase__label" }, p.label),
       );
-      if (i > 0) phaseRow.appendChild(el("span", { class: "csu-phase__sep" }, "›"));
+      if (i > 0) phaseRow.appendChild(el("span", { class: "csu-phase__sep", "aria-hidden": "true" }));
       phaseRow.appendChild(li);
       phaseEls[p.key] = li;
     });
     phaseRow.classList.add("is-pending-all");
 
-    const titleArea = el("div", { class: "csu-progress__title-text" }, phaseRow, title, sub);
+    const titleArea = el("div", { class: "csu-progress__title-text" }, title, sub);
     const header = el("div", { class: "csu-progress__header" }, ringWrap, titleArea);
 
     // Hero line — one honest number shared with Ask + Land:
@@ -201,7 +201,9 @@ import "./backend_client.js";
     const actions = el("div", { class: "csu-dialog__actions" }, cancelBtn, pauseBtn, acceptBtn);
 
     const noticeBar = el("div", { class: "csu-progress__notice", id: "csu-progress-fallback", role: "status", hidden: "" }, "");
-    dlg.append(header, noticeBar, placedHero, bar1, tilesKey, detailsBox, actions);
+    // Steps across the top, then the headline with the ring, one bar and a
+    // quiet stats line. Details stay folded.
+    dlg.append(phaseRow, header, noticeBar, placedHero, bar1, tilesKey, detailsBox, actions);
     host.appendChild(dlg);
     document.body.appendChild(host);
 

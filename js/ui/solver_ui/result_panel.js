@@ -57,6 +57,10 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
 
     const title = el("h2", { class: "csu-dialog__title", id: "csu-result-title" }, "Timetable ready");
     const status = el("div", { class: "csu-result__status", id: "csu-result-status" }, "");
+    // Outcome badge beside the headline: tick, warning or info, coloured by
+    // data-outcome on the dialog (set when the result is rendered).
+    const badge = el("span", { class: "csu-result__badge", "aria-hidden": "true" });
+    const head = el("div", { class: "csu-result__head" }, badge, el("div", { class: "csu-result__headText" }, title, status));
 
     const hero = el("div", { class: "csu-result__hero" });
     const placed   = el("div", { class: "csu-result__tile csu-result__tile--ok" });
@@ -81,15 +85,17 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     const disc  = el("button", { type: "button", class: "chrx-btn", onclick: doDiscard, id: "csu-result-discard", hidden: "" }, "Undo apply");
     const rejectBtn = el("button", { type: "button", class: "chrx-btn", onclick: doReject, id: "csu-result-reject" }, "Discard");
     const closeBtn = el("button", { type: "button", class: "chrx-btn", id: "csu-result-close", onclick: doClose }, "Close");
-    const actions = el("div", { class: "csu-dialog__actions" }, disc, rejectBtn, view, relaxedBtn, retry, closeBtn, apply);
+    // Quiet actions on the left, the decision on the right.
+    const actionsLeft = el("div", { class: "csu-result__actionsLeft" }, disc, rejectBtn, view, relaxedBtn);
+    const actions = el("div", { class: "csu-dialog__actions" }, actionsLeft, retry, closeBtn, apply);
 
     const diagSection = el("div", { class: "csu-result__diag", id: "csu-result-diag" });
 
-    dlg.append(title, status, hero, reasons, diagSection, gridDetails, actions);
+    dlg.append(head, hero, reasons, diagSection, gridDetails, actions);
     host.appendChild(dlg);
     document.body.appendChild(host);
 
-    refs = { title, status, placed, relax, soft, reasons, grid, gridDetails, diagSection, apply, retry, view, disc, reject: rejectBtn, close: closeBtn, relaxedBtn };
+    refs = { badge, title, status, placed, relax, soft, reasons, grid, gridDetails, diagSection, apply, retry, view, disc, reject: rejectBtn, close: closeBtn, relaxedBtn };
   }
 
   function computeVerifiedClashes(school, result) {
@@ -222,6 +228,8 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     refs.soft.append(
       el("div", { class: "csu-result__num csu-result__num--word" }, `${q.word} (${q.pct}%)`),
       el("div", { class: "csu-result__lbl" }, "quality"),
+      el("div", { class: "csu-result__meter", "aria-hidden": "true" },
+        el("span", { style: `width:${Math.max(4, Math.min(100, q.pct))}%` })),
     );
     refs.soft.title = s.phase2Note || `Soft score detail: ${fmt(displayPenalty)}`;
 
@@ -310,7 +318,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     refs.diagSection.style.display = "";
 
     const wrap = (title, bodyNode, isOpen) => {
-      const hdr = el("div", { class: "csu-result__diagHdr" }, title);
+      const hdr = el("summary", { class: "csu-result__diagHdr" }, title);
       const box = el("details", { class: "csu-result__diagBox" }, hdr, bodyNode);
       if (isOpen) box.open = true;
       return box;
@@ -688,6 +696,14 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     const totalLessons = (patterned && placedNum + unplacedNm) || expectedCards || (placedNum + unplacedNm);
     // Verdict headline — one plain sentence shared with Ask + Work.
     const pct = totalLessons > 0 ? placedNum / totalLessons : 1;
+    const outcome = state.mode === "test" ? "info" : pct >= 1 ? "ok" : pct >= 0.9 ? "warn" : "bad";
+    dlg.dataset.outcome = outcome;
+    if (refs.badge) {
+      refs.badge.textContent = "";
+      const icon = outcome === "ok" ? "check" : outcome === "info" ? "info" : "warn";
+      if (global.ChrxIcons) refs.badge.appendChild(global.ChrxIcons.node(icon, 18));
+      else refs.badge.textContent = outcome === "ok" ? "✓" : "!";
+    }
     if (state.mode === "test") {
       refs.title.textContent = "Check finished";
     } else if (pct >= 1) {
