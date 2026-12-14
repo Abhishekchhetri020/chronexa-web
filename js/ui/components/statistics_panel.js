@@ -51,6 +51,7 @@ import "../state.js";
       8
     );
     const totalPossibleSlots = days * periods;
+    const periodBase = (school.cards || []).some(c => c.period === 0) ? 0 : 1;
 
     const cards = school.cards || [];
     const lessons = school.lessons || [];
@@ -127,7 +128,7 @@ import "../state.js";
         }
         maxConsec = Math.max(maxConsec, run);
 
-        if (sorted[sorted.length - 1] === periods - 1) maxLast++;
+        if (sorted[sorted.length - 1] === periods - 1 + periodBase) maxLast++;
       }
 
       const blocked = countBlockedSlots(t.timeOff, days, periods);
@@ -211,11 +212,15 @@ import "../state.js";
       })),
     ].sort((a, b) => b.percentage - a.percentage);
 
-    // Period load balance
+    // Period load balance. Cards use bell indices (1..n) in real schools and
+    // 0-based periods in some fixtures; a card at period 0 means 0-based.
     const periodLoad = new Array(periods).fill(0);
+    const dayPeriodLoad = Array.from({ length: days }, () => new Array(periods).fill(0));
     for (const c of cards) {
-      if (c.period >= 0 && c.period < periods) {
-        periodLoad[c.period] = (periodLoad[c.period] || 0) + 1;
+      const p = c.period - periodBase;
+      if (p >= 0 && p < periods) {
+        periodLoad[p] = (periodLoad[p] || 0) + 1;
+        if (c.day >= 0 && c.day < days) dayPeriodLoad[c.day][p]++;
       }
     }
 
@@ -239,6 +244,7 @@ import "../state.js";
       rooms:    roomStats.sort((a, b) => b.utilization - a.utilization),
       exhaustionTable,
       periodLoad,
+      dayPeriodLoad,
     };
   }
 
@@ -344,6 +350,32 @@ import "../state.js";
     return wrapper;
   }
 
+  // Load colour scale shared by every table and the heat map.
+  function loadColor(pct) {
+    return pct >= 90 ? "var(--chrx-stats-hot)" : pct >= 75 ? "var(--chrx-stats-warm)" : "var(--chrx-stats-ok)";
+  }
+  // Teacher load warns when high; a full class or busy room is simply full.
+  function pctCell(pct, fill) {
+    const c = fill ? "var(--st-acc)" : loadColor(pct);
+    return el("div", { class: "chrx-stats-pct" },
+      el("div", { class: "chrx-stats-bar-mini", "aria-hidden": "true" },
+        el("div", { style: `width:${Math.min(100, pct)}%;background:${c}` })),
+      el("span", { style: fill ? "" : `color:${c}` }, `${pct}%`),
+    );
+  }
+  function nameCell(r) {
+    return el("span", { class: "chrx-stats-name" },
+      el("span", { class: "chrx-stats-dot", style: `background:${r.color || "#94a3b8"}` }), r.name);
+  }
+  function quiet(v) {
+    return el("span", { class: v > 0 ? "chrx-stats-warnnum" : "chrx-stats-zero" }, String(v));
+  }
+
+  function card(title, icon, body, extra) {
+    return el("section", { class: "chrx-stats-card" + (extra ? " " + extra : "") },
+      el("h3", null, icon, title), body);
+  }
+
   function open(school) {
     const data = compute(school);
     if (!data) { alert("Open a timetable first."); return; }
@@ -355,138 +387,133 @@ import "../state.js";
       class: "chrx-stats-root",
       role: "dialog",
       "aria-modal": "true",
+      "aria-labelledby": "chrx-stats-title",
       onclick: e => { if (e.target === root) close(); },
     });
     const panel = el("div", { class: "chrx-stats-panel", tabindex: "-1" });
+    const S = data.school;
 
+    // ── Header ───────────────────────────────────────────────────
+    const filter = el("input", {
+      type: "search", class: "chrx-stats-filter", placeholder: "Filter by name",
+      "aria-label": "Filter teachers, classes and rooms by name",
+    });
     panel.appendChild(el("header", { class: "chrx-stats-head" },
-      el("div", null,
-        el("h2", null, ic("chart", 18), "Statistics — " + (data.school.name || "School")),
-        el("small", { style: "color:var(--chrx-fg-secondary, #64748b);font-size:12px" },
-          `${data.school.days} days · ${data.school.periods} periods/day (${data.school.totalSlots} weekly slots)`),
+      el("div", { class: "chrx-stats-headtext" },
+        el("h2", { id: "chrx-stats-title" }, ic("chart", 18), "Statistics — " + (S.name || "School")),
+        el("p", null, `${S.days} days · ${S.periods} periods a day · ${S.totalSlots} weekly slots`),
       ),
+      filter,
       el("button", { class: "chrx-stats-close", "aria-label": "Close", onclick: close }, "×"),
     ));
 
-    panel.appendChild(el("div", { class: "chrx-stats-summary" },
-      el("div", null, el("strong", null, "Cards placed: "), `${data.school.totalCards} / ${data.school.expectedCards} (${data.school.completionPct}%)`),
-      el("div", null, el("strong", null, "Lessons: "), String(data.school.totalLessons)),
-      el("div", null, el("strong", null, "Entities: "),
-        `${data.teachers.length} Teachers · ${data.classes.length} Classes · ${data.rooms.length} Rooms`),
+    // ── Key figures ──────────────────────────────────────────────
+    const avg = (arr, f) => arr.length ? Math.round(arr.reduce((n, x) => n + f(x), 0) / arr.length) : 0;
+    const totalWindows = data.teachers.reduce((n, t) => n + t.windows, 0);
+    const kpi = (label, value, sub, pct) => el("div", { class: "chrx-stats-kpi" },
+      el("div", { class: "chrx-stats-kpi__label" }, label),
+      el("div", { class: "chrx-stats-kpi__value" }, value),
+      el("div", { class: "chrx-stats-kpi__sub" }, sub),
+      pct == null ? null : el("div", { class: "chrx-stats-kpi__bar", "aria-hidden": "true" },
+        el("span", { style: `width:${Math.min(100, pct)}%` })),
+    );
+    const body = el("div", { class: "chrx-stats-body" });
+    body.appendChild(el("div", { class: "chrx-stats-kpis chrx-stats-summary" },
+      kpi("Cards placed", `${S.totalCards.toLocaleString()} / ${S.expectedCards.toLocaleString()}`, `${S.completionPct}% of the timetable`, S.completionPct),
+      kpi("Lessons", S.totalLessons.toLocaleString(), `${data.rooms.length} rooms in use`),
+      kpi("Teachers", String(data.teachers.length), `average load ${avg(data.teachers, t => t.exhaustion)}%`, avg(data.teachers, t => t.exhaustion)),
+      kpi("Classes", String(data.classes.length), `average fill ${avg(data.classes, c => c.utilization)}%`, avg(data.classes, c => c.utilization)),
+      kpi("Teacher gaps", totalWindows.toLocaleString(), "free periods between lessons a week"),
     ));
 
-    // ─────────────────────────────────────────────────────────────
-    // 1. Exhaustion Table (sortable)
-    // ─────────────────────────────────────────────────────────────
-    panel.appendChild(el("h3", null, ic("bolt", 14), "Exhaustion Table — Teachers & Classes"));
-    panel.appendChild(renderSortableTable(data.exhaustionTable, [
-      {
-        key: "name", label: "Entity", defaultDir: "asc",
-        render: r => el("span", null,
-          el("span", { class: "chrx-stats-dot", style: `background:${r.color}` }),
-          " " + r.name),
-      },
+    // ── Period load chart + day × period heat map ────────────────
+    const max = Math.max(1, ...data.periodLoad);
+    const mean = data.periodLoad.reduce((a, b) => a + b, 0) / Math.max(1, data.periodLoad.length);
+    const chart = el("div", { class: "chrx-stats-chart", role: "img",
+      "aria-label": "Cards per period: " + data.periodLoad.map((v, i) => `P${i + 1} ${v}`).join(", ") });
+    chart.appendChild(el("div", { class: "chrx-stats-chart__avg", style: `bottom:calc(20px + 100% * ${(0.78 * mean / max).toFixed(3)})`, title: `Average ${Math.round(mean)} cards per period` }));
+    data.periodLoad.forEach((load, i) => {
+      chart.appendChild(el("div", { class: "chrx-stats-bar", title: `Period ${i + 1}: ${load} cards` },
+        el("b", null, String(load)),
+        el("span", { style: `height:${Math.round(78 * load / max)}%` }),
+        el("small", null, "P" + (i + 1)),
+      ));
+    });
+
+    const dayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const cellMax = Math.max(1, ...data.dayPeriodLoad.flat());
+    // A div grid, not a <table>: the sortable tables stay the dialog's tables.
+    const heat = el("div", { class: "chrx-stats-heat", style: `grid-template-columns:38px repeat(${data.periodLoad.length},minmax(0,1fr))` },
+      el("span", null, ""),
+      ...data.periodLoad.map((_, i) => el("span", { class: "chrx-stats-heat__h" }, "P" + (i + 1))),
+      ...data.dayPeriodLoad.flatMap((row, d) => [
+        el("span", { class: "chrx-stats-heat__h chrx-stats-heat__day" }, dayNames[d] || "D" + (d + 1)),
+        ...row.map((v, p) => el("span", {
+          class: "chrx-stats-heat__cell",
+          title: `${dayNames[d] || "Day " + (d + 1)} P${p + 1}: ${v} cards`,
+          style: `--heat:${(v / cellMax).toFixed(3)}`,
+        }, String(v))),
+      ]),
+    );
+    body.appendChild(el("div", { class: "chrx-stats-row" },
+      card("Period-load balance", ic("trend", 14), el("div", null,
+        el("p", { class: "chrx-stats-note" }, `Cards in each period across the week · dashed line = average (${Math.round(mean)})`), chart)),
+      card("Cards by day and period", ic("calendar", 14), heat),
+    ));
+
+    // ── Tables ───────────────────────────────────────────────────
+    const tables = [];
+    const table = (...a) => { const t = renderSortableTable(...a); tables.push(t); return t; };
+
+    body.appendChild(card("Exhaustion Table — Teachers & Classes", ic("bolt", 14), table(data.exhaustionTable, [
+      { key: "name", label: "Entity", defaultDir: "asc", render: nameCell },
       {
         key: "type", label: "Type", defaultDir: "asc",
         render: r => el("span", { class: `chrx-stats-badge chrx-stats-badge--${r.type.toLowerCase()}` }, r.type),
       },
       { key: "used", label: "Used Periods", align: "right", defaultDir: "desc" },
       { key: "available", label: "Available Periods", align: "right", defaultDir: "desc" },
-      {
-        key: "percentage", label: "Exhaustion %", align: "right", defaultDir: "desc",
-        render: r => {
-          const color = r.percentage > 75 ? "#ef4444" : r.percentage > 50 ? "#f59e0b" : "#10b981";
-          return el("div", { style: "display:flex;align-items:center;justify-content:flex-end;gap:6px" },
-            el("span", { style: `color:${color};font-weight:700` }, `${r.percentage}%`),
-            el("div", { class: "chrx-stats-bar-mini" },
-              el("div", { style: `width:${Math.min(100, r.percentage)}%;background:${color}` })
-            ),
-          );
-        },
-      },
-    ], { key: "percentage", dir: "desc" }));
+      { key: "percentage", label: "Exhaustion %", align: "right", defaultDir: "desc", render: r => pctCell(r.percentage, r.type === "Class") },
+    ], { key: "percentage", dir: "desc" })));
 
-    // ─────────────────────────────────────────────────────────────
-    // 2. Teachers Table (with gap windows)
-    // ─────────────────────────────────────────────────────────────
-    panel.appendChild(el("h3", null, ic("teacher", 14), "Teachers — Load & Gap Windows"));
-    panel.appendChild(renderSortableTable(data.teachers, [
-      {
-        key: "name", label: "Teacher", defaultDir: "asc",
-        render: r => el("span", null,
-          el("span", { class: "chrx-stats-dot", style: `background:${r.color}` }),
-          " " + r.name),
-      },
+    body.appendChild(card("Teachers — Load & Gap Windows", ic("teacher", 14), table(data.teachers, [
+      { key: "name", label: "Teacher", defaultDir: "asc", render: nameCell },
       { key: "teaching", label: "Periods", align: "right", defaultDir: "desc" },
-      {
-        key: "windows", label: "Windows (Wk)", align: "right", defaultDir: "desc",
-        render: r => el("span", { style: r.windows > 0 ? "font-weight:600;color:#d97706" : "color:#64748b" }, String(r.windows)),
-      },
-      {
-        key: "maxDailyWindow", label: "Max Window/Day", align: "right", defaultDir: "desc",
-        render: r => el("span", { style: r.maxDailyWindow > 0 ? "font-weight:600;color:#d97706" : "color:#64748b" }, String(r.maxDailyWindow)),
-      },
+      { key: "windows", label: "Windows (Wk)", align: "right", defaultDir: "desc", render: r => quiet(r.windows) },
+      { key: "maxDailyWindow", label: "Max Window/Day", align: "right", defaultDir: "desc", render: r => quiet(r.maxDailyWindow) },
       { key: "maxConsec", label: "Max Consec.", align: "right", defaultDir: "desc" },
       { key: "lastPeriodDays", label: "Last Period Days", align: "right", defaultDir: "desc" },
-      {
-        key: "exhaustion", label: "Exhaustion %", align: "right", defaultDir: "desc",
-        render: r => {
-          const color = r.exhaustion > 75 ? "#ef4444" : r.exhaustion > 50 ? "#f59e0b" : "#10b981";
-          return el("span", { style: `color:${color};font-weight:600` }, `${r.exhaustion}%`);
-        },
-      },
-    ], { key: "teaching", dir: "desc" }));
+      { key: "exhaustion", label: "Exhaustion %", align: "right", defaultDir: "desc", render: r => pctCell(r.exhaustion) },
+    ], { key: "teaching", dir: "desc" })));
 
-    // ─────────────────────────────────────────────────────────────
-    // 3. Classes Table
-    // ─────────────────────────────────────────────────────────────
-    panel.appendChild(el("h3", null, ic("class", 14), "Classes — Utilization"));
-    panel.appendChild(renderSortableTable(data.classes, [
-      {
-        key: "name", label: "Class", defaultDir: "asc",
-        render: r => el("span", null,
-          el("span", { class: "chrx-stats-dot", style: `background:${r.color}` }),
-          " " + r.name),
-      },
-      { key: "occupied", label: "Cells Filled", align: "right", defaultDir: "desc" },
-      { key: "available", label: "Available", align: "right", defaultDir: "desc" },
-      { key: "empty", label: "Empty", align: "right", defaultDir: "desc" },
-      {
-        key: "utilization", label: "Utilization %", align: "right", defaultDir: "desc",
-        render: r => `${r.utilization}%`,
-      },
-    ], { key: "utilization", dir: "desc" }));
+    body.appendChild(el("div", { class: "chrx-stats-row" },
+      card("Classes — Utilization", ic("class", 14), table(data.classes, [
+        { key: "name", label: "Class", defaultDir: "asc", render: nameCell },
+        { key: "occupied", label: "Filled", align: "right", defaultDir: "desc" },
+        { key: "available", label: "Available", align: "right", defaultDir: "desc" },
+        { key: "empty", label: "Empty", align: "right", defaultDir: "desc", render: r => quiet(r.empty) },
+        { key: "utilization", label: "Utilization %", align: "right", defaultDir: "desc", render: r => pctCell(r.utilization, true) },
+      ], { key: "utilization", dir: "desc" })),
+      card("Rooms — Utilization", ic("room", 14), data.rooms.length ? table(data.rooms, [
+        { key: "name", label: "Room", defaultDir: "asc" },
+        { key: "used", label: "Used", align: "right", defaultDir: "desc" },
+        { key: "available", label: "Available", align: "right", defaultDir: "desc" },
+        { key: "utilization", label: "Utilization %", align: "right", defaultDir: "desc", render: r => pctCell(r.utilization, true) },
+      ], { key: "utilization", dir: "desc" }) : el("p", { class: "chrx-stats-empty" }, "No classrooms in this school yet.")),
+    ));
 
-    // ─────────────────────────────────────────────────────────────
-    // 4. Rooms Table
-    // ─────────────────────────────────────────────────────────────
-    panel.appendChild(el("h3", null, ic("room", 14), "Rooms — Utilization"));
-    panel.appendChild(renderSortableTable(data.rooms, [
-      { key: "name", label: "Room", defaultDir: "asc" },
-      { key: "used", label: "Used Slots", align: "right", defaultDir: "desc" },
-      { key: "available", label: "Available", align: "right", defaultDir: "desc" },
-      {
-        key: "utilization", label: "%", align: "right", defaultDir: "desc",
-        render: r => `${r.utilization}%`,
-      },
-    ], { key: "utilization", dir: "desc" }));
-
-    // ─────────────────────────────────────────────────────────────
-    // 5. Period-load balance
-    // ─────────────────────────────────────────────────────────────
-    panel.appendChild(el("h3", null, ic("trend", 14), "Period-Load Balance"));
-    const bars = el("div", { class: "chrx-stats-bars" });
-    const max = Math.max(1, ...data.periodLoad);
-    data.periodLoad.forEach((load, i) => {
-      bars.appendChild(el("div", { class: "chrx-stats-bar", title: `Period ${i + 1}: ${load} cards/period` },
-        el("span", { style: `height:${Math.round(60 * load / max)}px` }),
-        el("small", null, "P" + (i + 1)),
-      ));
+    filter.addEventListener("input", () => {
+      const q = filter.value.trim().toLowerCase();
+      for (const t of tables) t.querySelectorAll("tbody tr").forEach(tr => {
+        const name = (tr.cells[0]?.textContent || "").toLowerCase();
+        tr.hidden = !!q && !name.includes(q);
+      });
     });
-    panel.appendChild(bars);
 
+    panel.appendChild(body);
     root.appendChild(panel);
     document.body.appendChild(root);
+    panel.focus({ preventScroll: true });
 
     function close() {
       root.remove();
@@ -506,32 +533,65 @@ import "../state.js";
     const s = document.createElement("style");
     s.id = "chrx-stats-styles";
     s.textContent = `
-.chrx-stats-root{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:flex-start;justify-content:center;padding:24px;z-index:1000;overflow:auto}
-.chrx-stats-panel{background:var(--chrx-bg-elev,#fff);border:1px solid var(--chrx-line,#e2e8f0);border-radius:12px;max-width:940px;width:100%;padding:18px 24px;box-shadow:0 24px 64px rgba(0,0,0,.25);font-family:var(--chrx-font-sans,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif);color:var(--chrx-fg,#0f172a);max-height:92vh;display:flex;flex-direction:column;overflow-y:auto}
-.chrx-stats-head{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--chrx-line,#e2e8f0);margin:-4px 0 12px;padding-bottom:10px}
-.chrx-stats-head h2{margin:0;font-family:var(--chrx-font-sans,sans-serif);font-size:18px;font-weight:700;color:var(--chrx-fg,#0f172a);display:flex;align-items:center;gap:8px}
-.chrx-stats-close{background:none;border:0;font-size:24px;cursor:pointer;color:var(--chrx-fg-secondary,#64748b);line-height:1}
-.chrx-stats-close:hover{color:var(--chrx-fg,#0f172a)}
-.chrx-stats-summary{display:flex;gap:24px;flex-wrap:wrap;font-size:13px;background:var(--chrx-bg-tile,#f1f5f9);color:var(--chrx-fg,#0f172a);border:1px solid var(--chrx-line,#e2e8f0);padding:10px 14px;border-radius:8px;margin-bottom:14px}
-.chrx-stats-panel h3{margin:18px 0 8px;font-family:var(--chrx-font-sans,sans-serif);font-size:12.5px;color:var(--chrx-fg-secondary,#334155);text-transform:uppercase;letter-spacing:.04em;font-weight:700;display:flex;align-items:center;gap:6px}
-.chrx-stats-table-wrap{overflow-x:auto;margin-bottom:12px}
-.chrx-stats-table{width:100%;border-collapse:collapse;font-size:13px;color:var(--chrx-fg,#0f172a)}
-.chrx-stats-table th{background:var(--chrx-bg-tile,#f8fafc);color:var(--chrx-fg-secondary,#475569);font-weight:600;text-align:left;padding:7px 10px;border-bottom:2px solid var(--chrx-line,#e2e8f0);user-select:none}
+.chrx-stats-root{position:fixed;inset:0;background:rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center;padding:16px;z-index:1000}
+.chrx-stats-panel{--chrx-stats-ok:var(--chrx-green,#15803d);--chrx-stats-warm:#c2410c;--chrx-stats-hot:var(--chrx-red,#c81e1e);--st-line:var(--chrx-line,#e2e8f0);--st-tile:var(--chrx-bg-tile,#f8fafc);--st-ink:var(--chrx-fg,#0f172a);--st-ink2:var(--chrx-fg-secondary,#475569);--st-ink3:var(--chrx-fg-tertiary,#64748b);--st-acc:var(--chrx-accent,#0b6e73);
+  background:var(--chrx-bg-panel,var(--chrx-bg-elev,#fff));border:1px solid var(--st-line);border-radius:16px;width:min(1180px,100%);height:min(900px,calc(100vh - 32px));display:flex;flex-direction:column;overflow:hidden;box-shadow:0 30px 80px rgba(15,23,42,.3);font-family:var(--chrx-font-sans,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif);color:var(--st-ink);font-variant-numeric:tabular-nums;outline:none}
+:root[data-theme="dark"] .chrx-stats-panel,:root.e3-system-dark:not([data-theme="light"]) .chrx-stats-panel{--chrx-stats-warm:#fb923c}
+.chrx-stats-head{flex:none;display:flex;align-items:center;gap:16px;padding:18px 22px 14px;border-bottom:1px solid var(--st-line)}
+.chrx-stats-headtext{flex:1;min-width:0}
+.chrx-stats-head h2{margin:0;font-family:inherit;font-size:19px;font-weight:700;letter-spacing:-.015em;color:var(--st-ink);display:flex;align-items:center;gap:8px}
+.chrx-stats-head p{margin:3px 0 0;font-size:12.5px;color:var(--st-ink3)}
+.chrx-stats-filter{width:220px;height:34px;padding:0 12px;border:1px solid var(--st-line);border-radius:9px;background:var(--st-tile);color:var(--st-ink);font:inherit;font-size:13px}
+.chrx-stats-filter:focus{outline:2px solid color-mix(in srgb,var(--st-acc) 45%,transparent);outline-offset:1px}
+.chrx-stats-close{flex:none;width:34px;height:34px;border-radius:9px;background:none;border:0;font-size:24px;line-height:1;cursor:pointer;color:var(--st-ink2)}
+.chrx-stats-close:hover{background:var(--st-tile);color:var(--st-ink)}
+.chrx-stats-body{flex:1;min-height:0;overflow-y:auto;padding:16px 22px 22px;display:flex;flex-direction:column;gap:14px;background:color-mix(in srgb,var(--st-tile) 55%,transparent)}
+.chrx-stats-body > *{flex:none}
+.chrx-stats-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.chrx-stats-kpi{background:var(--chrx-bg-panel,#fff);border:1px solid var(--st-line);border-radius:12px;padding:12px 14px}
+.chrx-stats-kpi__label{font-size:11.5px;font-weight:600;color:var(--st-ink3)}
+.chrx-stats-kpi__value{font-size:22px;font-weight:700;letter-spacing:-.02em;margin-top:2px;color:var(--st-ink)}
+.chrx-stats-kpi__sub{font-size:11.5px;color:var(--st-ink3);margin-top:1px}
+.chrx-stats-kpi__bar{height:4px;border-radius:99px;background:var(--st-line);margin-top:8px;overflow:hidden}
+.chrx-stats-kpi__bar span{display:block;height:100%;border-radius:inherit;background:var(--st-acc)}
+.chrx-stats-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.chrx-stats-card{background:var(--chrx-bg-panel,#fff);border:1px solid var(--st-line);border-radius:12px;padding:14px 16px;min-width:0}
+.chrx-stats-card h3{margin:0 0 10px;font-family:inherit;font-size:13px;font-weight:650;color:var(--st-ink);text-transform:none;letter-spacing:0;display:flex;align-items:center;gap:7px}
+.chrx-stats-card h3 svg{color:var(--st-acc)}
+.chrx-stats-table-wrap{max-height:340px;overflow:auto;border:1px solid var(--st-line);border-radius:10px}
+.chrx-stats-table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;color:var(--st-ink)}
+.chrx-stats-table th{position:sticky;top:0;z-index:1;background:var(--st-tile);color:var(--st-ink2);font-size:12px;font-weight:600;text-align:left;padding:8px 12px;border-bottom:1px solid var(--st-line);white-space:nowrap;user-select:none}
 .chrx-stats-th-sortable{cursor:pointer}
-.chrx-stats-th-sortable:hover{background:var(--chrx-bg-canvas,#e2e8f0);color:var(--chrx-fg,#0f172a)}
-.chrx-stats-table td{padding:6px 10px;border-bottom:1px solid var(--chrx-line-soft,#f1f5f9)}
-.chrx-stats-table td.align-right{text-align:right;font-variant-numeric:tabular-nums}
-.chrx-stats-table th.align-right{text-align:right}
-.chrx-stats-dot{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:middle;margin-right:4px}
-.chrx-stats-badge{font-size:10px;font-weight:600;padding:2px 6px;border-radius:4px;text-transform:uppercase;letter-spacing:.03em}
-.chrx-stats-badge--teacher{background:var(--chrx-accent-bg,#e6f4f4);color:var(--chrx-accent,#0d4f54)}
-.chrx-stats-badge--class{background:var(--chrx-green-bg,#dcfce7);color:var(--chrx-green,#166534)}
-.chrx-stats-bar-mini{width:48px;height:6px;background:var(--chrx-line,#e2e8f0);border-radius:3px;overflow:hidden;display:inline-block}
-.chrx-stats-bar-mini div{height:100%;border-radius:3px}
-.chrx-stats-bars{display:flex;gap:6px;align-items:flex-end;height:80px;padding:10px;background:var(--chrx-bg-tile,#f8fafc);border:1px solid var(--chrx-line,#e2e8f0);border-radius:8px;margin-top:6px}
-.chrx-stats-bar{display:flex;flex-direction:column;align-items:center;gap:3px;flex:1}
-.chrx-stats-bar span{display:block;width:22px;background:linear-gradient(180deg,var(--chrx-accent,#0d4f54),var(--chrx-accent-hover,#093b3f));border-radius:4px 4px 0 0;min-height:2px}
-.chrx-stats-bar small{font-size:10px;color:var(--chrx-fg-secondary,#64748b)}
+.chrx-stats-th-sortable:hover{color:var(--st-ink)}
+.chrx-stats-table td{padding:7px 12px;border-bottom:1px solid var(--chrx-line-soft,#f1f5f9);white-space:nowrap}
+.chrx-stats-table tbody tr:last-child td{border-bottom:0}
+.chrx-stats-table tbody tr:hover td{background:color-mix(in srgb,var(--st-acc) 6%,transparent)}
+.chrx-stats-table td.align-right,.chrx-stats-table th.align-right{text-align:right}
+.chrx-stats-name{display:inline-flex;align-items:center;gap:8px;font-weight:550}
+.chrx-stats-dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none}
+.chrx-stats-badge{font-size:10.5px;font-weight:650;padding:2px 8px;border-radius:99px}
+.chrx-stats-badge--teacher{background:color-mix(in srgb,var(--st-acc) 12%,transparent);color:var(--st-acc)}
+.chrx-stats-badge--class{background:color-mix(in srgb,var(--chrx-stats-ok) 12%,transparent);color:var(--chrx-stats-ok)}
+.chrx-stats-pct{display:inline-flex;align-items:center;justify-content:flex-end;gap:8px;font-weight:650;min-width:110px}
+.chrx-stats-pct span{min-width:38px;text-align:right}
+.chrx-stats-bar-mini{width:64px;height:6px;background:var(--st-line);border-radius:99px;overflow:hidden;display:inline-block}
+.chrx-stats-bar-mini div{height:100%;border-radius:inherit}
+.chrx-stats-warnnum{color:var(--chrx-stats-warm);font-weight:650}
+.chrx-stats-zero{color:var(--st-ink3)}
+.chrx-stats-empty{margin:0;color:var(--st-ink3);font-size:13px}
+.chrx-stats-chart{position:relative;display:flex;gap:8px;align-items:flex-end;height:190px;padding:0 4px}
+.chrx-stats-chart__avg{position:absolute;left:0;right:0;border-top:1px dashed var(--st-ink3);opacity:.6;pointer-events:none}
+.chrx-stats-note{margin:-4px 0 10px;font-size:12px;color:var(--st-ink3)}
+.chrx-stats-bar{flex:1;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px}
+.chrx-stats-bar b{font-size:11.5px;font-weight:650;color:var(--st-ink2)}
+.chrx-stats-bar span{display:block;width:min(36px,70%);background:var(--st-acc);border-radius:6px 6px 2px 2px;min-height:3px}
+.chrx-stats-bar small{font-size:11px;font-weight:600;color:var(--st-ink3);height:16px}
+.chrx-stats-heat{display:grid;gap:3px;font-size:11.5px}
+.chrx-stats-heat__h{font-weight:600;color:var(--st-ink3);text-align:center;padding:2px 0}
+.chrx-stats-heat__day{text-align:left}
+.chrx-stats-heat__cell{text-align:center;padding:6px 0;border-radius:6px;font-weight:600;color:var(--st-ink);background:color-mix(in srgb,var(--st-acc) calc(var(--heat) * 70%),var(--st-tile))}
+@media (max-width:900px){.chrx-stats-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.chrx-stats-kpi:last-child{grid-column:1/-1}.chrx-stats-row{grid-template-columns:minmax(0,1fr)}.chrx-stats-filter{width:140px}}
+@media (max-width:560px){.chrx-stats-root{padding:0}.chrx-stats-panel{height:100vh;border-radius:0}.chrx-stats-head{flex-wrap:wrap;padding:14px 16px 10px}.chrx-stats-filter{order:3;width:100%}.chrx-stats-body{padding:12px}}
     `;
     document.head.appendChild(s);
   }
