@@ -316,7 +316,8 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     const issues = result && Array.isArray(result.validationIssues) ? result.validationIssues : [];
     const warnings = issues.filter(i => i.severity === "warn" && i.msg);
 
-    if (!diag.length && !ws && !warnings.length) {
+    const capacity = result?.capacityIssues || [];
+    if (!capacity.length && !diag.length && !ws && !warnings.length) {
       refs.diagSection.style.display = "none";
       return;
     }
@@ -328,6 +329,16 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
       if (isOpen) box.open = true;
       return box;
     };
+
+    if (capacity.length) {
+      const list = el("ul", { class: "csu-result__diagList" });
+      for (const issue of capacity) {
+        const unit = issue.shortage === 1 ? "period" : "periods";
+        list.appendChild(el("li", {}, el("strong", {}, issue.label),
+          ` needs ${issue.required} periods but has at most ${issue.available} usable slots. Reassign at least ${issue.shortage} ${unit} or free more slots by reviewing availability, rooms and locks.`));
+      }
+      refs.diagSection.appendChild(wrap("Teacher capacity limits", list, true));
+    }
 
     if (warnings.length) {
       const list = el("ul", { class: "csu-result__diagList" });
@@ -359,10 +370,12 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
       const contention = diag.filter(d => d.verdict !== "IMPOSSIBLE");
 
       // Summary: the whole point — separate "fix the file" from "try again".
-      const summary = impossible.length
+      const summary = capacity.length
+        ? "The current workload cannot fit. Resolve the shortages above before retrying."
+        : impossible.length
         ? `${impossible.length} cannot be placed in ANY timetable — these need a file change (free the teacher, add a room, or relax a fixed slot). ` +
           (contention.length ? `The other ${contention.length} are contention (a better run may place them).` : "")
-        : `Every lesson can fit on its own — none are blocked by a rule conflict. These ${contention.length} just could not be squeezed in during this run. Running again with a little more time usually places them.`;
+        : `The search left ${contention.length} lessons unresolved. Review the blockers below or allow more search time.`;
       refs.diagSection.appendChild(el("div", { class: "csu-result__diagTip" }, summary));
 
       const list = el("ul", { class: "csu-result__diagList" });
@@ -702,7 +715,8 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     const verifiedHard = computeVerifiedClashes(state.school, state.result);
     const skipped = state.result.stats?.unenforcedRelations || [];
     const incompleteCoverage = unplacedNm === 0 && !coversAllLessons(state.school, state.result.assignment);
-    state.needsReview = incompleteCoverage || verifiedHard !== 0 || skipped.length > 0 || status === "ERROR"
+    const shortage = !!state.result.capacityIssues?.length;
+    state.needsReview = shortage || incompleteCoverage || verifiedHard !== 0 || skipped.length > 0 || status === "ERROR"
       || placedNum !== state.result.assignment?.length || totalLessons !== placedNum + unplacedNm;
     // Verdict headline — one plain sentence shared with Ask + Work.
     const pct = totalLessons > 0 ? placedNum / totalLessons : 1;
@@ -716,6 +730,8 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     }
     if (state.mode === "test") {
       refs.title.textContent = "Check finished";
+    } else if (shortage) {
+      refs.title.textContent = `Teacher workload cannot fit — ${fmt(placedNum)} of ${fmt(totalLessons)} placed`;
     } else if (state.needsReview) {
       refs.title.textContent = `Review timetable — ${fmt(placedNum)} of ${fmt(totalLessons)} placed`;
     } else if (pct >= 1) {
@@ -753,6 +769,10 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
       } else {
         conflictNote = ` · ${verifiedHard} ${verifiedHard === 1 ? "conflict" : "conflicts"} remaining`;
       }
+    }
+    if (shortage) conflictNote = " · Review teacher capacity limits below";
+    else if (unplacedNm && (status === "PARTIAL" || status === "TIMEOUT" || state.result.stats?.cpStatus === "UNKNOWN")) {
+      conflictNote += " · Search incomplete";
     }
     if (incompleteCoverage) conflictNote += " · Lesson counts or lengths do not match";
     if (skipped.length) conflictNote += " · Rules not enforced: " + skipped.join(", ");

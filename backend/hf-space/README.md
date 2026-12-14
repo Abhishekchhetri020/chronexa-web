@@ -23,5 +23,4 @@ Point the app at this Space:
 Tuning (Space → Settings → Variables and secrets):
 - `CHRONEXA_WORKERS` — CP-SAT worker threads. Free CPU Spaces have ~2 vCPU, so
   `2` is sensible (default in the Dockerfile).
-- `CHRONEXA_MIN_SECONDS` — minimum solve budget. Free CPUs are slow; `180`-`240`
-  gives the search time to place everything.
+- The solve budget comes from the client. Check `/health` after rebuilding. Its `build` field identifies the loaded server and solver source files.

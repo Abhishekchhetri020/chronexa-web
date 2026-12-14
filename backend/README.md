@@ -41,19 +41,10 @@ the returned assignment.
 - `result` = `{status, assignment:[{lessonId,day,period,classroomId}], stats:{placed,unplaced,hardConflicts,softScore,...}, violations}`
 
 ### Options & solve behaviour
-- `options.timeLimitSec` — a **max** budget. The server floors it (≥120s for the
-  parallel mode) so the search has time to place everything.
-- **Stop-at-zero**: the instant all cards are placed, the solver stops and returns
-  — placing all cards is provably optimal (you can't place more), so it ends early
-  (often 13-90s) and the result is consistently 0 unplaced.
-- `options.deterministic: true` → **single worker** = bit-reproducible (same answer
-  every run). Slower: floored to 240s because one worker needs ~240s to reach 0 on
-  the demo. Default (`false`) → 8 workers, faster, reliably 0, but the parallel race
-  means the exact arrangement/time varies (the *count* is still consistently 0).
-- `options.seed`, `options.numWorkers` (non-deterministic mode only).
-
-Why "Run on cloud" earlier flickered between 0 / 4 / 6: there was no stop-at-zero and
-the 60s budget cut the parallel search off mid-improvement. Both are fixed.
+- `options.timeLimitSec` includes model construction and search. The client subtracts the time spent building a draft. Model construction and result extraction can still run beyond this target.
+- `options.deterministic` selects one worker. `options.numWorkers` is bounded by `CHRONEXA_WORKERS` or the CPU count.
+- `options.seed` sets the search seed. Wall-clock limits can change the outcome even with a fixed seed.
+- The `build` value on `/health` is the first 16 hex digits of SHA-256 over the bytes of `server.py` followed by `solver_cpsat.py`. Compare it after a Space rebuild.
 
 ## Model (solver_cpsat.py)
 - Each lesson expanded into `periodsPerWeek` cards; each card placed in ≤1 (day,period)

@@ -12,6 +12,8 @@ Set window.CHRONEXA_BACKEND_URL in the app to this server's URL.
 Run:  ./.venv/bin/uvicorn server:app --host 0.0.0.0 --port 8088
 """
 import os
+import hashlib
+from pathlib import Path
 import threading
 import time
 import uuid
@@ -55,28 +57,13 @@ def _run_job(job_id, school, options):
                 "durationMs": int((time.time() - t0) * 1000),
             }
 
-    # deterministic mode -> single worker (reproducible). Otherwise 8 workers
-    # (faster to reach all-placed, but the parallel race is non-deterministic).
-    # Single-worker needs a longer budget to reach 0, so floor it higher.
-    deterministic = bool(options.get("deterministic", False))
-    req_time = float(options.get("timeLimitSec", 60))
-    if deterministic:
-        workers = 1
-        time_limit = max(req_time, 240.0)   # 1 worker needs ~240s to hit 0
-    else:
-        # Default worker count: env CHRONEXA_WORKERS (set this to ~2 on a small
-        # free host like Hugging Face), else the request value, else CPU count.
-        default_workers = int(os.environ.get("CHRONEXA_WORKERS", os.cpu_count() or 4))
-        workers = int(options.get("numWorkers") or default_workers)
-        # Slow hosts need longer to reach all-placed; allow a higher floor via env.
-        # The browser already spent part of this job's budget constructing
-        # a draft. Respect the remainder it sent for the CP-SAT stage.
-        floor = 0 if isinstance(school.get("solverDraft"), list) else float(
-            os.environ.get("CHRONEXA_MIN_SECONDS", 120)
-        )
-        time_limit = max(req_time, floor)
-
+    # The client may have spent part of the budget on a local draft.
+    # Never increase it to a server-wide minimum.
     try:
+        time_limit = max(0.01, float(options.get("timeLimitSec", 60)))
+        capacity = max(1, int(os.environ.get("CHRONEXA_WORKERS", os.cpu_count() or 4)))
+        workers = 1 if options.get("deterministic") else min(
+            capacity, max(1, int(options.get("numWorkers") or capacity)))
         result = solver_cpsat.build_and_solve(
             school,
             time_limit_sec=time_limit,
@@ -93,8 +80,11 @@ def _run_job(job_id, school, options):
                 status = result["stats"]["cpStatus"]
                 job["state"] = "error"
                 job["error"] = (
-                    f"CP-SAT found no solution within the time budget (status {status}). "
-                    "Try a longer time limit."
+                    "The model is infeasible. Review required rules and locked lessons."
+                    if status == "INFEASIBLE" else
+                    "Search incomplete. Try a longer time limit."
+                    if status == "UNKNOWN" else
+                    f"The solver could not process the model ({status})."
                 )
             else:
                 job["state"] = "done"
@@ -113,9 +103,14 @@ def _run_job(job_id, school, options):
             job["error"] = f"{type(e).__name__}: {e}"
 
 
+# A Space can be rebuilt without changing the Space repository revision.
+# Identify the actual Python sources loaded by this process.
+_BUILD = hashlib.sha256(Path(__file__).read_bytes() + Path(solver_cpsat.__file__).read_bytes()).hexdigest()[:16]
+
+
 @app.get("/health")
 def health():
-    return {"ok": True, "jobs": len(_JOBS)}
+    return {"ok": True, "jobs": len(_JOBS), "build": _BUILD, "cardPatternVersion": 1, "weekdayBells": True}
 
 
 @app.post("/solve/start")

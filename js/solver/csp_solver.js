@@ -5806,6 +5806,109 @@ function countFeasibleCandidates(model, state, lessonIdx) {
   return n;
 }
 
+// A union of legal start windows is an upper bound on usable teacher
+// periods. Count each period only once, even when several rooms fit.
+// Keep this proof conservative for alternate weeks and flexible patterns.
+function searchProfile(m, school) {
+  const demand = new Int32Array(m.teacherCount);
+  const windows = new Uint32Array(m.teacherCount * m.days);
+  const starts = new Int32Array(m.lessonCount);
+  const priority = new Float32Array(m.lessonCount);
+  let tight = 0;
+  for (let l = 0; l < m.lessonCount; l++) {
+    const from = m.lessonCandidateStart[l], end = from + m.lessonCandidateCount[l];
+    const span = m.lessonSpan[l];
+    for (let j = from; j < end; j++) {
+      const slot = m.candidateSlot[j];
+      if (j > from && slot === m.candidateSlot[j - 1]) continue;
+      starts[l]++;
+      const mask = (span === 32 ? -1 : (1 << span) - 1) << m.slotPeriod[slot];
+      for (let k = 0; k < m.lessonTeacherCount[l]; k++) {
+        const t = m.lessonTeacherFlat[m.lessonTeacherStart[l] + k];
+        windows[t * m.days + m.slotDay[slot]] |= mask;
+      }
+    }
+    if (starts[l] <= 3) tight++;
+    for (const t of new Set(m.lessonTeacherFlat.subarray(m.lessonTeacherStart[l],
+        m.lessonTeacherStart[l] + m.lessonTeacherCount[l]))) demand[t] += span;
+  }
+  const pressure = new Float32Array(m.teacherCount);
+  const issues = [];
+  const simple = !m.multiSlice && !school.lessons.some(l => l.cardPatterns?.length);
+  for (let t = 0; t < m.teacherCount; t++) {
+    let available = 0;
+    for (let d = 0; d < m.days; d++) available += popcount32(windows[t * m.days + d] & m.teacherAvailabilityMask[t * m.days + d]);
+    pressure[t] = Math.min(1, demand[t] / Math.max(1, available));
+    if (simple && demand[t] > available) {
+      const id = m.teacherIds[t], teacher = school.teachers[t];
+      issues.push({ teacherId: id, label: teacher.name || teacher.short || id,
+        required: demand[t], available, shortage: demand[t] - available });
+    }
+  }
+  for (let l = 0; l < m.lessonCount; l++) {
+    let busy = 0;
+    for (let k = 0; k < m.lessonTeacherCount[l]; k++) {
+      busy = Math.max(busy, pressure[m.lessonTeacherFlat[m.lessonTeacherStart[l] + k]]);
+    }
+    priority[l] = busy * 3 + Math.min(3, m.lessonSpan[l] - 1) + 4 / (1 + starts[l]);
+  }
+  return { priority, tight, issues: issues.sort((a,b) => b.shortage - a.shortage) };
+}
+
+// Construct repeating weekly periods by colouring the teacher/class
+// bipartite graph. An alternating path frees a common period without
+// displacing any other class from its weekly allocation. Only accept a
+// complete, canPlace-checked schedule. Otherwise use the ordinary search.
+function recurringDraft(m, deadline) {
+  const groups = new Map(), width = m.periodsPerDay;
+  for (let i = 0; i < m.lessonCount; i++) {
+    if (m.lessonTeacherCount[i] !== 1 || m.lessonClassCount[i] !== 1 ||
+        m.lessonSpan[i] !== 1 || m.lessonFixedSlot[i] >= 0 || m.lessonHardLock[i] ||
+        m.lessonCandidateCount[i] !== m.totalSlots || m.candidateRoom[m.lessonCandidateStart[i]] !== -1) return null;
+    const key = m.lessons[i].srcId;
+    if (!groups.has(key)) groups.set(key, {
+      a: m.lessonClassFlat[m.lessonClassStart[i]],
+      b: m.classCount + m.lessonTeacherFlat[m.lessonTeacherStart[i]], rows: []
+    });
+    groups.get(key).rows.push(i);
+  }
+  const edges = [...groups.values()].sort((a,b) => b.rows.length - a.rows.length);
+  const at = Array.from({length: m.classCount + m.teacherCount}, () => Array(width).fill(null));
+  const paint = (edge, p) => { edge.p = p; at[edge.a][p] = at[edge.b][p] = edge; };
+  for (const edge of edges) {
+    if (performance.now() >= deadline || edge.rows.length > m.days) return null;
+    const a = at[edge.a], b = at[edge.b];
+    const common = a.findIndex((e,p) => !e && !b[p]);
+    if (common >= 0) { paint(edge, common); continue; }
+    const x = a.indexOf(null), y = b.indexOf(null);
+    if (x < 0 || y < 0) return null;
+    const path = [];
+    let v = edge.a, color = y;
+    while (at[v][color]) {
+      const e = at[v][color];
+      path.push(e);
+      v = e.a === v ? e.b : e.a;
+      color = color === y ? x : y;
+    }
+    for (const e of path) at[e.a][e.p] = at[e.b][e.p] = null;
+    for (const e of path) paint(e, e.p === x ? y : x);
+    paint(edge, y);
+  }
+  const state = makeState(m);
+  for (const e of edges) {
+    if (performance.now() >= deadline) return null;
+    for (let j = 0; j < e.rows.length; j++) {
+      const i = e.rows[j], slot = Math.floor(j * m.days / e.rows.length) * width + e.p;
+      if (canPlace(m, state, i, slot, -1) !== null) return null;
+      applyPlacement(m, state, i, slot, -1, null);
+    }
+  }
+  snapshotBest(state);
+  refreshPeriodLoad(m, state);
+  state.bestSoftScore = -softScore(m, state);
+  return {state, assignedEntries: m.lessonCount, softScore: state.bestSoftScore};
+}
+
 function selectByMrvDegree(model, state, unassigned, unassignedCount, seed, depth, learning, domCache) {
   let bestLesson = -1, bestScore = Number.MAX_SAFE_INTEGER, bestDomain = Number.MAX_SAFE_INTEGER, bestDegree = -1, bestTie = Number.MAX_SAFE_INTEGER;
   for (let i = 0; i < unassignedCount; i++) {
@@ -5837,7 +5940,7 @@ function selectByMrvDegree(model, state, unassigned, unassignedCount, seed, dept
       }
     }
     // Combined score: MRV (domain) - learned_priority_bonus - joint_boost + degree tiebreak
-    const score = dom - learnedPriority * 0.5 - jointBoost - rrBonus;
+    const score = dom - learnedPriority * 0.5 - jointBoost - rrBonus - (model.searchPriority?.[l] || 0);
     const tie = mix32tie(seed, depth, l);
     const better =
       score < bestScore ||
@@ -6651,7 +6754,7 @@ function rankRepairCandidates(model, state, lessonIdx) {
  *
  * Duplicates removed via set semantics (a lesson may block on multiple axes).
  */
-function listBlockers(model, state, lessonIdx, slot, room) {
+function listBlockers(model, state, lessonIdx, slot, room, limit = REPAIR_MAX_BLOCKERS) {
   const d = model.slotDay[slot];
   const p = model.slotPeriod[slot];
   // Fixed-slot mismatch / OOB / unavailable are non-repairable.
@@ -6670,7 +6773,7 @@ function listBlockers(model, state, lessonIdx, slot, room) {
     if (model.lessonHardLock && model.lessonHardLock[occ]) return false;
     for (let i = 0; i < blockers.length; i++) if (blockers[i] === occ) return true;
     blockers.push(occ);
-    return blockers.length <= REPAIR_MAX_BLOCKERS;
+    return blockers.length <= limit;
   }
 
   const teacherStart = model.lessonTeacherStart[lessonIdx];
@@ -6887,6 +6990,97 @@ function tryPlaceViaRepair(model, state, lessonIdx, chainDepth, evictedThisChain
  *
  * Returns the number of additional lessons placed (≥ 0).
  */
+// Re-solve just the cards directly blocking a missing occurrence. A move
+// is committed only after every displaced card has a legal new home.
+// The small undo trail keeps unrelated placements and locks untouched.
+function repairNeighborhood(m, s, target, deadline) {
+  if (m.multiSlice || s.lessonAssigned[target]) return false;
+  const start = m.lessonCandidateStart[target], count = m.lessonCandidateCount[target];
+  const options = [];
+  for (let j = start; j < start + count && performance.now() < deadline; j++) {
+    const slot = m.candidateSlot[j], room = m.candidateRoom[j];
+    const blockers = listBlockers(m, s, target, slot, room, 8);
+    if (!blockers || blockers.some(i => m.lessonFixedSlot[i] >= 0 || m.lessonHardLock[i])) continue;
+    options.push({ slot, room, blockers });
+  }
+  options.sort((a,b) => a.blockers.length - b.blockers.length);
+  let checks = 0;
+  for (const {slot,room,blockers} of options) {
+    if (performance.now() >= deadline || checks >= 4096) break;
+    const old = blockers.map(lessonIdx => ({lessonIdx, slot:s.lessonAssignedSlot[lessonIdx],
+      roomIdx:s.lessonAssignedRoom[lessonIdx]}));
+    for (const record of old) undoPlacement(m, s, record);
+    const trail = [];
+    function rehome(left) {
+      if (!left.length) return true;
+      let selected, choices;
+      for (const i of left) {
+        const feasible = [];
+        const begin = m.lessonCandidateStart[i];
+        for (let j = begin; j < begin + m.lessonCandidateCount[i]; j++) {
+          if (++checks > 4096 || performance.now() >= deadline) return false;
+          if (canPlace(m,s,i,m.candidateSlot[j],m.candidateRoom[j]) === null) feasible.push(j);
+          if (choices && feasible.length >= choices.length) break;
+        }
+        if (!feasible.length) return false;
+        if (!choices || feasible.length < choices.length) { selected = i; choices = feasible; }
+      }
+      const rest = left.filter(i => i !== selected);
+      for (const j of choices) {
+        if (performance.now() >= deadline) break;
+        const mark = trail.length;
+        applyPlacement(m,s,selected,m.candidateSlot[j],m.candidateRoom[j],trail);
+        if (rehome(rest)) return true;
+        undoToMark(m,s,trail,mark);
+      }
+      return false;
+    }
+    if (canPlace(m,s,target,slot,room) === null) {
+      applyPlacement(m,s,target,slot,room,trail);
+      if (rehome(blockers)) return true;
+    }
+    undoToMark(m,s,trail,0);
+    for (const r of old) applyPlacement(m,s,r.lessonIdx,r.slot,r.roomIdx,null);
+  }
+  return false;
+}
+
+// A bounded coordinate descent pass over an already complete schedule.
+// Evaluate real preference costs after every trial, including the period
+// term that the constructive search only refreshes at snapshot boundaries.
+function improveComplete(m, s, deadline, seed) {
+  if (m.multiSlice || performance.now() >= deadline || s.bestAssignedEntries !== m.lessonCount) return 0;
+  s._domCache = null;
+  materializeBestIntoState(m,s);
+  const score = () => {
+    refreshPeriodLoad(m,s);
+    s._scoreDirty = true;
+    return softScore(m,s);
+  };
+  let penalty = score(), moved = 0;
+  for (let k = 0; k < m.lessonCount && performance.now() < deadline; k++) {
+    const i = (k + (seed >>> 0)) % m.lessonCount;
+    if (m.lessonHardLock[i] || m.lessonFixedSlot[i] >= 0 || m.lessonParallel[i]?.size) continue;
+    const old = {lessonIdx:i, slot:s.lessonAssignedSlot[i], roomIdx:s.lessonAssignedRoom[i]};
+    let slot = old.slot, room = old.roomIdx;
+    undoPlacement(m,s,old);
+    const start = m.lessonCandidateStart[i];
+    for (let j = start; j < start + m.lessonCandidateCount[i]; j++) {
+      if (performance.now() >= deadline) break;
+      const next = m.candidateSlot[j], r = m.candidateRoom[j];
+      if ((next === old.slot && r === old.roomIdx) || canPlace(m,s,i,next,r) !== null) continue;
+      applyPlacement(m,s,i,next,r,null);
+      const cost = score();
+      undoPlacement(m,s,{lessonIdx:i, slot:next, roomIdx:r});
+      if (cost < penalty) { penalty = cost; slot = next; room = r; }
+    }
+    applyPlacement(m,s,i,slot,room,null);
+    if (slot !== old.slot || room !== old.roomIdx) moved++;
+  }
+  if (moved) { snapshotBest(s); s.bestSoftScore = -penalty; }
+  return moved;
+}
+
 function iterativeRepair(model, state, deadlineMs, ctx) {
   if (performance.now() >= deadlineMs) return 0;
   // The domain cache belongs to the backtracking phase; repair never reads
@@ -6928,7 +7122,10 @@ function iterativeRepair(model, state, deadlineMs, ctx) {
       const L = unplaced[i];
       if (state.lessonAssigned[L]) continue;
       const evictedThisChain = new Set([L]);
-      if (tryPlaceViaRepair(model, state, L, 0, evictedThisChain, deadlineMs)) {
+      const local = unplaced.length <= 12 && restartAttempts === 0 && noImproveStreak === 0 &&
+        repairNeighborhood(model, state, L, Math.min(deadlineMs, performance.now() + 20));
+      if (local) model.localRepairs = (model.localRepairs || 0) + 1;
+      if (local || tryPlaceViaRepair(model, state, L, 0, evictedThisChain, deadlineMs)) {
         passGained += 1;
         totalGained += 1;
         // Emit a progress event so the UI updates.
@@ -8136,7 +8333,7 @@ function solveFixedPatterns(school, options) {
   const nodeCap = Number.isFinite(options.maxNodes) && options.maxNodes > 0
     ? Math.floor(options.maxNodes)
     : -1;
-  const totalDeadlineMs = t0 + timeLimitSec * 1000;
+  let totalDeadlineMs = t0 + timeLimitSec * 1000;
   // Budget split: ~30% backtracking, ~70% repair. The repair phase is what
   // closes the gap from 28% → 80%+ on dense fixtures; backtracking alone is
   // the constructor that gives repair something to work with.
@@ -8154,7 +8351,7 @@ function solveFixedPatterns(school, options) {
     else if (raw >= 200) btShare = 0.45;
   }
   const btDeadlineMs = nodeCap > 0 ? Infinity : t0 + timeLimitSec * 1000 * btShare;
-  const deadlineMs = btDeadlineMs; // legacy alias used inside the BT branch loop
+  let deadlineMs = btDeadlineMs; // legacy alias used inside the BT branch loop
   const seed = options.seed ?? 9881;
   const onProgress = options.onProgress;
 
@@ -8183,6 +8380,15 @@ function solveFixedPatterns(school, options) {
       validationIssues,
       warnings: [],
     };
+  }
+
+  const profile = searchProfile(model, school);
+  if (options.strategy === "pressure") model.searchPriority = profile.priority;
+  if (profile.issues.length && nodeCap < 0 && !options.warmStart && !options.preservePlaced) {
+    // A longer search cannot overcome this shortage. Still return a
+    // useful partial draft instead of throwing the entire school away.
+    totalDeadlineMs = Math.min(totalDeadlineMs, performance.now() + 2500);
+    deadlineMs = Math.min(deadlineMs, performance.now() + 1000);
   }
 
   // Phase 3 (WASM): pre-flatten relation partner sets into CSR so the
@@ -8331,7 +8537,13 @@ function solveFixedPatterns(school, options) {
                        model.lessonCount <= 200 ? 5000 : 10000;
   const maxRestarts = useLubyRestarts ? 16 : fixedBranches;
 
-  for (let run = 0; run < maxRestarts; run++) {
+  const recurring = model.lessonCount >= 500 && !options.warmStart && !options.preservePlaced &&
+    nodeCap < 0 && !model.multiSlice && !profile.issues.length && !school.relations?.length &&
+    !school.cards?.some(c => c.locked) && !school.lessons.some(l => l.cardPatterns?.length || l.groupIds?.length ||
+      l.fixedDay != null || l.fixedPeriod != null) &&
+    options.strategy !== "general" && recurringDraft(model, deadlineMs);
+  if (recurring) globalBest = recurring;
+  for (let run = 0; !recurring && run < maxRestarts; run++) {
     // Deterministic mode: stop on the node cap, not on the clock. Runs are also
     // capped from inside backtrack() so a single run cannot overshoot much.
     const restoreExisting = run === 0 && (addUnplacedInitialCards?.length || improveOnlyInitialCards?.length);
@@ -8537,7 +8749,8 @@ function solveFixedPatterns(school, options) {
 
   if (globalBest === null) {
     return {
-      status: "ERROR",
+      status: profile.issues.length ? "INFEASIBLE" : "TIMEOUT",
+      capacityIssues: profile.issues,
       assignment: [],
       stats: { placed: 0, unplaced: model.lessonCount, hardConflicts: model.lessonCount, softScore: 0, durationMs: Math.round(performance.now() - t0) },
       violations: [],
@@ -8655,6 +8868,11 @@ function solveFixedPatterns(school, options) {
     }
   }
   if (performance.now() >= totalDeadlineMs) anyTimedOut = true;
+
+  const qualityMoves = !isAddUnplaced && !options.preservePlaced && !options.deterministic &&
+    nodeCap < 0 && (options.optimizeQuality || options.mode === "best" || isImproveOnly)
+    ? improveComplete(model, globalBest.state, Math.min(totalDeadlineMs, performance.now() + 350), seed)
+    : 0;
 
   // Post-solve conflict scrub. The repair + LNS phases can occasionally
   // leave `bestLessonAssigned` with two lessons that share a (class,
@@ -8855,11 +9073,12 @@ function solveFixedPatterns(school, options) {
   const unplaced = model.lessonCount - placed;
 
   let status;
-  if (anyTimedOut && placed === 0) status = "TIMEOUT";
+  if (unplaced && profile.issues.length) status = "INFEASIBLE";
+  else if (anyTimedOut && placed === 0) status = "TIMEOUT";
   else if (anyTimedOut && unplaced > 0) status = "TIMEOUT";
   else if (unplaced === 0 && hardConflicts === 0) status = "FEASIBLE";
   else if (placed === 0 && initiallyInfeasible.length === model.lessonCount) status = "INFEASIBLE";
-  else if (unplaced > 0) status = "INFEASIBLE";
+  else if (unplaced > 0) status = "PARTIAL";
   else status = "FEASIBLE";
 
   // Soft card-relation typs — n_4 (distribution), n_11 (divided-same-day),
@@ -9044,10 +9263,14 @@ function solveFixedPatterns(school, options) {
   const result = {
     status,
     assignment,
+    ...(unplaced && profile.issues.length ? { capacityIssues: profile.issues } : {}),
     stats: {
       placed,
       unplaced,
       hardConflicts,
+      strategy: recurring ? "recurring" : (options.strategy || "general"),
+      tightLessons: profile.tight,
+      localRepairs: model.localRepairs || 0, qualityMoves,
       softScore: globalBest ? globalBest.softScore : (baselineSoftScore || 0),
       baselineSoftScore,
       durationMs: Math.round(performance.now() - t0),
@@ -9257,7 +9480,7 @@ function maxCandidatesPerLesson(model) {
 // production code. Keeps `tools/test_*.mjs` from having to vm-load the
 // whole module to reach private functions.
 export const __test_internals = {
-  buildModel, makeState, applySingle, removeSingle, canPlace, wasmSyncState, softScore, applyPlacement, scorePlacement, gaplessCandidatePref, fillFeasibleCandidates,
+  repairNeighborhood, improveComplete, searchProfile, buildModel, makeState, applySingle, removeSingle, canPlace, wasmSyncState, softScore, applyPlacement, scorePlacement, gaplessCandidatePref, fillFeasibleCandidates,
   subjectParallelPenalty, classMinPerDayPenalty, advancedRelationPenalty,
 };
 
