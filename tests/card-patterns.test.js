@@ -1,3 +1,4 @@
+import { cloudSessionResult, coversAllLessons } from "../js/ui/solver_ui/result_checks.js";
 import { execFileSync, spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { __test_internals, solve } from "../js/solver/csp_solver.js";
@@ -190,6 +191,16 @@ print(json.dumps(build_and_solve(school, time_limit_sec=2, num_workers=1, seed=9
 }
 
 describe.skipIf(!hasOrTools)("Python CP-SAT mixed card lengths", () => {
+  it("maps Python period rows to one editor card per legacy double", () => {
+    const school = patternSchool("fixed");
+    delete school.lessons[0].cardPatterns;
+    Object.assign(school.lessons[0], { periodsPerWeek: 4, periodsPerCard: 2 });
+    const result = cloudSessionResult(school, solveWithPython(school));
+    expect(result.stats).toMatchObject({ placed: 2, unplaced: 0 });
+    expect(result.assignment).toHaveLength(2);
+    expect(coversAllLessons(school, result.assignment)).toBe(true);
+  });
+
   it.each(["out of bounds", "overlap"])("cloud engine partially solves a lock which is %s", conflict => {
     const result = solveWithPython(infeasiblePatternLockSchool(conflict));
     expect(["FEASIBLE", "OPTIMAL"]).toContain(result.stats.cpStatus);

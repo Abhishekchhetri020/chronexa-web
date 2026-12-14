@@ -86,3 +86,19 @@ describe('Phase 5 strengthened (#13, #23)', () => {
     expect(typeof c.stats.softScore).toBe('number');
   });
 });
+
+test("a fixed timetable has the same period cost after backtracking, repair and warm start", () => {
+  const school = {
+    daysPerWeek: 1, periodsPerDay: 3, teachers: [{ id: "t" }], classes: [{ id: "c" }],
+    subjects: [{ id: "s" }], classrooms: [], cards: [],
+    lessons: [{ id: "l", teacherIds: ["t"], classIds: ["c"], subjectId: "s",
+      periodsPerWeek: 1, fixedDay: 0, fixedPeriod: 2 }],
+  };
+  const cold = solve(school, { timeLimitSec: 1, useIterativeRepair: false });
+  const repaired = solve(school, { timeLimitSec: 1, useIterativeRepair: true });
+  const warm = solve({ ...school, cards: cold.assignment }, { timeLimitSec: 1, warmStart: true });
+  expect(cold.stats.placed).toBe(1);
+  expect(cold.weightSuggestions.periodLoadBalance).toBe(15);
+  expect(cold.stats.softScore).toBe(repaired.stats.softScore);
+  expect(cold.stats.softScore).toBe(warm.stats.baselineSoftScore);
+});

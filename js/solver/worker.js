@@ -50,9 +50,13 @@ function handle(ev) {
   try {
     const result = solve(msg.school, {
       ...(msg.options || {}),
-      seed: msg.seed,
+      // Multi-branch callers send the seed in options. Keep legacy overrides.
+      seed: msg.seed ?? msg.options?.seed,
       onProgress,
     });
+    // JS counts missing occurrences in hardConflicts. Keep the wire format
+    // compatible while letting the result panel separate them from clashes.
+    result.stats.unplacedInHardConflicts = Math.min(result.stats.unplaced, result.stats.hardConflicts);
     // Flush the final progress snapshot (if any) before done.
     if (latest) self.postMessage({ type: "progress", ...latest });
     self.postMessage({ type: "done", result });

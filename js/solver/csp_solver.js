@@ -1,4 +1,4 @@
-import { weekdayBell } from "./weekday_bells.js";
+import { weekdayBell, resolveSolverBells } from "./weekday_bells.js";
 // SmartCspSolver — JS v1 port of the Kotlin solver.
 //
 // Algorithm (mirrors Kotlin):
@@ -8009,27 +8009,7 @@ function attachMppStatsAndWarnings(result, school, mppContext) {
   result.warnings = warnings;
 }
 
-// Legacy files may refer to the default bell by ID, omit period indices,
-// or supply only periodsPerDay. Resolve these before either solver builds
-// its domains. Preserve non-contiguous indices and explicit teaching flags.
-export function resolveSolverBells(school) {
-  const indexed = bell => {
-    if (!Array.isArray(bell?.periods) || !bell.periods.some(p => p && p.index == null)) return bell;
-    return { ...bell, periods: bell.periods.map((p, i) => p && p.index == null
-      ? { ...p, index: i + 1, isTeaching: p.isTeaching ?? !/^break$/i.test(p.label || "") }
-      : p) };
-  };
-  const bells = (school.bells || []).map(indexed);
-  let bell = indexed(school.bell);
-  if (!Array.isArray(bell?.periods)) {
-    bell = bells.find(b => b.id === school.bell) || bells[0];
-    if (!bell && Number.isInteger(school.periodsPerDay) && school.periodsPerDay > 0 && school.periodsPerDay <= 32) {
-      bell = { periods: Array.from({ length: school.periodsPerDay }, (_, i) => ({ index: i + 1 })) };
-    }
-  }
-  if (bell === school.bell && bells.every((b, i) => b === school.bells[i])) return school;
-  return { ...school, bell, bells };
-}
+export { resolveSolverBells };
 
 export function solve(school, options = {}) {
   school = resolveSolverBells(school);
@@ -8307,6 +8287,7 @@ function solveFixedPatterns(school, options) {
         applyPlacement(model, baseState, m.lessonIdx, m.slot, m.roomIdx, null);
       }
     }
+    refreshPeriodLoad(model, baseState);
     baselineSoftScore = -softScore(model, baseState);
   }
 
@@ -8793,6 +8774,13 @@ function solveFixedPatterns(school, options) {
     }
   }
 
+  // The search can end with a rolled-back live state. Period preference
+  // totals are rebuilt only at snapshot boundaries. Score the actual
+  // post-scrub timetable once, using the same basis as a warm start.
+  materializeBestIntoState(model, globalBest.state);
+  globalBest.state._scoreDirty = true;
+  globalBest.softScore = -softScore(model, globalBest.state);
+
   const assignment = [];
   const violations = [];
   const placedSrcIds = new Map();
@@ -9249,6 +9237,7 @@ function scorePlacement(model, school) {
       placedCount++;
     }
   }
+  refreshPeriodLoad(model, state);
   return {
     placedCount,
     penalty: softScore(model, state),

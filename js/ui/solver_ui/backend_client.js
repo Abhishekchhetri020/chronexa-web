@@ -1,3 +1,4 @@
+import { cloudSessionResult, coversAllLessons } from "./result_checks.js";
 /* Chronexa Solver — Backend client + browser-worker adapter.
  *
  * Public API:
@@ -107,6 +108,7 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
             placed: lastSnapshot.placed,
             unplaced: lastSnapshot.unplaced,
             hardConflicts: lastSnapshot.unplaced,
+            unplacedInHardConflicts: lastSnapshot.unplaced,
             softScore: 0,
             durationMs: 0,
           },
@@ -133,7 +135,12 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
     // without multi-branch support (e.g. missing script, single-core).
     if (global.SolverUI && global.SolverUI.runMultiBranch) {
       const cores = (typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 4;
-      const branches = Math.max(2, Math.min(cores, 8));
+      // Leave room for the editor. Starting eight identical-sized worker
+      // models costs more than the search itself on small timetables.
+      const count = expectedCardCount(school);
+      const limit = count <= 64 ? 2 : count <= 400 ? 4 : 8;
+      const branches = Math.max(1, Math.min(cores - 1, limit));
+      if (branches === 1 || options.deterministic) return runBrowserSingle(school, options);
       console.debug(`[solver] Using multi-branch parallel solving: ${branches} branches`);
       return global.SolverUI.runMultiBranch(school, options, branches);
     }
@@ -294,8 +301,10 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
       if (ev.type !== "done" && ev.type !== "error") return;
       draft = ev.result;
       const ds = (draft && draft.stats) || {};
-      const draftComplete = (ds.unplaced || 0) === 0 && (ds.hardConflicts || 0) === 0;
-      if (draftComplete && !useDraft) {
+      const draftComplete = !useDraft && draft?.status !== "ERROR" &&
+        ds.unplaced === 0 && ds.hardConflicts === 0 && !ds.unenforcedRelations?.length &&
+        coversAllLessons(school, draft?.assignment);
+      if (draftComplete) {
         sub.emit({ type: "phase", phase: "applying" });
         sub.emit({ type: "done", result: draft });
         return;
@@ -589,6 +598,10 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
       if (ev.type === "done" && school.lessons?.some(lesson => lesson.cardPatterns?.length)
           && ev.result?.stats?.cardPatternVersion !== 1) {
         fallbackToBrowser(new Error("mixed-card-patterns-unsupported"));
+      } else if (ev.type === "done") {
+        const result = cloudSessionResult(school, ev.result);
+        if (result) emit({ ...ev, result });
+        else fallbackToBrowser(new Error("inconsistent-cloud-assignment"));
       } else emit(ev);
     } };
 
@@ -596,7 +609,9 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
       if (finished) return;
       const rawMsg = (err && err.message) || String(err);
       const isServiceDown = /503|502|504|Service Unavailable|Failed to fetch|NetworkError|Timeout|Abort/i.test(rawMsg);
-      const plainMsg = rawMsg === "mixed-card-patterns-unsupported"
+      const plainMsg = rawMsg === "inconsistent-cloud-assignment"
+        ? "Cloud placements did not match the lesson lengths. Running on your device."
+        : rawMsg === "mixed-card-patterns-unsupported"
         ? "This cloud solver version does not support card length patterns. Running on your device."
         : isServiceDown
           ? "The cloud solver is temporarily unavailable — running on your device instead."

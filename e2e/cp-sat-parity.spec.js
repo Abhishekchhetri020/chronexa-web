@@ -72,6 +72,7 @@ test('cross-solver parity: JS CSP vs WASM CP-SAT on synthetic fixture', async ({
   // WASM CP-SAT (worker)
   const t1 = Date.now();
   const wasmResult = await solveWasm(page, structuredClone(fixture));
+  expect(wasmResult.stats.unenforcedRelations || []).not.toContain('a_64');
   const wasmMs = Date.now() - t1;
   const wasmPlaced = wasmResult.assignment.length;
   const wasmV = verify(fixture, wasmResult.assignment);

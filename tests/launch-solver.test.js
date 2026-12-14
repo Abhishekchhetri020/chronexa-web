@@ -1,3 +1,4 @@
+import { checkPlacement } from "../js/solver/constraints.js";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { lessonSpans } from "../js/solver/card_patterns.js";
@@ -58,4 +59,15 @@ test("the 2,800-card reference timetable has no class or teacher collisions", ()
     const slots = s.cards.map(c => [s._idx.lessonById[c.lessonId][key][0], c.day, c.period].join("|"));
     expect(new Set(slots).size).toBe(2800);
   }
+});
+
+test("verification resolves a named legacy bell without changing the source or opening breaks", () => {
+  const school = json("small_school");
+  const lesson = school.lessons[0];
+  school.bells[0].periods[1].label = "Break";
+  expect(checkPlacement(school, lesson.id, 0, 1).hard).toEqual([]);
+  expect(checkPlacement(school, lesson.id, 0, 2).hard.join()).toMatch(/non-teaching/);
+  expect(checkPlacement(school, lesson.id, 0, 7).hard.join()).toMatch(/no period 7/);
+  expect(school.bell).toBe("default");
+  expect(school.bells[0].periods[0].index).toBeUndefined();
 });
