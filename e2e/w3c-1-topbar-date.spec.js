@@ -9,12 +9,13 @@ test("W3c-1 View menu date field has sufficient width for full date/placeholder 
   await loadDemoSchool(page);
   await page.waitForTimeout(500);
 
-  await page.locator('[data-menu="view"]').click();
   const measure = async (width) => {
     await page.setViewportSize({ width, height: 727 });
     await page.waitForTimeout(300);
+    await page.locator('[data-menu="view"]').click();
+    await expect(page.locator("#editor-date-input")).toBeInViewport({ ratio: 1 });
 
-    return page.evaluate(() => {
+    const measurement = await page.evaluate(() => {
       const input = document.getElementById("editor-date-input");
       const topbar = document.querySelector(".chrx-menubar");
       const crumbs = document.getElementById("chrx-crumbs");
@@ -36,6 +37,8 @@ test("W3c-1 View menu date field has sufficient width for full date/placeholder 
         offscreenCount: offscreenButtons.length,
       };
     });
+    await page.keyboard.press("Escape");
+    return measurement;
   };
 
   // 1. At 1470px
