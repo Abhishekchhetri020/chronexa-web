@@ -23,8 +23,10 @@ test.describe("Block P — Generate flow & grid clarity", () => {
     // P7-3: Empty duty-area rows (1st/2nd/3rd Floor) must be absent from the default all-classes grid
     const fullGridText = await page.locator("#editor-root .chrx-grid").innerText();
     expect(fullGridText).not.toMatch(/\b(1st|2nd|3rd)\s+Floor\b/i);
-    // P7-5: Editor header & topbar breadcrumb must show "Sample school", never "Classic Timetable 2012 XML" or "Untitled"
-    const obTitle = (await page.locator("#editor-root .chrx-ob-title").innerText()).trim();
+    // P7-5: Files must show "Sample school", never "Classic Timetable 2012 XML" or "Untitled"
+    await page.locator('[data-menu="files"]').click();
+    const obTitle = (await page.locator(".chrx-menu-panel > .chrx-menu-section").first().innerText()).trim();
+    await page.keyboard.press("Escape");
     expect(obTitle).not.toMatch(/Classic Timetable 2012 XML|Untitled/i);
     expect(obTitle).toMatch(/Sample school/i);
     const crumbText = (await page.locator("#chrx-crumbs").innerText()).trim();

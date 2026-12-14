@@ -115,8 +115,12 @@ import "../state.js";
     if (focus) tools.prepend(el("button", { type: "button", onclick: () => focus.click() }, "Focus board"));
     tools.addEventListener("click", e => {
       const btn = e.target.closest("button");
-      if (btn && !btn.closest("#editor-dated-view")) closeAllMenus();
-    });
+      // Wait for both the legend's direct listener and the delegated week
+      // filter to finish measuring their button before returning it home.
+      if (btn && !btn.closest("#editor-dated-view")) {
+        setTimeout(() => { if (activePanel === panel) closeAllMenus(); }, 0);
+      }
+    }, true);
   }
   function closeAllMenus() {
     for (const [node, marker] of parked) marker.replaceWith(node);
@@ -201,8 +205,9 @@ import "../state.js";
     const picker = el("button", { type: "button", title: "Timetable view" });
     const zoom = el("button", { type: "button", title: "Zoom" }, "Zoom ", el("span", { class: "chrx-tb-zoom__label" }, "100%"), " ▾");
     tb.appendChild(el("div", { class: "chrx-pickers" }, picker, zoom));
+    const activeView = () => document.body.classList.contains("chrx-lesson-grid-inline") ? "lesson" : APP.editor?.perspective;
     function syncPicker() {
-      const kind = document.body.classList.contains("chrx-lesson-grid-inline") ? "lesson" : APP.editor?.perspective;
+      const kind = activeView();
       picker.textContent = (views[kind] || views.class) + " ▾";
     }
     syncPicker();
@@ -211,7 +216,7 @@ import "../state.js";
     const grid = document.getElementById("editor-root");
     if (grid) new MutationObserver(syncPicker).observe(grid, { childList: true });
     popup(picker, () => Object.entries(views).map(([kind, label]) => ({
-      label, icon: kind === APP.editor.perspective ? "✓" : " ", run: () => setPerspective(kind),
+      label, icon: kind === activeView() ? "✓" : " ", run: () => setPerspective(kind),
     })));
     popup(zoom, () => [25,50,75,100,125,150,200].map(z => ({
       icon: z === _zoom ? "✓" : " ", label: z + "%", run: () => setZoom(z),
