@@ -2236,3 +2236,6 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
   .chrx-view-tools #editor-density::before { content: "Density"; }
   .chrx-view-tools #editor-date-input { width: 145px; color: inherit; background: var(--chrx-bg-elev); }
 }
+
+/* Keep the shortcut badge in the editor search readable (WCAG AA). */
+#chrx-shell .chrx-kbd-search__kbd { color: var(--chrx-fg-secondary, #3f3f46); }

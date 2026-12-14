@@ -258,7 +258,7 @@ import "../state.js";
     mb.innerHTML = "";
     for (const def of MENUS) {
       const b = el("button", {
-        class: "chrx-menubar__item", "data-menu": def.key, type: "button",
+        class: "chrx-menubar__item", "data-menu": def.key, type: "button", role: "menuitem",
         "aria-haspopup": "menu", "aria-expanded": "false",
         onclick: (e) => { e.stopPropagation(); openMenu(def.key); },
         onmouseenter: () => { if (activeMenu?.dataset.menu && activeMenu !== document.querySelector(`[data-menu="${def.key}"]`)) openMenu(def.key); },
