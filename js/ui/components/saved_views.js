@@ -123,11 +123,6 @@ import "../entities/dialog_shell.js";
 
     if (target.perspective) {
       APP.editor.perspective = target.perspective;
-      if (typeof document !== "undefined") {
-        document.querySelectorAll(".chrx-tb-pill button").forEach(b => {
-          b.classList.toggle("is-on", b.dataset.persp === target.perspective);
-        });
-      }
     }
 
     if (target.viewMode) {

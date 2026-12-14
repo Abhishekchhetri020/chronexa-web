@@ -266,7 +266,7 @@ import { ChrxIcons } from "./components/icons.js";
   function buildPalette() {
     const scrim = el("div", { class: "chrx-palette-scrim", id: "chrx-palette",
       onclick: (e) => { if (e.target.id === "chrx-palette") closePalette(); } });
-    const box = el("div", { class: "chrx-palette" });
+    const box = el("div", { class: "chrx-palette", role: "dialog", "aria-label": "Command search", "aria-modal": "true" });
     const input = el("input", { type: "text", placeholder: "Type a name…",
       oninput: (e) => renderPaletteList(e.target.value) });
     const list = el("div", { class: "chrx-palette-list", id: "chrx-palette-list" });
