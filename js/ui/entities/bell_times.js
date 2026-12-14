@@ -262,7 +262,11 @@ import "./dialog_shell.js";
         if (s.settings) s.settings.periodsPerDay = newPeriods.length;
         // Keep the first named bell schedule (the one bells.js treats as the
         // default) in step, otherwise reopening Bell schedules shows old times.
-        if (Array.isArray(s.bells) && s.bells[0]) {
+        // Skip it when it is a weekday profile (e.g. a short Saturday): that
+        // bell deliberately differs from the usual day.
+        const asWeekday = s.bells && s.bells[0] &&
+          Object.values(s.weekdayBellIds || {}).includes(s.bells[0].id);
+        if (Array.isArray(s.bells) && s.bells[0] && !asWeekday) {
           s.bells[0].periods = newPeriods.map((p) => ({ index: p.index, label: p.label,
             starttime: toHHMM(p.startMin), endtime: toHHMM(p.endMin), isTeaching: p.isTeaching !== false }));
         }
