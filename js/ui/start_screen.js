@@ -43,7 +43,7 @@ window.StartScreen = (function () {
     if (!panel || panel.dataset.stagesWired === "1") return;
     panel.dataset.stagesWired = "1";
 
-    const tabs = Array.from(panel.querySelectorAll(".chrx-appwindow__stage[data-stage]"));
+    const tabs = Array.from(panel.querySelectorAll(".lx-steps [data-stage]"));
     const modeBtn = panel.querySelector("[data-demo-mode]");
     const ORDER = (window.LandingDemo && window.LandingDemo.STAGES) ||
       ["lessons", "solve", "conflict", "reassign", "ready"];
