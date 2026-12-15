@@ -15,16 +15,16 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
 /**
  * Editor.render(rootEl) — writable timetable grid.
  * Rows = entities (class/teacher/room per APP.editor.perspective).
- * Cols = Monday-Saturday × the school's configured bell periods.
+ * Cols = Working days × the school's configured bell periods.
  * Pickup/place via Pointer Events (no HTML5 drag). See EDITOR.md (TBD).
  */
 window.Editor = (function () {
   "use strict";
 
-  const NUM_DAYS = 6; // hard maximum; the school's daysPerWeek drives the real count
-  const DAY_LABELS_EN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const NUM_DAYS = 6; // Default for files without an explicit week length.
+  const DAY_LABELS_EN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   // aSc writes the day out in full over the overview columns.
-  const DAY_NAMES_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const DAY_NAMES_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
   // Semantic zoom levels, coarsest first. The cycle order matches the row
   // heights, so stepping through it reads as zooming rather than reshuffling.
@@ -75,10 +75,10 @@ window.Editor = (function () {
   });
 
   // The school decides how many weekdays to show (set in School settings at
-  // setup). Clamp to the 6 we have labels for; default to a full week.
+  // setup). Keep the six-day default for older files.
   function dayCount(S) {
     const n = S && (S.daysPerWeek | 0);
-    return Math.max(1, Math.min(NUM_DAYS, n || NUM_DAYS));
+    return Math.max(1, Math.min(DAY_LABELS_EN.length, n || NUM_DAYS));
   }
 
   /** Render into a host element. Re-render is safe (innerHTML replaced). */
@@ -379,7 +379,7 @@ window.Editor = (function () {
         Number(previous.period) === Number(card.period) - 1);
     });
     const selectedSet = new Set(selected);
-    const days = Math.max(1, Math.min(NUM_DAYS, Number(S.daysPerWeek) || NUM_DAYS));
+    const days = dayCount(S);
     const existing = (S.cards || []).filter(card => !selectedSet.has(card));
     const planned = [];
     const claimed = new Set();
@@ -497,7 +497,7 @@ window.Editor = (function () {
       const selRows = selectedCardsWithBlocks(S);
       if (!keys.length || !selRows.length) return;
       const delta = Number(arguments[1]) || 0;
-      const ndays = Math.max(1, Math.min(NUM_DAYS, Number(S.daysPerWeek) || NUM_DAYS));
+      const ndays = dayCount(S);
       const anchor = selRows.find(c => CardSelection.cardKey(c) === window.APP.editor.selectionAnchorCardId) || selRows[0];
       let res, label, verb;
       if (action === "move-period") {
@@ -1189,7 +1189,7 @@ window.Editor = (function () {
     // Map JS weekday (1=Mon..6=Sat) onto the timetable's own day index — if
     // the school teaches on that weekday, mark it. Noop off-school days.
     const jsDay = new Date().getDay(); // 0 = Sunday, 1 = Monday
-    const todayIdx = jsDay === 0 ? -1 : jsDay - 1; // Monday=0
+    const todayIdx = (jsDay + 6) % 7; // Monday=0
     if (todayIdx < 0 || todayIdx >= numDays) return;
     // Synthetic periods (lunch / break, outside bell) are never "today" —
     // skip any period marked synthetic for this day.

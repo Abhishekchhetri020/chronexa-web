@@ -192,7 +192,7 @@ window.PendingStrip = (function () {
   }
 
   function candidateSlots(S) {
-    const days = Math.max(1, Math.min(6, (S.daysPerWeek | 0) || 6));
+    const days = Math.max(1, Math.min(7, (S.daysPerWeek | 0) || 6));
     const periods = ((S.bell && S.bell.periods) || [])
       .filter(p => p && p.isTeaching !== false)
       .slice()
@@ -280,7 +280,7 @@ window.PendingStrip = (function () {
     out.total = slots.length;
     if (!lesson || !slots.length) return out;
     const idx = slotIndex(S);
-    const loads = dayLoads(S, Math.max(1, Math.min(6, (S.daysPerWeek | 0) || 6)));
+    const loads = dayLoads(S, Math.max(1, Math.min(7, (S.daysPerWeek | 0) || 6)));
     const classify = window.Placement && window.Placement.classify;
 
     for (const slot of slots) {

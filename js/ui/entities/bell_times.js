@@ -17,6 +17,7 @@
 // slot, any edit sheet opened from it silently closed School settings.
 import "../state.js";
 import "./dialog_shell.js";
+import { saveDefaultPeriods } from "./school_grid.js";
 
 (function (global) {
   "use strict";
@@ -256,20 +257,7 @@ import "./dialog_shell.js";
             label: p.label || String(i + 1),
             startMin: p.start, endMin: p.end };
         });
-        s.bell = s.bell || {};
-        s.bell.periods = newPeriods;
-        s.periodsPerDay = newPeriods.length;
-        if (s.settings) s.settings.periodsPerDay = newPeriods.length;
-        // Keep the first named bell schedule (the one bells.js treats as the
-        // default) in step, otherwise reopening Bell schedules shows old times.
-        // Skip it when it is a weekday profile (e.g. a short Saturday): that
-        // bell deliberately differs from the usual day.
-        const asWeekday = s.bells && s.bells[0] &&
-          Object.values(s.weekdayBellIds || {}).includes(s.bells[0].id);
-        if (Array.isArray(s.bells) && s.bells[0] && !asWeekday) {
-          s.bells[0].periods = newPeriods.map((p) => ({ index: p.index, label: p.label,
-            starttime: toHHMM(p.startMin), endtime: toHHMM(p.endMin), isTeaching: p.isTeaching !== false }));
-        }
+        saveDefaultPeriods(s, newPeriods);
         s.breaks = breaks.slice().sort((a, b) => a.start - b.start).map((b) => {
           const base = b.src ? { ...b.src } : { id: D.uid("break"), short: "BRK",
             daydata: [true, true, true, true, true, true],

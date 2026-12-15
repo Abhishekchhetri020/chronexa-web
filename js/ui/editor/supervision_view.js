@@ -17,7 +17,7 @@
 // touch them, and the only edit path stays the Supervisions entity dialog.
 import "../state.js";
 
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 function esc(v) {
   return String(v == null ? "" : v)
@@ -482,7 +482,7 @@ export function seedFixture(school) {
   // clash from a clean duty at a glance.
   const occupied = teachingOccupancy(school);
   const used = Object.create(null);
-  const days = Math.max(1, Math.min(6, (school.daysPerWeek | 0) || 6));
+  const days = Math.max(1, Math.min(7, (school.daysPerWeek | 0) || 6));
   const periods = ((school.bell && school.bell.periods) || []).length || 8;
   const freeSlot = (teacherId) => {
     for (let d = 0; d < days; d++) {

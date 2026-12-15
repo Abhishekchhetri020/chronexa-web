@@ -70,7 +70,7 @@ function confirmTool(label, description, run, axis) {
   const pair = dialog.querySelector(".school-pair");
   if (axis) {
     const choices = axis === "day"
-      ? ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"].slice(0, school.daysPerWeek || 6).map((name, i) => [name, i])
+      ? ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].slice(0, school.daysPerWeek || 6).map((name, i) => [name, i])
       : window.Editor.displayPeriods(school).map(p => [p.label, p.index]);
     for (const side of ["First", "Second"]) {
       const select = document.createElement("select");
