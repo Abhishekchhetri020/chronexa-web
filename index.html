@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="preload" as="image" href="./src/images/campus.webp" fetchpriority="high">
+<link rel="preload" as="font" type="font/woff2" href="./src/fonts/dm-sans.woff2" crossorigin>
 <title>Chronexa — Free School Timetable Maker &amp; Editor</title>
 <meta name="description" content="Free, local-first school timetable maker. Generate clash-free schedules, manage daily substitutions, print clean reports, and export to Excel, PDF, or aSc XML — privately in your browser.">
 <link rel="canonical" href="https://abhishekchhetri020.github.io/chronexa-web/">
@@ -47,7 +49,9 @@
      as one hashed stylesheet. The old CDN <script> and per-file <link>
      tags are gone. -->
 <style>
-  body.chrx-landing-active { background: #000; }
+  body.chrx-landing-active { background: #080b1c; margin: 0; }
+  body.chrx-landing-active > main { max-width: none; padding: 0; }
+  body.chrx-landing-active > footer, body.chrx-landing-active .hidden { display: none; }
   /* L0: Never flash the legacy header or step-tab nav before shell_v3 mounts */
   body > header, body > nav, .chrx-main > header, .chrx-main > nav { display: none !important; }
 </style>
@@ -71,6 +75,20 @@
   (function () {
     if (window.__CHRX_EARLY_WIRED__) return;
     window.__CHRX_EARLY_WIRED__ = true;
+    // A file picker needs the original user gesture. Hold only the change
+    // event until the importer is listening, never the file contents.
+    document.addEventListener("click", function (e) {
+      var open = e.target.closest("#start-open-card, #start-open-card-2");
+      if (!open || window.__CHRX_READY__ || window.__CHRX_BOOT_FAILED__) return;
+      e.stopImmediatePropagation();
+      document.getElementById("xml-file").click();
+    }, true);
+    document.addEventListener("change", function (e) {
+      if (e.target.id !== "xml-file" || window.__CHRX_READY__ || !e.target.files.length) return;
+      e.stopImmediatePropagation();
+      e.target.dataset.pendingImport = "1";
+      document.getElementById("xml-status").textContent = "Opening timetable…";
+    }, true);
     function restoreQueuedBtn() {
       var id = window.__CHRX_EARLY_CLICK__;
       if (!id) return;
@@ -181,15 +199,6 @@
      Start is active. showStep() in js/ui/main.js toggles this off on any other
      step, so the workbench still gets its light theme. -->
 <body class="chrx-landing-active bg-slate-50 text-slate-800 min-h-screen flex flex-col">
-<!--
-THESIS: Chronexa turns timetable complexity into a manipulable field; it refuses the generic SaaS hero followed by feature cards.
-OWN-WORLD: Ink-black space, mineral-white type, spectral schedule lines, and solid timetable tiles form one precise spatial instrument.
-STORY: Visitors watch disorder resolve into a valid week, understand local-first constraint editing, then open a file or launch the demo.
-FIRST VIEWPORT: Composition A's diagonal card assembly occupies the right side while Composition B's timetable horizon rises from the lower edge; Chronexa anchors upper-left and copy/actions sit lower-left.
-FORM: Approved hybrid — Diagonal Assembly with the Timetable Horizon; seed d1416894. Signature interaction: scattered cards resolve into one six-day field while a red conflict reroutes to cyan.
-FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
--->
-
 <!-- ─────────────────────── RIBBON (Agent H) ─────────────────────── -->
 <div id="chrx-ribbon"></div>
 
@@ -260,31 +269,31 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
             <a href="#lx-features">Features</a>
             <a href="#lx-story">How it works</a>
             <a class="lx-nav__docs" href="https://github.com/Abhishekchhetri020/chronexa-web/blob/main/README.md" target="_blank" rel="noopener">Docs</a>
-            <button id="cta-nav-demo" type="button" data-closing-demo class="lx-btn lx-btn--primary lx-btn--sm">Try demo</button>
           </nav>
+          <button id="cta-nav-demo" type="button" data-closing-demo class="lx-btn lx-btn--primary lx-btn--sm">Try demo <span aria-hidden="true">↗</span></button>
         </div>
       </header>
 
       <section class="chrx-lattice-hero lx-hero" aria-labelledby="chrx-hero-title">
-        <div class="lx-horizon" aria-hidden="true"></div>
+        <img class="lx-campus" src="./src/images/campus.webp" alt="" fetchpriority="high" width="1774" height="887">
         <div id="lx-field" class="lx-field" aria-hidden="true"></div>
         <div class="lx-wrap lx-hero__copy">
-          <p class="lx-eyebrow lx-in" style="--d:0"><span class="lx-eyebrow__dot"></span>School timetabling, reimagined</p>
+          <p class="lx-eyebrow">School timetabling</p>
           <h1 id="chrx-hero-title">
-            <span class="lx-line lx-line--silver"><span class="lx-word" style="--d:1">Every</span> <span class="lx-word" style="--d:2">period.</span></span>
-            <span class="lx-line"><span class="lx-word lx-grad" style="--d:3">Perfectly</span> <span class="lx-word lx-grad" style="--d:4">placed.</span></span>
+            <span class="lx-line lx-line--main"><span class="lx-word" style="--d:1">Every</span> <span class="lx-word" style="--d:2">period.</span></span>
+            <span class="lx-line lx-line--script"><span class="lx-word" style="--d:3">Perfectly</span> <span class="lx-word" style="--d:4">placed.</span></span>
           </h1>
-          <p class="lx-lead lx-in" style="--d:5">Classes, teachers and rooms on one live grid. Chronexa spots every clash the moment it happens and finds the lesson a better home.</p>
-          <div class="lx-actions lx-in" style="--d:6">
+          <p class="lx-lead">Build your school timetable, spot clashes and keep classes, teachers and rooms in sync.</p>
+          <div class="lx-actions">
             <input type="file" id="xml-file" accept=".xml,.har,.chronexa" tabindex="-1" class="lx-file" aria-hidden="true">
-            <button type="button" id="start-open-card" class="lx-btn lx-btn--primary">Open timetable</button>
+            <button type="button" id="start-open-card" class="lx-btn lx-btn--primary"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 18V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v2M3 19l3-9h17l-3 9Z"/></svg>Open timetable</button>
             <button id="cta-landing-demo" type="button" class="lx-btn lx-btn--ghost">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5 12 8l-7 4.5Z"/></svg>Try demo
             </button>
           </div>
-          <button id="cta-build-new" type="button" class="lx-link lx-in" style="--d:7">New timetable <span aria-hidden="true">›</span></button>
+          <button id="cta-build-new" type="button" class="lx-link"><span aria-hidden="true">＋</span> New timetable</button>
         </div>
-        <a class="lx-cue lx-in" style="--d:9" href="#lx-story" aria-label="Scroll to see how it works"><i></i></a>
+        <a class="lx-cue" href="#lx-story" aria-label="Scroll to see how it works"><i></i></a>
         <div class="studio-drop" aria-hidden="true">Drop your timetable<span>XML or HAR</span></div>
       </section>
 
@@ -325,7 +334,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
         <div class="lx-bento">
           <article class="lx-tile lx-tile--wide lx-tile--views" data-reveal>
             <div class="lx-tile__copy">
-              <h3>Three views. One truth.</h3>
+              <h3>One edit updates all three views.</h3>
               <p>Switch between class, teacher and room grids. Move a lesson in one and the other two follow.</p>
             </div>
             <div class="lx-planes" aria-hidden="true">
@@ -348,12 +357,12 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
           </article>
           <article class="lx-tile lx-tile--solver" data-reveal>
             <div class="lx-ring" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50"/><circle class="lx-ring__arc" cx="60" cy="60" r="50"/></svg><span>Solve</span></div>
-            <h3>A solver on your computer.</h3>
+            <h3>Generate a week in your browser.</h3>
             <p>Generate a full week with the in-browser solver, or hand the hard ones to the cloud.</p>
           </article>
           <article class="lx-tile lx-tile--wide lx-tile--import" data-reveal>
             <div class="lx-tile__copy">
-              <h3>Opens what you already have.</h3>
+              <h3>Keep your existing files.</h3>
               <p>Bring in an aSc or GP-Untis export and keep working. Send it back out as Excel, a calendar, or a print-ready sheet.</p>
             </div>
             <div class="lx-files" aria-hidden="true">
@@ -367,7 +376,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
         <div class="lx-wrap lx-proof">
           <div class="lx-proof__copy" data-reveal>
             <p class="lx-kicker">Live preview</p>
-            <h2 id="landing-demo-title">Watch it work,<br><span class="lx-grad">step by step.</span></h2>
+            <h2 id="landing-demo-title">Follow a lesson,<br><span class="lx-grad">step by step.</span></h2>
             <div class="chrx-appwindow__stages lx-steps" role="group" aria-label="Solver stages">
               <button type="button" aria-pressed="true" class="chrx-appwindow__stage" data-stage="lessons"><strong>Lessons</strong><small>Read every class, teacher and room.</small></button>
               <button type="button" aria-pressed="false" class="chrx-appwindow__stage" data-stage="solve"><strong>Solve</strong><small>Place each lesson into a free period.</small></button>
@@ -418,7 +427,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
         <a href="#step-1">Back to top</a>
       </nav>
 
-      <div id="xml-status" class="chrx-start-status"></div>
+      <div id="xml-status" class="chrx-start-status" role="status"></div>
     </div>
   </section>
 
@@ -511,7 +520,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 <!-- ─────────────────────── SCRIPTS ─────────────────────── -->
 <!-- Bump APP_VER on every deploy so the browser refetches the JS bundle -->
-<script>window.APP_VER = "20261215-p344-school-grid";</script>
+<script>window.APP_VER = "20261216-p345-campus-landing";</script>
 <!-- Nuclear SW migration: if an old cache-first SW is still controlling,
      unregister it and reload to pick up the new network-first SW. -->
 <script>

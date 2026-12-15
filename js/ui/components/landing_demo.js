@@ -72,11 +72,24 @@
 
     const state = { timers: [], stopped: false, frozen: null };
     active.set(container, state);
-    play(container, state);
+    // The preview is several screens down. Do no timer or DOM work while
+    // it is offscreen, and retain any stage the visitor selected manually.
+    if (global.IntersectionObserver) {
+      state.hidden = true;
+      state.observer = new IntersectionObserver(([entry]) => {
+        if (state.stopped || state.hidden === !entry.isIntersecting) return;
+        state.hidden = !entry.isIntersecting;
+        if (state.hidden) {
+          state.timers.forEach((timer) => global.clearTimeout(timer));
+          state.timers = [];
+        } else play(container, state);
+      }, { rootMargin: "180px" });
+      state.observer.observe(container);
+    } else play(container, state);
   }
 
   function play(container, state) {
-    if (state.stopped || state.frozen || !container.isConnected) return;
+    if (state.stopped || state.hidden || state.frozen || !container.isConnected) return;
     reset(container);
     gotoStage(container, "lessons");
 
@@ -242,6 +255,7 @@
     const state = active.get(container);
     if (state) {
       state.stopped = true;
+      state.observer?.disconnect();
       state.timers.forEach((timer) => global.clearTimeout(timer));
       active.delete(container);
     }
