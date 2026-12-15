@@ -41,6 +41,19 @@ test("offscreen demo sleeps and preserves a manually selected stage", async ({ p
   await expect(mount).not.toBeInViewport();
   await mount.scrollIntoViewIfNeeded();
   await expect(conflict).toHaveAttribute("aria-pressed", "true");
+  // Capture the next automatic move when it occurs. A slow test runner
+  // can miss the brief highlight if it queries the DOM in separate calls.
+  const moved = mount.evaluate(el => new Promise(resolve => {
+    function onStage(event) {
+      if (event.detail.stage !== "reassign") return;
+      el.removeEventListener("landing-demo:stage", onStage);
+      resolve(el.querySelector(".is-moved b")?.textContent);
+    }
+    el.addEventListener("landing-demo:stage", onStage);
+  }));
   await page.locator("[data-demo-mode]").click();
-  await expect(page.locator('[data-stage="lessons"]')).toHaveAttribute("aria-pressed", "true");
+  expect(await moved).toBe("Maths");
+  await page.locator('[data-stage="reassign"]').click();
+  await expect(mount.locator(".is-moved b")).toHaveText("Maths");
+  await expect(mount.locator(".chrx-landing-demo__cell").nth(7).locator("b")).toHaveText("History");
 });

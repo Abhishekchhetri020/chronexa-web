@@ -1,7 +1,3 @@
-/* ───── Landing motion ─────
- * Decoration over a page that is complete without it. Scroll-scrubbed story
- * transforms are written by timetable_model.js; this file owns the timed
- * entrance and ambient loops. Under prefers-reduced-motion nothing moves. */
 @keyframes lx-rise {
   from { opacity: .84; translate: 0 7px; }
   to   { opacity: 1; translate: 0 0; }
@@ -13,61 +9,32 @@
   3% { opacity: .95; }
   12%,100% { opacity: 0; transform: rotate(-28deg) translateX(-24vw); }
 }
-@keyframes lx-bob { 50% { translate: 0 -12px; } }
 @keyframes lx-cue { 0% { opacity: 0; translate: 0 0; } 30% { opacity: 1; } 80%, 100% { opacity: 0; translate: 0 14px; } }
-@keyframes lx-marquee { to { translate: -100% 0; } }
-@keyframes lx-hot {
-  0%, 15% { background: #ff453a26; box-shadow: inset 3px 0 0 #ff453a, 0 0 0 2px #ff453a, 0 0 20px #ff453a88; }
-  45%, 100% { background: #ffffff0d; box-shadow: none; }
-}
-@keyframes lx-target {
-  0%, 40% { background: #ffffff0d; box-shadow: none; }
-  55%, 85% { background: #30d15826; box-shadow: inset 3px 0 0 #30d158, 0 0 0 2px #30d158, 0 0 20px #30d15888; }
-  100% { background: #ffffff0d; box-shadow: none; }
-}
-@keyframes lx-pulse { from { opacity: .9; scale: 1; } to { opacity: 0; scale: 1.7; } }
-@keyframes lx-ring-fill { 0% { stroke-dashoffset: 314; } 60%, 85% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -314; } }
-@keyframes lx-solved-pop { 0% { scale: 1; } 40% { scale: 1.06; } 100% { scale: 1; } }
-
 @media (prefers-reduced-motion: no-preference) {
   .lx-word { animation: lx-rise .38s var(--ease) backwards; animation-delay: calc(var(--d, 0) * 28ms); }
-  .chrx-landing h2 .lx-grad { animation: lx-sheen 6s ease-in-out infinite alternate; }
+
   .lx-logo i:nth-child(2) { animation: lx-sheen 4s ease-in-out infinite alternate; }
-  .lx-field i { animation: lx-twinkle 5s ease-in-out infinite; }
-  .lx-field::before, .lx-field::after {
+  .in-view .lx-field i { animation: lx-twinkle 5s ease-in-out infinite; }
+  .in-view .lx-field::before, .in-view .lx-field::after {
     content: ""; position: absolute; top: 13%; left: 85%; height: 1px; width: 110px;
     background: linear-gradient(90deg, white, transparent); opacity: 0;
     animation: lx-meteor 12s 1.5s ease-in infinite;
   }
-  .lx-field::after { left: 23%; top: 22%; animation-delay: 7s; }
-  .lx-cue i { animation: lx-cue 2s ease-in-out infinite; }
+  .in-view .lx-field::after { left: 23%; top: 22%; animation-delay: 7s; }
+  .in-view .lx-cue i { animation: lx-cue 2s ease-in-out infinite; }
 
-  .lx-slot.is-solved { animation: lx-solved-pop .5s var(--ease); }
-
-  .lx-marquee ul { animation: lx-marquee 40s linear infinite; }
-  .lx-marquee:hover ul { animation-play-state: paused; }
-
-  .lx-js [data-reveal] { opacity: 0; translate: 0 22px; transition: opacity .52s var(--ease), translate .52s var(--ease), transform .5s var(--ease), box-shadow .5s var(--ease); }
-  .lx-js [data-reveal].is-in { opacity: 1; translate: 0 0; }
-  .lx-bento [data-reveal]:nth-child(2) { transition-delay: .08s; }
-  .lx-bento [data-reveal]:nth-child(4) { transition-delay: .1s; }
-  .lx-bento [data-reveal]:is(:nth-child(2), :nth-child(4)):hover { transition-delay: 0s; }
-  .lx-proof .lx-window[data-reveal] { transition-delay: .15s; }
-
-  .lx-tile--clash.is-in .lx-mini i.is-hot { animation: lx-hot 4s ease-in-out infinite; }
-  .lx-tile--clash.is-in .lx-mini i.is-target { animation: lx-target 4s ease-in-out infinite; }
-  .lx-tile--private.is-in .lx-lock::before { animation: lx-pulse 2.4s ease-out infinite; }
-  .lx-tile--private.is-in .lx-lock::after { animation: lx-pulse 2.4s ease-out 1.2s infinite; }
-  .lx-tile--solver.is-in .lx-ring__arc { animation: lx-ring-fill 4.5s var(--ease) infinite; }
-  .lx-tile--import.is-in .lx-files span:not(.lx-files__arrow) { animation: lx-bob 3s ease-in-out infinite; animation-delay: calc(var(--i) * .25s); }
+  .lx-library.in-view::after { animation: lx-lamp 5s ease-in-out infinite alternate; }
+  @supports (animation-timeline: view()) {
+    .lx-campus { animation: lx-drift linear both; animation-timeline: view(); animation-range: exit 0% exit 100%; }
+    .lx-window { animation: lx-arrive linear both; animation-timeline: view(); animation-range: entry 0% entry 85%; }
+    .lx-library img { animation: lx-focus linear both; animation-timeline: view(); animation-range: entry 0% cover 65%; }
+  }
 }
-
+@keyframes lx-lamp { from { opacity:.15; } to { opacity:1; } }
+@keyframes lx-focus { from { transform:scale(1.09); } to { transform:scale(1); } }
+@keyframes lx-drift { to { transform: translateY(9%); } }
+@keyframes lx-arrive { from { opacity:.78; transform: translateY(24px); } }
 @media (prefers-reduced-motion: reduce) {
-
-  .lx-cap, .lx-plane-mini, .lx-btn, .lx-tile { transition: none; }
-  .lx-tile--views .lx-plane--a { --z: -60px; }
-  .lx-tile--views .lx-plane--c { --z: 60px; }
-  .lx-ring__arc { stroke-dashoffset: 0; }
-  .lx-cue { display: none; }
-  #step-1 .chrx-landing-demo__card { animation: none; }
+  .lx-cue { display:none; }
+  .lx-steps button::after, .chrx-landing .lx-btn { transition:none; }
 }

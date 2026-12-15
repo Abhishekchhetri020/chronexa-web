@@ -266,8 +266,8 @@
             <span class="lx-logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Chronexa
           </a>
           <nav aria-label="Landing navigation">
-            <a href="#lx-features">Features</a>
             <a href="#lx-story">How it works</a>
+            <a href="#lx-features">Features</a>
             <a class="lx-nav__docs" href="https://github.com/Abhishekchhetri020/chronexa-web/blob/main/README.md" target="_blank" rel="noopener">Docs</a>
           </nav>
           <button id="cta-nav-demo" type="button" data-closing-demo class="lx-btn lx-btn--primary lx-btn--sm">Try demo <span aria-hidden="true">↗</span></button>
@@ -297,111 +297,62 @@
         <div class="studio-drop" aria-hidden="true">Drop your timetable<span>XML or HAR</span></div>
       </section>
 
-      <section id="lx-story" class="lx-story" aria-label="How Chronexa builds a week">
-        <div class="lx-story__pin">
-          <div class="lx-caps">
-            <div class="lx-cap is-on"><p class="lx-kicker">01 · Assemble</p><h2>Twenty-six lessons.<br><span class="lx-grad">One week.</span></h2></div>
-            <div class="lx-cap"><p class="lx-kicker">02 · Layer</p><h2>Three timetables.<br><span class="lx-grad">Always in sync.</span></h2></div>
-            <div class="lx-cap"><p class="lx-kicker lx-kicker--red">03 · Detect</p><h2>A clash.<br><span class="lx-grad lx-grad--red">Caught instantly.</span></h2></div>
-            <div class="lx-cap"><p class="lx-kicker lx-kicker--green">04 · Resolve</p><h2>Moved.<br><span class="lx-grad lx-grad--green">Solved.</span></h2></div>
+      <section id="lx-story" class="chrx-landing-demo" aria-labelledby="landing-demo-title">
+        <div id="chrx-proof" class="lx-wrap lx-proof">
+          <div class="lx-proof__copy">
+            <p class="lx-eyebrow">How it works</p>
+            <h2 id="landing-demo-title">A week <em>in motion.</em></h2>
+            <p>Watch Chronexa find a clash and move one lesson into a free period.</p>
+            <div class="lx-steps" role="group" aria-label="Timetable walkthrough">
+              <button type="button" aria-pressed="true" data-stage="lessons"><strong>Lessons</strong><small>Start with the fixed periods.</small></button>
+              <button type="button" aria-pressed="false" data-stage="solve"><strong>Solve</strong><small>Fill the remaining slots.</small></button>
+              <button type="button" aria-pressed="false" data-stage="conflict"><strong>Clash</strong><small>Maths and History overlap on Wednesday.</small></button>
+              <button type="button" aria-pressed="false" data-stage="reassign"><strong>Move</strong><small>Move Maths to Thursday, period 3.</small></button>
+              <button type="button" aria-pressed="false" data-stage="ready"><strong>Ready</strong><small>Check the full week before printing.</small></button>
+            </div>
           </div>
-          <div class="lx-scene">
-            <div class="lx-days" aria-hidden="true"><b>Mon</b><b>Tue</b><b>Wed</b><b>Thu</b><b>Fri</b></div>
-            <div id="lx-sky" class="lx-sky" aria-hidden="true"></div>
-            <p id="lx-hud" class="lx-hud" aria-live="off"><i></i><span>Placing lessons</span></p>
-          </div>
-          <ol class="lx-rail" aria-hidden="true"><li class="is-on"></li><li></li><li></li><li></li></ol>
-        </div>
-      </section>
-
-      <section class="lx-marquee" aria-label="Supported formats">
-        <p class="lx-marquee__label">Works with the files your school already has</p>
-        <div class="lx-marquee__track">
-          <ul>
-            <li>aSc Timetables XML</li><li>GP-Untis XML</li><li>HAR capture</li><li>Excel</li><li>Calendar (ICS)</li><li>HTML</li><li>Print &amp; PDF</li><li>PowerSchool</li><li>Atlantis ROZ</li><li>GP-Untis DIF</li>
-          </ul>
-          <ul aria-hidden="true">
-            <li>aSc Timetables XML</li><li>GP-Untis XML</li><li>HAR capture</li><li>Excel</li><li>Calendar (ICS)</li><li>HTML</li><li>Print &amp; PDF</li><li>PowerSchool</li><li>Atlantis ROZ</li><li>GP-Untis DIF</li>
-          </ul>
-        </div>
-      </section>
-
-      <section id="lx-features" class="lx-wrap lx-features" aria-labelledby="lx-features-title">
-        <header class="lx-section-head" data-reveal>
-          <p class="lx-kicker">Why Chronexa</p>
-          <h2 id="lx-features-title">Built for the way<br><span class="lx-grad">schools actually plan.</span></h2>
-        </header>
-        <div class="lx-bento">
-          <article class="lx-tile lx-tile--wide lx-tile--views" data-reveal>
-            <div class="lx-tile__copy">
-              <h3>One edit updates all three views.</h3>
-              <p>Switch between class, teacher and room grids. Move a lesson in one and the other two follow.</p>
-            </div>
-            <div class="lx-planes" aria-hidden="true">
-              <span class="lx-plane-mini lx-plane--a"><b>Rooms</b></span>
-              <span class="lx-plane-mini lx-plane--b"><b>Teachers</b></span>
-              <span class="lx-plane-mini lx-plane--c"><b>Classes</b></span>
-            </div>
-          </article>
-          <article class="lx-tile lx-tile--clash" data-reveal>
-            <div class="lx-mini" aria-hidden="true">
-              <i></i><i></i><i class="is-hot"></i><i></i><i></i><i></i><i></i><i class="is-target"></i><i></i>
-            </div>
-            <h3>Clashes surface instantly.</h3>
-            <p>A double-booked teacher or room lights up before it ever reaches a notice board.</p>
-          </article>
-          <article class="lx-tile lx-tile--private" data-reveal>
-            <div class="lx-lock" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg></div>
-            <h3>Private by default.</h3>
-            <p>Your timetable opens and stays in this browser. Nothing is uploaded unless you choose cloud solving.</p>
-          </article>
-          <article class="lx-tile lx-tile--solver" data-reveal>
-            <div class="lx-ring" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50"/><circle class="lx-ring__arc" cx="60" cy="60" r="50"/></svg><span>Solve</span></div>
-            <h3>Generate a week in your browser.</h3>
-            <p>Generate a full week with the in-browser solver, or hand the hard ones to the cloud.</p>
-          </article>
-          <article class="lx-tile lx-tile--wide lx-tile--import" data-reveal>
-            <div class="lx-tile__copy">
-              <h3>Keep your existing files.</h3>
-              <p>Bring in an aSc or GP-Untis export and keep working. Send it back out as Excel, a calendar, or a print-ready sheet.</p>
-            </div>
-            <div class="lx-files" aria-hidden="true">
-              <span style="--i:0">.xml</span><span style="--i:1">.har</span><span class="lx-files__arrow">→</span><span style="--i:2">.xlsx</span><span style="--i:3">.ics</span><span style="--i:4">.pdf</span>
-            </div>
-          </article>
-        </div>
-      </section>
-
-      <section id="chrx-proof" class="chrx-landing-demo lx-dark" aria-labelledby="landing-demo-title">
-        <div class="lx-wrap lx-proof">
-          <div class="lx-proof__copy" data-reveal>
-            <p class="lx-kicker">Live preview</p>
-            <h2 id="landing-demo-title">Follow a lesson,<br><span class="lx-grad">step by step.</span></h2>
-            <div class="chrx-appwindow__stages lx-steps" role="group" aria-label="Solver stages">
-              <button type="button" aria-pressed="true" class="chrx-appwindow__stage" data-stage="lessons"><strong>Lessons</strong><small>Read every class, teacher and room.</small></button>
-              <button type="button" aria-pressed="false" class="chrx-appwindow__stage" data-stage="solve"><strong>Solve</strong><small>Place each lesson into a free period.</small></button>
-              <button type="button" aria-pressed="false" class="chrx-appwindow__stage" data-stage="conflict"><strong>Conflict</strong><small>Catch the period that is double-booked.</small></button>
-              <button type="button" aria-pressed="false" class="chrx-appwindow__stage" data-stage="reassign"><strong>Reroute</strong><small>Move the clashing lesson somewhere it fits.</small></button>
-              <button type="button" aria-pressed="false" class="chrx-appwindow__stage" data-stage="ready"><strong>Ready</strong><small>A clean week, ready to print or share.</small></button>
-            </div>
-            <button id="start-sample-info" type="button" class="lx-link lx-link--light">About the demo school <span aria-hidden="true">›</span></button>
-          </div>
-          <div class="lx-window" data-reveal>
+          <div class="lx-window">
             <div class="lx-window__bar">
-              <span class="lx-lights" aria-hidden="true"><i></i><i></i><i></i></span>
-              <strong>Placement preview</strong>
+              <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 10h18M8 15h2m4 0h2"/></svg>
+              <strong>Class 8A</strong><span>Weekly timetable</span>
               <button type="button" data-demo-mode>Pause</button>
             </div>
             <div id="landing-demo-mount" class="chrx-landing-demo__mount"></div>
             <div class="lx-window__foot"><span data-landing-demo-status>Preparing preview…</span></div>
           </div>
+          <button id="start-sample-info" type="button" class="lx-link">About the demo school <span aria-hidden="true">→</span></button>
+        </div>
+      </section>
+
+      <section id="lx-features" class="lx-wrap lx-features" aria-labelledby="lx-features-title">
+        <div class="lx-library" aria-hidden="true">
+          <img src="./src/images/library.webp" loading="lazy" decoding="async" alt="" width="940" height="940">
+        </div>
+        <div class="lx-details">
+          <p class="lx-eyebrow">Features</p>
+          <h2 id="lx-features-title">One timetable.<br><em>Three views.</em></h2>
+          <div class="lx-feature">
+            <svg viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>
+            <h3>Keep everyone in sync</h3>
+            <p>Move a lesson once. The class, teacher and room timetables update together.</p>
+          </div>
+          <div class="lx-feature">
+            <svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg>
+            <h3>Plan privately in your browser</h3>
+            <p>Generate a week on your device. Your timetable stays there unless you choose cloud solving.</p>
+          </div>
+          <div class="lx-feature">
+            <svg viewBox="0 0 24 24"><path d="M4 7h16l-4-4m4 14H4l4 4M20 7l-4 4M4 17l4-4"/></svg>
+            <h3>Work with your existing files</h3>
+            <p>Open aSc or GP-Untis XML. Export to Excel, PDF or a calendar, or print a staff room copy.</p>
+          </div>
         </div>
       </section>
 
       <section class="lx-close" aria-labelledby="lx-close-title">
-        <div class="lx-wrap" data-reveal>
-          <h2 id="lx-close-title">Your week<br><span class="lx-grad">starts here.</span></h2>
-          <p>Open and edit in your browser. Your file stays on this device unless you choose cloud solving.</p>
+        <div class="lx-wrap">
+          <h2 id="lx-close-title">Plan <em>your week.</em></h2>
+          <p>Open your timetable or explore the demo school.</p>
           <div class="lx-actions lx-actions--center">
             <button type="button" id="start-open-card-2" class="lx-btn lx-btn--primary lx-btn--lg">Open timetable</button>
             <button id="cta-footer-demo" type="button" data-closing-demo class="lx-btn lx-btn--ghost lx-btn--lg">Try the demo</button>
@@ -520,7 +471,7 @@
 
 <!-- ─────────────────────── SCRIPTS ─────────────────────── -->
 <!-- Bump APP_VER on every deploy so the browser refetches the JS bundle -->
-<script>window.APP_VER = "20261216-p345-campus-landing";</script>
+<script>window.APP_VER = "20261216-p346-landing-walkthrough";</script>
 <!-- Nuclear SW migration: if an old cache-first SW is still controlling,
      unregister it and reload to pick up the new network-first SW. -->
 <script>
