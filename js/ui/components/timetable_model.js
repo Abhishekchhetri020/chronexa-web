@@ -1,4 +1,4 @@
-// Landing v4 motion: the hero card field and the pinned scroll story.
+// Landing motion: the night sky and the pinned scroll story.
 // Illustrative only — it never reads or mutates the active school.
 
 // One week for one class, seen three ways. Index = period * 5 + day; "" = free.
@@ -39,19 +39,10 @@ const rand = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return
 const reduced = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const chip = (label, hue, cls = "") => `<em class="lx-card ${cls}" style="--h:${hue}">${label}</em>`;
 
-/* ── Hero: lesson cards drifting in depth around the headline ─────────── */
-const FIELD = [
-  // x%, y%, depth (0 far … 1 near), rotation, subject
-  [6, 14, .9, -14, "MAT"], [18, 62, .45, 10, "SCI"], [3, 80, .7, 8, "ENG"],
-  [26, 30, .25, -6, "HIN"], [14, 40, .15, 18, "ART"], [30, 84, .55, -12, "SST"],
-  [88, 12, .8, 12, "ENG"], [76, 58, .4, -9, "MAT"], [94, 44, .6, -16, "PE"],
-  [70, 26, .2, 7, "SCI"], [84, 82, .95, 6, "HIN"], [62, 88, .3, -4, "ART"],
-  [48, 6, .12, 4, "SST"], [40, 94, .2, 11, "MAT"],
-];
-
+// Seed the sky once so stars stay in place during resize and navigation.
 function mountField(field) {
-  field.innerHTML = FIELD.map(([x, y, z, r, s], i) =>
-    `<span class="lx-fcard" style="left:${x}%;top:${y}%;--z:${z};--r:${r}deg;--i:${i}">${chip(s, HUE[s])}</span>`
+  field.innerHTML = Array.from({ length: 55 }, (_, i) =>
+    `<i style="left:${rand(i)*100}%;top:${rand(i+60)*54}%;animation-delay:-${rand(i+120)*6}s"></i>`
   ).join("");
 }
 
