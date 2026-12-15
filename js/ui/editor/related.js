@@ -27,7 +27,7 @@ function miniGrid(title, school, selected, matches) {
     header.append(th);
   }
   const body = table.createTBody();
-  ["Mon","Tue","Wed","Thu","Fri","Sat"].slice(0, school.daysPerWeek || 6).forEach((day, d) => {
+  ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].slice(0, school.daysPerWeek || 6).forEach((day, d) => {
     const row = body.insertRow();
     const th = document.createElement("th");
     th.textContent = day;
