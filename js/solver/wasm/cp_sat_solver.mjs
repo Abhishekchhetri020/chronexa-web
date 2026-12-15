@@ -1434,7 +1434,12 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
           } else {
             const maxV = m.newIntVar(0, 10000, `adv_${tag}_max_${subj}_${cpi}`);
             const minV = m.newIntVar(0, 10000, `adv_${tag}_min_${subj}_${cpi}`);
-            for (const e of counts) { atLeast(m, maxV, e); atMost(m, minV, e); }
+            // Linear constraint bounds must be integers, even when a
+            // checkpoint has no candidates and sum() returns numeric zero.
+            for (const e of counts) {
+              atLeast(m, maxV.minus(e), 0);
+              atMost(m, minV.minus(e), 0);
+            }
             const excess = m.newIntVar(0, 10000, `adv_${tag}_exc_${subj}_${cpi}`);
             atLeast(m, LinearExpr.sum([excess, minV, term(maxV, -1)]), -p1);
             advSoftTerms.push([weight, excess]);

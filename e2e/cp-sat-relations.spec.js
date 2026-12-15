@@ -203,6 +203,19 @@ test('a_64 strict: day-end pacing lead at most 1', async ({ page }) => {
   verifyNoViolations(school, result, 'a_64');
 });
 
+for (const typ of ['a_63', 'a_64']) {
+  test(typ + ' weighted: encode cumulative pacing for both classes', async ({ page }) => {
+    await page.goto('/');
+    const school = baseSchool();
+    school.lessons[1].subjectId = 'a';
+    school.relations = [{ typ, subjectids: ['a'], classids: ['ca', 'cb'], param1: 0, importance: 'normal' }];
+    const result = await solveWasm(page, school, { soft: true });
+    expect(result.stats.unenforcedRelations || []).not.toContain(typ);
+    expect(result.stats.placed).toBe(6);
+    verifyNoViolations(school, result, typ);
+  });
+}
+
 test('a_86 strict: min free days across week boundary', async ({ page }) => {
   await page.goto('/');
   const school = baseSchool();

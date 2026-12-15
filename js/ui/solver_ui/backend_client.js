@@ -1,3 +1,4 @@
+import { cloudSessionResult, preferDraft, verifiedComplete, scheduleCost } from "./result_checks.js";
 /* Chronexa Solver — Backend client + browser-worker adapter.
  *
  * Public API:
@@ -107,6 +108,7 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
             placed: lastSnapshot.placed,
             unplaced: lastSnapshot.unplaced,
             hardConflicts: lastSnapshot.unplaced,
+            unplacedInHardConflicts: lastSnapshot.unplaced,
             softScore: 0,
             durationMs: 0,
           },
@@ -133,7 +135,12 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
     // without multi-branch support (e.g. missing script, single-core).
     if (global.SolverUI && global.SolverUI.runMultiBranch) {
       const cores = (typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 4;
-      const branches = Math.max(2, Math.min(cores, 8));
+      // Leave room for the editor. Starting eight identical-sized worker
+      // models costs more than the search itself on small timetables.
+      const count = expectedCardCount(school);
+      const limit = count <= 64 ? 2 : count <= 400 ? 4 : 8;
+      const branches = Math.max(1, Math.min(cores - 1, limit));
+      if (branches === 1 || options.deterministic) return runBrowserSingle(school, options);
       console.debug(`[solver] Using multi-branch parallel solving: ${branches} branches`);
       return global.SolverUI.runMultiBranch(school, options, branches);
     }
@@ -218,14 +225,14 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
   }
 
   // -------- occurrence drafts for large CP-SAT searches -----------------
-  function usePlacementDraft(school, options) {
+  function usePlacementDraft(school, options, threshold = 1000) {
     const { addUnplaced, improveOnly } = generatorCardModes(options);
     if (options.warmStart || options.improve || improveOnly || addUnplaced || options.preservePlaced ||
         options.mode === "improve" || options.deterministic ||
         (options.timeLimitSec || 60) < 30) return false;
     const explicitRebuild = options.mode === "generate" || options.generatorMode === "rebuild";
     if (!explicitRebuild && (school.cards || []).some(c => c?.day != null && c?.period != null)) return false;
-    return expectedCardCount(school) > 1000;
+    return expectedCardCount(school) > threshold;
   }
 
   function lockedCardInput(school) {
@@ -236,7 +243,7 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
     const timeLimitSec = Math.min(8, (options.timeLimitSec || 60) * 0.12);
     return runBrowserSingle(
       lockedCardInput(school),
-      { ...options, seed: options.seed ?? 7, timeLimitSec, useIterativeRepair: true },
+      { ...options, seed: options.seed ?? 7, timeLimitSec, useIterativeRepair: true, optimizeQuality: true },
     );
   }
 
@@ -263,10 +270,6 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
     const t1 = hasWarmCards
       ? Math.min(15, budget)
       : Math.min(5, Math.max(1, Math.round(totalCards / 500)));
-    // Reserve ~7s of the user-facing budget for fixed pipeline overhead
-    // (worker spawn + WASM runtime init + CP-SAT model build + extraction),
-    // so the wall clock lands on the requested budget instead of 20% over.
-    const t2 = Math.max(10, budget - t1 - 5);
     let draft = null;
 
     // Brief validating tick so the UI shows the breadcrumb moving. The actual
@@ -293,9 +296,11 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
       if (ev.type === "error" && !useDraft) { sub.emit({ type: "error", message: "draft failed: " + ev.message }); return; }
       if (ev.type !== "done" && ev.type !== "error") return;
       draft = ev.result;
-      const ds = (draft && draft.stats) || {};
-      const draftComplete = (ds.unplaced || 0) === 0 && (ds.hardConflicts || 0) === 0;
-      if (draftComplete && !useDraft) {
+      const draftComplete = verifiedComplete(school, draft, global.VerificationPro || global.VerificationPanelPro);
+      // Short runs already use a bounded JS quality pass. Longer Best
+      // runs give CP-SAT the remaining budget, even on complete drafts.
+      const polish = options.mode === "best" && budget >= 45;
+      if (draft?.capacityIssues?.length || (draftComplete && !polish && (!useDraft || draft.stats.strategy === "recurring"))) {
         sub.emit({ type: "phase", phase: "applying" });
         sub.emit({ type: "done", result: draft });
         return;
@@ -317,15 +322,21 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
       }
       // Stage 1 finished → transition to "polishing" before kicking off stage 2.
       sub.emit({ type: "phase", phase: "polishing" });
-      stage2 = runWasm(seeded, useDraft
-        ? { ...options, timeLimitSec: Math.max(1, budget - (performance.now() - started) / 1000 - 3) }
-        : { ...options, improve: true, timeLimitSec: t2 });
+      // Charge actual worker startup and draft time to the same budget.
+      const remaining = Math.max(1, budget - (performance.now() - started) / 1000 - 3);
+      stage2 = runWasm(seeded, { ...options, ...(!useDraft ? { improve: true } : {}), timeLimitSec: remaining });
       stage2.subscribe((ev2) => {
         if (cancelled) return;
         if (ev2.type === "progress") { sub.emit({ ...ev2, stage: 2 }); }
         else if (ev2.type === "done") {
           sub.emit({ type: "phase", phase: "applying" });
           const polished = ev2.result;
+          if (draftComplete) {
+            const chosen = preferDraft(school, draft, polished, global.VerificationPro || global.VerificationPanelPro)
+              ? draft : polished;
+            sub.emit({ type: "done", result: chosen });
+            return;
+          }
           if (useDraft) {
             sub.emit({ type: "done", result: polished });
             return;
@@ -333,12 +344,13 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
           // The legacy Improve pipeline protects the user's placement count.
           const dp = (draft && draft.stats && draft.stats.placed) || 0;
           const pp = (polished && polished.stats && polished.stats.placed) || 0;
-          const ds = (draft && draft.stats && draft.stats.softScore) || 0;
-          const ps = (polished && polished.stats && polished.stats.softScore) || 0;
           const { improveOnly: isImproveOnly } = generatorCardModes(options);
           if (isImproveOnly) {
-            // Keep draft if polish unplaced any card or made soft score worse
-            const safe = pp >= dp && ps >= ds;
+            // Native soft scores have different scales. Compare the same
+            // daily-load and gap objective on both assignments.
+            const safe = pp >= dp && !polished?.stats?.unenforcedRelations?.length &&
+              Array.isArray(polished?.assignment) && scheduleCost(school, polished.assignment) <=
+                scheduleCost(school, draft?.assignment || []);
             sub.emit({ type: "done", result: safe ? polished : draft });
           } else {
             const hasPatterns = school.lessons.some(lesson => lesson.cardPatterns?.length);
@@ -348,7 +360,7 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
         }
         else if (ev2.type === "error") {
           // An unverified machine draft cannot be returned as a CP-SAT result.
-          if (useDraft) { sub.emit(ev2); return; }
+          if (useDraft && !draftComplete) { sub.emit(ev2); return; }
           sub.emit({ type: "phase", phase: "applying" });
           sub.emit({ type: "done", result: draft });
         }
@@ -589,6 +601,13 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
       if (ev.type === "done" && school.lessons?.some(lesson => lesson.cardPatterns?.length)
           && ev.result?.stats?.cardPatternVersion !== 1) {
         fallbackToBrowser(new Error("mixed-card-patterns-unsupported"));
+      } else if (ev.type === "done") {
+        const result = cloudSessionResult(school, ev.result);
+        if (result) {
+          const keep = cloudDraft && preferDraft(school, cloudDraft, result, global.VerificationPro || global.VerificationPanelPro);
+          emit({ ...ev, result: keep ? cloudDraft : result });
+        }
+        else fallbackToBrowser(new Error("inconsistent-cloud-assignment"));
       } else emit(ev);
     } };
 
@@ -596,7 +615,9 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
       if (finished) return;
       const rawMsg = (err && err.message) || String(err);
       const isServiceDown = /503|502|504|Service Unavailable|Failed to fetch|NetworkError|Timeout|Abort/i.test(rawMsg);
-      const plainMsg = rawMsg === "mixed-card-patterns-unsupported"
+      const plainMsg = rawMsg === "inconsistent-cloud-assignment"
+        ? "Cloud placements did not match the lesson lengths. Running on your device."
+        : rawMsg === "mixed-card-patterns-unsupported"
         ? "This cloud solver version does not support card length patterns. Running on your device."
         : isServiceDown
           ? "The cloud solver is temporarily unavailable — running on your device instead."
@@ -635,12 +656,15 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
       });
     }
 
-    let drafting = usePlacementDraft(school, options);
+    let cloudDraft = null;
+    let drafting = usePlacementDraft(school, options, 100);
     if (drafting) {
       active = startPlacementDraft(school, options);
       active.subscribe(ev => {
         if (finished || (ev.type !== "done" && ev.type !== "error")) return;
         drafting = false;
+        cloudDraft = ev.result;
+        if (cloudDraft?.capacityIssues?.length) { emit(ev); return; }
         const payload = {
           ...lockedCardInput(school),
           solverDraft: ev.result?.assignment || [],

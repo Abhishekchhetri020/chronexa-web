@@ -23,3 +23,25 @@ export function weekdayTime(school, day, period) {
   return [clock(row.starttime, row.startMin ?? base?.startMin),
           clock(row.endtime, row.endMin ?? base?.endMin)].filter(Boolean).join("–");
 }
+
+// Legacy files may refer to the default bell by ID, omit period indices,
+// or supply only periodsPerDay. Resolve these before either solver builds
+// its domains. Preserve non-contiguous indices and explicit teaching flags.
+export function resolveSolverBells(school) {
+  const indexed = bell => {
+    if (!Array.isArray(bell?.periods) || !bell.periods.some(p => p && p.index == null)) return bell;
+    return { ...bell, periods: bell.periods.map((p, i) => p && p.index == null
+      ? { ...p, index: i + 1, isTeaching: p.isTeaching ?? !/^break$/i.test(p.label || "") }
+      : p) };
+  };
+  const bells = (school.bells || []).map(indexed);
+  let bell = indexed(school.bell);
+  if (!Array.isArray(bell?.periods)) {
+    bell = bells.find(b => b.id === school.bell) || bells[0];
+    if (!bell && Number.isInteger(school.periodsPerDay) && school.periodsPerDay > 0 && school.periodsPerDay <= 32) {
+      bell = { periods: Array.from({ length: school.periodsPerDay }, (_, i) => ({ index: i + 1 })) };
+    }
+  }
+  if (bell === school.bell && bells.every((b, i) => b === school.bells[i])) return school;
+  return { ...school, bell, bells };
+}

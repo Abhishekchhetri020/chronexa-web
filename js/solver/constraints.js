@@ -1,4 +1,4 @@
-import { weekdayClosed } from "./weekday_bells.js";
+import { weekdayClosed, resolveSolverBells } from "./weekday_bells.js";
 // Constraint catalog — mirrors the SmartCspSolver weights and failure
 // reason names. Lives separately so other modules (UI, violations list,
 // XML writer) can import the same identifiers.
@@ -979,6 +979,7 @@ export function roomTierRelationViolations(school) {
 export function checkPlacement(school, lessonId, day, period, roomId, candidate) {
   const result = { hard: [], soft: [] };
   if (!school) return result;
+  school = resolveSolverBells(school);
   // Imported SchoolData and solver results do not necessarily carry the UI's
   // cached indexes. Build read-only fallbacks instead of reporting them clean.
   const index = rows => Object.fromEntries((rows || []).map(row => [row.id, row]));

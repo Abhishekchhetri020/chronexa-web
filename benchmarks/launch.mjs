@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { chromium } from "@playwright/test";
 import { runWasm } from "../tests/fixtures/launch-wasm.js";
-import { solve } from "../js/solver/csp_solver.js";
+import { solve, resolveSolverBells, __test_internals } from "../js/solver/csp_solver.js";
 import { fixtureSchool } from "../tests/fixtures/school.js";
 import { electiveSchool } from "../tests/fixtures/elective_school.mjs";
 import { patternSchool, parallelPatternSchool, alternatePatternWarmStart, infeasiblePatternLockSchool } from "../tests/fixtures/card-patterns.js";
@@ -50,15 +50,31 @@ try {
     const options = { ...preset, seed: 7, soft: true, mode: "generate", useIterativeRepair: true };
     const start = performance.now();
     try {
-      const result = mode !== "Best" ? solve(school, options) :
+      const result = process.env.LAUNCH_PIPELINE === "1" ? await runPipeline(page, school, mode, preset.timeLimitSec) :
+        mode !== "Best" ? solve(school, options) :
         await runWasm(page, school, options);
+      const ms = Math.round(performance.now() - start);
+      if (process.env.LAUNCH_PIPELINE === "1" && result.assignment?.length) {
+        // Replay both builds with the same scoring code, outside the timer.
+        // A skipped occurrence would make the comparison misleading.
+        if (!school.lessons.some(l => l.cardPatterns?.length)) {
+          const input = resolveSolverBells({ ...school, cards: [] });
+          const model = __test_internals.buildModel(input);
+          const replay = __test_internals.scorePlacement(model, { cards: result.assignment });
+          result.stats.replayPlaced = replay.placedCount;
+          if (replay.placedCount === result.assignment.length) result.stats.replayScore = replay.score;
+        }
+        result.stats.verifiedHard = await page.evaluate(({ school, cards }) =>
+          window.VerificationPro.collectViolations({ ...school, cards })
+            .filter(issue => issue.severity === "hard").length, { school, cards: result.assignment });
+      }
       const negative = ["large_school", "overlap", "overrun"].includes(name);
       if (name === "publisher") {
         // Publishing tests deliberately reference a missing class.
         if (result.status !== "ERROR" || result.stats.placed !== 0) failed = true;
       } else if (result.status === "ERROR" || (negative ? !result.stats.unplaced :
           result.stats.hardConflicts || result.stats.unplaced || !result.assignment?.length)) failed = true;
-      console.log(JSON.stringify({ name, mode, ms: Math.round(performance.now() - start), status: result.status, ...result.stats }));
+      console.log(JSON.stringify({ name, mode, ms, status: result.status, ...result.stats }));
     } catch (error) {
       console.log(JSON.stringify({ name, mode, ms: Math.round(performance.now() - start), error: error.message.split("\n")[0] }));
       if (name !== "publisher" || !error.message.includes("Unknown classId in lesson l3: ghost")) failed = true;
@@ -68,3 +84,30 @@ try {
   await browser.close();
 }
 if (failed) process.exitCode = 1;
+
+// Exercise the same production dispatcher as Generate, including worker startup,
+// multi-branch selection and the optional CP-SAT second stage. Local only.
+async function runPipeline(page, school, mode, timeLimitSec) {
+  return page.evaluate(({ school, mode, timeLimitSec }) => new Promise((resolve, reject) => {
+    const best = mode === "Best";
+    const source = window.SolverUI.run({
+      school, algorithm: best ? "auto" : "browser",
+      options: { mode: best ? "best" : "generate", generatorMode: "rebuild", timeLimitSec },
+    });
+    const phases = [];
+    const timer = setTimeout(() => {
+      source.cancel();
+      reject(new Error("Pipeline exceeded benchmark deadline"));
+    }, (timeLimitSec * 1.4 + 30) * 1000);
+    source.subscribe(ev => {
+      if (ev.type === "phase") phases.push(ev.phase);
+      if (ev.type === "done") {
+        clearTimeout(timer);
+        resolve({ ...ev.result, stats: { ...ev.result.stats, pipeline: source.mode, phases, branches: source.branches } });
+      } else if (ev.type === "error") {
+        clearTimeout(timer);
+        reject(new Error(ev.message));
+      }
+    });
+  }), { school, mode, timeLimitSec });
+}

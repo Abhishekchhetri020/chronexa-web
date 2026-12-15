@@ -918,8 +918,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
                    and len({_parallel_shape(l) for l in group}) != 1 for group in groups):
                 continue
         budget = time_limit_sec if count == 1 else max(0.01, remaining / min(8, count - tried))
-        result = _solve_fixed_patterns({**school, "lessons": branch_lessons}, budget, *options,
-                                       share_budget=count > 1)
+        result = _solve_fixed_patterns({**school, "lessons": branch_lessons}, budget, *options)
         stats = result["stats"]
         assigned_starts = Counter((c["lessonId"], c["day"], c["period"], c["span"])
                                   for c in result["assignment"] if "span" in c)
@@ -937,7 +936,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
 
 
 def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
-                          progress_fn, cancel_check, soft, gaps, progress_total_fn, share_budget=False):
+                          progress_fn, cancel_check, soft, gaps, progress_total_fn):
     started = time.monotonic()
     # daysPerWeek is optional in the payload; a missing key used to raise
     # KeyError and surface as a 500 / job error. Fall back to the explicit days
@@ -3693,14 +3692,14 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
     cancelled = lambda: cancel_check is not None and cancel_check()
 
     def remaining_time():
-        spent = time.monotonic() - started if isinstance(raw_draft, list) else elapsed
+        spent = time.monotonic() - started
         return float(time_limit_sec) - spent
 
     def _new_solver(tlimit):
         s = cp_model.CpSolver()
         s.parameters.num_search_workers = int(num_workers)
         s.parameters.random_seed = int(seed)
-        s.parameters.max_time_in_seconds = max(0.01 if share_budget else 5.0, tlimit)
+        s.parameters.max_time_in_seconds = max(0.01, min(tlimit, remaining_time()))
         return s
 
     def _cb(report):
