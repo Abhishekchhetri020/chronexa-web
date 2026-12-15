@@ -5,7 +5,7 @@
  *  - index.html at repo root is the single page entry; js/entry/main.js pulls
  *    in every module in the canonical load order.
  *  - Code-split chunks: "solver" (js/solver/*), "editor" (js/ui/editor/*),
- *    "print-preview" (js/ui/print_preview/*). The solver Web Worker is a
+ *    lazy print bundle (js/entry/print_bundle.js). The solver Web Worker is a
  *    separate worker graph bundled automatically via new URL(import.meta.url).
  *  - js/solver/wasm/{dist,cp_sat_worker.js,cp_sat_solver.mjs} are copied
  *    VERBATIM (not bundled): the Emscripten pthread runtime spawns its own
@@ -65,7 +65,7 @@ function chronexaSwAndCopy() {
     },
     generateBundle(_opts, bundle) {
       const files = Object.keys(bundle).filter((f) =>
-        /\.(js|mjs|css|html|wasm|png|svg|woff2?)$/.test(f)
+        /\.(js|mjs|css|html|wasm|png|webp|svg|woff2?)$/.test(f)
       );
       precache = ["./", "./index.html", "./manifest.json", "./viewer.js", ...files.map((f) => "./" + f)];
       const appVer = readAppVer(root);
@@ -208,9 +208,46 @@ const COI_HEADERS = {
   "Cross-Origin-Embedder-Policy": "credentialless",
 };
 
+// Render the landing independently of the editor graph. Use the real CSS
+// sources here so breakpoints, font URLs and motion stay in sync with dev.
+function landingPaint() {
+  return {
+    name: "chronexa-landing-paint",
+    apply: "build",
+    transformIndexHtml: {
+      order: "pre",
+      handler(html) {
+        const hero = fs.readFileSync("css/landing-redesign.css", "utf8")
+          .split("/* End first viewport */")[0]
+          .replace("../src/fonts/", "./src/fonts/");
+        const motion = fs.readFileSync("css/landing-anim.css", "utf8");
+        return html.replace("</head>", `<style>${hero}\n${motion}</style></head>`);
+      },
+    },
+  };
+}
+
+function editorPriority() {
+  return {
+    name: "chronexa-editor-priority",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(html) {
+        // Leave CSS in its original cascade order. Only the editor sheets
+        // are nonblocking; keep their priority above the editor modules.
+        return html.replaceAll(
+          '<link rel="stylesheet" crossorigin href="./assets/',
+          `<link rel="stylesheet" crossorigin media="print" onload="this.media='all'" fetchpriority="high" href="./assets/`,
+        );
+      },
+    },
+  };
+}
+
 export default defineConfig({
   base: "./",
-  plugins: [chronexaSwAndCopy(), chronexaViewerReader(), chronexaViewerBundle()],
+  plugins: [landingPaint(), editorPriority(), chronexaSwAndCopy(), chronexaViewerReader(), chronexaViewerBundle()],
   server: { headers: COI_HEADERS },
   preview: { headers: COI_HEADERS },
   worker: {
@@ -226,7 +263,9 @@ export default defineConfig({
           groups: [
             { name: "solver",        test: /\/js\/solver\// },
             { name: "editor",        test: /\/js\/ui\/editor\// },
-            { name: "print-preview", test: /\/js\/(ui\/print_preview|entry\/print_bundle)/ },
+            // Keep print_bundle on its dynamic import boundary. A manual
+            // group pulls its shared timetable helpers into the same chunk
+            // and forces every landing visit to download the print UI.
             { name: "entities",      test: /\/js\/ui\/entities\// },
             { name: "io",            test: /\/js\/ui\/io\// },
             { name: "solver-ui",     test: /\/js\/ui\/solver_ui\// },

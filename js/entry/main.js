@@ -258,6 +258,14 @@ import "../ui/io/lazy_cdn.js";
       if (carriedId) sessionStorage.removeItem("chrx-queued-cta");
     } catch (_) {}
     const queuedId = window.__CHRX_EARLY_CLICK__ || window.__CHRX_EARLY_CLICK_BACKUP__ || carriedId;
+    const input = document.getElementById("xml-file");
+    if (input?.dataset.pendingImport) {
+      delete input.dataset.pendingImport;
+      window.__CHRX_RESTORE_EARLY_BTN__?.();
+      window.__CHRX_EARLY_CLICK__ = window.__CHRX_EARLY_CLICK_BACKUP__ = null;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      return;
+    }
     if (queuedId) {
       if (typeof window.__CHRX_RESTORE_EARLY_BTN__ === "function") {
         try { window.__CHRX_RESTORE_EARLY_BTN__(); } catch (_) {}

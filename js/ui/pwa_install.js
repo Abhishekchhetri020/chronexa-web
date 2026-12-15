@@ -150,7 +150,7 @@ import "./state.js";
     function hasOpenWork() {
       try {
         if (window.APP && window.APP.school) return true;
-        if (window.__CHRX_CTA_IN_PROGRESS__) return true;
+        if (window.__CHRX_CTA_IN_PROGRESS__ || document.getElementById("xml-file")?.files?.length) return true;
         if (document.querySelector(".chrx-tpl-modal__panel")) return true;
         if (document.body && !document.body.classList.contains("chrx-landing-active") && document.getElementById("editor-root")?.children.length) return true;
         return false;

@@ -41,7 +41,7 @@ const chip = (label, hue, cls = "") => `<em class="lx-card ${cls}" style="--h:${
 
 // Seed the sky once so stars stay in place during resize and navigation.
 function mountField(field) {
-  field.innerHTML = Array.from({ length: 55 }, (_, i) =>
+  field.innerHTML = Array.from({ length: 32 }, (_, i) =>
     `<i style="left:${rand(i)*100}%;top:${rand(i+60)*54}%;animation-delay:-${rand(i+120)*6}s"></i>`
   ).join("");
 }
@@ -76,7 +76,9 @@ function mountStory(story) {
   const slotTo = plane.querySelector(`[data-slot="${CLASH_TO}"]`);
 
   let W = 0, H = 0, gap = 0, cw = 0, ch = 0;
+  let lastProgress, lastAssembly, lastSplit;
   const measure = () => {
+    lastProgress = lastAssembly = lastSplit = undefined;
     W = sky.clientWidth; H = sky.clientHeight;
     gap = Math.max(4, W * 0.012);
     cw = (W - gap * 4) / 5; ch = (H - gap * 5) / 6;
@@ -96,38 +98,46 @@ function mountStory(story) {
   let capIdx = -1;
 
   function render(p) {
+    if (p === lastProgress) return;
+    lastProgress = p;
     // Scene timings along the pinned scroll (0 … 1).
     const aRaw = clamp(p / 0.26);
     const split = smooth(clamp((p - 0.30) / 0.10)) * (1 - smooth(clamp((p - 0.50) / 0.10)));
     const land = ease(clamp((p - 0.63) / 0.08));
     const move = ease(clamp((p - 0.79) / 0.09));
 
-    // 1 — assemble: each card flies from its own scattered point.
-    let placed = 0;
-    cards.forEach((card, k) => {
-      const delay = rand(k + 7) * 0.4;
-      const t = ease(clamp((aRaw - delay) / 0.6));
-      if (t > 0.98) placed++;
-      const [tx, ty] = cellXY(lessons[k][1]);
-      const sx = (rand(k) * 2.4 - 0.7) * W, sy = (rand(k + 50) * 2.2 - 0.6) * H;
-      const sz = -900 + rand(k + 100) * 1300;
-      const rx = (rand(k + 3) - 0.5) * 140 * (1 - t);
-      const ry = (rand(k + 4) - 0.5) * 140 * (1 - t);
-      const rz = (rand(k + 5) - 0.5) * 100 * (1 - t);
-      const x = sx + (tx - sx) * t, y = sy + (ty - sy) * t, z = sz * (1 - t) + split * 160;
-      card.style.transform = `translate3d(${x}px,${y}px,${z}px) rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${rz}deg)`;
-      card.style.opacity = (0.15 + 0.85 * t).toFixed(3);
-    });
+    // Once assembled, leave the 26 cards alone during detection and repair.
+    let placed = lessons.length;
+    if (aRaw !== lastAssembly || split !== lastSplit) {
+      lastAssembly = aRaw;
+      lastSplit = split;
+      // 1 — assemble: each card flies from its own scattered point.
+      placed = 0;
+      cards.forEach((card, k) => {
+        const delay = rand(k + 7) * 0.4;
+        const t = ease(clamp((aRaw - delay) / 0.6));
+        if (t > 0.98) placed++;
+        const [tx, ty] = cellXY(lessons[k][1]);
+        const sx = (rand(k) * 2.4 - 0.7) * W, sy = (rand(k + 50) * 2.2 - 0.6) * H;
+        const sz = -900 + rand(k + 100) * 1300;
+        const rx = (rand(k + 3) - 0.5) * 140 * (1 - t);
+        const ry = (rand(k + 4) - 0.5) * 140 * (1 - t);
+        const rz = (rand(k + 5) - 0.5) * 100 * (1 - t);
+        const x = sx + (tx - sx) * t, y = sy + (ty - sy) * t, z = sz * (1 - t) + split * 160;
+        card.style.transform = `translate3d(${x}px,${y}px,${z}px) rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${rz}deg)`;
+        card.style.opacity = (0.15 + 0.85 * t).toFixed(3);
+      });
 
-    // 2 — layer: the plane tilts and the teacher/room timetables separate.
-    plane.style.transform = `rotateX(${split * 56}deg) rotateZ(${-split * 30}deg) scale(${1 - split * (W < 600 ? 0.34 : 0.12)})`;
-    layerEls.classes.style.transform = `translateZ(${split * 160}px)`;
-    layerEls.teachers.style.transform = `translateZ(${split * 20}px)`;
-    layerEls.teachers.style.opacity = split.toFixed(3);
-    layerEls.rooms.style.transform = `translateZ(${-split * 120}px)`;
-    layerEls.rooms.style.opacity = split.toFixed(3);
-    sky.classList.toggle("is-layered", split > 0.5);
-    days.style.opacity = (aRaw * (1 - split)).toFixed(3);
+      // 2 — layer: the plane tilts and the teacher/room timetables separate.
+      plane.style.transform = `rotateX(${split * 56}deg) rotateZ(${-split * 30}deg) scale(${1 - split * (W < 600 ? 0.34 : 0.12)})`;
+      layerEls.classes.style.transform = `translateZ(${split * 160}px)`;
+      layerEls.teachers.style.transform = `translateZ(${split * 20}px)`;
+      layerEls.teachers.style.opacity = split.toFixed(3);
+      layerEls.rooms.style.transform = `translateZ(${-split * 120}px)`;
+      layerEls.rooms.style.opacity = split.toFixed(3);
+      sky.classList.toggle("is-layered", split > 0.5);
+      days.style.opacity = (aRaw * (1 - split)).toFixed(3);
+    }
 
     // 3 — detect: a second lesson drops onto Wed P3. 4 — resolve: it moves on.
     const [fx, fy] = cellXY(CLASH_FROM), [gx, gy] = cellXY(CLASH_TO);
@@ -192,14 +202,21 @@ export function mountTimetableModel() {
     return;
   }
 
-  let queued = false;
+  const campus = hero.querySelector(".lx-campus");
+  let queued = false, lastOffset = -1;
   const frame = () => {
     queued = false;
     if (!document.body.classList.contains("chrx-landing-active")) return;
     const vh = window.innerHeight;
-    hero.style.setProperty("--lx-p", clamp(window.scrollY / (hero.offsetHeight * 0.7)).toFixed(3));
+    // Read geometry before writing. Transform only the artwork, avoiding
+    // inherited style invalidation across the entire hero on each frame.
     const r = story.getBoundingClientRect();
-    if (r.bottom > -vh && r.top < vh * 2) scene.render(clamp(-r.top / (r.height - vh)));
+    const offset = Math.min(Math.max(0, window.scrollY), vh * .7);
+    if (campus && offset !== lastOffset) {
+      campus.style.transform = `translate3d(0,${offset / 7}px,0)`;
+      lastOffset = offset;
+    }
+    if (r.bottom > 0 && r.top <= vh) scene.render(clamp(-r.top / (r.height - vh)));
   };
   const queue = () => { if (!queued) { queued = true; requestAnimationFrame(frame); } };
   window.addEventListener("scroll", queue, { passive: true });
@@ -215,12 +232,12 @@ export function mountTimetableModel() {
       tile.style.setProperty("--ty", `${e.clientY - r.top}px`);
     }));
     hero.addEventListener("pointermove", (e) => {
-      hero.style.setProperty("--lx-mx", ((e.clientX / window.innerWidth) * 2 - 1).toFixed(3));
-      hero.style.setProperty("--lx-my", ((e.clientY / window.innerHeight) * 2 - 1).toFixed(3));
+      field.style.setProperty("--lx-mx", ((e.clientX / window.innerWidth) * 2 - 1).toFixed(3));
+      field.style.setProperty("--lx-my", ((e.clientY / window.innerHeight) * 2 - 1).toFixed(3));
     });
     hero.addEventListener("pointerleave", () => {
-      hero.style.setProperty("--lx-mx", "0");
-      hero.style.setProperty("--lx-my", "0");
+      field.style.setProperty("--lx-mx", "0");
+      field.style.setProperty("--lx-my", "0");
     });
   }
 }
