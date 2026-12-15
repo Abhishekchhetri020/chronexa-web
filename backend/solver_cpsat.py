@@ -41,6 +41,27 @@ from collections import defaultdict
 from ortools.sat.python import cp_model
 
 
+def _indexed_bells(school):
+    """Match resolveSolverBells for legacy exports without mutating the request."""
+    def indexed(bell):
+        if not isinstance(bell, dict) or not isinstance(bell.get("periods"), list):
+            return bell
+        rows = []
+        for i, row in enumerate(bell["periods"], 1):
+            if row.get("index") is None:
+                row = dict(row, index=i)
+                if row.get("isTeaching") is None:
+                    row["isTeaching"] = str(row.get("label", "")).lower() != "break"
+            rows.append(row)
+        return dict(bell, periods=rows)
+
+    bells = [indexed(b) for b in school.get("bells") or []]
+    bell = indexed(school.get("bell"))
+    if bells and (not isinstance(bell, dict) or not bell.get("periods")):
+        bell = next((b for b in bells if b.get("id") == bell), bells[0])
+    return dict(school, bell=bell, bells=bells)
+
+
 def _teaching_periods(school):
     bell = school.get("bell")
     if not isinstance(bell, dict) or not bell.get("periods"):
@@ -858,6 +879,7 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
     from itertools import product
     from time import monotonic
 
+    school = _indexed_bells(school)
     options = (num_workers, seed, progress_fn, cancel_check, soft, gaps, progress_total_fn)
     lessons = school.get("lessons") or []
     if not any(l.get("cardPatterns") for l in lessons):
