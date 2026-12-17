@@ -519,3 +519,22 @@ body:has(#chrx-curtain) #chrx-autosave-pill { top: 8px; bottom: auto !important;
   .chrx-class-panel__stats div { padding: 4px; }
   .chrx-class-panel__actions { margin-top: 4px; }
 }
+
+/* Reserve the same space at rest so inspecting a card never moves the grid. */
+@media (min-width: 901px) {
+  #chrx-curtain[data-state="collapsed"] .chrx-curtain__head {
+    height: 100%; padding-block: 2px;
+  }
+  #chrx-compact-preview { order: -1; }
+  #chrx-compact-preview > div { min-width: 0; }
+  #chrx-compact-preview > div span { display: block; line-height: 13px; }
+  #chrx-compact-preview svg { display: inline; vertical-align: middle; margin-right: 4px; }
+  #chrx-compact-preview > span:last-child { color: var(--chrx-fg-secondary); }
+  /* The taller resting tray is fixed across the full width: keep the last
+     sidebar links (Help center) scrollable above it. */
+  body:has(#chrx-curtain) .chrx-sidebar { padding-bottom: 76px; }
+}
+#chrx-held-tile {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  line-height: 24px;
+}

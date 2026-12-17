@@ -1400,9 +1400,16 @@ body.chrx-card-in-hand .chrx-shell .chrx-card-panel { display: none; }
      room, so the last row is not flush against the scroller edge. */
   --chrx-focus-row-h: clamp(
     44px,
-    calc((var(--chrx-focus-avail-h) - 42px) / var(--chrx-focus-rows)),
+    calc((var(--chrx-focus-avail-h) - 42px - var(--chrx-preview-reserve, 0px)) / var(--chrx-focus-rows)),
     92px
   );
+}
+
+/* Focus rows must clear the desktop preview even in fullscreen. The legacy
+   72px minimum on each slot otherwise pushes the last card over its grid line. */
+@media screen and (min-width: 901px) {
+  .chrx-shell { --chrx-preview-reserve: 42px; }
+  .chrx-shell .chrx-focus-board .chrx-focus-slot { min-height: 0; }
 }
 
 /* ── 11.1 Reclaim the top band ─────────────────────────────────────────── */
@@ -1747,14 +1754,14 @@ body.chrx-card-in-hand .chrx-shell .chrx-slot.chrx-avail-forbidden.empty {
    are untouched. */
 html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chrx-vkarta {
   background-color: var(--chrx-card-solid);
-  border: 0; border-radius: 1px; inset: 0 1px 1px 0; padding: 0 1px;
+  border: 0; border-radius: 1px; inset: 0; padding: 0 1px;
 }
 html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chrx-vkarta .chrx-vk-line1,
 html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chrx-vkarta .chrx-vk-line2 {
   color: var(--chrx-card-ink); opacity: 1;
 }
-html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chrx-slot--split2 .chrx-vkarta:nth-child(1) { inset: 0 1px 50% 0; }
-html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chrx-slot--split2 .chrx-vkarta:nth-child(2) { inset: 50% 1px 1px 0; }
+html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chrx-slot--split2 .chrx-vkarta:nth-child(1) { inset: 0 0 50% 0; }
+html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chrx-slot--split2 .chrx-vkarta:nth-child(2) { inset: 50% 0 0; }
 
 /* Specification row in the grid header (entityBarHtml) — aSc ribbon parity. */
 .chrx-shell .chrx-entbar { display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
@@ -2039,10 +2046,6 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
     transform: none !important;
   }
 }
-/* aSc: period headers show where the held card can go. */
-.chrx-h-period[data-availability="ok"]{background:#bbf7d0 !important;color:#14532d}
-.chrx-h-period[data-availability="soft-conflict"]{background:#fde68a !important;color:#713f12}
-.chrx-h-period[data-availability="hard-conflict"]{background:#fecaca !important;color:#7f1d1d}
 
 /* Narrow viewports (<= 900px / 390px phone): keep the bottom bar title unclipped
    and give peek tray cards full space without inspector squeezing or tab clipping. */
@@ -2172,7 +2175,7 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
 /* Desktop editor. The shell owns both rows so the grid can use the entire main area. */
 #chrx-tray-stats { display: none; }
 @media screen and (min-width: 1024px) {
-  #chrx-shell.editing { grid-template-rows: 114px minmax(0,1fr) 32px; grid-template-columns: 216px minmax(0,1fr); }
+  #chrx-shell.editing { grid-template-rows: 114px minmax(0,1fr) 58px; grid-template-columns: 216px minmax(0,1fr); }
   #chrx-shell.editing.is-side-hidden { grid-template-columns: 0 minmax(0,1fr); }
   #chrx-shell.editing.is-fullscreen { grid-template-rows: 114px minmax(0,1fr) 0; }
   #chrx-shell.editing > header.chrx-topbar {
@@ -2246,7 +2249,7 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
   html[data-skin="classic"] .chrx-shell .chrx-overview-body .chrx-slot .chrx-vkarta:not(.chrx-vkarta--striped) {
     background-color: color-mix(in srgb, var(--chrx-card-solid) 46%, white);
     & :is(.chrx-vk-line1, .chrx-vk-line2) { color: #142538; }
-    border-radius: 3px;
+    border-radius: 0;
   }
   .chrx-shell .chrx-overview-body .chrx-h-day {
     background: #28465a; color: white; font-weight: 650;
@@ -2260,7 +2263,7 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
     background: var(--chrx-bg-tile); font-weight: 650;
   }
   .chrx-shell .chrx-overview-body .chrx-row:not(.chrx-row-head):hover .chrx-rowlabel {
-    background: var(--chrx-accent); color: white;
+    background: #ffdf66; color: #302706;
   }
   body:not(.chrx-card-in-hand) .chrx-overview-body .chrx-slot.empty:not(.out-of-bell, .is-time-off) {
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chrx-fg) 9%, transparent);
@@ -2268,7 +2271,7 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
   }
   .chrx-shell .chrx-overview-body .chrx-day-body-group:not(:last-child),
   .chrx-shell .chrx-overview-body .chrx-day-head-group:not(:last-child) {
-    border-right-color: #8095a4;
+    border-right: 2px solid #617887;
   }
 }
 
@@ -2283,5 +2286,21 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
   color: #fff; background: #ab410e; text-align: center;
 }
 .chrx-shell .chrx-overview-body .chrx-h-period.is-inspected:not(.is-now, [data-availability]) {
-  background: var(--chrx-accent); color: white;
+  background: #ffdf66; color: #302706;
+}
+
+.chrx-shell .chrx-overview-body .chrx-vkarta .chrx-vk-line1[data-fit="wrap"] {
+  overflow-wrap: anywhere;
+}
+#editor-root .chrx-lifted { visibility: hidden; }
+#editor-root .chrx-overview-body .chrx-row[data-drop-target] .chrx-rowlabel,
+#editor-root :is(.chrx-h-period, .chrx-focus-period)[data-availability="ok"] {
+  background: #86e5ac !important; color: #093e26;
+}
+#editor-root :is(.chrx-h-period, .chrx-focus-period)[data-availability="hard-conflict"] {
+  background: #ffa7a3 !important; color: #611b16;
+}
+#editor-root .chrx-slot:has(.chrx-lifted) {
+  background-color: var(--chrx-bg-canvas) !important;
+  box-shadow: inset 0 0 0 1px #298255;
 }

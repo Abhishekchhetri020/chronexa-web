@@ -7,7 +7,7 @@
 //   height changes. Asserted in e2e/curtain.spec.js.
 //
 // STATES
-//   collapsed  ~32px   handle row only (body hidden + inert)
+//   collapsed  32px on phones, 58px on desktop   handle row only (body hidden + inert)
 //   peek       ~118px  resting state while there is work
 //   (an EMPTY tray rests collapsed — see reapplyEmptyRule)
 //   expanded   >=190px user-chosen height (persisted)
@@ -38,7 +38,8 @@ window.Curtain = (function () {
   const STORAGE_KEY = "chrx.curtain.v1";
   const STATES = ["collapsed", "peek", "expanded"];
 
-  const COLLAPSED_PX = 32;
+  // Four detail lines on desktop, just the handle on small screens.
+  const collapsedHeight = () => window.innerWidth >= 901 ? 58 : 32;
   // Two peek heights, because "slim when empty" and "usable when there is work"
   // are different requirements and one number cannot serve both:
   //   PEEK_EMPTY — head + search + "every lesson is on the timetable".
@@ -86,7 +87,7 @@ window.Curtain = (function () {
   }
 
   function heightFor(s) {
-    if (s === "collapsed") return COLLAPSED_PX;
+    if (s === "collapsed") return collapsedHeight();
     if (s === "peek") {
       if (!countKnown || !count) return PEEK_EMPTY_PX;
       // Phone grouping tabs occupy a second row above the stacks.
@@ -97,7 +98,7 @@ window.Curtain = (function () {
 
   /** Which snap state a raw pixel height belongs to. */
   function snapFor(h) {
-    if (h <= (COLLAPSED_PX + PEEK_EMPTY_PX) / 2) return "collapsed";
+    if (h <= (collapsedHeight() + PEEK_EMPTY_PX) / 2) return "collapsed";
     if (h <= (heightFor("peek") + heightFor("expanded")) / 2) return "peek";
     return "expanded";
   }
@@ -165,7 +166,7 @@ window.Curtain = (function () {
     root.dataset.countNonzero = count > 0 ? "1" : "0";
 
     if (handle) {
-      handle.setAttribute("aria-valuemin", String(COLLAPSED_PX));
+      handle.setAttribute("aria-valuemin", String(collapsedHeight()));
       handle.setAttribute("aria-valuemax", String(maxHeight()));
       handle.setAttribute("aria-valuenow", String(Math.round(h)));
       handle.setAttribute("aria-valuetext", h + " pixels — " + state);
@@ -300,7 +301,7 @@ window.Curtain = (function () {
 
     function onMove(e) {
       if (pid != null && e.pointerId !== pid) return;
-      latest = clamp(startH + (startY - e.clientY), COLLAPSED_PX, maxHeight());
+      latest = clamp(startH + (startY - e.clientY), collapsedHeight(), maxHeight());
       applyHeight(latest);
       if (handle) handle.setAttribute("aria-valuenow", String(Math.round(latest)));
     }
@@ -588,7 +589,7 @@ window.Curtain = (function () {
       countKnown: countKnown,
       mounted: mounted,
       visible: isVisible(),
-      snapPoints: { collapsed: COLLAPSED_PX, peek: heightFor("peek"), expanded: heightFor("expanded") },
+      snapPoints: { collapsed: collapsedHeight(), peek: heightFor("peek"), expanded: heightFor("expanded") },
     };
   }
 
