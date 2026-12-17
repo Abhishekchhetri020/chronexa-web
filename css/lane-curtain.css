@@ -530,6 +530,9 @@ body:has(#chrx-curtain) #chrx-autosave-pill { top: 8px; bottom: auto !important;
   #chrx-compact-preview > div span { display: block; line-height: 13px; }
   #chrx-compact-preview svg { display: inline; vertical-align: middle; margin-right: 4px; }
   #chrx-compact-preview > span:last-child { color: var(--chrx-fg-secondary); }
+  /* The taller resting tray is fixed across the full width: keep the last
+     sidebar links (Help center) scrollable above it. */
+  body:has(#chrx-curtain) .chrx-sidebar { padding-bottom: 76px; }
 }
 #chrx-held-tile {
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
