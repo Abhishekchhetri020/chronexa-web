@@ -1233,10 +1233,26 @@ window.Editor = (function () {
     });
   }
 
-  let _prevUnplaced = null;
   let _chipConflictTimer = null; // B1: debounced hard-conflict recount
   let _chipConflicts = 0; // B1: cached hard-conflict count for the chip
   function syncUnplacedCount(S) {
+    // Both full renders and incremental drag patches pass through here.
+    const grid = document.querySelector('#editor-root .chrx-grid[data-perspective="class"]');
+    if (grid) {
+      const filter = currentViewFilter();
+      const counts = computeUnplacedCountsByClass(S, {
+        lessonFilter: lesson => lessonMatchesFilter(lesson, filter, S)
+      });
+      for (const label of grid.querySelectorAll(".chrx-rowlabel[role=button]")) {
+        const count = counts[label.parentElement.dataset.row] || 0;
+        const name = label.querySelector(".chrx-rowlabel-main").textContent;
+        if (count) label.dataset.unplacedCount = String(count);
+        else delete label.dataset.unplacedCount;
+        label.title = count ? name + " · " + count + " unplaced — filter lessons" : name;
+        label.setAttribute("aria-label", label.title);
+      }
+    }
+    document.getElementById("chrx-compact-preview")?.replaceChildren();
     const elc = document.getElementById("editor-unplaced-count");
     const n = pendingCount(S);
     if (elc) {
@@ -1297,51 +1313,6 @@ window.Editor = (function () {
         paintChip();
       }, 300);
     }
-    // Plan D: celebrate the moment everything first lands (a real >0 → 0
-    // transition, not an already-complete load). Never while a week/term filter
-    // is on: that count is the filtered count, so filtering the view would fire
-    // a ticker-tape for work that is still unplaced in the school.
-    const viewFilter = currentViewFilter();
-    const filtered = viewFilter.week !== "all" || viewFilter.term !== "all";
-    if (!filtered && _prevUnplaced != null && _prevUnplaced > 0 && n === 0) celebrateAllPlaced();
-    _prevUnplaced = n;
-  }
-
-  // One-shot confetti burst. Pure canvas, no deps; honours reduced-motion and
-  // won't stack if one is already running.
-  function celebrateAllPlaced() {
-    if (document.getElementById("chrx-confetti")) return;
-    if (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const cv = document.createElement("canvas");
-    cv.id = "chrx-confetti";
-    cv.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:10020";
-    cv.width = window.innerWidth; cv.height = window.innerHeight;
-    document.body.appendChild(cv);
-    const ctx = cv.getContext("2d");
-    const colors = ["#0d4f54", "#b08a3e", "#9c4322", "#5b6e3d", "#4c6e91", "#d9466b"];
-    const parts = Array.from({ length: 150 }, () => ({
-      x: cv.width / 2 + (Math.random() - 0.5) * 160,
-      y: cv.height / 3,
-      vx: (Math.random() - 0.5) * 11,
-      vy: Math.random() * -13 - 4,
-      r: 4 + Math.random() * 5,
-      c: colors[(Math.random() * colors.length) | 0],
-      rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.4,
-    }));
-    let frames = 0;
-    (function frame() {
-      frames++;
-      ctx.clearRect(0, 0, cv.width, cv.height);
-      let alive = false;
-      for (const p of parts) {
-        p.vy += 0.35; p.x += p.vx; p.y += p.vy; p.rot += p.vr;
-        if (p.y < cv.height + 24) alive = true;
-        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
-        ctx.fillStyle = p.c; ctx.fillRect(-p.r / 2, -p.r / 2, p.r, p.r * 0.6); ctx.restore();
-      }
-      if (alive && frames < 240) requestAnimationFrame(frame);
-      else cv.remove();
-    })();
   }
 
   const PERSPECTIVES = ["class", "teacher", "room", "subject", "student", "supervision"];
@@ -2059,7 +2030,7 @@ window.Editor = (function () {
     const ariaLabel = [subjFull, classShort, teacherShort, roomShort]
       .filter(Boolean).join(", ") + ` — ${dayName} period ${period}` + (card.span > 1 ? `–${period + card.span - 1}` : "") + (locked ? ", locked" : "");
     return `
-      <div class="chrx-vkarta${locked}${zoomClass}"
+      <div class="chrx-vkarta${locked}${zoomClass}${stripeBg ? " chrx-vkarta--striped" : ""}"
            data-card-id="${cardId}"
            data-lesson-id="${esc(card.lessonId)}"
            data-day="${day}"
@@ -2154,7 +2125,15 @@ window.Editor = (function () {
     }
   }
 
+  let highlightedPeriod;
   function onMouseOver(ev) {
+    const cell = ev.target.closest(".chrx-slot");
+    if (cell && !cell.contains(ev.relatedTarget) && !document.body.classList.contains("chrx-card-in-hand")) {
+      highlightedPeriod?.classList.remove("is-inspected");
+      highlightedPeriod = cell.closest(".chrx-grid")?.querySelector(
+        `.chrx-h-period[data-day="${cell.dataset.day}"][data-period="${cell.dataset.period}"]`);
+      highlightedPeriod?.classList.add("is-inspected");
+    }
     const vk = ev.target.closest(".chrx-vkarta");
     if (vk && vk.dataset.lessonId) {
       setPasteAnchor(vk.closest(".chrx-slot"));
@@ -2268,6 +2247,11 @@ window.Editor = (function () {
   }
 
   function onMouseOut(ev) {
+    const cell = ev.target.closest(".chrx-slot");
+    if (cell && !cell.contains(ev.relatedTarget)) {
+      highlightedPeriod?.classList.remove("is-inspected");
+      highlightedPeriod = null;
+    }
     // Hide hover tip when mouse leaves a card (in normal, non-carry mode)
     if (!document.body.classList.contains("chrx-card-in-hand")) {
       const vk = ev.target.closest(".chrx-vkarta");
@@ -2419,7 +2403,12 @@ window.Editor = (function () {
     const rowKey = row && row.dataset.row;
     if (!rowKey || rowKey === "head") return;
     if ((window.APP.editor.perspective || "class") !== "class") return;
+    const reveal = label.dataset.unplacedCount && window.APP.editor.selectedClassId !== rowKey;
     window.APP.editor.selectedClassId = window.APP.editor.selectedClassId === rowKey ? null : rowKey;
+    if (reveal) {
+      window.PendingStrip?.resetSearchFilters();
+      window.Curtain?.open({ state: window.Curtain.getState().state === "expanded" ? "expanded" : "peek" });
+    }
     render(label.closest(".chrx-editor"));
     const pend = document.querySelector(".chrx-pending-strip");
     if (pend && window.PendingStrip && window.PendingStrip.render) window.PendingStrip.render(pend);
@@ -2585,12 +2574,19 @@ window.Editor = (function () {
     const panel = document.getElementById("chrx-card-panel") || document.createElement("aside");
     panel.id = "chrx-card-panel";
     panel.className = "chrx-card-panel";
+    const code = subject?.abbr || subjectName;
+    const solid = cardSolid(S, opts, L, subject, cardHue(S, opts, L, subject));
+    const tile = `<span class="chrx-preview-tile" style="--tile:${solid.bg}" aria-hidden="true">${esc(code)}</span>`;
+    const compact = document.getElementById("chrx-compact-preview");
+    if (compact) {
+      compact.innerHTML = tile + `<span>${esc([subjectName, classNames, teacherNames, position].filter(Boolean).join(" · "))}</span>`;
+    }
     panel.style.setProperty("--chrx-panel-hue", subjectHueForId(L.subjectId, subject));
     const row = (ic, label, value) =>
       `<div class="chrx-card-panel__row">${icon(ic, 15)}<dt>${label}</dt><dd title="${esc(value || "")}">${esc(value || "—")}</dd></div>`;
     panel.innerHTML = `
       <div class="chrx-card-panel__eyebrow">${opts && opts.source === "pending" ? "Unplaced lesson" : "Lesson"}</div>
-      <div class="chrx-card-panel__title"><span class="chrx-card-panel__dot"></span><span>${esc(subjectName)}</span></div>
+      <div class="chrx-card-panel__title">${tile}<span title="${esc(subjectName)}">${esc(subjectName)}</span></div>
       <dl class="chrx-card-panel__rows">
         ${row("class", "Class", classNames)}
         ${row("teacher", "Teacher", teacherNames)}
@@ -2606,8 +2602,12 @@ window.Editor = (function () {
 
   function attachInspectorPanel(panel) {
     const host = document.getElementById("editor-inspector-root");
-    if (host && panel.parentNode !== host) host.appendChild(panel);
-    else if (!host && !panel.parentNode) document.body.appendChild(panel);
+    if (host) {
+      // Both summaries share the same narrow tray. Give the most recently
+      // inspected item the first full card, keeping the other below it.
+      if (host.firstElementChild !== panel) host.prepend(panel);
+      host.scrollTop = 0;
+    } else if (!panel.parentNode) document.body.appendChild(panel);
   }
 
   function placementStatus(lessonId, opts) {
@@ -2953,6 +2953,11 @@ window.Editor = (function () {
 
   function onGridKeyDown(ev) {
     const key = ev.key;
+    if ((key === "Enter" || key === " ") && ev.target.matches(".chrx-rowlabel[data-unplaced-count]")) {
+      ev.preventDefault();
+      ev.target.click();
+      return;
+    }
     const rootEl = ev.currentTarget;
     const skipBtn = ev.target.closest("[data-skip-to-grid]");
     if (skipBtn && (key === "Enter" || key === " ")) {
@@ -3584,7 +3589,7 @@ window.Editor = (function () {
     return true;
   }
 
-  return { render, displayPeriods, setPerspective, patchCells, snapshotCards, cancelPendingCardClick };
+  return { render, cardSolid, displayPeriods, setPerspective, patchCells, snapshotCards, cancelPendingCardClick };
 })();
 
 // [vite-esm] exports auto-generated by the 2026-07 Vite migration.

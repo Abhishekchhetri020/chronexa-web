@@ -38,4 +38,30 @@ test("unplace a card, then drag it from the pending strip back onto the grid", a
     ).first()
   ).toBeVisible({ timeout: 10_000 });
   await expect(page.locator("#pending-strip-root [data-card-id]")).toHaveCount(0);
+  await expect(page.locator("#chrx-confetti, .chrx-rowlabel[data-unplaced-count]")).toHaveCount(0);
+});
+
+test("class counts filter the tray, and hover previews follow both kinds of card", async ({ page }) => {
+  await loadDemoSchool(page, { view: null });
+  const row = page.locator('#editor-root .chrx-grid[data-perspective="class"] .chrx-row:not(.chrx-row-head)').first();
+  const label = row.locator(".chrx-rowlabel");
+  const card = row.locator(".chrx-vkarta").first();
+  await card.hover();
+  await expect(page.locator("#chrx-compact-preview .chrx-preview-tile")).toBeVisible();
+  await expect(page.locator(".chrx-h-period.is-inspected")).toHaveCount(1);
+  for (const n of [1, 2]) {
+    await card.click({ button: "right" });
+    await page.getByRole("button", { name: /remove/i }).first().click();
+    await expect(label).toHaveAttribute("data-unplaced-count", String(n));
+  }
+  await page.locator(".chrx-pending-search").fill("no matches");
+  await page.evaluate(() => window.Curtain.close());
+  await label.click();
+  await expect(page.locator(".chrx-pending-class-filter")).toBeVisible();
+  await expect(page.locator(".chrx-pending-search")).toHaveValue("");
+  const stack = page.locator(".chrx-vk-pending").first();
+  await stack.hover();
+  await expect(page.locator("#chrx-card-panel .chrx-preview-tile")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#chrx-card-panel .chrx-preview-tile")).toHaveText(await stack.locator(".chrx-vk-line1").innerText());
+  await expect(page.locator("#chrx-card-panel")).toContainText("Unplaced");
 });
