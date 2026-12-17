@@ -131,8 +131,22 @@ test("W3b-1 · the reason line survives regrouping and searching the tray", asyn
   expect(await why.getAttribute("data-why-free")).not.toBeNull();
 
   // A search that matches nothing hides the cards without breaking the strip.
-  await page.locator("#pending-strip-root .chrx-pending-search").fill("zzz-no-such-card");
+  const search = page.locator("#pending-strip-root .chrx-pending-search");
+  await search.pressSequentially("zzz-no-such-card");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("zzz-no-such-card");
   await expect(page.locator(WHY)).toHaveCount(0);
   await page.locator("#pending-strip-root .chrx-pending-search").fill("");
   await expect(page.locator(WHY).first()).toBeVisible();
+});
+
+test("phone tray keeps the availability link in view and expands to show blockers", async ({ page }) => {
+  await loadDemoSchool(page);
+  await removeCard(page, page.locator("#editor-root .chrx-vkarta").first());
+  await page.setViewportSize({ width: 390, height: 844 });
+  const why = page.locator(WHY).first();
+  await expect(why.locator(".chrx-pending-why-link")).toBeInViewport({ ratio: 1 });
+  await expect(why.locator(".chrx-pending-why-text")).toBeHidden();
+  await page.evaluate(() => window.Curtain.open({ state: "expanded" }));
+  await expect(why.locator(".chrx-pending-why-text")).toBeVisible();
 });

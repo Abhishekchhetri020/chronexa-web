@@ -87,7 +87,11 @@ window.Curtain = (function () {
 
   function heightFor(s) {
     if (s === "collapsed") return COLLAPSED_PX;
-    if (s === "peek") return (countKnown && count > 0) ? PEEK_WORK_PX : PEEK_EMPTY_PX;
+    if (s === "peek") {
+      if (!countKnown || !count) return PEEK_EMPTY_PX;
+      // Phone grouping tabs occupy a second row above the stacks.
+      return PEEK_WORK_PX + (window.innerWidth <= 767 ? 18 : 0);
+    }
     return clamp(expandedHeight, EXPANDED_MIN, maxHeight());
   }
 
@@ -456,6 +460,7 @@ window.Curtain = (function () {
         '<div class="chrx-curtain__handle" id="chrx-curtain-handle" role="separator" ' +
              'aria-orientation="horizontal" tabindex="0" ' +
              'aria-label="Resize the lesson curtain"></div>' +
+        '<div id="chrx-compact-preview"></div>' +
         '<div class="chrx-ob-stats" id="chrx-tray-stats"></div>' +
         '<button type="button" class="chrx-curtain__toggle" id="chrx-curtain-toggle" ' +
                 'aria-controls="chrx-curtain-body">' + CHEVRON + '</button>' +

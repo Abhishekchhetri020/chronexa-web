@@ -37,6 +37,18 @@ window.PendingStrip = (function () {
       ensureBottomEntityBar(rootEl);
       return;
     }
+    rootEl.innerHTML = `
+      <div class="chrx-pending-resize" title="Drag to resize pending cards"></div>
+      ${toolbarHtml()}
+      <div class="chrx-pending-scroll"></div>
+    `;
+    renderResults(rootEl, S);
+    wire(rootEl);
+    ensureBottomEntityBar(rootEl);
+  }
+
+  // Preserve the live search input and caret while replacing the stacks.
+  function renderResults(rootEl, S) {
     const placedCounts = countPlaced(S);
     const { groups, totalUnfiltered } = buildGroups(S, placedCounts);
     const hasFilter = hasActiveFilter();
@@ -44,15 +56,19 @@ window.PendingStrip = (function () {
       ? `No unplaced lessons match the current filter. <button type="button" class="chrx-pending-clear-btn" data-clear-all-filters="1">Clear filters</button>`
       : `${window.ChrxIcons ? window.ChrxIcons.svg("check", 15) : ""}Every lesson is on the timetable.`;
 
-    rootEl.innerHTML = `
-      <div class="chrx-pending-resize" title="Drag to resize pending cards"></div>
-      ${toolbarHtml()}
-      <div class="chrx-pending-scroll">
-        ${groups.map(groupHtml).join("") || `<div class="chrx-pending-empty">${emptyMsg}</div>`}
-      </div>
-    `;
-    wire(rootEl);
-    ensureBottomEntityBar(rootEl);
+    rootEl.querySelector(".chrx-pending-scroll").innerHTML = groups.map(groupHtml).join("") || `<div class="chrx-pending-empty">${emptyMsg}</div>`;
+    rootEl.querySelector("[data-clear-all-filters]")?.addEventListener("click", () => {
+      clearAllFilters(rootEl);
+    });
+    // "Show in Verification" jumps to the existing Verification Pro panel
+    // (never a second implementation of it — we only dispatch its event).
+    rootEl.querySelectorAll(".chrx-pending-why-link").forEach(btn => {
+      btn.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        window.dispatchEvent(new CustomEvent("app:verification-pro"));
+      });
+    });
   }
 
   function hasActiveFilter() {
@@ -64,7 +80,7 @@ window.PendingStrip = (function () {
     return `
       <div class="chrx-pending-toolbar">
         <input type="search" class="chrx-pending-search"
-               placeholder="Search pending cards…"
+               aria-label="Search unplaced lessons" placeholder="Search unplaced lessons…"
                value="${esc(_state.filter)}">
         ${cls ? `<button type="button" class="chrx-pending-class-filter" data-clear-class-filter="1" title="Show all pending cards">${esc(cls.name || cls.id)} ×</button>` : ""}
         ${_state.onlyDoubles ? `<button type="button" class="chrx-pending-class-filter chrx-pending-filter-chip" data-clear-filter="onlyDoubles" title="Clear Only doubles filter">Only doubles ×</button>` : ""}
@@ -127,7 +143,7 @@ window.PendingStrip = (function () {
              data-stack-count="${count}"
              data-stack-ids="${esc(allIds)}"
              data-stack-depth="${depth}"
-             style="--chrx-card-hue:${top.hue};--chrx-stack-depth:${depth}"
+             style="--chrx-card-hue:${top.hue};--chrx-stack-depth:${depth}${top.solid ? ";--chrx-card-solid:" + top.solid : ""}"
              title="${esc(top.title)}">
           <div class="chrx-vk-line1">${esc(top.subjShort)}</div>
           <div class="chrx-vk-line2">${esc(top.classShort)}${top.span > 1 ? ` · ${top.span}p` : ""}</div>
@@ -344,7 +360,12 @@ window.PendingStrip = (function () {
            data-why-blocked="${why.blocked}"
            data-why-reasons="${esc(counts)}">
         <span class="chrx-pending-why-text" title="${esc(whyTitle(why))}">${esc(why.summary)}</span>
-        <button type="button" class="chrx-pending-why-link">Show in Verification</button>
+        <button type="button" class="chrx-pending-why-link"
+                title="${esc(whyTitle(why))}&#10;Show in Verification"
+                aria-label="Show in Verification — ${esc(why.summary)}">
+          <span class="chrx-pending-availability">${why.free ? why.free + " free" : "No slot"} ↗</span>
+          <span class="chrx-pending-detail">Show in Verification</span>
+        </button>
       </div>
     `;
   }
@@ -381,8 +402,8 @@ window.PendingStrip = (function () {
     // every render and accumulated one listener per render. Gate them
     // wire-once via `_chrxWired`.
     rootEl.querySelector(".chrx-pending-search")?.addEventListener("input", (e) => {
-      _state.filter = e.target.value.toLowerCase();
-      render(rootEl);
+      _state.filter = e.target.value;
+      renderResults(rootEl, window.APP.school);
     });
     rootEl.querySelectorAll(".chrx-pending-tab").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -401,18 +422,6 @@ window.PendingStrip = (function () {
         const key = btn.dataset.clearFilter;
         if (key === "onlyDoubles" || key === "singleSection") _state[key] = false;
         render(rootEl);
-      });
-    });
-    rootEl.querySelector("[data-clear-all-filters]")?.addEventListener("click", () => {
-      clearAllFilters(rootEl);
-    });
-    // "Show in Verification" jumps to the existing Verification Pro panel
-    // (never a second implementation of it — we only dispatch its event).
-    rootEl.querySelectorAll(".chrx-pending-why-link").forEach(btn => {
-      btn.addEventListener("click", (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        window.dispatchEvent(new CustomEvent("app:verification-pro"));
       });
     });
     rootEl.querySelector(".chrx-pending-resize")?.addEventListener("pointerdown", (ev) => {
@@ -596,10 +605,14 @@ window.PendingStrip = (function () {
   function onCtxOutside(e) { if (_ctxMenu && !_ctxMenu.contains(e.target)) closeContextMenu(); }
   function onCtxKey(e) { if (e.key === "Escape") { e.preventDefault(); closeContextMenu(); } }
 
-  function clearAllFilters(rootEl) {
+  function resetSearchFilters() {
     _state.filter = "";
     _state.onlyDoubles = false;
     _state.singleSection = false;
+  }
+
+  function clearAllFilters(rootEl) {
+    resetSearchFilters();
     if (window.APP && window.APP.editor && window.APP.editor.selectedClassId) {
       window.APP.editor.selectedClassId = null;
       const editor = document.querySelector(".chrx-editor");
@@ -758,7 +771,7 @@ window.PendingStrip = (function () {
   function buildGroups(S, placedCounts) {
     const placedCards = cardsByLesson(S.cards);
     const groupKeyFn = GROUPS[_state.groupBy].keyFn;
-    const f = (_state.filter || "").trim();
+    const f = (_state.filter || "").trim().toLowerCase();
     const groups = Object.create(null);
     const classFilterId = window.APP && window.APP.editor && window.APP.editor.selectedClassId;
     const whyCache = whyMapFor(S);
@@ -790,9 +803,10 @@ window.PendingStrip = (function () {
         .filter(Boolean).map(c=>c.name).join(", ");
       const title = `${subjShort} · ${classShort}${teacherShort ? ' · ' + teacherShort : ''} — ${missing} more`;
       const hue = pendingHue(S, L, subj);
+      const solid = window.Editor?.cardSolid?.(S, null, L, subj, hue)?.bg;
 
       // Filter
-      const hay = `${subjShort} ${classShort} ${teacherShort}`.toLowerCase();
+      const hay = `${subjShort} ${subj?.name || ""} ${classShort} ${teacherShort}`.toLowerCase();
       if (f && !hay.includes(f)) continue;
 
       const matchedIdx = [];
@@ -814,8 +828,8 @@ window.PendingStrip = (function () {
         groups[gKey].cards.push({
           cardId: `pending_${L.id}_${m.idx}`,
           lessonId: L.id,
-          span: m.span,
-          subjShort, teacherShort, classShort, title, hue, why,
+          span: m.span || len,
+          subjShort, teacherShort, classShort, title, hue, solid, why,
         });
       }
     }
@@ -946,6 +960,7 @@ window.PendingStrip = (function () {
     whySummary,
     bucketOf,
     getFilterState: () => ({ ..._state }),
+    resetSearchFilters,
     clearFilters: () => clearAllFilters(document.getElementById("pending-strip-root")),
   };
 })();

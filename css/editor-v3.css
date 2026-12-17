@@ -2239,3 +2239,49 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
 
 /* Keep the shortcut badge in the editor search readable (WCAG AA). */
 #chrx-shell .chrx-kbd-search__kbd { color: var(--chrx-fg-secondary, #3f3f46); }
+
+/* Week overview. Keep the imported hue and full cell width, with a quieter
+   paper tint behind small type. Inline split-teacher fills retain their ink. */
+@media screen {
+  html[data-skin="classic"] .chrx-shell .chrx-overview-body .chrx-slot .chrx-vkarta:not(.chrx-vkarta--striped) {
+    background-color: color-mix(in srgb, var(--chrx-card-solid) 46%, white);
+    & :is(.chrx-vk-line1, .chrx-vk-line2) { color: #142538; }
+    border-radius: 3px;
+  }
+  .chrx-shell .chrx-overview-body .chrx-h-day {
+    background: #28465a; color: white; font-weight: 650;
+    padding: 3px 0; letter-spacing: .015em;
+  }
+  .chrx-shell .chrx-overview-body .chrx-h-day.is-today { color: white; }
+  .chrx-shell .chrx-overview-body .chrx-h-period:not(.chrx-day-col-active, .is-now, .out-of-bell) {
+    background-color: #e5edf3; color: #334e61; font-weight: 600;
+  }
+  .chrx-shell .chrx-overview-body .chrx-row:not(.chrx-row--selected) .chrx-rowlabel {
+    background: var(--chrx-bg-tile); font-weight: 650;
+  }
+  .chrx-shell .chrx-overview-body .chrx-row:not(.chrx-row-head):hover .chrx-rowlabel {
+    background: var(--chrx-accent); color: white;
+  }
+  body:not(.chrx-card-in-hand) .chrx-overview-body .chrx-slot.empty:not(.out-of-bell, .is-time-off) {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chrx-fg) 9%, transparent);
+    border-radius: 3px;
+  }
+  .chrx-shell .chrx-overview-body .chrx-day-body-group:not(:last-child),
+  .chrx-shell .chrx-overview-body .chrx-day-head-group:not(:last-child) {
+    border-right-color: #8095a4;
+  }
+}
+
+/* Keep counts separate from class names, including during a drag. */
+.chrx-shell .chrx-overview-body .chrx-grid[data-perspective="class"] .chrx-rowlabel:not(.chrx-corner) {
+  padding-left: 24px;
+}
+.chrx-rowlabel[data-unplaced-count]::before {
+  content: attr(data-unplaced-count);
+  position: absolute; left: 2px; min-width: 17px; padding: 0 2px;
+  border-radius: 5px; font: 700 10px/16px var(--chrx-font-sans);
+  color: #fff; background: #ab410e; text-align: center;
+}
+.chrx-shell .chrx-overview-body .chrx-h-period.is-inspected:not(.is-now, [data-availability]) {
+  background: var(--chrx-accent); color: white;
+}
