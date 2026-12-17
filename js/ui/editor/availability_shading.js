@@ -114,7 +114,7 @@ import "./placement_validator.js";
       }
     }
 
-    paintHeaders(hand);
+    paintHeaders();
 
     const t1 = (typeof performance !== "undefined" && typeof performance.now === "function")
       ? performance.now()
@@ -133,26 +133,23 @@ import "./placement_validator.js";
     });
   }
 
-  // aSc colours the period headers while a card is held: green where it can
-  // go, amber where it breaks a soft rule, red where it clashes — read off
-  // the held card's own row (its class/teacher/room in this view).
-  function paintHeaders(hand) {
-    const rank = { ok: 0, "soft-conflict": 1, "hard-conflict": 2 };
-    const best = new Map();
-    const rowSel = hand && hand.rowKey != null ? `[data-row="${CSS.escape(String(hand.rowKey))}"]` : "";
-    let slots = rowSel ? document.querySelectorAll(`#editor-root .chrx-slot${rowSel}[data-availability]`) : [];
-    if (!slots.length) slots = document.querySelectorAll("#editor-root .chrx-slot[data-availability]");
-    for (const slot of slots) {
-      const key = slot.dataset.day + "|" + slot.dataset.period;
-      const st = slot.getAttribute("data-availability");
-      if (!(st in rank)) continue;
-      // Without a row, a period is as good as its best slot.
-      if (!best.has(key) || rank[st] < rank[best.get(key)]) best.set(key, st);
+  // The cells describe current occupancy. Headers describe the actual drop,
+  // including legal displacements, soft warnings and returning to the source.
+  function paintHeaders() {
+    const allowed = new Set();
+    for (const slot of document.querySelectorAll("#editor-root .chrx-slot[data-validity-highlight]")) {
+      if (slot.dataset.validityHighlight !== "red") allowed.add(slot.dataset.day + "|" + slot.dataset.period);
     }
+    // On phones Focus displays a single day, with periods down the left.
+    document.querySelectorAll("#editor-root .chrx-focus-period").forEach(h => {
+      const slots = h.parentElement.querySelectorAll(".chrx-focus-slot");
+      if (slots.length === 1) {
+        const { day, period } = slots[0].dataset;
+        h.dataset.availability = allowed.has(day + "|" + period) ? "ok" : "hard-conflict";
+      }
+    });
     document.querySelectorAll("#editor-root .chrx-h-period").forEach(h => {
-      const st = best.get(h.dataset.day + "|" + h.dataset.period);
-      if (st) h.setAttribute("data-availability", st);
-      else h.removeAttribute("data-availability");
+      h.dataset.availability = allowed.has(h.dataset.day + "|" + h.dataset.period) ? "ok" : "hard-conflict";
     });
   }
 
@@ -180,7 +177,7 @@ import "./placement_validator.js";
         slot.setAttribute("data-availability", "hard-conflict");
       }
     }
-    paintHeaders(activeInHand);
+    paintHeaders();
     renderLegend(counts);
   }
 
