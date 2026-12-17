@@ -84,7 +84,7 @@ import "../topbar.js";
       const z = APP.ribbon.getZoom();
       const th = curTheme();
       return [
-        { icon: "+", label: "Quick add…", disabled: !APP.school, run: () => window.EditorActivator.openQuickAdd() },
+        { icon: "lesson", label: "Quick add…", disabled: !APP.school, run: () => window.EditorActivator.openQuickAdd() },
         { icon: tick(!document.getElementById("related-timetables")?.hidden), label: "Related timetables", disabled: !APP.school, run: toggleRelated },
         { section: "Perspective" },
         { icon: tick(p==="class"),   label: "Classes",   run: () => APP.ribbon.setPerspective("class") },
@@ -105,12 +105,12 @@ import "../topbar.js";
         { sep: true },
         { icon: tick(APP.editor.colorBy==="building"), label: "Building", run: () => setColorBy("building") },
         { section: "Saved views" },
-        { icon: "💾", label: "Save current view…", run: saveCurrentView },
-        { icon: "⚙️", label: "Manage saved views…", run: () => { if (window.SavedViews && window.SavedViews.openManager) window.SavedViews.openManager(); } },
+        { icon: "save", label: "Save current view…", run: saveCurrentView },
+        { icon: "layers", label: "Manage saved views…", run: () => { if (window.SavedViews && window.SavedViews.openManager) window.SavedViews.openManager(); } },
         ...getViewsList().map(v => ({
-          icon: "▶", label: v.name, run: () => applyView(v),
+          icon: "play", label: v.name, run: () => applyView(v),
         })),
-        ...(getViewsList().length ? [{ icon: "🗑", label: "Delete a saved view…",
+        ...(getViewsList().length ? [{ icon: "x", label: "Delete a saved view…",
           run: () => {
             const list = getViewsList();
             const name = (window.prompt("Delete which view?\n\n" +
@@ -123,11 +123,11 @@ import "../topbar.js";
         { icon: tick(th==="dark"),  label: "Dark",  run: () => setTheme("dark")  },
         { sep: true },
         { section: "Spotlight" },
-        { icon: "🔦", label: "Focus mode…",
+        { icon: "search", label: "Focus mode…",
           run: () => { if (window.FocusMode) window.FocusMode.openPicker(); } },
-        { icon: "⚡", label: "Quick add lesson…",
+        { icon: "bolt", label: "Quick add lesson…",
           run: () => fire("app:quick-add-lesson") },
-        { icon: "🔍", label: "Open command palette  (⌘K)",
+        { icon: "search", label: "Open command palette  (⌘K)",
           run: () => { if (window.CommandPalette) window.CommandPalette.open(); } },
       ];
     },

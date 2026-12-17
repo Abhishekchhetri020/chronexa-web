@@ -198,6 +198,7 @@ test("M3-2: ribbon applies view changes and offers working cloud generation", as
   await page.keyboard.press("Escape");
 
   await ribbon.locator('[data-menu="timetable"]').click();
+  await choose("Generation tools");
   await choose("Generate in cloud");
   await expect(page.getByText("Run on cloud", { exact: true })).toBeVisible();
   await expect(page.locator('input[name="algorithm"][value="cloud"]')).toBeChecked();

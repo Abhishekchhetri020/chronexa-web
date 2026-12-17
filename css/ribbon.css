@@ -486,3 +486,11 @@ body.chrx-previewing .chrx-notebook-tip {
   .chrx-preview-shell .chrx-preview-doc { justify-content: safe center; }
   .chrx-preview-doc > .chrx-preview-page { flex-shrink: 0; }
 }
+
+.chrx-menu-children {
+  margin: 0 4px 4px 16px;
+  padding-left: 4px;
+  border-left: 2px solid var(--chrx-accent);
+}
+.chrx-menu-item[aria-expanded=true] { background: var(--chrx-accent-bg); }
+.chrx-menu-panel[aria-label] { z-index: 6000; max-width: min(360px, 100vw - 16px); }

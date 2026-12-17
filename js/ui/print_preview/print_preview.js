@@ -6,7 +6,7 @@ import "./print_settings_dialog.js";
 import "./saved_reports.js";
 import { prepare as prepareSheets, companionIds, sheetPlan, groupIntoSheets, cellOrder, sheetSize, orderedPages } from "./sheet_engine.js";
 import { attach as attachContextMenu } from "./preview_context_menu.js";
-import { checkPage } from "./fit_check.js";
+import { checkPage, printableArea } from "./fit_check.js";
 import { supportsSupervisionSection } from "./supervision_section.js";
 
 /* Print preview — swaps the ribbon into preview mode, renders one of 5
@@ -96,7 +96,22 @@ import { supportsSupervisionSection } from "./supervision_section.js";
       { id: "summary", name: "Summary of classes" },
       { id: "poster",  name: "Wall poster (landscape)" },
     ];
-    templates.forEach(t => sel.appendChild(el("option", { value: t.id }, t.name)));
+    const remaining = new Map(templates.map(t => [t.id, t]));
+    function group(label, ids) {
+      const section = el("optgroup", { label });
+      for (const id of ids) {
+        const template = remaining.get(id);
+        if (!template) continue;
+        section.appendChild(el("option", { value: id }, template.name));
+        remaining.delete(id);
+      }
+      if (section.childElementCount) sel.appendChild(section);
+    }
+    group("Individual timetables", ["class", "teacher", "timetable_for_student", "room", "timetable_for_each_subject"]);
+    group("Summaries and posters", ["summary", "summary_of_teachers", "summary_of_classrooms",
+      "poster", "wall_poster_teachers", "wall_poster_classrooms", "lesson_grid", "summary_of_students", "summary_of_subjects"]);
+    group("Custom", ["custom_1", "custom_2"]);
+    group("More reports", remaining.keys());
     sel.value = currentTemplate;
 
     // Saved layouts live on the school (aSc stores these as ttreports), so the
@@ -145,7 +160,7 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     function updateColorToggleUI() {
       const active = APP.activePrintReport;
       const isColor = active ? !!active.colors?.cardOn : !!APP.printColorOn;
-      colorToggleBtn.textContent = isColor ? "🎨 Color: On" : "🎨 Color: Off";
+      colorToggleBtn.textContent = isColor ? "Color: On" : "Color: Off";
       colorToggleBtn.style.fontWeight = isColor ? "700" : "500";
       if (isColor) {
         colorToggleBtn.classList.add("chrx-tb-btn--primary");
@@ -333,8 +348,25 @@ import { supportsSupervisionSection } from "./supervision_section.js";
 
     const primaryRow = el("div", { class: "chrx-preview-controls__primary" });
     const toolsRow = el("div", { class: "chrx-preview-controls__tools" });
-    [prev, next, print, indicator, fitBadge, sel, close].forEach(c => primaryRow.appendChild(c));
-    [layoutsBtn, colorToggleBtn, dutiesToggleBtn, zoomOut, zoomReadout, zoomIn, fitBtn, filterBtn, tuningBtn, structBtn, extraBtn, styleBtn, sizeBtn, designBtn, colorBtn, globalBtn]
+    const picker = el("div", { class: "chrx-report-picker" }, sel, el("div", null, indicator, fitBadge));
+    for (const [button, icon, caption] of [
+      [prev, "chevL", "Prev"], [next, "chevR", "Next"], [print, "print", "Print"],
+      [filterBtn, "search", "Filter"], [globalBtn, "globe", "Global settings"],
+      [structBtn, "grid", "Modify structure"], [extraBtn, "rows", "Extra columns/rows"],
+      [styleBtn, "layers", "Style"], [sizeBtn, "expand", "Sizes/widths"],
+      [designBtn, "image", "Design"], [colorBtn, "palette", "Colors"],
+      [tuningBtn, "table", "Tuning"], [layoutsBtn, "save", "Layouts"],
+      [close, "x", "Close preview"],
+    ]) {
+      button.classList.add("chrx-print-command");
+      button.replaceChildren(window.ChrxIcons.node(icon, 19), el("span", null, caption));
+    }
+    zoomIn.textContent = "+";
+    zoomOut.textContent = "−";
+    fitBtn.textContent = "Fit";
+    [prev, next, print, picker, close].forEach(c => primaryRow.appendChild(c));
+    [filterBtn, globalBtn, structBtn, extraBtn, styleBtn, sizeBtn, designBtn, colorBtn,
+      tuningBtn, layoutsBtn, colorToggleBtn, dutiesToggleBtn, zoomOut, zoomReadout, zoomIn, fitBtn]
       .forEach(c => toolsRow.appendChild(c));
     bar.appendChild(primaryRow);
     bar.appendChild(toolsRow);
@@ -395,9 +427,9 @@ import { supportsSupervisionSection } from "./supervision_section.js";
 
   function buildTuningDrawer() {
     const defaults = {
-      padding: 6,
+      padding: 3,
       fontSize: 9.5,
-      borderWidth: 1,
+      borderWidth: 0,
       theme: "mono",
       showSubject: true,
       showTeacher: true,
@@ -953,41 +985,38 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     if (!grid) return;
     const tds = grid.querySelectorAll("tbody td");
     if (!tds.length || tds.length > 1500) return; // safety valve for huge grids
-    tds.forEach(td => {
+    // Batch layout reads. Alternating a write and a forced layout for each
+    // of a thousand cells made dense reports stall the preview.
+    const candidates = [];
+    for (const td of tds) {
       const cell = td.querySelector(".chrx-pivot-cell");
-      if (!cell || cell.dataset.fit) return;
-      const h = parseFloat(td.style.height) || 54;
-      if (!h) return;
-      // Lock the cell to its intended height; clip overflow so a long class
-      // list can't push the whole row taller (the ballooning we saw).
-      cell.style.height = "100%";
-      cell.style.minHeight = h + "px";
-      cell.style.overflow = "hidden";
-      if (cell._bgColor || (cell.style.backgroundColor && cell.style.backgroundColor !== "transparent" && cell.style.backgroundColor !== "rgba(0, 0, 0, 0)")) {
-        td.style.backgroundColor = cell.style.backgroundColor || cell._bgColor;
-      }
-      const texts = Array.from(cell.querySelectorAll("div"))
-        .filter(d => d.firstChild && d.textContent.trim());
-      if (!texts.length) { cell.dataset.fit = "1"; return; }
-      const rect = cell.getBoundingClientRect();
-      const overflowing = () => {
-        for (const t of texts) {
-          const r = t.getBoundingClientRect();
-          if (r.right > rect.right + 0.6 || r.bottom > rect.bottom + 0.6) return true;
-        }
-        return false;
-      };
-      if (!overflowing()) { cell.dataset.fit = "1"; return; }
-      const bases = texts.map(t => parseFloat(getComputedStyle(t).fontSize) || 9);
-      let lo = 0.4, hi = 1.0, best = 0.4;
-      for (let it = 0; it < 6; it++) {
-        const mid = (lo + hi) / 2;
-        texts.forEach((t, i) => { t.style.fontSize = (bases[i] * mid).toFixed(2) + "px"; });
-        if (overflowing()) hi = mid; else { best = mid; lo = mid; }
-      }
-      texts.forEach((t, i) => { t.style.fontSize = (bases[i] * best).toFixed(2) + "px"; });
+      if (!cell || cell.dataset.fit) continue;
       cell.dataset.fit = "1";
-    });
+      cell.style.height = "100%";
+      cell.style.minHeight = (parseFloat(td.style.height) || 54) + "px";
+      cell.style.overflow = "hidden";
+      if (cell._bgColor || cell.style.backgroundColor) td.style.backgroundColor = cell._bgColor || cell.style.backgroundColor;
+      const texts = Array.from(cell.querySelectorAll("div")).filter(d => d.firstChild && d.textContent.trim());
+      if (texts.length) candidates.push({ cell, texts, lo: 0.4, hi: 1 });
+    }
+    function overflowing({ cell, texts }) {
+      const rect = cell.getBoundingClientRect();
+      return texts.some(t => {
+        const r = t.getBoundingClientRect();
+        return r.right > rect.right + 0.6 || r.bottom > rect.bottom + 0.6 ||
+          (t.dataset.chrxEl && (t.scrollWidth > t.clientWidth + 1 || t.scrollHeight > t.clientHeight + 1));
+      });
+    }
+    const shrinking = candidates.filter(overflowing);
+    for (const item of shrinking) item.bases = item.texts.map(t => parseFloat(getComputedStyle(t).fontSize) || 9);
+    function scale(item, ratio) {
+      item.texts.forEach((t, i) => { t.style.fontSize = (item.bases[i] * ratio).toFixed(2) + "px"; });
+    }
+    for (let it = 0; it < 6; it++) {
+      for (const item of shrinking) scale(item, (item.lo + item.hi) / 2);
+      for (const item of shrinking) item[overflowing(item) ? "hi" : "lo"] = (item.lo + item.hi) / 2;
+    }
+    for (const item of shrinking) scale(item, item.lo);
   }
 
   // ─── Render templates ────────────────────────────────────────────────────
@@ -998,11 +1027,25 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     let out = [];
     const reg = APP.printTemplates;
     const def = reg ? reg.get(template) : null;
+    const report = APP.activePrintReport;
+    if (report?._presetId === template && report.pageSetup?.orientation) {
+      APP.printSettings ??= {};
+      APP.printSettings.orientation = report.pageSetup.orientation;
+    }
     if (def && !def.builtin && typeof def.render === "function") {
       try {
         const res = def.render(s, periods);
         if (Array.isArray(res)) out = res.filter(Boolean);
         else if (res instanceof Node) out = [res];
+        // List and slip templates predate the pivot engine and used to
+        // hard-code landscape even after choosing portrait in Sizes.
+        if (APP.printSettings?.orientation && (!APP.printSettings.pageSize || APP.printSettings.pageSize === "A4")) {
+          const { w, h } = printableArea(APP.printSettings);
+          for (const page of out) {
+            page.style.width = w + "mm";
+            page.style.minHeight = h + "mm";
+          }
+        }
       } catch (err) {
         console.error("[print_preview] template", template, "threw:", err);
         out = [];

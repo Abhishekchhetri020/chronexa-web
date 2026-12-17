@@ -16,40 +16,57 @@ import { computeFreeTeachers } from "../../io/free_teachers.js";
   function render(school) {
     if (!school) return [emptyPage("No school")];
     const data = computeFreeTeachers(school);
-    const p = page(true);
-    p.appendChild(header("Available teachers per period",
-      [U.schoolTitle(school), U.dateLine(school)].filter(Boolean).join("  ·  ")));
-
     const bySlot = new Map(data.slots.map((s) => [`${s.day}|${s.period}`, s]));
-    const tbl = el("table", { style: U.tableCSS() });
-    const head = el("tr");
-    head.appendChild(el("th", { style: U.thCSS() + ";width:48px" }, ""));
-    data.days.forEach((d) => head.appendChild(el("th", { style: U.thCSS() + ";vertical-align:top" }, d.label)));
-    tbl.appendChild(head);
-
-    const tbody = el("tbody");
+    // Reserve room for the longest list in each row, including periods
+    // added after the original timetable was generated.
+    const limit = window.APP.printSettings?.orientation === "portrait" ? 68 : 46;
+    const chunks = [[]];
+    let lines = 0;
     for (const period of data.periods) {
-      const tr = el("tr");
-      tr.appendChild(el("td", { style: U.tdCSS() + ";font-weight:600;text-align:center" }, String(period)));
-      for (const day of data.days) {
-        const slot = bySlot.get(`${day.index}|${period}`);
-        const names = slot ? slot.free.map((t) => t.name) : [];
-        const td = el("td", { style: U.tdCSS() + ";vertical-align:top;font-size:9px" },
-          ...(names.length
-            ? names.map((n) => el("div", null, n))
-            : [el("span", { style: "color:#bbb" }, "—")]));
-        tr.appendChild(td);
+      const need = 2 + Math.max(1, ...data.days.map(d => bySlot.get(`${d.index}|${period}`)?.free.length || 0));
+      if (lines && lines + need > limit) {
+        chunks.push([]);
+        lines = 0;
       }
-      tbody.appendChild(tr);
+      chunks.at(-1).push(period);
+      lines += need;
     }
-    tbl.appendChild(tbody);
-    p.appendChild(tbl);
+    return chunks.map(periods => {
+      const p = page(true);
+      p.appendChild(header("Available teachers per period",
+        [U.schoolTitle(school), U.dateLine(school)].filter(Boolean).join("  ·  ")));
 
-    const slotLine = (kind) => data.slots.reduce((n, s) => n + s[kind].length, 0);
-    p.appendChild(el("div", { style: "margin-top:8px;font-size:9px;color:#666" },
-      `Free slots: ${slotLine("free")} · teaching: ${slotLine("teaching")} · on duty: ${slotLine("duty")} · time off: ${slotLine("off")}`));
-    p.appendChild(footer());
-    return [p];
+
+      const tbl = el("table", { style: U.tableCSS() });
+      const head = el("tr");
+      head.appendChild(el("th", { style: U.thCSS() + ";width:48px" }, ""));
+      data.days.forEach((d) => head.appendChild(el("th", { style: U.thCSS() + ";vertical-align:top" }, d.label)));
+      tbl.appendChild(head);
+
+      const tbody = el("tbody");
+      for (const period of periods) {
+        const tr = el("tr");
+        tr.appendChild(el("td", { style: U.tdCSS() + ";font-weight:600;text-align:center" }, String(period)));
+        for (const day of data.days) {
+          const slot = bySlot.get(`${day.index}|${period}`);
+          const names = slot ? slot.free.map((t) => t.name) : [];
+          const td = el("td", { style: U.tdCSS() + ";vertical-align:top;font-size:9px;line-height:1.2" },
+            ...(names.length
+              ? names.map((n) => el("div", null, n))
+              : [el("span", { style: "color:#bbb" }, "—")]));
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+      tbl.appendChild(tbody);
+      p.appendChild(tbl);
+
+      const slotLine = (kind) => data.slots.reduce((n, s) => n + s[kind].length, 0);
+      p.appendChild(el("div", { style: "margin-top:8px;font-size:9px;color:#666" },
+        `Free slots: ${slotLine("free")} · teaching: ${slotLine("teaching")} · on duty: ${slotLine("duty")} · time off: ${slotLine("off")}`));
+      p.appendChild(footer());
+      return p;
+    });
   }
 
   window.APP.printTemplates.register("available_teachers", {

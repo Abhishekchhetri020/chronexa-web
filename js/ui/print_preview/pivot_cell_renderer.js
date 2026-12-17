@@ -194,7 +194,7 @@ import { entityLabel } from "./entity_label.js";
     return Math.floor(min / 60) + ":" + String(min % 60).padStart(2, "0");
   }
 
-  function renderElement(text, style, fontPx) {
+  function renderElement(text, style, fontPx, spacious) {
     if (!text || !style.enabled) return null;
     const fontStyle = [];
     if (style.bold)      fontStyle.push("font-weight:700");
@@ -208,15 +208,19 @@ import { entityLabel } from "./entity_label.js";
     // The Tuning panel's font size scales the same clamp, so the control has a
     // visible effect without overriding per-element styling.
     const scale = Number.isFinite(fontPx) ? Math.max(0.6, Math.min(1.8, fontPx / 9.5)) : 1;
-    const ceilingPx = Math.max(7, Math.round((style.size || 14) * 0.6 * scale));
+    const primary = spacious && style.key === "subject";
+    const size = (style.size || 14) * scale;
+    const ceilingPx = Math.max(7, Math.round(size * (primary ? 1.1 : spacious ? 0.78 : 0.6)));
+    const relative = primary ? 22 : spacious ? 12 : Math.max(6, Math.round(size * 0.35));
     const floorPx = Math.max(4, Math.round(6 * scale));
-    fontStyle.push("font-size:clamp(" + floorPx + "px, " + Math.max(6, Math.round((style.size || 14) * 0.35 * scale)) + "cqi, " + ceilingPx + "px)");
+    fontStyle.push("font-size:clamp(" + floorPx + "px, " + relative + "cqi, " + ceilingPx + "px)");
     // Long subject names used to run under the classroom label (both anchored
     // in the same corner), printing "Sleeping Time" and "Sleeping Room" on top
     // of each other. Ellipsis keeps each element inside its own box.
     fontStyle.push("overflow:hidden");
     fontStyle.push("text-overflow:ellipsis");
-    fontStyle.push("white-space:nowrap");
+    if (primary) fontStyle.push("white-space:normal;overflow-wrap:anywhere;text-wrap:balance");
+    else fontStyle.push("white-space:nowrap");
     fontStyle.push("max-width:100%");
     return el("div", {
       // data-chrx-el lets the print preview answer "style the thing I clicked"
@@ -446,7 +450,7 @@ import { entityLabel } from "./entity_label.js";
     const cell = el("div", {
       class: "chrx-pivot-cell chrx-pivot-cell--summary-day",
       style: "width:100%;height:100%;min-height:" + Math.max(18, layout.cellMinHeightPx || 48) + "px;padding:" + padV + "px " + padH + "px;box-sizing:border-box;overflow:hidden;font-family:Arial,sans-serif;font-size:" + fontPx + "px;line-height:" + linePx + "px;text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center" +
-        (tune.theme === "mono" ? ";background:#f3f4f6" : "") +
+        (tune.theme === "mono" ? ";background:#fff" : "") +
         (tune.theme === "neon" ? ";background:#f5f3ff" : "") +
         (tune.theme === "pastel" ? ";background:#fafcff" : "") +
         (tune.borderWidth > 0 ? ";border:" + tune.borderWidth + "px solid " + (tune.theme === "neon" ? "#a78bfa" : "#d1d5db") : ""),
@@ -503,7 +507,7 @@ import { entityLabel } from "./entity_label.js";
     const cell = el("div", {
       class: "chrx-pivot-cell chrx-pivot-cell--summary-day",
       style: "width:100%;height:100%;min-height:" + minHeight + "px;padding:" + padV + "px " + padH + "px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;overflow:hidden;position:relative" +
-        (tune.theme === "mono" ? ";background:#f3f4f6" : "") +
+        (tune.theme === "mono" ? ";background:#fff" : "") +
         (tune.theme === "neon" ? ";background:#f5f3ff" : "") +
         (tune.theme === "pastel" ? ";background:#fafcff" : "") +
         (tune.borderWidth > 0 ? ";border:" + tune.borderWidth + "px solid " + (tune.theme === "neon" ? "#a78bfa" : "#d1d5db") : ""),
@@ -676,7 +680,7 @@ import { entityLabel } from "./entity_label.js";
     const cell = el("div", {
       class: "chrx-pivot-cell",
       style: "width:100%;height:100%;min-height:" + minHeight + "px;position:relative;container-type:inline-size;box-sizing:border-box" +
-        (tune.theme === "mono" ? ";background:#f3f4f6" : "") +
+        (tune.theme === "mono" ? ";background:#fff" : "") +
         (tune.theme === "neon" ? ";background:#f5f3ff" : "") +
         (tune.borderWidth > 0 ? ";border:" + tune.borderWidth + "px solid " + (tune.theme === "neon" ? "#a78bfa" : "#d1d5db") : ""),
     });
@@ -744,7 +748,7 @@ import { entityLabel } from "./entity_label.js";
           });
           for (const k of matchingKeys) {
             for (const { text, style } of group.get(k)) {
-              const elNode = renderElement(text, style, tune.fontSize);
+              const elNode = renderElement(text, style, tune.fontSize, minHeight >= 48);
               if (elNode) col.appendChild(elNode);
             }
           }
@@ -774,7 +778,7 @@ import { entityLabel } from "./entity_label.js";
             ";padding:" + tune.padding + "px;pointer-events:none;overflow:hidden",
         });
         for (const { text, style } of items) {
-          const elNode = renderElement(text, style, tune.fontSize);
+          const elNode = renderElement(text, style, tune.fontSize, minHeight >= 48);
           if (elNode) wrap.appendChild(elNode);
         }
         cell.appendChild(wrap);

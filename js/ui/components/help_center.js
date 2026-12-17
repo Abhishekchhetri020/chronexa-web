@@ -359,7 +359,7 @@ import "./verification.js";
     const s = document.createElement("style");
     s.id = "chrx-help-styles";
     s.textContent = `
-.chrx-help-root{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:flex-start;justify-content:center;padding:24px;z-index:1000;overflow:auto}
+.chrx-help-root{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:flex-start;justify-content:center;padding:24px;z-index:10000;overflow:auto}
 .chrx-help-panel{background:#fff;border-radius:14px;width:min(960px,98vw);max-height:92vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.3);font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:#0f172a;overflow:hidden}
 .chrx-help-panel header{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid #e2e8f0}
 .chrx-help-panel h2{margin:0;font-size:16px;color:#1e3a8a}

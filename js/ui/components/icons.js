@@ -27,6 +27,7 @@
     chevD:    '<path d="m6 9.5 6 6 6-6"/>',
     tray:     '<path d="M3 13v4a3 3 0 0 0 3 3h12a3 3 0 0 0 3-3v-4"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/><path d="M12 3v8m0 0-3-3m3 3 3-3"/>',
     hand:     '<path d="M8 12V6.5a1.5 1.5 0 0 1 3 0V11m0-6a1.5 1.5 0 0 1 3 0v6m0-5a1.5 1.5 0 0 1 3 0V13m0-2a1.5 1.5 0 0 1 3 0v4a7 7 0 0 1-7 7h-1.5a6 6 0 0 1-5-2.7L4.7 15a1.6 1.6 0 0 1 2.6-1.8L8 14.5"/>',
+    unlock:   '<rect x="5" y="10.5" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0"/>',
     lock:     '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
     warn:     '<path d="M12 3.5 21 19H3L12 3.5z"/><path d="M12 9.5v4M12 16.5h.01"/>',
     info:     '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',

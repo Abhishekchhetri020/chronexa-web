@@ -99,13 +99,11 @@ import "../topbar.js";
     key: "ai", label: "AI",
     build() {
       return [
-        { icon: "🧠", label: "Auto-fill empty cells",      disabled: !has(), run: () => fire("app:ai-auto-fill") },
-        { icon: "🧹", label: "Cleanup last card move",     disabled: !has(), run: () => fire("app:ai-cleanup") },
-        { icon: "🔒", label: "Lock all placed cells",      run: lockAllPlacedCells },
-        { icon: "🔓", label: "Unlock all placed cells",    disabled: !has(), run: unlockAllPlacedCells },
-        { icon: "🏛", label: "Assign default classrooms…", disabled: !has(), run: assignClassroomsBulk },
+        { icon: "sparkle", label: "Auto-fill empty cells",      disabled: !has(), run: () => fire("app:ai-auto-fill") },
+        { icon: "refresh", label: "Cleanup last card move",     disabled: !has(), run: () => fire("app:ai-cleanup") },
+        { icon: "school", label: "Assign default classrooms…", disabled: !has(), run: assignClassroomsBulk },
         { sep: true },
-        { icon: "✨", label: "Suggest placements (beta)",  disabled: !has(), run: () => fire("app:ai-suggest") },
+        { icon: "sparkle", label: "Suggest placements (beta)",  disabled: !has(), run: () => fire("app:ai-suggest") },
       ];
     },
   });

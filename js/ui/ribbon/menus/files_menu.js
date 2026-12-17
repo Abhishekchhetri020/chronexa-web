@@ -13,27 +13,27 @@ import "../../state.js";
     build() {
       return [
         { section: document.querySelector("#chrx-crumbs span")?.textContent || "Timetable" },
-        { icon: "🆕", label: "New",             run: () => fire("app:new") },
-        { icon: "📂", label: "Open…",  hint: "⌘O", run: () => fire("app:open-file") },
-        { icon: "✕",  label: "Close",  disabled: !has(), run: () => fire("app:close") },
+        { icon: "file", label: "New",             run: () => fire("app:new") },
+        { icon: "file", label: "Open…",  hint: "⌘O", run: () => fire("app:open-file") },
+        { icon: "x",  label: "Close",  disabled: !has(), run: () => fire("app:close") },
         { sep: true },
-        { icon: "💾", label: "Save",        hint: "⌘S",  disabled: !has(), run: () => fire("app:save") },
-        { icon: "📋", label: "Save as…",    hint: "⇧⌘S", disabled: !has(), run: () => fire("app:save-as") },
-        { icon: "🕘", label: "Version history…",             disabled: !has(), run: () => fire("app:open-version-history") },
-        { icon: "🏷", label: "Custom fields…",               disabled: !has(), run: () => fire("app:open-custom-fields") },
-        { icon: "🎬", label: "Show demo file",            run: () => fire("app:open-demo") },
+        { icon: "save", label: "Save",        hint: "⌘S",  disabled: !has(), run: () => fire("app:save") },
+        { icon: "save", label: "Save as…",    hint: "⇧⌘S", disabled: !has(), run: () => fire("app:save-as") },
+        { icon: "clock", label: "Version history…",             disabled: !has(), run: () => fire("app:open-version-history") },
+        { icon: "layers", label: "Custom fields…",               disabled: !has(), run: () => fire("app:open-custom-fields") },
+        { icon: "play", label: "Show demo file",            run: () => fire("app:open-demo") },
         { sep: true },
-        { icon: "⬇",  label: "Import", sub: [
-          { icon: "📄", label: "Classic Timetable XML",         run: () => fire("app:import-timetable-xml") },
-          { icon: "🌐", label: "Classic — Basic school data",   run: () => fire("app:import-classic-basic") },
-          { icon: "🔔", label: "Classic — Bell times",          run: () => fire("app:import-classic-bell-times") },
-          { icon: "📋", label: "Import from Clipboard",         run: () => fire("app:import-clipboard") },
-          { icon: "🎓", label: "Students CSV (choices)",        run: () => { if (window.APP?.io?.importStudentsCsv) window.APP.io.importStudentsCsv(); } },
-          { icon: "🪐", label: "GP-Untis / Jupiter",            run: () => fire("app:import-gp-untis") },
+        { icon: "export",  label: "Import", sub: [
+          { icon: "file", label: "Classic Timetable XML",         run: () => fire("app:import-timetable-xml") },
+          { icon: "globe", label: "Classic — Basic school data",   run: () => fire("app:import-classic-basic") },
+          { icon: "clock", label: "Classic — Bell times",          run: () => fire("app:import-classic-bell-times") },
+          { icon: "save", label: "Import from Clipboard",         run: () => fire("app:import-clipboard") },
+          { icon: "users", label: "Students CSV (choices)",        run: () => { if (window.APP?.io?.importStudentsCsv) window.APP.io.importStudentsCsv(); } },
+          { icon: "globe", label: "GP-Untis / Jupiter",            run: () => fire("app:import-gp-untis") },
         ]},
-        { icon: "⬆",  label: "Export", disabled: !has(), run: () => fire("app:export-dialog"), sub: [
-          { icon: "📤", label: "Export dialog…", hint: "⌘E", run: () => fire("app:export-dialog") },
-          { icon: "📤", label: "Available teachers (.xlsx)…", run: () => {
+        { icon: "export",  label: "Export", disabled: !has(), run: () => fire("app:export-dialog"), sub: [
+          { icon: "export", label: "Export dialog…", hint: "⌘E", run: () => fire("app:export-dialog") },
+          { icon: "export", label: "Available teachers (.xlsx)…", run: () => {
               const name = window.prompt("Available teachers — subject filter (leave blank for all teachers):", "");
               let subjectId = null;
               if (name) {
@@ -46,14 +46,14 @@ import "../../state.js";
               }
               fire("app:export-excel", { kind: "available", subjectId });
             } },
-          { icon: "🔗", label: "Publish timetable…", run: () => fire("app:publish-timetable") },
+          { icon: "link", label: "Publish timetable…", run: () => fire("app:publish-timetable") },
         ]},
-        { icon: "⇄",  label: "Compare", disabled: !has(), sub: [
-          { icon: "🕘", label: "Compare with last saved",    run: () => fire("app:compare-last") },
-          { icon: "📂", label: "Compare with another file…", run: () => fire("app:compare-with-file") },
+        { icon: "refresh",  label: "Compare", disabled: !has(), sub: [
+          { icon: "clock", label: "Compare with last saved",    run: () => fire("app:compare-last") },
+          { icon: "file", label: "Compare with another file…", run: () => fire("app:compare-with-file") },
         ]},
         { sep: true },
-        { icon: "🖨", label: "Print preview…", disabled: !has(), run: () => fire("app:print-preview") },
+        { icon: "print", label: "Print preview…", disabled: !has(), run: () => fire("app:print-preview") },
       ];
     },
   });
