@@ -39,7 +39,7 @@ window.Curtain = (function () {
   const STATES = ["collapsed", "peek", "expanded"];
 
   // Four detail lines on desktop, just the handle on small screens.
-  const collapsedHeight = () => matchMedia("(min-width: 901px)").matches ? 58 : 32;
+  const collapsedHeight = () => window.innerWidth >= 901 ? 58 : 32;
   // Two peek heights, because "slim when empty" and "usable when there is work"
   // are different requirements and one number cannot serve both:
   //   PEEK_EMPTY — head + search + "every lesson is on the timetable".

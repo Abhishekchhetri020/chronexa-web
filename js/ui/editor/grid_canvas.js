@@ -3395,7 +3395,7 @@ window.Editor = (function () {
     const headH = head ? head.getBoundingClientRect().height : 0;
     const top = scroll.getBoundingClientRect().top;
     // Reserve the resting tray, even when it is temporarily expanded.
-    const bottom = matchMedia("(min-width: 901px)").matches ? 74 : 48;
+    const bottom = window.innerWidth >= 901 ? 74 : 48;
     const avail = Math.floor(window.innerHeight - top - headH - bottom);
     const current = rows[0].getBoundingClientRect().height;
     const fit = Math.min(FIT_ROW_MAX, Math.floor(avail / rows.length));
