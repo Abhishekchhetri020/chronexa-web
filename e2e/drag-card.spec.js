@@ -65,3 +65,70 @@ test("class counts filter the tray, and hover previews follow both kinds of card
   await expect(page.locator("#chrx-card-panel .chrx-preview-tile")).toHaveText(await stack.locator(".chrx-vk-line1").innerText());
   await expect(page.locator("#chrx-card-panel")).toContainText("Unplaced");
 });
+
+test("week headers track legal drops and returning a lifted card preserves the timetable", async ({ page }) => {
+  await loadDemoSchool(page, { view: null });
+  const row = page.locator("#editor-root .chrx-row[data-row]:not(.chrx-row-head)").first();
+  const cards = row.locator(".chrx-vkarta");
+  const preview = page.locator("#chrx-compact-preview");
+  for (const i of [0, 1]) {
+    await cards.nth(i).hover();
+    const name = await cards.nth(i).evaluate(el => {
+      const idx = window.APP.school._idx;
+      return idx.subjectById[idx.lessonById[el.dataset.lessonId].subjectId].name;
+    });
+    expect(await preview.locator("div span").allTextContents()).toEqual([
+      name, expect.any(String), expect.any(String), expect.any(String)
+    ]);
+  }
+  const before = await page.evaluate(() => JSON.stringify(window.APP.school.cards));
+  const card = cards.nth(1);
+  const slot = card.locator("..");
+  for (const action of ["return", "escape"]) {
+    await card.click();
+    await expect(page.locator("#chrx-held-tile")).toBeVisible();
+    await expect(card).toBeHidden();
+    const map = await row.evaluate(el => {
+      const allowed = new Set(Array.from(el.querySelectorAll(
+        ".chrx-slot--highlight-swap, .chrx-slot--highlight-place, .chrx-slot:has(.chrx-lifted)"
+      ), s => s.dataset.day + "/" + s.dataset.period));
+      return Array.from(document.querySelectorAll("#editor-root .chrx-h-period"), h => ({
+        actual: h.dataset.availability,
+        expected: allowed.has(h.dataset.day + "/" + h.dataset.period) ? "ok" : "hard-conflict"
+      }));
+    });
+    expect(map).toHaveLength(42);
+    expect(map.filter(h => h.actual === "ok").length).toBeGreaterThan(1);
+    expect(map.some(h => h.actual === "hard-conflict")).toBe(true);
+    expect(map.filter(h => h.actual !== h.expected)).toEqual([]);
+    if (action === "return") await slot.click();
+    else await page.keyboard.press("Escape");
+    await expect(card).toBeVisible();
+    await expect(page.locator("#chrx-held-tile, [data-validity-highlight], .chrx-h-period[data-availability]")).toHaveCount(0);
+    expect(await page.evaluate(() => JSON.stringify(window.APP.school.cards))).toBe(before);
+  }
+});
+
+test.describe("phone pickup", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test("tapping the original period restores the card after browsing another day", async ({ page }) => {
+    await loadDemoSchool(page);
+    const source = page.locator("#editor-root .chrx-focus-slot").nth(1);
+    const card = source.locator(".chrx-vkarta").first();
+    await card.tap();
+    await expect(page.locator("#chrx-held-tile")).toBeInViewport();
+    await expect(card).toBeHidden();
+    const painted = page.locator(".chrx-focus-period[data-availability]");
+    await expect(painted).toHaveCount(7);
+    for (const day of [1, 0]) {
+      await page.locator(`.chrx-day-tab[data-day="${day}"]`).tap();
+      await expect(painted).toHaveCount(7);
+    }
+    await expect(card).toBeHidden();
+    await source.tap();
+    await expect(card).toBeVisible();
+    await expect(painted).toHaveCount(0);
+    await expect(page.locator("#chrx-held-tile")).toHaveCount(0);
+  });
+});

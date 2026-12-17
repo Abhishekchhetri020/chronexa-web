@@ -72,10 +72,6 @@ import { entityShort } from "../../util/entity_label.js";
                
     window.APP.editor = window.APP.editor || {};
     window.APP.editor.cardInHand = inHand;
-    if (window.AvailabilityShading && typeof window.AvailabilityShading.paint === "function") {
-      window.AvailabilityShading.paint(inHand);
-    }
-    
     const subj = S._idx.subjectById[lesson.subjectId];
     const subjShort = subj ? (subj.abbr || subj.name) : "?";
     const teacherShort = (lesson.teacherIds || []).map(t => S._idx.teacherById[t])
@@ -123,7 +119,8 @@ import { entityShort } from "../../util/entity_label.js";
       lastPaintX = px;
       activePointerId = Number.isFinite(d.pointerId) ? d.pointerId : null;
       apply();
-      prepareDropRows();
+      if (document.querySelector("#editor-root .chrx-h-period")) paintTargets();
+      else prepareDropRows();
       paintSuggestionBest();
       scrollEl = document.querySelector(".chrx-editor .chrx-grid-scroll");
       scrollRect = null;
@@ -145,16 +142,29 @@ import { entityShort } from "../../util/entity_label.js";
       
       if (cardEl) {
         cardEl.classList.add("chrx-vkarta--selected");
+        if (inHand.sourceRetained) {
+          // Keep the source in the model until a move commits.
+          const tile = document.createElement("span");
+          tile.id = "chrx-held-tile";
+          tile.className = "chrx-preview-tile";
+          tile.style.setProperty("--tile", cardEl.style.getPropertyValue("--chrx-card-solid"));
+          tile.textContent = subjShort;
+          tile.setAttribute("aria-label", "Carrying " + subjShort);
+          document.querySelector(".chrx-curtain__head #chrx-curtain-toggle")?.before(tile);
+        }
       }
       
       // Show hand chip in click mode (Classic-style — always visible in inspector)
       showHandChip(S, lesson, subjShort, classShort, teacherShort);
       
       // Paint highlights instantly!
-      paintHighlightsForClickMode();
+      paintTargets();
       paintSuggestionBest();
       
       document.addEventListener("keydown", onKey, true);
+    }
+    if (window.AvailabilityShading && typeof window.AvailabilityShading.paint === "function") {
+      window.AvailabilityShading.paint(inHand);
     }
   }
 
@@ -217,7 +227,7 @@ import { entityShort } from "../../util/entity_label.js";
   }
 
   // Rows the in-hand card can never land in recede visually. Shared by drag
-  // mode (paintDropZones) and click mode (paintHighlightsForClickMode);
+  // mode (paintDropZones) and click mode (paintTargets);
   // cleared in cleanup().
   function dimNonTargetRows(targetKeys) {
     const rows = document.querySelectorAll(".chrx-editor .chrx-row:not(.chrx-row-head)");
@@ -1149,11 +1159,13 @@ import { entityShort } from "../../util/entity_label.js";
     const hoverTip = document.getElementById("chrx-hover-tip");
     if (hoverTip && hoverTip.parentNode) hoverTip.parentNode.removeChild(hoverTip);
     
+    document.getElementById("chrx-held-tile")?.remove();
+    document.querySelectorAll(".chrx-lifted").forEach(el => el.classList.remove("chrx-lifted"));
+    document.querySelectorAll("[data-validity-highlight]").forEach(el => el.removeAttribute("data-validity-highlight"));
     // Clear click mode highlights
     document.querySelectorAll(".chrx-vkarta--selected").forEach(el => el.classList.remove("chrx-vkarta--selected"));
     document.querySelectorAll(".chrx-slot--highlight-place").forEach(el => {
       el.classList.remove("chrx-slot--highlight-place");
-      el.removeAttribute("data-validity-highlight");
     });
     document.querySelectorAll(".chrx-slot--highlight-swap").forEach(el => el.classList.remove("chrx-slot--highlight-swap"));
     document.querySelectorAll(".chrx-vkarta--highlight-swap-target").forEach(el => el.classList.remove("chrx-vkarta--highlight-swap-target"));
@@ -1194,6 +1206,11 @@ import { entityShort } from "../../util/entity_label.js";
   document.addEventListener("editor:pickup", e => { if (ghost) cleanup(); pickup(e.detail || {}); });
   window.CardInHand = {
     _cleanup: cleanup,
+    refreshTargets() {
+      if (!inHand || inHand.mode !== "click") return;
+      paintTargets();
+      window.AvailabilityShading?.paint(inHand);
+    },
     commit: commit,
     cancel: cancel,
     pickup: pickup,
@@ -1227,7 +1244,7 @@ import { entityShort } from "../../util/entity_label.js";
     const occupants = targetCardsForSlot(slot, prefilteredCards);
     
     const S = window.APP && window.APP.school;
-    const candidates = prefilteredCards || (S ? S.cards.filter(c => c.day === d && c.period === p) : []);
+    const candidates = prefilteredCards || (S ? S.cards.filter(c => c.day === d && c.period <= p && p < c.period + (c.span || 1)) : []);
     const excludedLessonIds = new Set([inHand.lessonId, ...occupants.map(o => o.lessonId)]);
     const filteredSameSlot = candidates.filter(c => !excludedLessonIds.has(c.lessonId));
     
@@ -1418,6 +1435,7 @@ import { entityShort } from "../../util/entity_label.js";
     const perspective = (window.APP && window.APP.editor && window.APP.editor.perspective) || "class";
     const rowKey = slot && slot.dataset.row;
     if (perspective === "room" && rowKey) return rowKey;
+    if (inHand?.lessonId === lessonId && inHand.originClassroomId) return inHand.originClassroomId;
     return lesson ? lesson.preferredRoomId : undefined;
   }
 
@@ -1546,8 +1564,12 @@ import { entityShort } from "../../util/entity_label.js";
     return ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d] || "D" + d;
   }
 
-  function paintHighlightsForClickMode() {
-    if (!inHand || inHand.mode !== "click") return;
+  function paintTargets() {
+    const click = inHand.mode === "click";
+    if (click && inHand.sourceRetained) {
+      document.querySelectorAll(`#editor-root .chrx-vkarta[data-card-id="${CSS.escape(inHand.cardId)}"]`)
+        .forEach(el => el.classList.add("chrx-lifted"));
+    }
     const S = window.APP && window.APP.school;
     if (!S) return;
     
@@ -1570,46 +1592,59 @@ import { entityShort } from "../../util/entity_label.js";
     // Same row-scoping as drag mode: rows this card can never land in recede.
     dimNonTargetRows(dropRowKeySet(lesson, perspective));
 
-    const S2 = window.APP && window.APP.school;
+    const blockLen = inHand.blockLen;
+    const origin = inHand.sourceRetained && S.cards.find(c => c.lessonId === lesson.id &&
+      c.day === inHand.originDay && c.period === inHand.originPeriod);
+    const explicit = origin?.span || lesson.cardPatterns?.length;
+    const withoutSource = explicit && { ...S, cards: S.cards.filter(c => c !== origin) };
     // Focus view renders one already-selected row without a `.chrx-row` data
     // key. Its board is still scoped to the selected lesson row, so inspect
     // all of its slots when the row key is absent.
-    const slots = rowKey
-      ? document.querySelectorAll(`.chrx-editor .chrx-row[data-row="${rowKey}"] .chrx-slot:not(.out-of-bell)`)
+    const slots = rowKey && document.querySelector("#editor-root .chrx-row[data-row]")
+      ? document.querySelectorAll(`.chrx-editor .chrx-row[data-row="${CSS.escape(String(rowKey))}"] .chrx-slot:not(.out-of-bell)`)
       : document.querySelectorAll(".chrx-editor .chrx-slot:not(.out-of-bell)");
     for (const slot of slots) {
       const d = parseInt(slot.dataset.day, 10);
       const p = parseInt(slot.dataset.period, 10);
       if (Number.isNaN(d) || Number.isNaN(p)) continue;
 
-      if (!inHand.fromPending && inHand.originDay === d && inHand.originPeriod === p) continue;
+      if (inHand.sourceRetained && inHand.originDay === d && inHand.originPeriod === p) {
+        slot.dataset.validityHighlight = "green";
+        continue;
+      }
 
       const occupants = targetCardsForSlot(slot);
-      if (occupants.length === 0) {
-        // Empty slot — highlight only where the card can actually land. A
-        // hard-conflict slot (e.g. the teacher is busy this period) is left
-        // unmarked so the lit-up cells mean "you can place here".
-        const v = classifySlot(slot);
-        slot.setAttribute("data-validity-highlight", v.validity);
-        if (v.validity !== "red") slot.classList.add("chrx-slot--highlight-place");
+      const room = classroomForSlot(inHand.lessonId, slot);
+      let validity;
+      if (occupants.length) {
+        // A green occupied period means a legal displacement, just like swap().
+        validity = blockLen > 1 || occupants[0].lessonId === inHand.lessonId
+          ? "red" : swapValidity(S, inHand, occupants[0], d, p, room).validity;
+      } else if (explicit) {
+        const result = checkPlacement(withoutSource, inHand.lessonId, d, p, room, { span: blockLen });
+        validity = result.hard.length ? "red" : "green";
       } else {
-        // Occupied slot — highlight as swappable only if the picked card fits
-        // here once the occupant is removed (mirrors swap()'s feasibility).
-        const cardB = occupants[0];
-        const prefiltered = S2 ? S2.cards.filter(c =>
-          c.day === d && c.period === p && c.lessonId !== cardB.lessonId) : [];
-        const vA = window.Placement
-          ? window.Placement.classify(inHand.lessonId, d, p, classroomForSlot(inHand.lessonId, slot), prefiltered)
-          : { validity: "green" };
-        slot.setAttribute("data-validity-highlight", vA.validity);
-        if (vA.validity !== "red") {
-          slot.classList.add("chrx-slot--highlight-swap");
-          slot.querySelectorAll(".chrx-vkarta").forEach(vk => {
-            vk.classList.add("chrx-vkarta--highlight-swap-target");
-          });
+        validity = classifySlot(slot).validity;
+        for (let k = 1; k < blockLen && validity !== "red"; k++) {
+          const next = slot.closest(".chrx-row, .chrx-editor")?.querySelector(
+            `.chrx-slot:not(.out-of-bell)[data-day="${d}"][data-period="${p+k}"]`);
+          if (!next || next.querySelector(".chrx-vkarta")) validity = "red";
         }
       }
+      slot.dataset.validityHighlight = validity;
+      if (!click || validity === "red") continue;
+      slot.classList.add(occupants.length ? "chrx-slot--highlight-swap" : "chrx-slot--highlight-place");
+      if (occupants.length) slot.querySelectorAll(".chrx-vkarta").forEach(vk =>
+        vk.classList.add("chrx-vkarta--highlight-swap-target"));
     }
+  }
+
+  function swapValidity(S, cardA, cardB, day, period, room) {
+    const others = S.cards.filter(c => c.day === day && c.period <= period &&
+      period < c.period + (c.span || 1) && c !== cardB);
+    return window.Placement
+      ? window.Placement.classify(cardA.lessonId, day, period, room, others)
+      : { validity: "green", reasons: [] };
   }
 
   function rowKeysForCard(lesson, perspective, card) {
@@ -1680,14 +1715,10 @@ import { entityShort } from "../../util/entity_label.js";
     const classroomIdB = classroomForSlot(cardA.lessonId, slotB);
 
     // Is cardA feasible here once cardB is removed? Other occupants of a
-    // group-split slot remain in `prefiltered`, so a swap that would still
+    // group-split slot remain in the check, so a swap that would still
     // collide with a co-tenant (or with cardA's own teacher being busy
     // elsewhere this period) classifies red and is refused.
-    const prefiltered = S.cards.filter(c =>
-      c.day === dayB && c.period === periodB && c.lessonId !== cardB.lessonId);
-    const vA = window.Placement
-      ? window.Placement.classify(cardA.lessonId, dayB, periodB, classroomIdB, prefiltered)
-      : { validity: "green", reasons: [] };
+    const vA = swapValidity(S, cardA, cardB, dayB, periodB, classroomIdB);
 
     if (vA.validity === "red") {
       // Can't swap cleanly — surface the collision menu so the user can still
@@ -1695,7 +1726,7 @@ import { entityShort } from "../../util/entity_label.js";
       return showCollisionMenu(slotB, vA);
     }
 
-    executeDisplacement(cardA, dayB, periodB, classroomIdB, cardB, { dropXY });
+    executeDisplacement(cardA, dayB, periodB, classroomIdB, cardB, { dropXY, rowKey: slotB.dataset.row });
   }
 
   function executeDisplacement(cardA, dayB, periodB, classroomIdB, cardB, options) {
@@ -1720,9 +1751,6 @@ import { entityShort } from "../../util/entity_label.js";
     const reMode = cardA.mode || "click";
     const dropXY = options && options.dropXY;
 
-    const slotBElement = document.querySelector(`.chrx-editor .chrx-slot[data-day="${dayB}"][data-period="${periodB}"]`);
-    const rowKeyB = slotBElement?.dataset.row;
-
     function applyDisplacement() {
       if (isMoveA) {
         removeCardFromSchool(lessonIdA, dayA, periodA);
@@ -1746,7 +1774,7 @@ import { entityShort } from "../../util/entity_label.js";
         day: dayB,
         period: periodB,
         originClassroomId: classroomIdA,
-        rowKey: rowKeyB,
+        rowKey: options.rowKey,
         mode: reMode,
       };
       if (reMode === "drag" && dropXY) { detail.sourceX = dropXY.x; detail.sourceY = dropXY.y; }

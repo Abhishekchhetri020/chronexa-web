@@ -1818,7 +1818,16 @@ window.Editor = (function () {
       for (let s = size; s >= WRAP_MIN_PX; s -= FIT_STEP_PX) {
         let lines = 1, cur = "", ok = true;
         for (const w of words) {
-          if (wOf(w, s) > avail) { ok = false; break; }
+          // A single unspaced short name can still fit across two lines.
+          if (wOf(w, s) > avail) {
+            if (words.length === 1 && wOf(w, WRAP_MIN_PX) > avail && 2 * s * WRAP_LINE_H <= h) {
+              const chars = Array.from(w);
+              if (chars.some((_, i) => i && wOf(chars.slice(0, i).join(""), s) <= avail &&
+                  wOf(chars.slice(i).join(""), s) <= avail)) return s;
+            }
+            ok = false;
+            break;
+          }
           const t = cur ? cur + " " + w : w;
           if (wOf(t, s) <= avail) cur = t; else { lines++; cur = w; }
         }
@@ -2395,6 +2404,7 @@ window.Editor = (function () {
     if (tab) {
       window.APP.day = parseInt(tab.dataset.day, 10) || 0;
       render(tab.closest(".chrx-editor"));
+      window.CardInHand?.refreshTargets();
       return;
     }
     const label = ev.target.closest(".chrx-rowlabel");
@@ -2555,7 +2565,7 @@ window.Editor = (function () {
     const subject = S._idx.subjectById[L.subjectId];
     const subjectName = subject ? (subject.name || subject.abbr) : "Unknown";
     const classNames = (L.classIds || []).map(id => S._idx.classById[id]).filter(Boolean).map(c => c.name || c.id).join(", ");
-    const teacherNames = (L.teacherIds || []).map(id => S._idx.teacherById[id]).filter(Boolean).map(t => t.abbr || t.name).join(", ");
+    const teacherNames = (L.teacherIds || []).map(id => S._idx.teacherById[id]).filter(Boolean).map(t => t.name || t.abbr).join(", ");
     const roomId = opts && opts.classroomId ? opts.classroomId : L.preferredRoomId;
    const room = roomId ? S._idx.classroomById[roomId] : null;
    const cards = (S.cards || []).filter(c => c.lessonId === L.id);
@@ -2579,7 +2589,10 @@ window.Editor = (function () {
     const tile = `<span class="chrx-preview-tile" style="--tile:${solid.bg}" aria-hidden="true">${esc(code)}</span>`;
     const compact = document.getElementById("chrx-compact-preview");
     if (compact) {
-      compact.innerHTML = tile + `<span>${esc([subjectName, classNames, teacherNames, position].filter(Boolean).join(" · "))}</span>`;
+      const fields = [["subject", subjectName], ["class", classNames], ["teacher", teacherNames], ["room", room?.name]];
+      compact.innerHTML = tile + `<div>${fields.map(([kind, value]) =>
+        `<span title="${esc(value || "")}">${icon(kind, 12)}${esc(value || "—")}</span>`).join("")}</div>
+        <span>${esc(position)}</span>`;
     }
     panel.style.setProperty("--chrx-panel-hue", subjectHueForId(L.subjectId, subject));
     const row = (ic, label, value) =>
@@ -3079,6 +3092,10 @@ window.Editor = (function () {
         const d = parseInt(slot.dataset.day, 10);
         const p = parseInt(slot.dataset.period, 10);
         
+        if (slot.querySelector(".chrx-lifted")) {
+          window.CardInHand.cancel();
+          return;
+        }
         if (slot.classList.contains("chrx-slot--highlight-place") || slot.classList.contains("chrx-slot--highlight-swap")) {
           const occupants = slot.querySelectorAll(".chrx-vkarta");
           if (occupants.length) {
@@ -3377,7 +3394,9 @@ window.Editor = (function () {
     const head = grid.querySelector(".chrx-row-head");
     const headH = head ? head.getBoundingClientRect().height : 0;
     const top = scroll.getBoundingClientRect().top;
-    const avail = Math.floor(window.innerHeight - top - headH - 48);
+    // Reserve the resting tray, even when it is temporarily expanded.
+    const bottom = window.innerWidth >= 901 ? 74 : 48;
+    const avail = Math.floor(window.innerHeight - top - headH - bottom);
     const current = rows[0].getBoundingClientRect().height;
     const fit = Math.min(FIT_ROW_MAX, Math.floor(avail / rows.length));
     if (!(fit > current)) return;
