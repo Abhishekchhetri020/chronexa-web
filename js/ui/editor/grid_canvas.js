@@ -82,10 +82,10 @@ window.Editor = (function () {
   }
 
   /** Render into a host element. Re-render is safe (innerHTML replaced). */
-  function render(rootEl) {
+  function render(rootEl, { previewSchool } = {}) {
     if (!rootEl) return;
     ensureEditorState();
-    const S = window.APP.school;
+    const S = previewSchool || window.APP.school;
     if (!S) {
       rootEl.innerHTML = `<div class="chrx-editor-empty">Load a timetable to start editing.</div>`;
       return;

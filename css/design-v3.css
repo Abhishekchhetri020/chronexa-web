@@ -1689,3 +1689,25 @@ body:has(#step-1:not(.hidden)) .chrx-main{ overflow:visible; height:auto; }
     font-size: 11.5px;
   }
 }
+
+.chrx-report-picker { display:grid; gap:3px; min-width:0; width:208px; }
+.chrx-report-picker select { width:100%; min-width:0; }
+.chrx-report-picker > div { display:flex; gap:6px; font-size:11px; }
+.chrx-preview-controls .chrx-print-command { gap:4px; justify-content:center; }
+@media (min-width:768px) {
+  .chrx-preview-shell .chrx-preview-controls { flex-wrap:nowrap !important; }
+  .chrx-preview-controls__tools {
+    display:flex; align-items:center; overflow-x:auto; min-width:0;
+    border-inline:1px solid var(--chrx-line); padding-inline:4px;
+  }
+  .chrx-preview-controls__tools > * { flex-shrink:0; }
+  .chrx-preview-controls .chrx-print-command {
+    display:flex; flex-direction:column; height:56px; padding:2px 7px;
+    font-size:11px; line-height:1.05; white-space:normal; flex-shrink:0;
+  }
+  .chrx-print-command span { max-width:74px; }
+}
+@media (max-width:767px) {
+  .chrx-report-picker { order:5; width:100%; grid-template-columns:1fr auto; align-items:center; }
+  .chrx-print-command svg { display:none; }
+}

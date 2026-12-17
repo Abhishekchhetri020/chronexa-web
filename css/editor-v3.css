@@ -1221,7 +1221,7 @@ body.chrx-card-in-hand .chrx-shell .chrx-slot.empty:focus { outline: 2px solid v
 /* Windowed (non-fullscreen) editor: day columns keep a readable minimum and
    the sheet scrolls sideways instead of letting groups overlap. */
 .chrx-shell:not(.is-fullscreen) .chrx-day-head-group,
-.chrx-shell:not(.is-fullscreen) .chrx-day-body-group { min-width: calc(var(--chrx-periods, 8) * var(--chrx-cell-min, 34px)); }
+.chrx-shell:not(.is-fullscreen) .chrx-day-body-group { min-width: calc(var(--chrx-periods, 8) * var(--chrx-cell-min, 34px) * var(--chrx-grid-zoom, 1) + 2px); }
 @media (max-width: 1600px) {
   .chrx-shell:not(.is-fullscreen) #editor-quick-tools .chrx-tool__label { display: none; }
   .chrx-shell:not(.is-fullscreen) #editor-quick-tools button { padding: 0 8px; }

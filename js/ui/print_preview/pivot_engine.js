@@ -29,7 +29,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
 
   const PERIODS_DEFAULT = 8;
   const DAYS_DEFAULT = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
-  const DAYS_SHORT = ["Mon","Tue","Wed","Thu","Fri","Sat"];
+  const DAYS_SHORT = ["Mo","Tu","We","Th","Fr","Sa","Su"];
 
   function el(tag, attrs, ...kids) {
     const n = document.createElement(tag);
@@ -150,7 +150,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
       ? Math.max(5, Math.min(6.5, (colW - 4) / Math.max(1, timeLen * 0.62)))
       : 6.5;
     const rotate = !layoutW && labelWantW > colW;
-    const base = "border:0.75px dashed #c5c0b2;padding:1px;background:#f3f0e8;width:" + colW + "px;" +
+    const base = "border:1px solid #111;padding:1px;background:#fff;width:" + colW + "px;" +
       "font-size:" + fontSize + "px;line-height:1.05;text-align:center;overflow:hidden;" +
       "color:#4a463c;word-break:keep-all;overflow-wrap:normal;white-space:nowrap;vertical-align:middle";
     if (rotate) {
@@ -485,7 +485,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
     if (runs.length === 0) {
       const headerRow = el("tr");
       headerRow.appendChild(el("th", {
-        style: "border:1px solid #999;padding:3px;background:#fafafa;width:" + layout.rowHeaderWidthPx + "px",
+        style: "border:1px solid #111;padding:3px;background:#fff;width:" + layout.rowHeaderWidthPx + "px",
       }, ""));
       for (const col of summaryCols) {
         if (col.kind === "break") {
@@ -506,7 +506,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
         }
         const HS = periodHeaderStyle(report, APP.printSettings);
         headerRow.appendChild(el("th", {
-          style: "border:1px solid #999;padding:2px;background:#fafafa;" +
+          style: "border:1px solid #111;padding:2px;background:#fff;" +
             "font-weight:" + (HS.bold ? "700" : "400") + ";" +
             (HS.italic ? "font-style:italic;" : "") +
             (HS.underline ? "text-decoration:underline;" : "") +
@@ -521,13 +521,13 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
     const headerRow = el("tr");
     headerRow.appendChild(el("th", {
       rowspan: "2",
-      style: "border:1px solid #999;padding:3px;background:#fafafa;width:" + layout.rowHeaderWidthPx + "px",
+      style: "border:1px solid #111;padding:3px;background:#fff;width:" + layout.rowHeaderWidthPx + "px",
     }, ""));
 
     for (const run of runs) {
       headerRow.appendChild(el("th", {
         colspan: String(run.colCount || 0),
-        style: "border:1px solid #999;padding:3px 2px;background:#fafafa;font-weight:700;font-size:" + report._layout.headerFontPx + "px;text-align:center;font-family:system-ui",
+        style: "border:1px solid #111;padding:3px 2px;background:#fff;font-weight:700;font-size:" + report._layout.headerFontPx + "px;text-align:center;font-family:system-ui",
       }, run.name));
     }
     thead.appendChild(headerRow);
@@ -540,7 +540,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
     for (const col of summaryCols) {
       if (col.kind === "break") {
         periodRow.appendChild(el("th", {
-          style: "border:0.75px dashed #c5c0b2;padding:2px;background:#f3f0e8;width:" + breakColWidthPx + "px;font-size:8px;text-align:center;color:#7a7568",
+          style: "border:1px solid #111;padding:2px;background:#fff;width:" + breakColWidthPx + "px;font-size:8px;text-align:center;color:#7a7568",
         }, ""));
         continue;
       }
@@ -555,7 +555,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
         }
       }
       periodRow.appendChild(el("th", {
-        style: "border:1px solid #999;padding:2px;background:#fafafa;font-weight:700;font-size:" + report._layout.headerFontPx + "px;text-align:center;font-family:system-ui;width:" + periodColWidthPx + "px",
+        style: "border:1px solid #111;padding:2px;background:#fff;font-weight:700;font-size:" + report._layout.headerFontPx + "px;text-align:center;font-family:system-ui;width:" + periodColWidthPx + "px",
       }, labels.join(" · ")));
     }
     thead.appendChild(periodRow);
@@ -645,16 +645,16 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
         el("img", { src: logoUrl, alt: "",
           style: "position:absolute;left:0;top:-2px;max-height:16mm;max-width:32mm;width:auto;height:auto;object-fit:contain" })));
     }
-    if (schoolName || report.design?.headerText) {
+    if ((schoolName && !pageBindings.get("class")) || report.design?.headerText) {
       page.appendChild(el("div", {
-        style: "text-align:center;font-weight:700;font-size:15px;letter-spacing:.005em",
+        style: pageTitle && !report.design?.headerText ? "font-size:11px;text-align:left" : "text-align:center;font-weight:700;font-size:15px",
       }, report.design?.headerText || schoolName));
     }
     if (pageTitle) {
       page.appendChild(el("div", {
         // data-chrx-scope names the page for warnings and jump-lists
         "data-chrx-scope": pageTitle,
-        style: "text-align:center;font-weight:700;font-size:18px;font-family:var(--chrx-font-sans,system-ui,-apple-system,sans-serif);font-style:normal;letter-spacing:-.01em",
+        style: "text-align:center;font-weight:700;font-size:" + (compactLevel || pageTitle.length > 35 ? 22 : 38) + "px;line-height:1.1;font-family:var(--chrx-font-sans,system-ui,-apple-system,sans-serif);font-style:normal;letter-spacing:-.01em",
       }, pageTitle));
     }
     // Sub-header: school name left + class teacher right (only for class-paged reports)
@@ -673,11 +673,11 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
       const roomName = rObj ? (entityFull(rObj) || entityLabel(rObj, "abbreviation")) : "";
       pageHomeRoom = roomName;
       const sub = el("div", {
-        style: "display:flex;justify-content:space-between;font-size:9.5px;color:#555;border-bottom:1px solid #bbb;padding-bottom:4px;margin-bottom:2px",
+        style: "display:flex;justify-content:space-between;font-size:11px;color:#111",
       });
       // School name already printed above; repeat it only when a scope name
       // replaced it in the header (kept for the aSc "small name" cue).
-      if (pageTitle && schoolName) sub.appendChild(el("span", null, schoolName));
+      if (schoolName) sub.appendChild(el("span", null, schoolName));
       const meta = [];
       if (roomName) meta.push("Home classroom: " + roomName);
       if (ctName) meta.push("Class teacher: " + ctName);
@@ -701,7 +701,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
     } else {
       const headerRow = el("tr");
       headerRow.appendChild(el("th", {
-        style: "border:1px solid #999;padding:3px;background:#fafafa;width:" + report._layout.rowHeaderWidthPx + "px",
+        style: "border:1px solid #111;padding:3px;background:#fff;width:" + report._layout.rowHeaderWidthPx + "px",
       }, ""));
       for (let ci = 0; ci < visibleCols.length; ci++) {
         const cc = visibleCols[ci];
@@ -714,7 +714,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
         }
         const HS = periodHeaderStyle(report, APP.printSettings);
         const th = el("th", {
-          style: "border:1px solid #999;padding:3px 2px;background:#fafafa;" +
+          style: "border:1px solid #111;padding:3px 2px;background:#fff;" +
             "font-weight:" + (HS.bold ? "700" : "400") + ";" +
             (HS.italic ? "font-style:italic;" : "") +
             (HS.underline ? "text-decoration:underline;" : "") +
@@ -757,9 +757,9 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
       const DHS = periodHeaderStyle(report, APP.printSettings);
       const rowIsDay = rc.entries().every(([dim, ent]) => dim === "day" || ent._dim === "day");
       tr.appendChild(el("td", {
-        style: "border:1px solid #999;padding:4px 5px;background:#fafafa;text-align:center;" +
+        style: "border:1px solid #111;padding:4px 5px;background:#fff;text-align:center;vertical-align:middle;" +
           (rowIsDay
-            ? "font-family:" + DHS.dayFont + ";font-size:" + DHS.dayPx + "px;font-weight:" + (DHS.dayBold ? "700" : "400") + ";" +
+            ? "font-family:" + DHS.dayFont + ";font-size:" + (compactLevel ? DHS.dayPx : Math.round(DHS.dayPx * 1.55)) + "px;font-weight:" + (DHS.dayBold ? "700" : "400") + ";" +
               (DHS.dayItalic ? "font-style:italic;" : "")
             : "font-weight:600;font-family:'Fraunces',serif;font-size:" + report._layout.rowFontPx + "px;"),
       }, rowLabels.join(" · ")));
@@ -774,7 +774,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
             const brkText = col.breakItem.printtext || col.breakItem.name || "BREAK";
             const brkTd = el("td", {
               rowspan: String(visibleRows.length),
-              style: "border:0.75px dashed #c5c0b2;padding:2px;background:#f3f0e8;width:" + report._layout.summaryDayBreakColWidthPx + "px;vertical-align:middle;text-align:center",
+              style: "border:1px solid #111;padding:2px;background:#fff;width:" + report._layout.summaryDayBreakColWidthPx + "px;vertical-align:middle;text-align:center",
             });
             const BS = periodHeaderStyle(report, APP.printSettings);
             const brkInner = el("div", {
@@ -796,7 +796,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
         const cellCards = closed ? [] : cardsMatching(pageCards, combined);
         const cellNode = el("td", {
           class: "chrx-pivot-datacell",
-          style: "border:0.75px solid #d2d2d2;padding:0;vertical-align:top;height:" + report._layout.cellMinHeightPx + "px",
+          style: "border:1px solid #111;padding:0;vertical-align:top;height:" + report._layout.cellMinHeightPx + "px",
         });
         // Stash the cell's cards so the preview can open the per-card style
         // dialog when this cell is clicked (aSc "click a card to style it").
@@ -825,6 +825,24 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
         }
         const time = period != null && weekdayTime(school, day, period);
         if (time) cellNode.prepend(el("div", { style:"text-align:center;font-size:8px;line-height:1.2" }, time));
+        // A multi-period placement stores one card per slot. Merge only
+        // consecutive parts of the same lesson, never across a break or room change.
+        const first = cellCards[0];
+        if (rowIsDay && !summaryCols && report.cells === "draw-lessons" &&
+            cellCards.length === 1 && first.blockLength > 1 && !time) {
+          while (cellNode.colSpan < first.blockLength && ci + 1 < colList.length &&
+                 !breakAfterCol(visibleCols, ci, school)) {
+            const next = new Map([...pageBindings, ...rc, ...colList[ci + 1]]);
+            const nextPeriod = next.get("period")?.id;
+            if (Number(nextPeriod) !== Number(period) + cellNode.colSpan ||
+                weekdayClosed(school, day, nextPeriod)) break;
+            const matches = cardsMatching(pageCards, next);
+            if (matches.length !== 1 || matches[0].lessonId !== first.lessonId ||
+                matches[0].roomId !== first.roomId) break;
+            cellNode.colSpan++;
+            ci++;
+          }
+        }
         tr.appendChild(cellNode);
         // Non-summary path: mirror the header's break columns in the body so
         // the two stay column-aligned under table-layout:fixed. (The header
@@ -837,7 +855,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
             const brkText = brk.printtext || brk.name || "BREAK";
             const brkTd = el("td", {
               rowspan: String(visibleRows.length),
-              style: "border:0.75px dashed #c5c0b2;padding:2px;background:#f3f0e8;width:28px;vertical-align:middle;text-align:center",
+              style: "border:1px solid #111;padding:2px;background:#fff;width:28px;vertical-align:middle;text-align:center",
             });
             const BS = periodHeaderStyle(report, APP.printSettings);
             const brkInner = el("div", {
@@ -874,7 +892,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
       const extHeadRow = el("tr");
       for (const ec of report.extraCols) {
         extHeadRow.appendChild(el("th", {
-          style: "border:1px solid #999;padding:4px;background:#fafafa;font-weight:700;width:" + ((ec.width || 10) * 5) + "px",
+          style: "border:1px solid #111;padding:4px;background:#fff;font-weight:700;width:" + ((ec.width || 10) * 5) + "px",
         }, ec.header || ec.type));
       }
       extHead.appendChild(extHeadRow);
@@ -962,7 +980,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
         else if (type === "classrooms-of-lessons") text = "";
         else if (type === "sum-of-covered-lessons") text = String(totalCovered);
         totalTr.appendChild(el("td", {
-          style: "border:1px solid #999;padding:3px 6px;font-weight:600;background:#fafafa;font-size:11px",
+          style: "border:1px solid #111;padding:3px 6px;font-weight:600;background:#fff;font-size:11px",
         }, text));
       }
       extBody.appendChild(totalTr);
@@ -1076,6 +1094,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
       const cardRoom = card.classroomId || (Array.isArray(card.roomIds) && card.roomIds[0]) || null;
       return {
         ...card,
+        blockLength: Number(l.periodsPerCard || card.span || 1),
         classIds:   l.classIds   || [],
         teacherIds: l.teacherIds || [],
         subjectId:  l.subjectId,
@@ -1099,7 +1118,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
     const usablePx = Math.max(220, (paperH - userMargin * 2 - 28) * 3.7795 - chromePx);
     const isPoster = report.context === "poster" || report.cells === "draw-lessons";
     const isTeacher = Array.isArray(report.rows) && report.rows.includes("teacher");
-    const rowPx = isTeacher ? (isPoster ? 44 : 42) : (isPoster ? 34 : 30);
+    const rowPx = multiHeader ? 55 : isTeacher ? (isPoster ? 44 : 42) : (isPoster ? 34 : 30);
     return Math.max(8, Math.floor(usablePx / rowPx));
   }
 

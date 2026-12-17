@@ -84,7 +84,7 @@ import { studentIndexesForLesson } from "../../../solver/student_blocks.js";
   }
 
   window.APP.printTemplates.register("student_timetable", {
-    name: "Timetable per student",
+    name: "Student timetable with electives",
     render,
   });
 })();

@@ -55,7 +55,7 @@ import { entityLabel } from "../../util/entity_label.js";
     // ── Per-entity timetables WITH side table ────────────────────────────
     {
       id: "classwise_with_table",
-      name: "TimeTable for each class — with table",
+      name: "Timetable for each class with totals",
       context: "class",
       pages: ["class"], rows: ["day"], cols: ["period"],
       cells: "draw-lessons", fitWidth: true, fitHeight: true,
@@ -66,7 +66,7 @@ import { entityLabel } from "../../util/entity_label.js";
     },
     {
       id: "teacherwise_with_table",
-      name: "TimeTable for each teacher — with table",
+      name: "Timetable for each teacher with totals",
       context: "teacher",
       pages: ["teacher"], rows: ["day"], cols: ["period"],
       cells: "draw-lessons", fitWidth: true, fitHeight: true,
@@ -77,7 +77,7 @@ import { entityLabel } from "../../util/entity_label.js";
     },
     {
       id: "teacherwise_extra",
-      name: "TimeTable for each teacher — with extra",
+      name: "Timetable for each teacher with details",
       context: "teacher",
       pages: ["teacher"], rows: ["day"], cols: ["period"],
       cells: "draw-lessons", fitWidth: true, fitHeight: true,
@@ -107,7 +107,7 @@ import { entityLabel } from "../../util/entity_label.js";
     },
     {
       id: "timetable_for_each_student",
-      name: "Timetable for each student (compact)",
+      name: "Compact student timetable",
       context: "summary",
       pages: ["student"], rows: ["day"], cols: ["period"],
       cells: "draw-lessons", fitWidth: true, fitHeight: true,
@@ -209,30 +209,30 @@ import { entityLabel } from "../../util/entity_label.js";
     // ── Wait-points reports (Phase 9 — uses "count-placed" cell for gap analysis) ─
     {
       id: "wait_points_classes",
-      name: "Wait points of classes",
+      name: "Lesson counts by period for classes",
       context: "summary",
       pages: [], rows: ["class"], cols: ["day","period"],
       cells: "count-placed", fitWidth: true, fitHeight: true, hideEmptyCols: false,
     },
     {
       id: "wait_points_teachers",
-      name: "Wait points of teachers",
+      name: "Lesson counts by period for teachers",
       context: "summary",
       pages: [], rows: ["teacher"], cols: ["day","period"],
       cells: "count-placed", fitWidth: true, fitHeight: true, hideEmptyCols: false,
     },
     {
       id: "wait_points_classrooms",
-      name: "Wait points of classrooms",
+      name: "Lesson counts by period for classrooms",
       context: "summary",
       pages: [], rows: ["classroom"], cols: ["day","period"],
       cells: "count-placed", fitWidth: true, fitHeight: true, hideEmptyCols: false,
     },
 
-    // ── Timetable for each day — with table (Phase 9) ────────────────────
+    // ── Timetable for each day with totals (Phase 9) ────────────────────
     {
       id: "timetable_for_each_day_with_table",
-      name: "TimeTable for each day — with table",
+      name: "Timetable for each day with totals",
       context: "day",
       pages: ["day"], rows: ["class"], cols: ["period"],
       cells: "draw-lessons", fitWidth: true, fitHeight: true,
@@ -309,7 +309,7 @@ import { entityLabel } from "../../util/entity_label.js";
 
   function renderClassList(school) {
     const classes = school?.classes || [];
-    const perPage = 20;
+    const perPage = 17;
     const pages = [];
     for (let start = 0; start < Math.max(classes.length, 1); start += perPage) {
       const chunk = classes.slice(start, start + perPage);
@@ -375,7 +375,7 @@ import { entityLabel } from "../../util/entity_label.js";
   function renderTeacherList(school) {
     const teachers = (school?.teachers || []).slice().sort((a, b) =>
       entityLabel(a, "abbreviation").localeCompare(entityLabel(b, "abbreviation")));
-    const perPage = 20;
+    const perPage = 17;
     const pages = [];
     for (let start = 0; start < Math.max(teachers.length, 1); start += perPage) {
       const chunk = teachers.slice(start, start + perPage);
@@ -448,7 +448,7 @@ import { entityLabel } from "../../util/entity_label.js";
   function renderLessonGrid(school) {
     const classes = school?.classes || [];
     const subjects = school?.subjects || [];
-    const perPage = 28;
+    const perPage = 15;
     const pages = [];
     for (let start = 0; start < Math.max(classes.length, 1); start += perPage) {
       const chunk = classes.slice(start, start + perPage);
@@ -863,12 +863,13 @@ import { entityLabel } from "../../util/entity_label.js";
     const periods = periodsArg || school?.bell?.periods || [];
     const days = Math.max(1, Math.min(6, school?.daysPerWeek || 6));
     const pages = [];
-    for (let i = 0; i < Math.max(teachers.length, 1); i += 2) {
+    const perPage = APP.printSettings?.orientation === "portrait" ? 2 : 1;
+    for (let i = 0; i < Math.max(teachers.length, 1); i += perPage) {
       const p = el("div", {
         class: "chrx-preview-page chrx-print-page chrx-pivot-page",
         style: "background:#fff;color:#111;width:297mm;min-height:210mm;padding:12mm;box-sizing:border-box;font-family:system-ui;display:grid;grid-template-columns:1fr;gap:8mm;align-content:start",
       });
-      const chunk = teachers.slice(i, i + 2);
+      const chunk = teachers.slice(i, i + perPage);
       if (!chunk.length) {
         p.appendChild(el("div", { style: "text-align:center;color:#777" }, "No teachers"));
       }

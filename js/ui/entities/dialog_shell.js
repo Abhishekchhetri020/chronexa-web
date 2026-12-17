@@ -883,7 +883,7 @@ import "../components/help_tooltip.js";
       );
     }
 
-    openSheet(form, { title: opts.title, headerExtras });
+    openSheet(form, { title: opts.title, headerExtras, onClose: opts.onClose });
     const markChanged = e => {
       if (sheet?.contains(form) && !e.target.matches('input[type="search"]')) sheet.dataset.unsaved = "true";
     };

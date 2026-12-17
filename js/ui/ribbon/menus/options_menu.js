@@ -13,18 +13,16 @@ import { schoolTools } from "../../editor/school_tools.js";
     key: "options", label: "Options",
     build() {
       return [
-        has() && { icon: "⚒", label: "Tools", sub: schoolTools() },
-        { icon: "⚙︎", label: "School settings…",            disabled: !has(),
+        has() && { icon: "layers", label: "Tools", sub: schoolTools() },
+        { icon: "school", label: "School settings…",            disabled: !has(),
           run: () => fire("app:open-entity", { kind: "school" }) },
-        { icon: "📜", label: "Constraints library…", disabled: !has(),
+        { icon: "rows", label: "Constraints library…", disabled: !has(),
           run: () => fire("app:open-entity", { kind: "constraints" }) },
         { sep: true },
-        { icon: "🖨", label: "Print defaults…",      disabled: !has(),
+        { icon: "print", label: "Print defaults…",      disabled: !has(),
           run: () => fire("app:open-entity", { kind: "print-defaults" }) },
-        { icon: "👮", label: "Supervision criteria…", disabled: !has(),
-          run: () => fire("app:open-entity", { kind: "supervision-criteria" }) },
         { sep: true },
-        { icon: "🎛", label: "Customize…", run: () => fire("app:preferences") },
+        { icon: "palette", label: "Customize…", run: () => fire("app:preferences") },
       ];
     },
   });
