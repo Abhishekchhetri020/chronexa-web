@@ -37,7 +37,7 @@ test("assign seminar choices and print only each student's section", async ({ pa
   const pages = page.locator(".chrx-preview-page");
   await expect(pages.first()).toContainText("PHY · 1");
   await expect(pages.first()).not.toContainText("PHY · 2");
-  const next = page.getByRole("button", { name: "Next ▶", exact: true });
+  const next = page.getByRole("button", { name: "Next", exact: true });
   await next.click();
   await expect(pages).toContainText("PHY · 2");
   await next.click();

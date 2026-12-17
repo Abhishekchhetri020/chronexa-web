@@ -119,7 +119,7 @@ test("school settings has no blank Section labels", async ({ page }) => {
     return texts.length;
   });
   expect(blanks).toBe(0);
-  await expect(page.getByText("Section: Bell shape")).toBeVisible();
+  await expect(page.locator(".chrx-school-heading", { hasText: "Periods and days" })).toBeVisible();
 });
 
 test("Generate More options keeps Start reachable at 900px height", async ({ page }) => {
