@@ -42,7 +42,7 @@ test("unplace a card, then drag it from the pending strip back onto the grid", a
 });
 
 test("class counts filter the tray, and hover previews follow both kinds of card", async ({ page }) => {
-  await loadDemoSchool(page);
+  await loadDemoSchool(page, { view: null });
   const row = page.locator('#editor-root .chrx-grid[data-perspective="class"] .chrx-row:not(.chrx-row-head)').first();
   const label = row.locator(".chrx-rowlabel");
   const card = row.locator(".chrx-vkarta").first();
