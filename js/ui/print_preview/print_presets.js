@@ -1007,6 +1007,37 @@ import { entityLabel } from "../../util/entity_label.js";
     return pages;
   }
 
+  function renderEmptyStudentsPage(school, presetName) {
+    const p = el("div", {
+      class: "chrx-preview-page chrx-print-page chrx-pivot-page chrx-print-empty-state",
+      style: "background:#fff;color:#111;width:297mm;min-height:210mm;padding:14mm 16mm;box-sizing:border-box;font-family:system-ui;display:flex;flex-direction:column;justify-content:space-between",
+    });
+    const schoolName = safeSchoolTitle(school);
+    const head = el("div", { style: "border-bottom:1px solid #bbb;padding-bottom:6px" },
+      schoolName ? el("div", { style: "text-align:center;font-weight:600;font-size:12px;margin-bottom:2px" }, schoolName) : null,
+      el("div", { style: "text-align:center;font-weight:700;font-size:20px;font-family:'Fraunces',serif;font-style:italic" }, presetName || "Student timetable"),
+    );
+    const body = el("div", {
+      style: "flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;padding:24px",
+    },
+      el("div", { style: "font-size:16px;font-weight:700;color:#1e293b" }, "No students in this timetable yet."),
+      el("div", { style: "font-size:13px;color:#475569;max-width:440px;line-height:1.5" }, "Add students in School / Students (or import a timetable with student enrollments) to print student timetables."),
+    );
+    const foot = el("div", {
+      style: "display:flex;justify-content:space-between;font-size:10px;color:#666;font-family:'JetBrains Mono',ui-monospace,monospace;border-top:1px solid #eee;padding-top:6px",
+    }, el("span", null, "Timetable generated: " + new Date().toLocaleDateString("en-GB")),
+       el("span", null, "Chronexa Web"));
+    p.appendChild(head);
+    p.appendChild(body);
+    p.appendChild(foot);
+    return p;
+  }
+
+  function isStudentPreset(preset) {
+    return (Array.isArray(preset.pages) && preset.pages.includes("student")) ||
+      (Array.isArray(preset.rows) && preset.rows.includes("student"));
+  }
+
   function registerAll() {
     if (!APP.printTemplates || typeof APP.printTemplates.register !== "function") return;
     if (!APP.PrintPivot || typeof APP.PrintPivot.renderPreset !== "function") {
@@ -1016,6 +1047,9 @@ import { entityLabel } from "../../util/entity_label.js";
       APP.printTemplates.register(preset.id, {
         name: preset.name,
         render: (school, periods) => {
+          if (isStudentPreset(preset) && (!Array.isArray(school?.students) || school.students.length === 0)) {
+            return [renderEmptyStudentsPage(school, preset.name)];
+          }
           if (typeof preset.render === "function") return preset.render(school, periods);
           // If an active PrintReport exists for this preset (because the
           // user opened Modify-Structure and saved), render from it. Else

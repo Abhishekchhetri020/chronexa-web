@@ -75,8 +75,13 @@ import { timetableEntry } from "../../../util/timetable_entry.js";
   }
 
   function emptyPage(msg) {
-    const p = page();
+    const p = page(true);
     p.appendChild(header(msg || "No data", ""));
+    p.appendChild(el("div", {
+      class: "chrx-print-empty-state",
+      style: "padding:32px 16px;text-align:center;color:#475569;font-size:13px;line-height:1.5",
+    }, msg || "No data available for this print template."));
+    p.appendChild(footer());
     return p;
   }
 
