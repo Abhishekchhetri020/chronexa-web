@@ -39,6 +39,20 @@ describe("runAndApply", () => {
     expect(s.cards[0]).toMatchObject({ lessonId: "l1", day: 1, period: 2, classroomId: "r1" });
   });
 
+  it("forwards the speed preset and rebuild mode to the worker dispatcher", async () => {
+    const s = window.APP.school = school();
+    let received;
+    window.SolverUI = {
+      run: ({ options }) => {
+        received = options;
+        return { subscribe: cb => cb({ type: "done", result: { assignment: [] } }) };
+      },
+    };
+    const cfg = { mode: "generate", generatorMode: "rebuild", preset: "best", timeLimitSec: 75 };
+    await runAndApply(s, cfg);
+    expect(received).toMatchObject(cfg);
+  });
+
   it("keeps existing cards in improve mode", async () => {
     const s = school();
     window.APP.school = s;
