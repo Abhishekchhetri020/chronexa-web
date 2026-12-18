@@ -16,13 +16,14 @@ test.describe("Block P — Generate flow & grid clarity", () => {
 
     await loadDemoSchool(page, { view: "overview" });
 
-    // P6: Legacy step-tab strip hidden, empty duty-area rows ("1st Floor" etc.) absent from class grid
+    // P6: Legacy step-tab strip hidden
     const legacyNavVisible = await page.locator(".chrx-shell .chrx-main > nav:has(button.step-btn)").isVisible().catch(() => false);
     expect(legacyNavVisible).toBe(false);
 
-    // P7-3: Empty duty-area rows (1st/2nd/3rd Floor) must be absent from the default all-classes grid
+    // Every class has a row, as in aSc: duty areas with no lessons yet
+    // (1st/2nd/3rd Floor) are listed too (reversed from P7-3 on 2026-12-18).
     const fullGridText = await page.locator("#editor-root .chrx-grid").innerText();
-    expect(fullGridText).not.toMatch(/\b(1st|2nd|3rd)\s+Floor\b/i);
+    for (const floor of ["1st Floor", "2nd Floor", "3rd Floor"]) expect(fullGridText).toContain(floor);
     // P7-5: Files must show "Sample school", never "Classic Timetable 2012 XML" or "Untitled"
     await page.locator('[data-menu="files"]').click();
     const obTitle = (await page.locator(".chrx-menu-panel > .chrx-menu-section").first().innerText()).trim();
