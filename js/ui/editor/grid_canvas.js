@@ -1138,7 +1138,7 @@ window.Editor = (function () {
     const host = rootEl.querySelector("#chrx-ob-stats");
     const tray = document.getElementById("chrx-tray-stats");
     if (tray) tray.replaceChildren();
-    if (!host) return;
+    if (!host && !tray) return;
     const filter = currentViewFilter();
     const hidden = hiddenCardCount(S, filter);
     const unplaced = pendingCount(S);
@@ -1172,7 +1172,9 @@ window.Editor = (function () {
       // Say out loud how much the filter is holding back (lane W3b-7).
       if (hidden > 0) els.push(stat(hidden, "hidden by filter", true));
     }
-    host.innerHTML = els.map((e, i) => (i > 0 ? '<div class="chrx-ob-divider"></div>' : "") + e).join("");
+    if (host) {
+      host.innerHTML = els.map((e, i) => (i > 0 ? '<div class="chrx-ob-divider"></div>' : "") + e).join("");
+    }
     // The tray heading already gives the unplaced count.
     if (tray) {
       tray.innerHTML = els.filter((_, i) => perspective === "supervision" || i !== 4).join("");
@@ -3622,6 +3624,7 @@ window.Editor = (function () {
       board.style.setProperty("--chrx-days", isMobile ? "1" : String(numDays));
       const mobileDay = Math.max(0, Math.min(numDays - 1, (window.APP && window.APP.day) || 0));
       board.innerHTML = focusBoardInnerHtml(S, focusRow, periods, cardLookup, mobileDay, isMobile);
+      fillOverviewStats(rootEl, S, allRows, perspective);
       syncUnplacedCount(S);
       updateClassPanel(S);
       autoFitSubjectCodes(rootEl, board);
@@ -3642,6 +3645,7 @@ window.Editor = (function () {
       groupEl.innerHTML = dayBodyHtml(S, row, periods, day, cardLookup[cell.rowKey] || null, bellPeriodSet);
       changedGroups.push(groupEl);
     }
+    fillOverviewStats(rootEl, S, allRows, perspective);
     syncUnplacedCount(S);
     updateClassPanel(S);
     for (const groupEl of changedGroups) autoFitSubjectCodes(rootEl, groupEl);
