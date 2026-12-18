@@ -866,3 +866,9 @@ body.chrx-body--resizing * {
   color: var(--chrx-accent, #0d4f54);
 }
 .chrx-hero-tile__icon svg { display: block; width: 18px; height: 18px; }
+
+/* B4: Amber period header highlight for soft-conflict drop slots while carrying. */
+#editor-root :is(.chrx-h-period, .chrx-focus-period)[data-availability="soft-conflict"] {
+  background: #fcd34d !important;
+  color: #5c3100 !important;
+}

@@ -117,4 +117,26 @@ describe("AvailabilityShading unit tests", () => {
     // 6 slots total across 2 rows, but only 3 unique (day, period) combinations: (0,1), (0,2), (0,3)
     expect(classifyCalls).toBe(3);
   });
+
+  it("B4: paints period headers ok, soft-conflict (amber), and hard-conflict from validity highlights", () => {
+    const root = document.getElementById("editor-root");
+    root.insertAdjacentHTML("afterbegin", `
+      <div class="chrx-row chrx-row-head">
+        <div class="chrx-h-period" data-day="0" data-period="1">1</div>
+        <div class="chrx-h-period" data-day="0" data-period="2">2</div>
+        <div class="chrx-h-period" data-day="0" data-period="3">3</div>
+      </div>
+    `);
+    root.querySelector('.chrx-slot[data-row="class_1"][data-period="1"]').dataset.validityHighlight = "green";
+    root.querySelector('.chrx-slot[data-row="class_1"][data-period="2"]').dataset.validityHighlight = "amber";
+    root.querySelector('.chrx-slot[data-row="class_1"][data-period="3"]').dataset.validityHighlight = "red";
+
+    const inHand = { cardId: "card_1", lessonId: "les_1", originDay: 0, originPeriod: 1 };
+    window.APP.editor.cardInHand = inHand;
+    window.AvailabilityShading.paint(inHand);
+
+    expect(root.querySelector('.chrx-h-period[data-period="1"]').dataset.availability).toBe("ok");
+    expect(root.querySelector('.chrx-h-period[data-period="2"]').dataset.availability).toBe("soft-conflict");
+    expect(root.querySelector('.chrx-h-period[data-period="3"]').dataset.availability).toBe("hard-conflict");
+  });
 });
