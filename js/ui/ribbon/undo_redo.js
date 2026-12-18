@@ -57,14 +57,25 @@ import "./topbar.js";
     g.classList.add("chrx-grid-flash");
     setTimeout(() => g.classList.remove("chrx-grid-flash"), 480);
   }
+  function clearCardInHand() {
+    if (window.CardInHand && typeof window.CardInHand._cleanup === "function") {
+      try { window.CardInHand._cleanup(); } catch (_) {}
+    }
+    if (APP.editor) APP.editor.cardInHand = null;
+    if (window.AvailabilityShading && typeof window.AvailabilityShading.clear === "function") {
+      try { window.AvailabilityShading.clear(); } catch (_) {}
+    }
+  }
   audit.undo = function () {
     if (!APP.history.canUndo) { notify("Nothing to undo"); return; }
     const entry = APP.history.peek();
+    clearCardInHand();
     try { APP.undo(); flashGrid(); notify("Undo · " + (entry?.label || "")); }
     catch (e) { console.error(e); notify("Undo failed: " + e.message, "error"); }
   };
   audit.redo = function () {
     if (!APP.history.canRedo) { notify("Nothing to redo"); return; }
+    clearCardInHand();
     try { APP.redo(); flashGrid(); notify("Redo"); }
     catch (e) { console.error(e); notify("Redo failed: " + e.message, "error"); }
   };

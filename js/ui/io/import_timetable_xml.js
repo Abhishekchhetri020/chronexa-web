@@ -77,10 +77,15 @@ export function showTimetableImportSummary(school, status) {
 
   async function applySchool(school, { source } = {}) {
     APP.school = school;
+    if (window.CreateNew && window.CreateNew.ensureColors) window.CreateNew.ensureColors();
     document.querySelectorAll(".needs-school").forEach(b => b.disabled = false);
     window.dispatchEvent(new CustomEvent("app:school-loaded", { detail: { school, source } }));
-    if (source === "snapshot") {
+    if (source === "snapshot" || source === "demo-xml") {
       document.dispatchEvent(new CustomEvent("app:school-loaded", { detail: { school, source } }));
+      if (source === "demo-xml") {
+        const c = school._meta?.counts || {};
+        notify(`Loaded · ${c.classes || 0} classes · ${c.teachers || 0} teachers · ${c.lessons || 0} lessons`);
+      }
       window.showStep?.(6);
       return;
     }
@@ -105,7 +110,7 @@ export function showTimetableImportSummary(school, status) {
       if (!r.ok) throw new Error("HTTP " + r.status);
       const text = await r.text();
       const s = await loadFromText(text, "demo_sample-school.xml", { builtinSample: true }); s._isDemo = true; if (!s.schoolName) s.schoolName = "Sample school";
-      await applySchool(s);
+      await applySchool(s, { source: "demo-xml" });
     } catch (e) { notify("Demo file failed: " + e.message, "error"); console.error(e); }
   }
 

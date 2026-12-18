@@ -1138,7 +1138,7 @@ window.Editor = (function () {
     const host = rootEl.querySelector("#chrx-ob-stats");
     const tray = document.getElementById("chrx-tray-stats");
     if (tray) tray.replaceChildren();
-    if (!host) return;
+    if (!host && !tray) return;
     const filter = currentViewFilter();
     const hidden = hiddenCardCount(S, filter);
     const unplaced = pendingCount(S);
@@ -1172,7 +1172,9 @@ window.Editor = (function () {
       // Say out loud how much the filter is holding back (lane W3b-7).
       if (hidden > 0) els.push(stat(hidden, "hidden by filter", true));
     }
-    host.innerHTML = els.map((e, i) => (i > 0 ? '<div class="chrx-ob-divider"></div>' : "") + e).join("");
+    if (host) {
+      host.innerHTML = els.map((e, i) => (i > 0 ? '<div class="chrx-ob-divider"></div>' : "") + e).join("");
+    }
     // The tray heading already gives the unplaced count.
     if (tray) {
       tray.innerHTML = els.filter((_, i) => perspective === "supervision" || i !== 4).join("");
@@ -1818,13 +1820,9 @@ window.Editor = (function () {
       for (let s = size; s >= WRAP_MIN_PX; s -= FIT_STEP_PX) {
         let lines = 1, cur = "", ok = true;
         for (const w of words) {
-          // A single unspaced short name can still fit across two lines.
+          // Never break a single word mid-word (e.g. "Engli/sh"): fall through
+          // to the short-code / shrink ladder when a word does not fit whole.
           if (wOf(w, s) > avail) {
-            if (words.length === 1 && wOf(w, WRAP_MIN_PX) > avail && 2 * s * WRAP_LINE_H <= h) {
-              const chars = Array.from(w);
-              if (chars.some((_, i) => i && wOf(chars.slice(0, i).join(""), s) <= avail &&
-                  wOf(chars.slice(i).join(""), s) <= avail)) return s;
-            }
             ok = false;
             break;
           }
@@ -2154,6 +2152,7 @@ window.Editor = (function () {
           period: parseInt(vk.dataset.period, 10),
           classroomId: vk.dataset.classroomId || undefined,
           source: "target",
+          anchorRect: vk.getBoundingClientRect(),
         });
         return;
       }
@@ -2182,13 +2181,14 @@ window.Editor = (function () {
 
   // Classic-style hover tip: updates a dedicated panel inside the inspector
   // when hovering over any card, showing full subject·class·teacher·room detail.
+  // If the inspector host would push the tip outside the viewport (e.g. docked
+  // bottom curtain), float and clamp the tip inside the viewport near the card.
   let hoverTipTimer = null;
   function showHoverTip(lessonId, opts) {
     const S = window.APP && window.APP.school;
     const L = S && S._idx ? S._idx.lessonById[lessonId] : null;
     if (!L) return;
     const host = document.getElementById("editor-inspector-root");
-    if (!host) return;
     const subject = S._idx.subjectById[L.subjectId];
     const subjectAbbr = subject ? (subject.abbr || subject.name) : "?";
     const subjectFull = subject ? subject.name : "?";
@@ -2206,6 +2206,14 @@ window.Editor = (function () {
       tip.id = "chrx-hover-tip";
       tip.className = "chrx-hover-tip";
     }
+    tip.classList.remove("chrx-hover-tip--floating");
+    tip.style.position = "";
+    tip.style.left = "";
+    tip.style.top = "";
+    tip.style.zIndex = "";
+    tip.style.pointerEvents = "";
+    tip.style.maxWidth = "";
+    tip.style.margin = "";
     tip.style.setProperty("--chrx-tip-hue", hue);
     tip.innerHTML = `
       <div class="chrx-hover-tip__subject">
@@ -2220,7 +2228,42 @@ window.Editor = (function () {
         ${slotLabel ? `<div class="chrx-hover-tip__row"><span class="chrx-hover-tip__label">Slot</span><span class="chrx-hover-tip__value">${esc(slotLabel)}</span></div>` : ""}
       </div>
     `;
-    if (tip.parentNode !== host) host.appendChild(tip);
+    if (host) {
+      if (tip.parentNode !== host) host.appendChild(tip);
+    } else if (tip.parentNode !== document.body) {
+      document.body.appendChild(tip);
+    }
+
+    const pad = 8;
+    const vw = window.innerWidth || document.documentElement.clientWidth || 1440;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 900;
+    const tipRect = tip.getBoundingClientRect();
+    const hostRect = host ? host.getBoundingClientRect() : null;
+    const hostClipped = !hostRect || hostRect.height === 0 || hostRect.width === 0 ||
+      hostRect.bottom > vh - pad || hostRect.top >= vh - pad;
+    const tipOutOfView = tipRect.bottom > vh - pad || tipRect.top < pad ||
+      tipRect.right > vw - pad || tipRect.left < pad;
+
+    if (!host || hostClipped || tipOutOfView) {
+      if (tip.parentNode !== document.body) document.body.appendChild(tip);
+      tip.classList.add("chrx-hover-tip--floating");
+      tip.style.position = "fixed";
+      tip.style.zIndex = "9000";
+      tip.style.pointerEvents = "none";
+      tip.style.margin = "0";
+      tip.style.maxWidth = Math.min(280, Math.max(160, vw - pad * 2)) + "px";
+      const measured = tip.getBoundingClientRect();
+      const tipW = tip.offsetWidth || measured.width || 240;
+      const tipH = tip.offsetHeight || measured.height || 96;
+      const anchor = opts && opts.anchorRect;
+      let left = anchor ? anchor.left : pad;
+      let top = anchor ? (anchor.top - tipH - pad) : (vh - tipH - pad);
+      if (anchor && top < pad) top = anchor.bottom + pad;
+      left = Math.max(pad, Math.min(left, vw - tipW - pad));
+      top = Math.max(pad, Math.min(top, vh - tipH - pad));
+      tip.style.left = Math.round(left) + "px";
+      tip.style.top = Math.round(top) + "px";
+    }
   }
 
   function hideHoverTip() {
@@ -3581,6 +3624,7 @@ window.Editor = (function () {
       board.style.setProperty("--chrx-days", isMobile ? "1" : String(numDays));
       const mobileDay = Math.max(0, Math.min(numDays - 1, (window.APP && window.APP.day) || 0));
       board.innerHTML = focusBoardInnerHtml(S, focusRow, periods, cardLookup, mobileDay, isMobile);
+      fillOverviewStats(rootEl, S, allRows, perspective);
       syncUnplacedCount(S);
       updateClassPanel(S);
       autoFitSubjectCodes(rootEl, board);
@@ -3601,6 +3645,7 @@ window.Editor = (function () {
       groupEl.innerHTML = dayBodyHtml(S, row, periods, day, cardLookup[cell.rowKey] || null, bellPeriodSet);
       changedGroups.push(groupEl);
     }
+    fillOverviewStats(rootEl, S, allRows, perspective);
     syncUnplacedCount(S);
     updateClassPanel(S);
     for (const groupEl of changedGroups) autoFitSubjectCodes(rootEl, groupEl);

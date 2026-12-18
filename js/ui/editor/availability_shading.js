@@ -136,20 +136,34 @@ import "./placement_validator.js";
   // The cells describe current occupancy. Headers describe the actual drop,
   // including legal displacements, soft warnings and returning to the source.
   function paintHeaders() {
-    const allowed = new Set();
-    for (const slot of document.querySelectorAll("#editor-root .chrx-slot[data-validity-highlight]")) {
-      if (slot.dataset.validityHighlight !== "red") allowed.add(slot.dataset.day + "|" + slot.dataset.period);
+    const ok = new Set();
+    const soft = new Set();
+    const highlighted = document.querySelectorAll("#editor-root .chrx-slot[data-validity-highlight]");
+    for (const slot of highlighted) {
+      const key = slot.dataset.day + "|" + slot.dataset.period;
+      const v = slot.dataset.validityHighlight;
+      if (v === "green") ok.add(key);
+      else if (v === "amber") soft.add(key);
     }
+    if (!highlighted.length) {
+      for (const slot of document.querySelectorAll("#editor-root .chrx-slot[data-availability]")) {
+        const key = slot.dataset.day + "|" + slot.dataset.period;
+        const a = slot.dataset.availability;
+        if (a === "ok") ok.add(key);
+        else if (a === "soft-conflict") soft.add(key);
+      }
+    }
+    const stateFor = (key) => ok.has(key) ? "ok" : soft.has(key) ? "soft-conflict" : "hard-conflict";
     // On phones Focus displays a single day, with periods down the left.
     document.querySelectorAll("#editor-root .chrx-focus-period").forEach(h => {
       const slots = h.parentElement.querySelectorAll(".chrx-focus-slot");
       if (slots.length === 1) {
         const { day, period } = slots[0].dataset;
-        h.dataset.availability = allowed.has(day + "|" + period) ? "ok" : "hard-conflict";
+        h.dataset.availability = stateFor(day + "|" + period);
       }
     });
     document.querySelectorAll("#editor-root .chrx-h-period").forEach(h => {
-      h.dataset.availability = allowed.has(h.dataset.day + "|" + h.dataset.period) ? "ok" : "hard-conflict";
+      h.dataset.availability = stateFor(h.dataset.day + "|" + h.dataset.period);
     });
   }
 

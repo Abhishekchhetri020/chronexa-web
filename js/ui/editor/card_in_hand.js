@@ -1200,6 +1200,7 @@ import { entityShort } from "../../util/entity_label.js";
     const banner = document.getElementById("chrx-carry-banner");
     if (banner && banner.parentNode) banner.parentNode.removeChild(banner);
     ghost = null; inHand = null;
+    if (window.APP && window.APP.editor) window.APP.editor.cardInHand = null;
     document.body.classList.remove("chrx-card-in-hand");
   }
 

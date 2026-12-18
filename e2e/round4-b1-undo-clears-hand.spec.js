@@ -1,0 +1,93 @@
+import { test, expect } from "@playwright/test";
+import { loadDemoSchool } from "./helpers.js";
+
+test("B1: undo and redo clear card in hand, CARRYING banner, shading, and held tile", async ({ page }) => {
+  await loadDemoSchool(page);
+  await page.waitForSelector("#editor-root .chrx-vkarta");
+
+  // Pick up first placed card (click mode), then click an occupied neighbor in the same row to displace it into hand.
+  const pair = await page.evaluate(() => {
+    const cards = [...document.querySelectorAll("#editor-root .chrx-vkarta")].filter((el) => {
+      const r = el.getBoundingClientRect();
+      return el.offsetParent !== null && r.width > 12 && r.y > 120 && r.y < 600 && el.closest(".chrx-slot");
+    });
+    for (const c1 of cards) {
+      const s1 = c1.closest(".chrx-slot");
+      const rowKey = s1.dataset.row;
+      const c2 = cards.find((el) => {
+        if (el === c1 || el.dataset.lessonId === c1.dataset.lessonId) return false;
+        const s2 = el.closest(".chrx-slot");
+        return s2 && s2.dataset.row === rowKey;
+      });
+      if (c2) {
+        const r1 = c1.getBoundingClientRect();
+        const r2 = c2.getBoundingClientRect();
+        return {
+          x1: r1.x + r1.width / 2, y1: r1.y + r1.height / 2,
+          x2: r2.x + r2.width / 2, y2: r2.y + r2.height / 2,
+        };
+      }
+    }
+    return null;
+  });
+  expect(pair).not.toBeNull();
+
+  // The timetable as it was before the swap; Undo must restore exactly this.
+  const placements = () => page.evaluate(() => window.APP.school.cards
+    .map(c => `${c.lessonId}|${c.day}|${c.period}|${c.classroomId || ""}`).sort().join("\n"));
+  const cardsBefore = await placements();
+
+  await page.mouse.click(pair.x1, pair.y1);
+  await page.waitForTimeout(200);
+  await page.mouse.click(pair.x2, pair.y2);
+  await page.waitForTimeout(300);
+
+  // Confirm a card is now in hand (CARRYING) before Undo
+  const beforeUndo = await page.evaluate(() => ({
+    hasInHand: !!window.APP?.editor?.cardInHand,
+    shadedCount: document.querySelectorAll("#editor-root [data-availability]").length,
+  }));
+  expect(beforeUndo.hasInHand).toBe(true);
+  expect(beforeUndo.shadedCount).toBeGreaterThan(0);
+
+  // Trigger Undo
+  await page.click("#editor-undo");
+  await page.waitForTimeout(300);
+
+  const afterUndo = await page.evaluate(() => ({
+    hasInHand: !!window.APP?.editor?.cardInHand,
+    hasBodyClass: document.body.classList.contains("chrx-card-in-hand"),
+    hasHeldTile: !!document.getElementById("chrx-held-tile"),
+    hasBanner: !!document.getElementById("chrx-carry-banner"),
+    curtainHasCarrying: /CARRYING/i.test(document.querySelector(".chrx-curtain")?.innerText || ""),
+    shadedCount: document.querySelectorAll("#editor-root [data-availability]").length,
+  }));
+  expect(afterUndo).toEqual({
+    hasInHand: false,
+    hasBodyClass: false,
+    hasHeldTile: false,
+    hasBanner: false,
+    curtainHasCarrying: false,
+    shadedCount: 0,
+  });
+  expect(await placements(), "Undo restores the timetable as it was before the swap").toBe(cardsBefore);
+
+  // Pick up again and trigger Redo — must also clear card in hand cleanly
+  await page.mouse.click(pair.x1, pair.y1);
+  await page.waitForTimeout(200);
+  await page.click("#editor-redo");
+  await page.waitForTimeout(300);
+
+  const afterRedo = await page.evaluate(() => ({
+    hasInHand: !!window.APP?.editor?.cardInHand,
+    hasBodyClass: document.body.classList.contains("chrx-card-in-hand"),
+    hasHeldTile: !!document.getElementById("chrx-held-tile"),
+    shadedCount: document.querySelectorAll("#editor-root [data-availability]").length,
+  }));
+  expect(afterRedo).toEqual({
+    hasInHand: false,
+    hasBodyClass: false,
+    hasHeldTile: false,
+    shadedCount: 0,
+  });
+});
