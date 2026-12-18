@@ -160,6 +160,21 @@ window.Editor = (function () {
       });
       rootEl._chrxFitObserver.observe(rootEl);
       rootEl._chrxFitObserver.observe(document.documentElement);
+      // Raising or lowering the tray changes no box the observer sees; the
+      // curtain publishes its height on <html>, so refit when that changes.
+      if (typeof MutationObserver === "function") {
+        let lastTray = "";
+        new MutationObserver(() => {
+          const h = document.documentElement.style.getPropertyValue("--chrx-curtain-live-h");
+          if (h === lastTray) return;
+          lastTray = h;
+          cancelAnimationFrame(raf);
+          raf = requestAnimationFrame(() => {
+            fitRowsToHeight(rootEl);
+            autoFitSubjectCodes(rootEl);
+          });
+        }).observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+      }
     }
     syncUnplacedCount(S);
     updateClassPanel(S);
@@ -3418,13 +3433,24 @@ window.Editor = (function () {
    * 3. Set --chrx-rowlabel-w on the grid so all rows get the same width.
    * 4. Any label still wider than the column gets scaleX() compression.
    */
-  /* aSc fills the whole editor height with the overview: rows stretch so the
-     timetable ends at the bottom of the window instead of leaving a blank band.
-     Never shrinks below the chosen density's row height (scrolling then takes
-     over as before) and never grows past FIT_ROW_MAX, so views with few rows
-     (9 classrooms) do not get giant 64px cards; leftover height stays blank,
-     as in aSc's Classrooms view. Overview only; the focus board keeps its own sizing. */
+  /* aSc fits the whole overview into the space above the bottom tray: every
+     row stays on screen without scrolling. Rows shrink when the tray is raised
+     and grow back when it is lowered, between FIT_ROW_MIN (below that, card
+     text is unreadable and scrolling takes over) and FIT_ROW_MAX, so views
+     with few rows (9 classrooms) do not get giant cards; leftover height
+     stays blank, as in aSc's Classrooms view. Overview only; the focus board
+     keeps its own sizing. */
   const FIT_ROW_MAX = 36;
+  const FIT_ROW_MIN = 16;
+  // Space the bottom tray covers right now (it is a fixed overlay).
+  // Uses the height the curtain is moving TO, so a refit during its 220 ms
+  // animation already sizes the rows for where the tray will settle.
+  function trayReserve() {
+    const tray = document.getElementById("chrx-curtain");
+    const target = parseFloat(document.documentElement.style.getPropertyValue("--chrx-curtain-live-h"));
+    if (tray && getComputedStyle(tray).position === "fixed" && target > 0) return Math.ceil(target) + 4;
+    return window.innerWidth >= 901 ? 74 : 48;
+  }
   function fitRowsToHeight(rootEl) {
     const grid = rootEl.querySelector(".chrx-grid");
     const scroll = rootEl.querySelector(".chrx-grid-scroll");
@@ -3437,12 +3463,12 @@ window.Editor = (function () {
     const head = grid.querySelector(".chrx-row-head");
     const headH = head ? head.getBoundingClientRect().height : 0;
     const top = scroll.getBoundingClientRect().top;
-    // Reserve the resting tray, even when it is temporarily expanded.
-    const bottom = window.innerWidth >= 901 ? 74 : 48;
-    const avail = Math.floor(window.innerHeight - top - headH - bottom);
-    const current = rows[0].getBoundingClientRect().height;
-    const fit = Math.min(FIT_ROW_MAX, Math.floor(avail / rows.length));
-    if (!(fit > current)) return;
+    // Measure from where the first class row actually starts, so headers,
+    // borders and toolbars above it are all accounted for.
+    const firstTop = rows[0].getBoundingClientRect().top + (scroll.scrollTop || 0);
+    const avail = Math.floor(window.innerHeight - trayReserve() - Math.max(firstTop, top + headH));
+    const fit = Math.max(FIT_ROW_MIN, Math.min(FIT_ROW_MAX, Math.floor(avail / rows.length)));
+    if (!Number.isFinite(fit)) return;
     grid.style.setProperty("--chrx-fit-row-h", fit + "px");
     grid.setAttribute("data-fit-rows", "");
   }
