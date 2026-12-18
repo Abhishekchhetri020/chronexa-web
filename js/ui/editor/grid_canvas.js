@@ -1818,13 +1818,9 @@ window.Editor = (function () {
       for (let s = size; s >= WRAP_MIN_PX; s -= FIT_STEP_PX) {
         let lines = 1, cur = "", ok = true;
         for (const w of words) {
-          // A single unspaced short name can still fit across two lines.
+          // Never break a single word mid-word (e.g. "Engli/sh"): fall through
+          // to the short-code / shrink ladder when a word does not fit whole.
           if (wOf(w, s) > avail) {
-            if (words.length === 1 && wOf(w, WRAP_MIN_PX) > avail && 2 * s * WRAP_LINE_H <= h) {
-              const chars = Array.from(w);
-              if (chars.some((_, i) => i && wOf(chars.slice(0, i).join(""), s) <= avail &&
-                  wOf(chars.slice(i).join(""), s) <= avail)) return s;
-            }
             ok = false;
             break;
           }
