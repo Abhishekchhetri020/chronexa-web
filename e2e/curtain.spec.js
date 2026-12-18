@@ -152,6 +152,26 @@ test.describe("bottom curtain", () => {
     }
   });
 
+  test("class rows shrink to fit above the curtain, so every class shows without scrolling", async ({ page }) => {
+    // aSc behaviour: raising the tray squeezes the rows instead of hiding
+    // the last classes (IX, X) under it; lowering it lets them grow back.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loadDemoSchool(page, { view: null });
+    const heights = {};
+    for (const state of ["collapsed", "peek", "expanded"]) {
+      await setCurtainState(page, state);
+      await expect.poll(() => page.evaluate(() => {
+        const rows = document.querySelectorAll("#editor-root .chrx-row[data-row]:not(.chrx-row-head)");
+        return document.querySelector("#chrx-curtain").getBoundingClientRect().top
+          - rows[rows.length - 1].getBoundingClientRect().bottom;
+      }), { message: `last row hidden under the ${state} curtain` }).toBeGreaterThanOrEqual(0);
+      heights[state] = await page.evaluate(() =>
+        document.querySelector("#editor-root .chrx-row[data-row]:not(.chrx-row-head)").getBoundingClientRect().height);
+      expect(await page.evaluate(() => document.querySelector(".chrx-main").scrollTop)).toBe(0);
+    }
+    expect(heights.expanded).toBeLessThan(heights.collapsed);
+  });
+
   test("dragging the handle up snaps to expanded, and the grid still does not move", async ({ page }) => {
     await loadDemoSchool(page);
     const before = await gridBox(page);
