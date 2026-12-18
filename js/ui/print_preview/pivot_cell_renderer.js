@@ -102,10 +102,9 @@ import { entityLabel } from "./entity_label.js";
           out.push(entityName(school, "teacher", tid, fmt));
         }
       }
-      const MAX_TEACHERS = 3;
-      return out.length > MAX_TEACHERS
-        ? out.slice(0, MAX_TEACHERS).join(" / ") + " …"
-        : out.join(" / ");
+      // Print every teacher (aSc does); the preview's fit pass shrinks the
+      // text until the whole list fits the cell instead of cutting it off.
+      return out.join(" / ");
     }
     if (key === "class") {
       if (style.conditional?.printGroupInsteadOfClass) {
@@ -220,13 +219,22 @@ import { entityLabel } from "./entity_label.js";
     fontStyle.push("overflow:hidden");
     fontStyle.push("text-overflow:ellipsis");
     if (primary) fontStyle.push("white-space:normal;overflow-wrap:anywhere;text-wrap:balance");
-    else fontStyle.push("white-space:nowrap");
+    // Rooms, teachers and class lists wrap instead of ending in "…". Words
+    // never split: anything still too wide overflows, and the preview's fit
+    // pass shrinks the cell's text until it all fits.
+    else fontStyle.push("white-space:normal");
     fontStyle.push("max-width:100%");
+    // Teacher and class lists break between names, never inside one
+    // ("Ms. / Yogita", "VII / A"); the text itself stays unchanged.
+    const kids = (style.key === "teacher" || style.key === "class")
+      ? String(text).split(/(\s*[\/,]\s*)/).map((part, i) =>
+          i % 2 ? part : el("span", { style: "white-space:nowrap" }, part))
+      : [text];
     return el("div", {
       // data-chrx-el lets the print preview answer "style the thing I clicked"
       "data-chrx-el": style.key || null,
       style: "line-height:1.15;" + fontStyle.join(";"),
-    }, text);
+    }, ...kids);
   }
 
   function uniqueLabels(cards, key, school) {
@@ -735,7 +743,7 @@ import { entityLabel } from "./entity_label.js";
         const vPos = bandName === "top" ? "top:0;bottom:auto" : "top:auto;bottom:0";
         const row = el("div", {
           style: "position:absolute;left:2%;right:2%;" + vPos + ";display:flex;align-items:" + alignItems +
-            ";gap:4px;padding:" + tune.padding + "px;pointer-events:none;overflow:hidden",
+            ";flex-wrap:wrap;column-gap:4px;padding:" + tune.padding + "px;pointer-events:none;overflow:hidden",
         });
         for (const alignSide of ["left", "right"]) {
           const matchingKeys = bandAnchors.filter((k) => (ANCHOR_TO_FLEX[k] || {}).text === alignSide);

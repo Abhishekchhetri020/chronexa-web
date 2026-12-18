@@ -837,8 +837,12 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
             if (Number(nextPeriod) !== Number(period) + cellNode.colSpan ||
                 weekdayClosed(school, day, nextPeriod)) break;
             const matches = cardsMatching(pageCards, next);
-            if (matches.length !== 1 || matches[0].lessonId !== first.lessonId ||
-                matches[0].roomId !== first.roomId) break;
+            // Generated timetables store a double as ONE card at its first
+            // period, so the next period is empty yet still covered by it.
+            const continues = matches.length === 1
+              ? matches[0].lessonId === first.lessonId && matches[0].roomId === first.roomId
+              : matches.length === 0 && Number(first.period) + first.blockLength > Number(nextPeriod);
+            if (!continues) break;
             cellNode.colSpan++;
             ci++;
           }
