@@ -872,3 +872,10 @@ body.chrx-body--resizing * {
   background: #fcd34d !important;
   color: #5c3100 !important;
 }
+
+/* B6: Floating hover tip while carrying when inspector host would overflow viewport. */
+.chrx-hover-tip.chrx-hover-tip--floating {
+  box-shadow: var(--chrx-shadow-lg, 0 10px 28px rgba(0, 0, 0, 0.18));
+  border: 1px solid var(--chrx-line, rgba(0, 0, 0, 0.14));
+  border-radius: var(--chrx-radius-md, 10px);
+}

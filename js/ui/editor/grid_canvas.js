@@ -2150,6 +2150,7 @@ window.Editor = (function () {
           period: parseInt(vk.dataset.period, 10),
           classroomId: vk.dataset.classroomId || undefined,
           source: "target",
+          anchorRect: vk.getBoundingClientRect(),
         });
         return;
       }
@@ -2178,13 +2179,14 @@ window.Editor = (function () {
 
   // Classic-style hover tip: updates a dedicated panel inside the inspector
   // when hovering over any card, showing full subject·class·teacher·room detail.
+  // If the inspector host would push the tip outside the viewport (e.g. docked
+  // bottom curtain), float and clamp the tip inside the viewport near the card.
   let hoverTipTimer = null;
   function showHoverTip(lessonId, opts) {
     const S = window.APP && window.APP.school;
     const L = S && S._idx ? S._idx.lessonById[lessonId] : null;
     if (!L) return;
     const host = document.getElementById("editor-inspector-root");
-    if (!host) return;
     const subject = S._idx.subjectById[L.subjectId];
     const subjectAbbr = subject ? (subject.abbr || subject.name) : "?";
     const subjectFull = subject ? subject.name : "?";
@@ -2202,6 +2204,14 @@ window.Editor = (function () {
       tip.id = "chrx-hover-tip";
       tip.className = "chrx-hover-tip";
     }
+    tip.classList.remove("chrx-hover-tip--floating");
+    tip.style.position = "";
+    tip.style.left = "";
+    tip.style.top = "";
+    tip.style.zIndex = "";
+    tip.style.pointerEvents = "";
+    tip.style.maxWidth = "";
+    tip.style.margin = "";
     tip.style.setProperty("--chrx-tip-hue", hue);
     tip.innerHTML = `
       <div class="chrx-hover-tip__subject">
@@ -2216,7 +2226,42 @@ window.Editor = (function () {
         ${slotLabel ? `<div class="chrx-hover-tip__row"><span class="chrx-hover-tip__label">Slot</span><span class="chrx-hover-tip__value">${esc(slotLabel)}</span></div>` : ""}
       </div>
     `;
-    if (tip.parentNode !== host) host.appendChild(tip);
+    if (host) {
+      if (tip.parentNode !== host) host.appendChild(tip);
+    } else if (tip.parentNode !== document.body) {
+      document.body.appendChild(tip);
+    }
+
+    const pad = 8;
+    const vw = window.innerWidth || document.documentElement.clientWidth || 1440;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 900;
+    const tipRect = tip.getBoundingClientRect();
+    const hostRect = host ? host.getBoundingClientRect() : null;
+    const hostClipped = !hostRect || hostRect.height === 0 || hostRect.width === 0 ||
+      hostRect.bottom > vh - pad || hostRect.top >= vh - pad;
+    const tipOutOfView = tipRect.bottom > vh - pad || tipRect.top < pad ||
+      tipRect.right > vw - pad || tipRect.left < pad;
+
+    if (!host || hostClipped || tipOutOfView) {
+      if (tip.parentNode !== document.body) document.body.appendChild(tip);
+      tip.classList.add("chrx-hover-tip--floating");
+      tip.style.position = "fixed";
+      tip.style.zIndex = "9000";
+      tip.style.pointerEvents = "none";
+      tip.style.margin = "0";
+      tip.style.maxWidth = Math.min(280, Math.max(160, vw - pad * 2)) + "px";
+      const measured = tip.getBoundingClientRect();
+      const tipW = tip.offsetWidth || measured.width || 240;
+      const tipH = tip.offsetHeight || measured.height || 96;
+      const anchor = opts && opts.anchorRect;
+      let left = anchor ? anchor.left : pad;
+      let top = anchor ? (anchor.top - tipH - pad) : (vh - tipH - pad);
+      if (anchor && top < pad) top = anchor.bottom + pad;
+      left = Math.max(pad, Math.min(left, vw - tipW - pad));
+      top = Math.max(pad, Math.min(top, vh - tipH - pad));
+      tip.style.left = Math.round(left) + "px";
+      tip.style.top = Math.round(top) + "px";
+    }
   }
 
   function hideHoverTip() {
