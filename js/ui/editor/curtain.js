@@ -145,6 +145,9 @@ window.Curtain = (function () {
   function applyHeight(h, instant) {
     if (!root) return;
     const px = Math.round(h) + "px";
+    // The workspace scroller reads this to add matching scroll room, so rows
+    // under a raised tray (Class IX, X…) can still be scrolled above it.
+    document.documentElement.style.setProperty("--chrx-curtain-live-h", px);
     if (!instant) {
       root.style.setProperty("--chrx-curtain-h", px);
       return;

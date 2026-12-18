@@ -132,6 +132,26 @@ test.describe("bottom curtain", () => {
     expect(atCollapsed, "collapsed must not resize the grid").toBe(atPeek);
   });
 
+  test("every class row can be scrolled clear of a raised curtain", async ({ page }) => {
+    // The demo's last classes (IX, X) sat under an expanded tray with no
+    // scroll room left, so their cards could not be seen, moved or dropped on.
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await loadDemoSchool(page, { view: null });
+    for (const state of ["peek", "expanded"]) {
+      await setCurtainState(page, state);
+      const gap = await page.evaluate(() => {
+        const rows = document.querySelectorAll("#editor-root .chrx-row[data-row]:not(.chrx-row-head)");
+        const last = rows[rows.length - 1];
+        for (let el = last.parentElement; el; el = el.parentElement) el.scrollTop = 1e6;
+        const gap = document.querySelector("#chrx-curtain").getBoundingClientRect().top
+          - last.getBoundingClientRect().bottom;
+        for (let el = last.parentElement; el; el = el.parentElement) el.scrollTop = 0;
+        return gap;
+      });
+      expect(gap, `last row hidden under the ${state} curtain`).toBeGreaterThanOrEqual(0);
+    }
+  });
+
   test("dragging the handle up snaps to expanded, and the grid still does not move", async ({ page }) => {
     await loadDemoSchool(page);
     const before = await gridBox(page);

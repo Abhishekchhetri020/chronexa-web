@@ -1797,6 +1797,14 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
 /* Bottom: the collapsed tray handle (32px, an overlay — curtain.js) gets its
    own band, so no view's last row sits under it. */
 .chrx-shell.is-fullscreen #chrx-main { padding: 3px 3px 34px !important; }
+/* A raised tray (peek/expanded) overlays more than that band. Add matching
+   scroll room after the grid (none when collapsed), never touching the grid
+   box, so every class row can be scrolled clear of the tray. */
+.chrx-shell.is-fullscreen #chrx-main::after {
+  content: "";
+  display: block;
+  height: max(0px, calc(var(--chrx-curtain-live-h, 58px) - 58px));
+}
 .chrx-shell.is-fullscreen #chrx-main > main { padding: 0 !important; max-width: none; }
 .chrx-shell.is-fullscreen .chrx-overview-bar { top: 0; margin: 0; border-radius: 6px; }
 .chrx-shell.is-fullscreen .chrx-editor:not(.chrx-editor--focus) { gap: 3px; }
