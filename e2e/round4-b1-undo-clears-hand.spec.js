@@ -32,6 +32,11 @@ test("B1: undo and redo clear card in hand, CARRYING banner, shading, and held t
   });
   expect(pair).not.toBeNull();
 
+  // The timetable as it was before the swap; Undo must restore exactly this.
+  const placements = () => page.evaluate(() => window.APP.school.cards
+    .map(c => `${c.lessonId}|${c.day}|${c.period}|${c.classroomId || ""}`).sort().join("\n"));
+  const cardsBefore = await placements();
+
   await page.mouse.click(pair.x1, pair.y1);
   await page.waitForTimeout(200);
   await page.mouse.click(pair.x2, pair.y2);
@@ -65,6 +70,7 @@ test("B1: undo and redo clear card in hand, CARRYING banner, shading, and held t
     curtainHasCarrying: false,
     shadedCount: 0,
   });
+  expect(await placements(), "Undo restores the timetable as it was before the swap").toBe(cardsBefore);
 
   // Pick up again and trigger Redo — must also clear card in hand cleanly
   await page.mouse.click(pair.x1, pair.y1);
