@@ -6390,6 +6390,20 @@ function backtrack(model, state, unassigned, unassignedCount, ctx) {
   // loop below still checks per-placement (each covers a whole subtree).
   if ((ctx.nodesVisited & 31) === 0) {
     const now = performance.now();
+    // Count nodes rather than elapsed time so contention between workers
+    // cannot cut a branch off during construction. Only race branches opt in.
+    if (ctx.repairOnPlateau && state.bestAssignedEntries > 0) {
+      if (state.bestAssignedEntries > ctx.plateauPlaced ||
+          (state.bestAssignedEntries === ctx.plateauPlaced && state.bestSoftScore > ctx.plateauScore)) {
+        ctx.plateauPlaced = state.bestAssignedEntries;
+        ctx.plateauScore = state.bestSoftScore;
+        ctx.lastGainNode = ctx.nodesVisited;
+      } else if (ctx.nodesVisited - ctx.lastGainNode >= 32768) {
+        ctx.timedOut = true;
+        ctx.stagnationBail = true;
+        return;
+      }
+    }
     if (ctx.madeProgress) {
       ctx.madeProgress = false;
       ctx.lastImproveMs = now;
@@ -7048,7 +7062,7 @@ function repairNeighborhood(m, s, target, deadline) {
 // A bounded coordinate descent pass over an already complete schedule.
 // Evaluate real preference costs after every trial, including the period
 // term that the constructive search only refreshes at snapshot boundaries.
-function improveComplete(m, s, deadline, seed) {
+function improveComplete(m, s, deadline, seed, stopOnPlateau = false) {
   if (m.multiSlice || performance.now() >= deadline || s.bestAssignedEntries !== m.lessonCount) return 0;
   s._domCache = null;
   materializeBestIntoState(m,s);
@@ -7058,6 +7072,9 @@ function improveComplete(m, s, deadline, seed) {
     return softScore(m,s);
   };
   let penalty = score(), moved = 0;
+  // A few immovable cards do not establish a plateau. Require a quarter
+  // of a pass without an improving move as well as 100 ms of no progress.
+  let lastGain = stopOnPlateau ? performance.now() : 0, lastMove = 0;
   for (let k = 0; k < m.lessonCount && performance.now() < deadline; k++) {
     const i = (k + (seed >>> 0)) % m.lessonCount;
     if (m.lessonHardLock[i] || m.lessonFixedSlot[i] >= 0 || m.lessonParallel[i]?.size) continue;
@@ -7075,7 +7092,11 @@ function improveComplete(m, s, deadline, seed) {
       if (cost < penalty) { penalty = cost; slot = next; room = r; }
     }
     applyPlacement(m,s,i,slot,room,null);
-    if (slot !== old.slot || room !== old.roomIdx) moved++;
+    if (slot !== old.slot || room !== old.roomIdx) {
+      moved++;
+      if (stopOnPlateau) { lastGain = performance.now(); lastMove = k; }
+    } else if (stopOnPlateau && k - lastMove >= m.lessonCount / 4 &&
+               performance.now() - lastGain >= 100) break;
   }
   if (moved) { snapshotBest(s); s.bestSoftScore = -penalty; }
   return moved;
@@ -8383,6 +8404,10 @@ function solveFixedPatterns(school, options) {
   }
 
   const profile = searchProfile(model, school);
+  // A proven capacity shortage already uses a separate, shorter search.
+  // Keep every seed available for maximizing partial coverage in that case.
+  const repairOnPlateau = options.repairOnPlateau && useIterativeRepair &&
+    nodeCap < 0 && !profile.issues.length;
   if (options.strategy === "pressure") model.searchPriority = profile.priority;
   if (profile.issues.length && nodeCap < 0 && !options.warmStart && !options.preservePlaced) {
     // A longer search cannot overcome this shortage. Still return a
@@ -8639,6 +8664,8 @@ function solveFixedPatterns(school, options) {
         // branches. Demo-scale schools keep the historical always-off
         // behaviour above (the p181 dead-zone regression was demo-scale).
         : (nodeCap <= 0 && model.lessonCount >= 1000 ? 6000 : -1),
+      repairOnPlateau,
+      plateauPlaced: 0,
       stagnationBail: false,
       runMaxAssigned: state.assignedLessonCount,
       // Phase 1 (audit fix #1): recursion-safe per-depth candidate buffers.
@@ -8737,6 +8764,7 @@ function solveFixedPatterns(school, options) {
     //    global best (placement count or soft score).
     if (useIterativeRepair) {
       if (ctx.stagnationBail) {
+        if (ctx.repairOnPlateau) break;
         stagnationBails += 1;
         if (stagnationBails >= 2) break;
       }
@@ -8869,9 +8897,12 @@ function solveFixedPatterns(school, options) {
   }
   if (performance.now() >= totalDeadlineMs) anyTimedOut = true;
 
+  // Allow a productive repair branch up to 1% of the preset budget for
+  // scoring moves. The plateau check ends this pass when the gains stop.
+  const polishMs = repairOnPlateau ? Math.min(2000, Math.max(350, timeLimitSec * 10)) : 350;
   const qualityMoves = !isAddUnplaced && !options.preservePlaced && !options.deterministic &&
     nodeCap < 0 && (options.optimizeQuality || options.mode === "best" || isImproveOnly)
-    ? improveComplete(model, globalBest.state, Math.min(totalDeadlineMs, performance.now() + 350), seed)
+    ? improveComplete(model, globalBest.state, Math.min(totalDeadlineMs, performance.now() + polishMs), seed, repairOnPlateau)
     : 0;
 
   // Post-solve conflict scrub. The repair + LNS phases can occasionally

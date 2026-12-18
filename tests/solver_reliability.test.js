@@ -142,3 +142,97 @@ it("compares two fast drafts on larger devices before stopping full searches", (
   expect(events[0].result.stats.softScore).toBe(-10);
   expect(workers.every(w => w.stopped)).toBe(true);
 });
+
+const balanced = { ...quick, preset: "balanced", timeLimitSec: 90 };
+it("stops Balanced on the first verified Good score, ignoring late workers", () => {
+  const workers = fakeWorkers(), events = [];
+  const collectViolations = vi.fn().mockReturnValueOnce([{ severity: "hard" }]).mockReturnValue([]);
+  vi.stubGlobal("VerificationPro", { collectViolations });
+  SolverUI.runMultiBranch({ lessons: [double] }, balanced, 8).subscribe(e => events.push(e));
+  expect(workers.map(w => !!w.options.repairOnPlateau)).toEqual([false, false, true, true, true, true, true, true]);
+  workers[2].done(-1);
+  expect(events).toHaveLength(0);
+  workers[4].done(-100);
+  workers[7].done(-10);
+  expect(events).toHaveLength(1);
+  expect(events[0].result.stats.softScore).toBe(-100);
+  expect(workers.every(w => w.stopped)).toBe(true);
+});
+
+it("compares Fair Balanced candidates before cancelling the long searches", () => {
+  const workers = fakeWorkers(), events = [];
+  vi.stubGlobal("VerificationPro", { collectViolations: () => [] });
+  SolverUI.runMultiBranch({ lessons: [double] }, balanced, 5).subscribe(e => events.push(e));
+  workers[3].done(-600);
+  workers[2].done(-500);
+  expect(events).toHaveLength(0);
+  workers[4].done(-550);
+  expect(events[0].result.stats.softScore).toBe(-500);
+  expect(workers.every(w => w.stopped)).toBe(true);
+});
+
+it("keeps Balanced searching on poor, missing and unverified scores", () => {
+  const workers = fakeWorkers(), events = [];
+  vi.stubGlobal("VerificationPro", { collectViolations: () => [] });
+  SolverUI.runMultiBranch({ lessons: [double] }, balanced, 5).subscribe(e => events.push(e));
+  workers[2].done(-2000);
+  workers[3].done(-3000);
+  workers[4].done(NaN);
+  expect(events).toHaveLength(0);
+  workers[0].done(-50);
+  expect(events[0].result.stats.softScore).toBe(-50);
+});
+
+it.each([{warmStart:true}, {deterministic:true}, {maxNodes:1000}, {mode:"improve"}, {useLNS:true}])(
+  "leaves nonstandard Balanced searches unchanged for %o", overrides => {
+    const workers = fakeWorkers();
+    vi.stubGlobal("VerificationPro", { collectViolations: () => [] });
+    const source = SolverUI.runMultiBranch({ lessons: [double] }, {...balanced, ...overrides}, 4);
+    workers[2].done(-1);
+    expect(workers.every(w => !w.options.repairOnPlateau && !w.stopped)).toBe(true);
+    source.cancel();
+  }
+);
+
+it.each(["balanced", "best"])("waits for every %s branch if nobody places all lessons", preset => {
+  const workers = fakeWorkers(), events = [];
+  vi.stubGlobal("VerificationPro", { collectViolations: () => [] });
+  SolverUI.runMultiBranch({ lessons: [double] }, { ...balanced, preset }, 8)
+    .subscribe(e => events.push(e));
+  for (const [i, worker] of workers.entries()) {
+    expect(events).toHaveLength(0);
+    expect(workers.every(w => !w.stopped)).toBe(true);
+    worker.onmessage({ data: { type: "done", result: {
+      status: "PARTIAL", assignment: [],
+      stats: { placed: 0, unplaced: 1, hardConflicts: 1, softScore: -10 + i },
+    } } });
+  }
+  expect(events).toHaveLength(1);
+  expect(events[0].result.stats.softScore).toBe(-3);
+  expect(workers.every(w => w.stopped)).toBe(true);
+});
+
+it.each([
+  ["balanced", 25, 2],
+  ["best", 300, 4],
+  ["best", 75, 4],
+])("uses the %s preset independently of a %i second time limit", (preset, timeLimitSec, full) => {
+  const workers = fakeWorkers(), events = [];
+  vi.stubGlobal("VerificationPro", { collectViolations: () => [] });
+  SolverUI.runMultiBranch({ lessons: [double] }, { ...balanced, preset, timeLimitSec }, 8)
+    .subscribe(e => events.push(e));
+  expect(workers.filter(w => !w.options.repairOnPlateau)).toHaveLength(full);
+  expect(workers.every(w => w.options.timeLimitSec === timeLimitSec)).toBe(true);
+  workers[7].done(-10);
+  expect(events).toHaveLength(1);
+  expect(workers.every(w => w.stopped)).toBe(true);
+});
+
+it.each(["custom", undefined])("does not infer Balanced from a 90s budget with preset %s", preset => {
+  const workers = fakeWorkers();
+  vi.stubGlobal("VerificationPro", { collectViolations: () => [] });
+  const source = SolverUI.runMultiBranch({ lessons: [double] }, { ...balanced, preset }, 4);
+  workers[3].done(-10);
+  expect(workers.every(w => !w.stopped && !w.options.repairOnPlateau)).toBe(true);
+  source.cancel();
+});

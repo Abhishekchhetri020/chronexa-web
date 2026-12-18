@@ -8,7 +8,7 @@
 
 /**
  * @param {object} school  the live APP.school
- * @param {object} cfg     { mode, generatorMode, timeLimitSec, algorithm, complexity, conditions }
+ * @param {object} cfg     { mode, generatorMode, preset, timeLimitSec, algorithm, complexity, conditions }
  * @param {(phase:string, detail:string)=>void} [onProgress]
  * @returns {Promise<{placed:number,total:number,status:string}>}
  */
@@ -21,6 +21,9 @@ export async function runAndApply(school, cfg, onProgress) {
   }
 
   const options = {
+    mode: cfg?.mode,
+    generatorMode: cfg?.generatorMode,
+    preset: cfg?.preset,
     timeLimitSec: Math.max(5, Number(cfg && cfg.timeLimitSec) || 60),
     verbose: false,
   };

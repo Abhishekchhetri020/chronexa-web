@@ -154,12 +154,14 @@ describe("W3b-2 Generator Modes", () => {
     expect(addUnplacedCard).not.toBeNull();
 
     // Test clicking "Add unplaced only"
+    dialog.querySelector("[data-preset='balanced']").click();
     addUnplacedCard.click();
     const startBtn = dialog.querySelector("#csu-prelaunch-start");
     startBtn.click();
 
     expect(confirmedCfg).toBeDefined();
     expect(confirmedCfg.generatorMode).toBe("add_unplaced");
+    expect(confirmedCfg.preset).toBe("balanced");
     expect(confirmedCfg.addUnplacedOnly).toBe(true);
   });
 

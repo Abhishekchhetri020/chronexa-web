@@ -106,3 +106,10 @@ export function preferDraft(school, draft, polished, verifier) {
   const after = scheduleCost(school, polished.assignment);
   return after >= before;
 }
+
+export function qualitySummary(displayPenalty, placedCount) {
+  const perCard = displayPenalty / Math.max(1, placedCount || 1);
+  const pct = Math.max(15, Math.min(100, Math.round(100 - Math.min(85, Math.sqrt(Math.max(0, perCard)) * 1.4))));
+  const word = pct >= 80 ? "Good" : (pct >= 60 ? "Fair" : "Needs work");
+  return { pct, word };
+}

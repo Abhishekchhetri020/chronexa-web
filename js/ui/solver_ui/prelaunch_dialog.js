@@ -378,6 +378,7 @@ import "./backend_client.js";
     const preset = PRESETS.find(p => p.id === dialog.dataset.preset);
     const cfg = {
       mode,
+      preset: preset?.id,
       generatorMode,
       complexity: selectedRadio(dialog, "complexity") || "large",
       conditions: selectedRadio(dialog, "conditions") || "relax",
