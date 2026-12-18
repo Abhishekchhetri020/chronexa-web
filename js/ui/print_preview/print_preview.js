@@ -999,13 +999,29 @@ import { supportsSupervisionSection } from "./supervision_section.js";
       const texts = Array.from(cell.querySelectorAll("div")).filter(d => d.firstChild && d.textContent.trim());
       if (texts.length) candidates.push({ cell, texts, lo: 0.4, hi: 1 });
     }
+    const range = document.createRange();
+    function inkBox(t) {
+      range.selectNodeContents(t);
+      return range.getBoundingClientRect();
+    }
     function overflowing({ cell, texts }) {
       const rect = cell.getBoundingClientRect();
-      return texts.some(t => {
+      if (texts.some(t => {
         const r = t.getBoundingClientRect();
-        return r.right > rect.right + 0.6 || r.bottom > rect.bottom + 0.6 ||
+        return r.right > rect.right + 0.6 || r.bottom > rect.bottom + 0.6 || r.top < rect.top - 0.6 ||
           (t.dataset.chrxEl && (t.scrollWidth > t.clientWidth + 1 || t.scrollHeight > t.clientHeight + 1));
-      });
+      })) return true;
+      // Wrapped labels grow toward the middle of the cell: shrink when the
+      // text of two different elements (e.g. subject and teacher list) collides.
+      const ink = texts.filter(t => t.dataset.chrxEl).map(inkBox);
+      for (let i = 0; i < ink.length; i++) {
+        for (let j = i + 1; j < ink.length; j++) {
+          const a = ink[i], b = ink[j];
+          if (a.left < b.right - 0.6 && b.left < a.right - 0.6 &&
+              a.top < b.bottom - 0.6 && b.top < a.bottom - 0.6) return true;
+        }
+      }
+      return false;
     }
     const shrinking = candidates.filter(overflowing);
     for (const item of shrinking) item.bases = item.texts.map(t => parseFloat(getComputedStyle(t).fontSize) || 9);
