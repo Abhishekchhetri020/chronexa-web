@@ -9588,10 +9588,11 @@ function solveFixedPatterns(school, options) {
       result.status = "NO_IMPROVEMENT";
     }
 
-    // Try improve_mode swap pass if available on window/globalThis
+    // Try improve_mode swap pass if available on window/globalThis, but never
+    // after a rollback: that promises the user's exact timetable back.
     const improveModeObj = (typeof window !== "undefined" && window.ImproveMode) ||
                            (typeof globalThis !== "undefined" && globalThis.ImproveMode);
-    if (improveModeObj && typeof improveModeObj.run === "function" && !school.lessons.some(l => l.cardPatterns?.length)) {
+    if (improveModeObj && typeof improveModeObj.run === "function" && !unplacedOccurred && !scoreGotWorse && !school.lessons.some(l => l.cardPatterns?.length)) {
       try {
         const tempSchool = {
           ...school,

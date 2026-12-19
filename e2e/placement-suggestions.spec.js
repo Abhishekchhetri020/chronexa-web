@@ -21,9 +21,9 @@ test("unplaced card pickup marks exactly one Best slot; clicking it places", asy
   const pendingCard = page.locator("#pending-strip-root [data-card-id]").first();
   await expect(pendingCard).toBeVisible({ timeout: 10_000 });
 
-  // Click-select the unplaced card (click mode — no ghost involved).
+  // Click-select the unplaced card: one floating card follows the pointer.
   await pendingCard.click();
-  await expect(page.locator(".chrx-card-ghost")).toHaveCount(0);
+  await expect(page.locator(".chrx-card-ghost")).toHaveCount(1);
 
   // Exactly one Best marker, on an empty slot, with no tooltip attached.
   const best = page.locator("#editor-root .chrx-slot--suggest-best");
@@ -48,4 +48,5 @@ test("unplaced card pickup marks exactly one Best slot; clicking it places", asy
   ).toBeVisible({ timeout: 10_000 });
   await expect(page.locator("#pending-strip-root [data-card-id]")).toHaveCount(0);
   await expect(page.locator("#editor-root .chrx-slot--suggest-best")).toHaveCount(0);
+  await expect(page.locator(".chrx-card-ghost")).toHaveCount(0);
 });
