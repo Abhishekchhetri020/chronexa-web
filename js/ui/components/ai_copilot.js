@@ -359,6 +359,7 @@ import { computeFreeTeachers } from "../io/free_teachers.js";
     if (!mb || mb.querySelector("[data-copilot-trigger]")) return;
     const btn = el("button", {
       type: "button",
+      role: "menuitem",
       class: "chrx-copilot-trigger",
       "data-copilot-trigger": "1",
       title: "Timetable assistant (⌘⇧A)",
