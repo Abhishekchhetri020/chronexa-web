@@ -92,25 +92,23 @@ describe("Phase 4 ImproveMode & AICopilot", () => {
     expect(school.cards.map(c => c.period)).toEqual([1, 4, 3, 2]);
   });
 
-  it("keeps a special Saturday special and a day off free", () => {
-    const week = ["Maths", "English", "Hindi", "Science"];
-    const lessons = [], cards = [];
-    const add = (subjectId, day, period, teacher, cid = "C1") => {
-      lessons.push({ id: `L${lessons.length}`, subjectId, classIds: [cid], teacherIds: [teacher], periodsPerWeek: 1 });
-      cards.push({ lessonId: lessons.at(-1).id, day, period });
-    };
-    for (let day = 0; day < 5; day++) week.forEach((subject, i) => add(subject, day, ((i + day) % 4) + 1, "T" + i));
-    ["Leisure", "Club", "Yoga", "Art"].forEach((subject, i) => add(subject, 5, i + 1, "T" + ((i * 3) % 4)));
-    for (let day = 0; day < 5; day++) week.forEach((subject, i) => add(subject, day, ((i * 3 + day) % 4) + 1, "T" + ((i + 1) % 4), "C2"));
+  it("keeps a special day special and a day off free", () => {
+    // T4 has a gap on the activity day (day 1). Only C1's Leisure can move, and
+    // only to day 0, which shares no subject with it, or to day 2, a day off.
+    const rows = [
+      ["Maths", "C1", "T1", 0, 1], ["English", "C1", "T2", 0, 2], ["Hindi", "C1", "T3", 0, 3],
+      ["Leisure", "C1", "T4", 1, 1], ["Club", "C1", "T5", 1, 2, true], ["Yoga", "C1", "T6", 1, 3, true],
+      ["Art", "C2", "T4", 1, 3, true],
+    ];
     const school = {
-      daysPerWeek: 6, bell: { periods: [1, 2, 3, 4].map(index => ({ index })) },
-      classes: [{ id: "C1" }, { id: "C2" }], teachers: [], subjects: [], lessons, cards,
+      daysPerWeek: 3, bell: { periods: [1, 2, 3].map(index => ({ index })) },
+      classes: [{ id: "C1" }, { id: "C2" }], teachers: [], subjects: [],
+      lessons: rows.map(([subjectId, cid, tid]) => ({ id: subjectId, subjectId, classIds: [cid], teacherIds: [tid], periodsPerWeek: 1 })),
+      cards: rows.map(([lessonId, , , day, period, locked]) => ({ lessonId, day, period, ...(locked ? { locked } : {}) })),
     };
-    const onSaturday = () => cards.filter(c => c.day === 5).map(c => c.lessonId).sort();
-    const before = onSaturday();
-    const result = window.ImproveMode.run(school);
-    expect(result.swaps + result.relocations).toBeGreaterThan(0);
-    expect(onSaturday()).toEqual(before);
+    expect(window.ImproveMode.countTeacherGaps(school)).toBe(1);
+    window.ImproveMode.run(school);
+    expect(school.cards.map(c => c.day)).toEqual(rows.map(row => row[3]));
   });
 
   it("never closes a gap by repeating a subject on one day", () => {
