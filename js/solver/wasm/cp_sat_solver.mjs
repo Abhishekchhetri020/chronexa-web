@@ -20,6 +20,7 @@ import { CpModel, CpSolver, CpSolverSolutionCallback, LinearExpr } from './dist/
 import { resolveSolverBells, fitsTeachingPeriods, __test_internals as __jsInternals, lessonConditionalPeriods, nonTeacherTimeOffFailure } from '../csp_solver.js';
 import { conditionalPeriods, unavailableInBlock, holidayBlockedCells } from '../time_off.js';
 import { orderedSubjects, relationSideMatchers, compileTimeMap, normalizeApplyTo } from '../relation_enforcer.js';
+import { lessonRoomDomain, statedSubjectDailyCap } from '../constraints.js';
 import { crossesParallelBreak, mixedParallelMismatch, parallelMembers, subgroupDivision, validParallelShape } from '../parallel_subgroups.js';
 import { assignSupervisions } from '../supervision_assign.js';
 import { studentIndexesForLesson } from '../student_blocks.js';
@@ -154,13 +155,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     for (const c of classes) {
       clsOcc.set(c, subgroupDivision(L, c, groupsById));
     }
-    const rooms = (Array.isArray(L.requiredRoomIds) && L.requiredRoomIds.length)
-      ? L.requiredRoomIds
-      : (Array.isArray(L.classroomIdsExpanded) && L.classroomIdsExpanded.length)
-        ? L.classroomIdsExpanded
-        : (Array.isArray(L._lessonRoomIds) && L._lessonRoomIds.length)
-          ? L._lessonRoomIds
-          : (L.preferredRoomId ? [L.preferredRoomId] : []);
+    const { rooms, listed, required: needsRoom } = lessonRoomDomain(school, L);
     const lIdx = lessonIdxOf.get(L.id);
     const jmLesson = lIdx != null ? jm.lessons[lIdx] : null;
     const slices = [];
@@ -187,11 +182,16 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
         is_locked = true;
         if (lockedList[k].classroomId) fixed_room = lockedList[k].classroomId;
       }
+      let cardRooms = rooms, mustHaveRoom = needsRoom;
+      if (fixed_room && (!listed.length || ((explicitSpan || addUnplaced) && listed.includes(fixed_room)))) {
+        cardRooms = [fixed_room];                 // the lock's own room wins
+      } else if (is_locked && !fixed_room && needsRoom && !listed.length) {
+        cardRooms = []; mustHaveRoom = false;     // locked without a room: keep it so
+      }
       cards.push({
         lesson_id: L.id, lesson_idx: explicitSpan ? lIdx + k : lIdx, subject, length, explicitSpan,
         teachers, classes, clsOcc,
-        rooms: is_locked && (explicitSpan || addUnplaced) && fixed_room
-          ? (rooms.length && !rooms.includes(fixed_room) ? rooms : [fixed_room]) : rooms,
+        rooms: cardRooms, needsRoom: mustHaveRoom,
         slices, weeks, terms,
         fixed_day, fixed_period, is_locked, fixed_room,
       });
@@ -210,8 +210,34 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     return card.slices.some((sl) => holidayCells.has(`${Math.floor(sl / tc)}|${sl % tc}|${d}`));
   };
 
+  // Placements this run must be able to keep: locks, and in the modes that
+  // build on the current timetable every card already on it. A limit they
+  // already break stays as loose as they need, so it cannot empty the run.
+  const keptRooms = new Map();
+  for (const c of school.cards || []) {
+    if (!(c.locked || improve || addUnplaced) || c.day == null || c.period == null) continue;
+    const key = `${String(c.lessonId).replace(/#\d+$/, "")}|${c.day},${c.period}`;
+    if (!keptRooms.has(key)) keptRooms.set(key, new Set());
+    keptRooms.get(key).add(c.classroomId || null);
+  }
+  const keepsStart = (card, skey) => keptRooms.has(`${card.lesson_id}|${skey}`);
+  const keepsRoom = (card, skey, room) => {
+    const kept = keptRooms.get(`${card.lesson_id}|${skey}`);
+    return !!kept && (kept.has(room) || (kept.has(null) && card.rooms.length === 1));
+  };
+  // entries: { w: weight, v: variable, kept: key of a placement to keep or null }
+  const addLimit = (entries, cap) => {
+    const kept = new Map();
+    let total = 0;
+    for (const { w, kept: key } of entries) { total += w; if (key) kept.set(key, w); }
+    const limit = Math.max(cap, [...kept.values()].reduce((a, b) => a + b, 0));
+    if (total > limit) atMost(m, LinearExpr.sum(entries.map(({ w, v }) => LinearExpr.term(v, w))), limit);
+  };
+  const studentsOf = (card) => (card.lesson_idx == null ? 0 : jm.lessonStudents[card.lesson_idx]);
+
   const validStarts = (card) => {
     const out = [];
+    if (card.needsRoom && !card.rooms.length) return out;
     if (card.is_locked && (card.explicitSpan || addUnplaced) && card.fixed_room &&
         !card.rooms.includes(card.fixed_room)) return out;
     for (const [d, p] of slots) {
@@ -221,6 +247,9 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
       if (card.fixed_day == null && lockedDaysSet.has(d)) continue;
       if (holidayBlockedFor(card, d)) continue;
       if (!fitsTeachingPeriods(jm.weekdayMasks[d], p - 1, card.length, jm.periodsPerDay)) continue;
+      // A class with its own bell may only use that bell's teaching periods.
+      if (card.lesson_idx != null && !keepsStart(card, `${d},${p}`) &&
+          !fitsTeachingPeriods(jm.lessonTeachingMask[card.lesson_idx], p - 1, card.length, jm.periodsPerDay)) continue;
       // aSc a_32 / a_33 — subject may not start or end on a banned period.
       // a_60 — this lesson may only start inside the relation's window.
       if (jm.lessonAllowedDays && card.lesson_idx != null) {
@@ -303,6 +332,8 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
           const roomIdx = rIdxOf.get(r);
           if (roomIdx != null && unavailableInBlock(
             jm.roomTimeOff.available[roomIdx * ndays + s[0]], s[1] - 1, card.length)) m.addEquality(v, 0);
+          const seats = roomIdx != null ? jm.roomMaxStudents[roomIdx] : 0;
+          if (seats > 0 && studentsOf(card) > seats && !keepsRoom(card, s.join(','), r)) m.addEquality(v, 0);
           yroom.set(`${ci}|${s.join(',')}|${r}`, v);
           rs.push(v);
         }
@@ -350,7 +381,8 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
             for (const ps of covered) {
               const k = `r|${r}|${ps.join(',')}|s${sl}`;
               if (!roomOcc.has(k)) roomOcc.set(k, []);
-              roomOcc.get(k).push(yv);
+              const kept = keepsRoom(card, skey, r) ? `${card.lesson_id}|${skey}` : null;
+              roomOcc.get(k).push({ w: studentsOf(card), v: yv, kept });
             }
           }
         }
@@ -359,7 +391,53 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
   }
 
   for (const vs of tOcc.values()) if (vs.length > 1) atMost(m, sum(vs), 1);
-  for (const vs of roomOcc.values()) if (vs.length > 1) atMost(m, sum(vs), 1);
+  for (const [key, entries] of roomOcc) {
+    const r = rIdxOf.get(key.split("|")[1]);
+    const maxLessons = r == null ? 1 : jm.roomMaxLessons[r];
+    const maxStudents = r == null ? 0 : jm.roomMaxStudents[r];
+    addLimit(entries.map(e => ({ ...e, w: 1 })), maxLessons);
+    if (maxStudents > 0 && maxLessons > 1) addLimit(entries, maxStudents);
+  }
+
+  // Daily limits count periods, and a class may have to stay in one building.
+  const perDay = new Map();          // "t|id|day" / "c|id|day" -> entries
+  const classBuildings = new Map();  // "class|day" -> building -> entries
+  for (let ci = 0; ci < cards.length; ci++) {
+    const card = cards[ci];
+    for (const [skey, avar] of assign[ci]) {
+      const d = skey.split(',')[0];
+      const entry = { w: card.length, v: avar, kept: keepsStart(card, skey) ? `${card.lesson_id}|${skey}` : null };
+      for (const key of [...card.teachers.map(t => `t|${t}|${d}`), ...card.classes.map(c => `c|${c}|${d}`)]) {
+        if (!perDay.has(key)) perDay.set(key, []);
+        perDay.get(key).push(entry);
+      }
+      if (!jm.classOneBuildingPerDay) continue;
+      for (const r of card.rooms) {
+        const building = rIdxOf.has(r) ? jm.classroomBuilding[rIdxOf.get(r)] : -1;
+        if (building < 0) continue;
+        for (const c of card.classes) {
+          const key = `${c}|${d}`;
+          if (!classBuildings.has(key)) classBuildings.set(key, new Map());
+          if (!classBuildings.get(key).has(building)) classBuildings.get(key).set(building, []);
+          classBuildings.get(key).get(building).push({ v: yroom.get(`${ci}|${skey}|${r}`), kept: keepsRoom(card, skey, r) });
+        }
+      }
+    }
+  }
+  const classIdxOf = new Map((jm.classIds || []).map((id, i) => [id, i]));
+  for (const [key, entries] of perDay) {
+    const [kind, id] = key.split("|");
+    const cap = kind === "t" ? jm.teacherMaxPerDay[tIdxOf.get(id)] : jm.classMaxPerDay[classIdxOf.get(id)];
+    if (cap > 0) addLimit(entries, cap);
+  }
+  for (const [key, buildings] of classBuildings) {
+    if (buildings.size < 2) continue;
+    addLimit([...buildings].map(([building, entries]) => {
+      const used = m.newBoolVar(`bld_${key}_${building}`);
+      for (const { v } of entries) m.addImplication(v, used);
+      return { w: 1, v: used, kept: entries.some(e => e.kept) ? String(building) : null };
+    }), 1);
+  }
 
   // Option-block hard student ban (gap #16): with option blocks configured,
   // no student may be double-booked (proper class-matched tagging, slice-aware).
@@ -473,6 +551,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     minCs.set(k, Math.floor(v / ndays));
   }
   const csd = new Map();
+  const csdPeriods = new Map();      // same keys -> entries weighted in periods
   for (let ci = 0; ci < cards.length; ci++) {
     const card = cards[ci];
     for (const sl of card.slices) {
@@ -480,8 +559,10 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
         for (const skey of assign[ci].keys()) {
           const d = Number(skey.split(',')[0]);
           const k = `${c}|${card.subject}|${d}|s${sl}`;
-          if (!csd.has(k)) csd.set(k, []);
+          if (!csd.has(k)) { csd.set(k, []); csdPeriods.set(k, []); }
           csd.get(k).push(assign[ci].get(skey));
+          csdPeriods.get(k).push({ w: card.length, v: assign[ci].get(skey),
+            kept: keepsStart(card, skey) ? `${card.lesson_id}|${skey}` : null });
         }
       }
     }
@@ -493,23 +574,15 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
   // (school-wide constraints.subjectDailyLimit or a per-pair override).
   // Unstated ⇒ the ideal spread stays a soft penalty, never an invented
   // hard cap (M4 parity with the JS CSP genesis gate).
-  const _sdlGlobal = (school.constraints && typeof school.constraints.subjectDailyLimit === "number")
-    ? school.constraints.subjectDailyLimit : null;
-  const _sdlPairs = (school.subjectDailyLimit && typeof school.subjectDailyLimit === "object")
-    ? school.subjectDailyLimit : null;
-  const statedDailyCap = (c, subj) => {
-    const perPair = _sdlPairs && _sdlPairs[c] && _sdlPairs[c][subj];
-    if (perPair === "i" || perPair === "*" || perPair === -1) return Infinity;
-    if (typeof perPair === "number" && Number.isFinite(perPair)) return Math.max(0, perPair | 0);
-    return _sdlGlobal;
-  };
   for (const [k, vs] of csd) {
     const c = k.split('|')[0];
     const subj = k.split('|')[1];
-    const stated = statedDailyCap(c, subj);
+    const pair = school.subjectDailyLimit?.[c]?.[subj];
+    const blocks = csdPeriods.get(k);
+    const stated = statedSubjectDailyCap(school, c, subj, Math.max(...blocks.map(b => b.w)));
     if (stated != null) {
-      if (stated !== Infinity && vs.length > stated) atMost(m, sum(vs), stated);
-    } else {
+      addLimit(blocks, stated);
+    } else if (pair !== "i" && pair !== "*" && pair !== -1) {
       const hard = capCs.get(`${c}|${subj}`);
       if (vs.length > hard) {
         const over = m.newIntVar(0, vs.length - hard, `over_${k}`);
@@ -602,6 +675,19 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
       }
     }
   }
+  // Whole blocks per lesson and day, for the "next to" rules: a double's
+  // neighbour is the period after its last one, not after its first.
+  const blocksAt = new Map();        // "lesson|day" -> [{ first, last, v }]
+  for (let ci = 0; ci < cards.length; ci++) {
+    for (const [skey, v] of assign[ci]) {
+      const [d, first] = skey.split(',').map(Number);
+      const k = `${cards[ci].lesson_id}|${d}`;
+      if (!blocksAt.has(k)) blocksAt.set(k, []);
+      blocksAt.get(k).push({ first, last: first + cards[ci].length - 1, v });
+    }
+  }
+  const startingAt = (lid, d, p) => (blocksAt.get(`${lid}|${d}`) || []).filter(b => b.first === p).map(b => b.v);
+  const endingAt = (lid, d, p) => (blocksAt.get(`${lid}|${d}`) || []).filter(b => b.last === p).map(b => b.v);
   const occ = (lid, d, p) => { const v = lessonAt.get(`${lid}|${d},${p}`); return (v && v.length) ? v : null; };
   // dayBool(lid,d) = 1 iff lid has any card on day d (lazy, reified).
   const dayBoolCache = new Map();
@@ -615,7 +701,6 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     dayBoolCache.set(k, b);
     return b;
   };
-  const lastP = periods[periods.length - 1];
   const nextP = new Map(periods.map((p, i) => [p, periods[i + 1] ?? null]));
   const prevP = new Map(periods.map((p, i) => [p, periods[i - 1] ?? null]));
   const breakVals = (school.bell?.periods || []).filter((p) => p.isTeaching === false).map((p) => p.index);
@@ -744,28 +829,30 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     } else if (typ === 'n_5') {                  // cross-subject must-follow (same day, adjacent)
       for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
         if (A[a].subjectId === A[b].subjectId) continue;
-        for (const d of days) for (const p of periods) {
-          const pv = prevP.get(p), nx = nextP.get(p);
-          const ax = occ(A[a].id, d, p);            // A@(d,p) => a B at p-1 or p+1
-          if (ax) { const bn = [...(occ(A[b].id, d, pv) || []), ...(occ(A[b].id, d, nx) || [])];
-            atMost(m, LinearExpr.sum([...ax, ...neg(bn)]), 0); relCons++; }
-          const bx = occ(A[b].id, d, p);            // and symmetrically B => an adjacent A
-          if (bx) { const an = [...(occ(A[a].id, d, pv) || []), ...(occ(A[a].id, d, nx) || [])];
-            atMost(m, LinearExpr.sum([...bx, ...neg(an)]), 0); relCons++; }
+        for (const [one, other] of [[A[a].id, A[b].id], [A[b].id, A[a].id]]) for (const d of days) {
+          const shapes = new Map();               // each block needs the other right beside it
+          for (const { first, last, v } of blocksAt.get(`${one}|${d}`) || []) {
+            const k = `${first}|${last}`;
+            if (!shapes.has(k)) shapes.set(k, { first, last, vs: [] });
+            shapes.get(k).vs.push(v);
+          }
+          for (const { first, last, vs } of shapes.values()) {
+            const beside = [...endingAt(other, d, prevP.get(first)), ...startingAt(other, d, nextP.get(last))];
+            atMost(m, LinearExpr.sum([...vs, ...neg(beside)]), 0); relCons++;
+          }
         }
       }
-    } else if (typ === 'n_6') {                  // ordered must-follow: A-side then B-side at p+1
+    } else if (typ === 'n_6') {                  // ordered must-follow: a B starts right after each A block
       const Asub = (rel.subjectids || [])[0];
       const Bsub = (rel.subject2ids || [])[0] || (rel.subjectids || [])[1];
       if (Asub && Bsub) {
         const As = matched.filter((L) => L.subjectId === Asub);
         const Bs = matched.filter((L) => L.subjectId === Bsub);
         for (const AL of As) for (const d of days) {
-          const al = occ(AL.id, d, lastP); if (al) { atMost(m, sum(al), 0); relCons++; } // A not at last
-          for (const p of periods) { const np = nextP.get(p); if (np == null) continue;
-            const ap = occ(AL.id, d, p); if (!ap) continue;
-            const bnext = []; for (const BL of Bs) { const bb = occ(BL.id, d, np); if (bb) bnext.push(...bb); }
-            atMost(m, LinearExpr.sum([...ap, ...neg(bnext)]), 0); relCons++; } // A@(d,p) <= B@(d,p+1)
+          for (const last of new Set((blocksAt.get(`${AL.id}|${d}`) || []).map(b => b.last))) {
+            const after = Bs.flatMap((BL) => startingAt(BL.id, d, nextP.get(last)));
+            atMost(m, LinearExpr.sum([...endingAt(AL.id, d, last), ...neg(after)]), 0); relCons++;
+          }
         }
       }
     } else if (typ === 'n_7') {                  // cross-subject: no break strictly between, same day
@@ -784,11 +871,12 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     } else if (typ === 'n_0') {                  // cross-subject, not adjacent same day
       for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
         if (A[a].subjectId === A[b].subjectId) continue;
-        for (const d of days) for (const p of periods) { const np = nextP.get(p); if (np == null) continue;
-          const x1 = occ(A[a].id, d, p), y1 = occ(A[b].id, d, np);
-          if (x1 && y1) { atMost(m, sum([...x1, ...y1]), 1); relCons++; }
-          const x2 = occ(A[a].id, d, np), y2 = occ(A[b].id, d, p);
-          if (x2 && y2) { atMost(m, sum([...x2, ...y2]), 1); relCons++; } }
+        for (const [one, other] of [[A[a].id, A[b].id], [A[b].id, A[a].id]]) {
+          for (const d of days) for (const p of periods) {
+            const ending = endingAt(one, d, p), starting = startingAt(other, d, nextP.get(p));
+            if (ending.length && starting.length) { atMost(m, sum([...ending, ...starting]), 1); relCons++; }
+          }
+        }
       }
     } else if (typ === 'n_16') {                 // first or last period only
       const mset = new Set(matched.map((L) => L.id));

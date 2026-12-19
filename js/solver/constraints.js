@@ -11,7 +11,7 @@ import { weekdayClosed, resolveSolverBells } from "./weekday_bells.js";
 
 import { occurrenceSpan, remainingCardSpans, formatCardPatterns } from "./card_patterns.js";
 import { lessonBells } from './relation_enforcer.js';
-import { holidayBlockedCells, lessonSliceIndexes } from './time_off.js';
+import { holidayBlockedCells, lessonSliceIndexes, timeOffState, UNAVAILABLE, CONDITIONAL } from './time_off.js';
 
 /** Penalty weights (matches Kotlin ConstraintWeight). */
 export const Weight = Object.freeze({
@@ -576,6 +576,83 @@ export function roomMaxStudents(room) {
   return _num(room.capacity) ?? _num(room.constraints?.maxStudentsPos) ?? 0;
 }
 
+/** A room with no type is not refused; one with a different type is. */
+export function roomFitsType(room, requiredType) {
+  return !requiredType || !room?.roomType || room.roomType === requiredType;
+}
+
+/**
+ * Rooms a lesson may use: pinned list, chosen list, imported list, then the
+ * preferred room, then any room of the required type. `listed` is the explicit
+ * list before the type filter; `required` means "no room" is not allowed.
+ */
+export function lessonRoomDomain(school, lesson) {
+  const type = lesson.requiredRoomType;
+  const rooms = school.classrooms || [];
+  const listed = [lesson.requiredRoomIds, lesson.classroomIdsExpanded, lesson._lessonRoomIds]
+    .find(list => Array.isArray(list) && list.length) || [];
+  let ids = listed;
+  if (!ids.length && rooms.some(r => r.id === lesson.preferredRoomId)) ids = [lesson.preferredRoomId];
+  if (type) {
+    ids = ids.length
+      ? ids.filter(id => roomFitsType(rooms.find(r => r.id === id), type))
+      : rooms.filter(r => r.roomType === type).map(r => r.id);
+  }
+  return { rooms: ids, listed, required: !!type };
+}
+
+/** Positive whole-number limit, or null when blank, "*", "i" or invalid. */
+function _limit(...values) {
+  for (const value of values) {
+    const n = _num(value);
+    if (n > 0) return n;
+  }
+  return null;
+}
+
+/**
+ * Hard daily limit in PERIODS for one subject of one class, or null when the
+ * school states none. A per-pair number is exact; the school-wide default
+ * still lets one whole block of `span` periods fit.
+ */
+export function statedSubjectDailyCap(school, classId, subjectId, span = 1) {
+  const pair = school.subjectDailyLimit?.[classId]?.[subjectId];
+  if (pair === "i" || pair === "*" || pair === -1) return null;
+  if (typeof pair === "number" && Number.isFinite(pair)) return Math.max(0, pair | 0);
+  const global = school.constraints?.subjectDailyLimit;
+  return typeof global === "number" ? Math.max(global, span) : null;
+}
+
+/** Weekday bitmask from the lesson's aSc day pattern; 0 = every day. */
+export function lessonDayMask(school, lesson) {
+  const def = lesson?.daysDefId &&
+    (school.daysDefs || school.days || []).find(d => d && d.id === lesson.daysDefId);
+  if (!def) return 0;
+  let mask = 0;
+  for (const group of String(def.bits ?? def.days ?? "").split(",")) {
+    [...group.trim()].forEach((bit, day) => { if (bit === "1") mask |= 1 << day; });
+  }
+  return mask >>> 0;
+}
+
+// Week/term slices a card runs in. A placed card may carry its own week or
+// term bits, which are narrower than an "either week" lesson pattern.
+function _cardSlices(school, lesson, card) {
+  const own = (bits, count) => bits && count > 1 && String(bits).length === count && /1/.test(bits);
+  const count = (list, defs, key) => Math.max(1, list?.length || 0,
+    ...(defs || []).map(d => Math.max(0, ...String(d?.bits ?? d?.[key] ?? "").split(",").map(g => g.trim().length))));
+  let scoped = lesson;
+  if (own(card?.weeks, count(school.weeks, school.weeksDefs, "weeks"))) {
+    scoped = { ...scoped, weeksDefId: undefined, weekMask: undefined, weeks: card.weeks };
+  }
+  if (own(card?.terms, count(school.terms, school.termsDefs, "terms"))) {
+    scoped = { ...scoped, termsDefId: undefined, termMask: undefined, terms: card.terms };
+  }
+  return lessonSliceIndexes(school, scoped);
+}
+
+const _hasSlices = (school) => lessonSliceIndexes(school, {}).length > 1;
+
 export function buildingsAffectSolver(school) {
   return !(school.settings && school.settings.buildingsAffectSolver === false);
 }
@@ -768,9 +845,11 @@ export function roomCapacityViolations(school) {
   const periods = ((school.bell && school.bell.periods) || []).slice().sort((a, b) => (a.index || 0) - (b.index || 0));
   const posOf = new Map(periods.map((p, i) => [p.index, i]));
   const perSlot = new Map();
+  const sliced = _hasSlices(school);
   for (const c of (school.cards || [])) {
     const lesson = lessonById.get(c.lessonId);
     if (!lesson || !c.classroomId) continue;
+    const slices = sliced ? _cardSlices(school, lesson, c) : [0];
     const startPos = posOf.get(c.period);
     if (startPos == null) continue;
     const span = occurrenceSpan(lesson, c);
@@ -780,8 +859,8 @@ export function roomCapacityViolations(school) {
     const positions = (span > 1 && (c.span || sameDayRows === 1))
       ? Array.from({ length: span }, (_, k) => startPos + k)
       : [startPos];
-    for (const p of positions) {
-      const key = `${c.classroomId}|${c.day}|${p}`;
+    for (const p of positions) for (const slice of slices) {
+      const key = `${c.classroomId}|${c.day}|${p}|${slice}`;
       if (!perSlot.has(key)) perSlot.set(key, { count: 0, students: 0, lessons: new Set() });
       const rec = perSlot.get(key);
       rec.count++;
@@ -790,6 +869,12 @@ export function roomCapacityViolations(school) {
     }
   }
   const roomById = new Map((school.classrooms || []).map(r => [r.id, r]));
+  // One row per room and slot, however many weeks or terms repeat it.
+  const reported = new Set();
+  const report = (row) => {
+    const key = [row.rule, row.id, row.where, row.period].join("|");
+    if (!reported.has(key)) { reported.add(key); out.push(row); }
+  };
   for (const [key, rec] of perSlot) {
     const [roomId, d, p] = key.split("|");
     const room = roomById.get(roomId);
@@ -797,14 +882,14 @@ export function roomCapacityViolations(school) {
     const maxConc = roomMaxConcurrentLessons(room);
     const cap = roomMaxStudents(room);
     if (rec.count > maxConc) {
-      out.push({
+      report({
         kind: "room", rule: "Max concurrent lessons", entity: "room", id: roomId,
         name: room.name || roomId, limit: maxConc, actual: rec.count,
         where: Number(d), period: Number(p), importance: "normal", lessonIds: [...rec.lessons],
       });
     }
     if (cap > 0 && rec.students > cap) {
-      out.push({
+      report({
         kind: "room", rule: "Room capacity", entity: "room", id: roomId,
         name: room.name || roomId, limit: cap, actual: rec.students,
         where: Number(d), period: Number(p), importance: "normal", lessonIds: [...rec.lessons],
@@ -994,7 +1079,7 @@ export function checkPlacement(school, lessonId, day, period, roomId, candidate)
     return result;
   }
 
-  const dayLabel = (d) => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d] || `D${d}`;
+  const dayLabel = dayLabelOf;
 
   // Lookups for labels.
   const subj = idx.subjectById[lesson.subjectId];
@@ -1082,8 +1167,23 @@ function _cardOccupies(idx, card, period) {
   if (period >= card.period && period < card.period + span) return true;
   return false;
 }
+// Week A and Week B (or Term 1 and Term 2) lessons never meet, so they may
+// share a teacher, class or room in the same period.
+const mySlices = _hasSlices(school) ? new Set(_cardSlices(school, lesson, existingCard)) : null;
+const runsWithMe = (c) => {
+  if (!mySlices) return true;
+  const other = idx.lessonById[c.lessonId];
+  return !!other && _cardSlices(school, other, c).some(slice => mySlices.has(slice));
+};
+// Every period one stored row fills (a row with a partner fills only its own).
+function _cardPeriods(card) {
+  const length = occurrenceSpan(idx.lessonById[card.lessonId], card);
+  return Array.from({ length }, (_, offset) => card.period + offset)
+    .filter(p => _cardOccupies(idx, card, p));
+}
 const overlapping = (school.cards || []).filter(c => {
   if (c.day !== day || c === existingCard || (!explicit && c.lessonId === lessonId)) return false;
+  if (!runsWithMe(c)) return false;
   // A single card occupies [c.period, c.period + (lab?1:0)).
   // Accept if ANY of our periods intersects it.
   for (const p of _periodsToCheck) {
@@ -1111,12 +1211,81 @@ const overlapping = (school.cards || []).filter(c => {
     }
     if (teacher && teacher.timeOff) {
       for (const p of _periodsToCheck) {
-        const mark = teacher.timeOff[day + "_" + p];
-        if (mark === "unavailable") {
+        const mark = timeOffState(teacher.timeOff, day, p);
+        if (mark === UNAVAILABLE) {
           result.hard.push(`${tName} is marked unavailable ${dayLabel(day)} P${p}`);
-        } else if (mark === "preferred") {
+        } else if (mark === CONDITIONAL) {
           result.soft.push(`${tName} prefers not to teach ${dayLabel(day)} P${p}`);
         }
+      }
+    }
+  }
+
+  // 3a. The other hard rules both solvers apply: class, subject and room
+  // time off, the lesson's day pattern, and daily limits.
+  const timeOffOwners = [subj, room, ...[...myClasses].map(cid => idx.classById[cid])];
+  for (const owner of timeOffOwners) {
+    if (!owner?.timeOff) continue;
+    for (const p of _periodsToCheck) {
+      if (timeOffState(owner.timeOff, day, p) === UNAVAILABLE) {
+        result.hard.push(`${owner.name || owner.abbr || owner.id} is marked unavailable ${dayLabel(day)} P${p}`);
+      }
+    }
+  }
+  const dayMask = lessonDayMask(school, lesson);
+  if (dayMask && !((dayMask >>> day) & 1)) {
+    result.hard.push(`${subjName} may not run on ${dayLabel(day)} (day pattern)`);
+  }
+  {
+    const onGrid = !!existingCard && (school.cards || []).includes(existingCard);
+    // A fully placed lesson that is checked elsewhere is being moved, so one
+    // of its own blocks on this day makes room for the new one.
+    const isMove = () => {
+      const placed = (school.cards || []).reduce((sum, c) =>
+        sum + (c.lessonId === lessonId ? _cardPeriods(c).length : 0), 0);
+      return !onGrid && placed >= (Number(lesson.periodsPerWeek) || 0);
+    };
+    // Periods are counted once each, so split groups sharing a period are not
+    // counted twice. On the grid only the periods past the limit are reported.
+    const overLimit = (cap, counts) => {
+      const used = new Set();
+      let own = 0;
+      for (const c of (school.cards || [])) {
+        const other = c.day === day && c !== existingCard && idx.lessonById[c.lessonId];
+        if (!other || !counts(other) || !runsWithMe(c)) continue;
+        const periodsOfCard = _cardPeriods(c);
+        if (c.lessonId === lessonId) own += periodsOfCard.length;
+        for (const p of periodsOfCard) used.add(p);
+      }
+      if (own && isMove()) return null;
+      for (const p of _periodsToCheck) used.add(p);
+      if (used.size <= cap) return null;
+      if (onGrid) {
+        const allowed = new Set([...used].sort((a, b) => a - b).slice(0, cap));
+        if (_periodsToCheck.every(p => allowed.has(p))) return null;
+      }
+      return used.size;
+    };
+    const fallback = school.globals?.constraints || {};
+    for (const tid of myTeachers) {
+      const teacher = idx.teacherById[tid];
+      const cap = _limit(teacher?.maxPerDay, teacher?.constraints?.lessonsPerDayMax, fallback.teacherMaxPerDay);
+      const load = cap && overLimit(cap, other => (other.teacherIds || []).includes(tid));
+      if (load) result.hard.push(`${teacher?.name || tid} has ${load} periods on ${dayLabel(day)} (limit ${cap})`);
+    }
+    for (const cid of myClasses) {
+      const cls = idx.classById[cid];
+      const inClass = other => (other.classIds || []).includes(cid);
+      const cap = _limit(cls?.maxPerDay, cls?.constraints?.maxperiodsday, fallback.classMaxPerDay);
+      const load = cap && overLimit(cap, inClass);
+      if (load) result.hard.push(`${cls?.name || cid} has ${load} periods on ${dayLabel(day)} (limit ${cap})`);
+      // A day pattern squeezes the week, where the solvers lift the default.
+      const subjectCap = dayMask && school.subjectDailyLimit?.[cid]?.[lesson.subjectId] == null
+        ? null : statedSubjectDailyCap(school, cid, lesson.subjectId, span);
+      const subjectLoad = subjectCap != null &&
+        overLimit(subjectCap, other => inClass(other) && other.subjectId === lesson.subjectId);
+      if (subjectLoad) {
+        result.hard.push(`${cls?.name || cid} has ${subjectLoad} ${subjName} periods on ${dayLabel(day)} (limit ${subjectCap})`);
       }
     }
   }
@@ -1220,7 +1389,7 @@ const overlapping = (school.cards || []).filter(c => {
     } else if (tierName === "bad") {
       result.soft.push(`Classroom ${(room && room.name) || rid} is marked Bad for this lesson`);
     }
-    if (lesson.requiredRoomType && room && room.roomType && room.roomType !== lesson.requiredRoomType) {
+    if (room && !roomFitsType(room, lesson.requiredRoomType)) {
       result.hard.push(
         `${subjName} needs a "${lesson.requiredRoomType}" room (this one is "${room.roomType}")`
       );
@@ -1236,7 +1405,7 @@ const overlapping = (school.cards || []).filter(c => {
     const candBuilding = (room && (room.buildingId || room.buildingid)) || null;
     if (candBuilding) {
       for (const c of (school.cards || [])) {
-        if (c.day !== day || c.lessonId === lessonId) continue;
+        if (c.day !== day || c.lessonId === lessonId || !runsWithMe(c)) continue;
         const other = idx.lessonById[c.lessonId];
         if (!other || !(other.classIds || []).some(x => myClasses.has(x))) continue;
         const otherRid = c.classroomId || other.preferredRoomId || (other.requiredRoomIds || [])[0];

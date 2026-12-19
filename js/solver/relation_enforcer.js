@@ -317,6 +317,23 @@ export function relationSideMatchers(school, rel) {
     return out;
   }
 
+  // First and last period a card's block fills. Imported doubles have one row
+  // per period, so a row with a neighbour belongs to that whole run.
+  function blockEnds(school, lesson, card) {
+    const span = occurrenceSpan(lesson, card);
+    let from = card.period, to = card.period + span - 1;
+    if (span > 1 && !card.span) {
+      const rows = new Set((school.cards || [])
+        .filter(c => c.lessonId === lesson.id && c.day === card.day && !c.span).map(c => c.period));
+      if (rows.has(card.period) && (rows.has(card.period - 1) || rows.has(card.period + 1))) {
+        from = to = card.period;
+        while (rows.has(from - 1)) from--;
+        while (rows.has(to + 1)) to++;
+      }
+    }
+    return { from, to };
+  }
+
   function parallelStarts(cards, lessonId, span) {
     const calendarKey = card => JSON.stringify([card.weeks || "", card.terms || ""]);
     const ordered = cards.filter(card => card.lessonId === lessonId)
@@ -380,7 +397,7 @@ export function relationSideMatchers(school, rel) {
       const unmatched = starts.filter(card => !ownStarts.some(other => sameSlot(card, other)));
       const ordinal = mine.indexOf(placed);
       const other = unmatched[ordinal < 0 ? 0 : ordinal];
-      const weekday = other && (["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][other.day] || `Day ${other.day + 1}`);
+      const weekday = other && (["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][other.day] || `Day ${other.day + 1}`);
       failures.push(other ? `${name} is at ${weekday} P${other.period}` : `${name} is unplaced`);
     }
     if (failures.length) {
@@ -399,6 +416,9 @@ export function relationSideMatchers(school, rel) {
     const placed = candidate || (school.cards || []).find(card =>
       card.lessonId === lessonId && card.day === day && card.period === period);
     const length = occurrenceSpan(lesson, placed);
+    const mine = blockEnds(school, lesson, { span: placed?.span, day, period });
+    const follows = (first, second) => first.to + 1 === second.from;
+    const partnerBlock = o => blockEnds(school, o.lesson, o.card);
 
     for (const rel of school.relations) {
       if (rel.disabled) continue;
@@ -469,7 +489,8 @@ export function relationSideMatchers(school, rel) {
           ).filter(o => o.card.lessonId !== lessonId);
           for (const o of others) {
             if (o.card.day !== day) continue;
-            if (Math.abs(o.card.period - period) === 1) {
+            const theirs = partnerBlock(o);
+            if (follows(mine, theirs) || follows(theirs, mine)) {
               sink.push(`${meta.label} — already placed in the adjacent period`);
               break;
             }
@@ -479,14 +500,17 @@ export function relationSideMatchers(school, rel) {
         case "mustFollow": {
           // n_5: A and B MUST sit in adjacent periods on the same day, either order.
           // Hard violation if a matching partner exists on this day but NO card of the
-          // opposite side sits at period-1 or period+1. (This is the INVERSE of n_0:
+          // opposite side touches this block. (This is the INVERSE of n_0:
           // n_0 forbids adjacency; n_5 requires it. The audit caught n_5 incorrectly
           // sharing "consecutive" — rejecting the very placement it should require.)
           const others = placedMatching(school, rel,
             primaryMatch ? (l => lessonMatchesSecond(l, rel)) : lessonMatches
           ).filter(o => o.card.lessonId !== lessonId && o.card.day === day);
           if (others.length === 0) break;   // partner not on this day yet — not a violation
-          const adjacent = others.some(o => Math.abs(o.card.period - period) === 1);
+          const adjacent = others.some(o => {
+            const theirs = partnerBlock(o);
+            return follows(mine, theirs) || follows(theirs, mine);
+          });
           if (!adjacent) sink.push(`${meta.label} — partner must sit in the adjacent period`);
           break;
         }
@@ -494,21 +518,21 @@ export function relationSideMatchers(school, rel) {
           // n_6: A must immediately precede B on the same day. Incremental
           // check against already-placed cards only (a missing partner is
           // not a violation — it may simply not be placed yet):
-          //   placing A: if any B is on this day, one must sit at period+1;
-          //   placing B: if any A is on this day, one must sit at period-1.
+          //   placing A: if any B is on this day, one must start right after A's block;
+          //   placing B: if any A is on this day, one must end right before B's block.
           // The old code only caught the reversed order (B at period-1) and
           // never enforced the positive "B must follow A" direction.
           if (primaryMatch) {
             const bs = placedMatching(school, rel, l => lessonMatchesSecond(l, rel))
               .filter(o => o.card.lessonId !== lessonId && o.card.day === day);
-            if (bs.length && !bs.some(o => o.card.period === period + 1)) {
+            if (bs.length && !bs.some(o => follows(mine, partnerBlock(o)))) {
               sink.push(`${meta.label} — follower must be in the next period`);
             }
           }
           if (secondaryMatch) {
             const as = placedMatching(school, rel, lessonMatches)
               .filter(o => o.card.lessonId !== lessonId && o.card.day === day);
-            if (as.length && !as.some(o => o.card.period === period - 1)) {
+            if (as.length && !as.some(o => follows(partnerBlock(o), mine))) {
               sink.push(`${meta.label} — leader must be in the previous period`);
             }
           }
@@ -644,6 +668,8 @@ export function relationSideMatchers(school, rel) {
           // at least the still-unplaced reserved demand free in the class.
           const reservedSubjects = new Set(rel.subjectids || []);
           if (!reservedSubjects.size || reservedSubjects.has(lesson.subjectId)) break;
+          // Both solvers refuse a placement only for a strict rule.
+          const reserveSink = rel.importance === "strict" ? result.hard : result.soft;
           const spanR = length;
           const classSetR = new Set(rel.classids || []);
           const slotsOf = (l) => {
@@ -691,7 +717,7 @@ export function relationSideMatchers(school, rel) {
             if (rem <= 0) continue;
             const freeAfter = usable - occupied.size - spanR;
             if (freeAfter < rem) {
-              sink.push(`${meta.label} — placing here leaves ${freeAfter} free slots for ${(school.classes || []).find(c => c.id === cid)?.name || cid} but ${rem} reserved period(s) are still needed`);
+              reserveSink.push(`${meta.label} — placing here leaves ${freeAfter} free slots for ${(school.classes || []).find(c => c.id === cid)?.name || cid} but ${rem} reserved period(s) are still needed`);
             }
           }
           break;
