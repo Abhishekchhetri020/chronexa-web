@@ -1,3 +1,4 @@
+import { classesNoGapsOn } from "../../solver/constraints.js";
 import { schedulingView } from "../../solver/weekday_bells.js";
 import { cloudSessionResult, preferDraft, verifiedComplete, scheduleCost } from "./result_checks.js";
 /* Chronexa Solver — Backend client + browser-worker adapter.
@@ -318,9 +319,12 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
     // so give it clamp(totalCards/500, 1, 5)s and leave the rest to the
     // CP-SAT polish (which does the real quality work).
     const totalCards = expectedCardCount(school) || (school.lessons || []).length || 1;
+    // A one-second draft can finish placement without any time for
+    // exchanges. Charge the extra search to the shared run budget.
+    const compact = totalCards <= 500 && classesNoGapsOn(school);
     const t1 = hasWarmCards
       ? Math.min(15, budget)
-      : Math.min(5, Math.max(1, Math.round(totalCards / 500)));
+      : compact ? Math.min(8, budget / 2) : Math.min(5, Math.max(1, Math.round(totalCards / 500)));
     let draft = null;
 
     // Brief validating tick so the UI shows the breadcrumb moving. The actual
@@ -338,6 +342,7 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
     const stage1 = useDraft ? startPlacementDraft(school, options) : runBrowser(school, {
       ...options,
       timeLimitSec: t1,
+      optimizeQuality: options.optimizeQuality ?? (compact || undefined),
       warmStart: hasWarmCards || options.warmStart,
       useIterativeRepair: true,
     });

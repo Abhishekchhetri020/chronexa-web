@@ -2911,7 +2911,17 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
       for (const t of teacherIdsInUse) {
         const ti = tIdxOf.get(t);
         const mc = ti != null && jm.teacherMaxConsec ? jm.teacherMaxConsec[ti] : -1;
-        if (mc > 0) addConsecTerms((d, P) => tVars(t, d, P), mc, `t${t}`, W.tConsec);
+        const limit = mc > 0 ? mc : 4;
+        addConsecTerms((d, P) => tVars(t, d, P), limit, `t${t}`, W.tConsec);
+        const demand = cards.reduce((n, card) => n + (card.teachers.includes(t) ? card.length : 0), 0);
+        const target = Math.ceil(demand / days.length);
+        for (const d of days) {
+          const busy = periods.flatMap(p => tVars(t, d, p) || []);
+          if (busy.length <= target) continue;
+          const excess = m.newIntVar(0, periods.length, `load_${t}_${d}`);
+          atMost(m, LinearExpr.sum([...busy, LinearExpr.term(excess, -1)]), target);
+          softTerms.push([W.loadBal, excess]);
+        }
       }
       for (const c of classIdsInUse) {
         const ci2 = cIdxOf.get(c);
@@ -3084,14 +3094,16 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
             if (manual) {
               const poss = [...pbools.keys()].sort((a, b) => a - b);
               for (let pos = poss[0] + 1; pos < poss[poss.length - 1]; pos++) {
-                if (pbools.has(pos)) continue;
+                if (!periods.some(p => bellPosOf.get(p) === pos)) continue;
                 const before = poss.filter((q) => q < pos).map((q) => pbools.get(q));
                 const after = poss.filter((q) => q > pos).map((q) => pbools.get(q));
                 const gb = m.newBoolVar(`blk_gap_${c}_${d}_${pos}`);
                 const bB = boolOrR3(before, `advb_blk_b_${c}_${d}_${pos}`);
                 const aB = boolOrR3(after, `advb_blk_a_${c}_${d}_${pos}`);
-                atLeast(m, gb, LinearExpr.sum([bB, aB]).minus(1));
-                softTerms.push([W.window * esc, gb]);
+                // A candidate for a period does not imply actual occupancy.
+                const here = pbools.get(pos);
+                atLeast(m, LinearExpr.sum([gb, ...(here ? [here] : []), ...neg([bB, aB])]), -1);
+                softTerms.push([Math.max(W.window, 5 * W_SPREAD) * esc, gb]);
               }
             }
             if (lunchMask) {

@@ -1,3 +1,4 @@
+import { classEducationViolations } from "../../solver/constraints.js";
 import { cardsByLesson, legacyCardSpan, lessonSpans, remainingCardSpans } from "../../solver/card_patterns.js";
 
 // Cloud CP-SAT emits consecutive rows for every occupied period of a
@@ -98,10 +99,19 @@ export function verifiedComplete(school, result, verifier) {
   } catch { return false; }
 }
 
+export function classGapCount(school, cards) {
+  return classEducationViolations({ ...school, cards })
+    .reduce((n, issue) => n + (issue.typ === "education-block" ? issue.count : 0), 0);
+}
+
 // A missing rule, lock or card must never win by having a cheaper score.
 export function preferDraft(school, draft, polished, verifier) {
   if (!verifiedComplete(school, draft, verifier)) return false;
   if (!verifiedComplete(school, polished, verifier)) return true;
+  // Preserve a gap-free class day even if a competing result improves
+  // teacher idle time. The shared checker respects per-class opt-outs.
+  const delta = classGapCount(school, polished.assignment) - classGapCount(school, draft.assignment);
+  if (delta) return delta > 0;
   const before = scheduleCost(school, draft.assignment);
   const after = scheduleCost(school, polished.assignment);
   return after >= before;

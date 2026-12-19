@@ -121,3 +121,52 @@ it("reuses only a verified strategy, without saving school records", () => {
   SolverUI.runMultiBranch(school,options,2).cancel();
   expect(workers[2].options.strategy).toBe("pressure");
 });
+
+it("selects contiguous class days even when teachers have identical costs", () => {
+  const school = fixture();
+  school.settings = { classesNoGaps:true };
+  school.lessons = school.lessons.slice(0,2);
+  school.lessons[1].classIds = ["c0"];
+  const result = p => ({ status:"OK", stats:{ placed:2, unplaced:0, hardConflicts:0 },
+    assignment:[{lessonId:"l0",day:0,period:1},{lessonId:"l1",day:0,period:p}] });
+  const verifier = { collectViolations: () => [] };
+  expect(preferDraft(school,result(3),result(2),verifier)).toBe(false);
+  expect(preferDraft(school,result(2),result(3),verifier)).toBe(true);
+  school.classes[0].constraints = { m_nManualnyBlok:"0" };
+  expect(preferDraft(school,result(3),result(2),verifier)).toBe(true);
+});
+
+it("closes an internal class gap while preserving a fixed first lesson", () => {
+  const school = fixture();
+  school.settings = { classesNoGaps:true };
+  school.lessons = school.lessons.slice(0,2);
+  school.subjects.push({id:"other"});
+  Object.assign(school.lessons[0], {fixedDay:0, fixedPeriod:1});
+  Object.assign(school.lessons[1], {classIds:["c0"], teacherIds:["t0"], subjectId:"other"});
+  const m = engine.buildModel(school);
+  const s = engine.makeState(m);
+  engine.applyPlacement(m,s,0,0,-1,null);
+  engine.applyPlacement(m,s,1,2,-1,null);
+  s.bestLessonAssigned.set(s.lessonAssigned);
+  s.bestLessonAssignedSlot.set(s.lessonAssignedSlot);
+  s.bestLessonAssignedRoom.set(s.lessonAssignedRoom);
+  s.bestAssignedEntries = 2;
+  engine.improveComplete(m,s,performance.now()+500,1);
+  expect([...s.bestLessonAssignedSlot]).toEqual([0,1]);
+  expect(s.totalTeacherGap).toBe(0);
+  expect(s.totalClassGap).toBe(0);
+});
+
+it("reserves a double for a required morning when every occurrence is needed", () => {
+  const school = fixture();
+  school.daysPerWeek = 2;
+  school.lessons = school.lessons.slice(0,2);
+  Object.assign(school.classes[0], { teacherId:"t0", constraints:{
+    teacherPositionMode:"mandatory", classTeacherPos:[[["100","100"]]] } });
+  Object.assign(school.lessons[1], { teacherIds:["t0"], classIds:["c0"], lessonLength:2, periodsPerCard:2 });
+  const m = engine.buildModel(school);
+  for (let i=0; i<2; i++) {
+    const start = m.lessonCandidateStart[i];
+    expect([...m.candidateSlot.slice(start,start+m.lessonCandidateCount[i])]).toEqual([0,3]);
+  }
+});

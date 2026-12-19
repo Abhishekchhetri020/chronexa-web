@@ -1204,6 +1204,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
     def _pos_of(p):
         return bell_pos.get(p, p - 1)
 
+    teaching_positions = {_pos_of(p) for p in periods}
     allowed_day_masks = {}            # lesson id -> per-day masks (a_60 2D)
     strict_start_bans = {}            # lesson id -> per-day masks (a_32 strict)
     strict_end_bans = {}              # lesson id -> per-day masks (a_33 strict)
@@ -3641,7 +3642,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                 if _manual:
                     _poss = sorted(_pbools)
                     for _pos in range(_poss[0] + 1, _poss[-1]):
-                        if _pos in _pbools:
+                        if _pos not in teaching_positions:
                             continue
                         _before = [_pbools[q] for q in _poss if q < _pos]
                         _after = [_pbools[q] for q in _poss if q > _pos]
@@ -3649,11 +3650,10 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                         _gb = m.NewBoolVar(f"blk_gap_{c['id']}_{d}_{_pos}_{_seq[0]}")
                         _bb = bool_or(_before, f"blk_gb_{c['id']}_{d}_{_pos}")
                         _ab = bool_or(_after, f"blk_ga_{c['id']}_{d}_{_pos}")
-                        m.Add(_gb >= _bb + _ab - 1)
-                        # Gapless-by-default schools: a class-day gap costs
-                        # at spread parity (JS: class-gap weight boosted to
-                        # teacher-gap level), not at balance-term level.
-                        soft_terms.append(((W_SPREAD * _esc // 2) if _gapless_default else (W_BAL * _esc), _gb))
+                        m.Add(_gb >= _bb + _ab - 1 - _pbools.get(_pos, 0))
+                        # Strong preference after placement is locked. Keep this
+                        # soft so time off and fixed lessons can force a gap.
+                        soft_terms.append(((W_SPREAD * _esc * 5) if _gapless_default else (W_BAL * _esc), _gb))
                 if _lunch_end >= 0:
                     _post = sorted(q for q in _pbools if q > _lunch_end)
                     for _pos in _post:
@@ -3810,10 +3810,34 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
             m.Add(b2b >= here + there - 1)
             soft_terms.append((W_B2B, b2b))
 
-        # Class + teacher daily-load balance — extra soft terms that help the
-        # "lumpy" look but enlarge the phase-2 search. Only enabled with `gaps`
-        # (i.e. on a fast host); on the free 2-vCPU host they keep phase 2 from
-        # converging on spread, so the lean default = spread + back-to-back only.
+        # Count occupied periods, including every period of a double.
+        # The merged variables account for parallel teaching and shared cards.
+        demand = defaultdict(int)
+        for card in cards:
+            for teacher in set(card["teachers"]):
+                demand[teacher] += card["length"]
+        for t, load in demand.items():
+            for d in days:
+                busy = [bool_or(t_merged.get((t, (d, p))), f"work_{t}_{d}_{p}")
+                        for p in periods]
+                busy = [b if b is not None else 0 for b in busy]
+                excess = m.NewIntVar(0, len(periods), f"load_{t}_{d}")
+                m.Add(excess >= sum(busy) - math.ceil(load / ndays))
+                soft_terms.append((90, excess))
+                for i in range(4, len(busy)):
+                    run = m.NewBoolVar(f"run5_{t}_{d}_{i}")
+                    m.Add(run >= sum(busy[i-4:i+1]) - 4)
+                    soft_terms.append((350, run))
+                for i in range(1, len(busy)-1):
+                    left = m.NewBoolVar(f"left_{t}_{d}_{i}")
+                    right = m.NewBoolVar(f"right_{t}_{d}_{i}")
+                    m.AddMaxEquality(left, busy[:i])
+                    m.AddMaxEquality(right, busy[i+1:])
+                    idle = m.NewBoolVar(f"idle_{t}_{d}_{i}")
+                    m.Add(idle >= left + right - busy[i] - 1)
+                    soft_terms.append((150, idle))
+
+        # Optional extra class-load balance on larger hosts.
         if gaps:
             class_day = defaultdict(list)
             class_total = defaultdict(int)
@@ -3825,18 +3849,6 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
             for (c, d), vs in class_day.items():
                 target = math.ceil(class_total[c] / ndays)
                 over = m.NewIntVar(0, len(periods), f"over_{c}_{d}")
-                m.Add(over >= sum(vs) - target)
-                soft_terms.append((W_BAL, over))
-            tday = defaultdict(list)
-            ttotal = defaultdict(int)
-            for ci, card in enumerate(cards):
-                for t in card["teachers"]:
-                    ttotal[t] += 1
-                    for start, avar in assign[ci].items():
-                        tday[(t, start[0])].append(avar)
-            for (t, d), vs in tday.items():
-                target = math.ceil(ttotal[t] / ndays)
-                over = m.NewIntVar(0, len(periods), f"tov_{t}_{d}")
                 m.Add(over >= sum(vs) - target)
                 soft_terms.append((W_BAL, over))
 
