@@ -51,6 +51,7 @@ window.PendingStrip = (function () {
   function renderResults(rootEl, S) {
     const placedCounts = countPlaced(S);
     const { groups, totalUnfiltered } = buildGroups(S, placedCounts);
+    rootEl.classList.toggle("is-empty-tray", totalUnfiltered === 0);
     const hasFilter = hasActiveFilter();
     const emptyMsg = totalUnfiltered > 0 && hasFilter
       ? `No unplaced lessons match the current filter. <button type="button" class="chrx-pending-clear-btn" data-clear-all-filters="1">Clear filters</button>`

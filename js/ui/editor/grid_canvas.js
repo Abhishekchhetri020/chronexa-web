@@ -147,7 +147,8 @@ window.Editor = (function () {
 
     wire(rootEl);
     syncCardInHandClass();
-    autoFitRowLabels(rootEl);
+    // fitRowsToHeight() already calls autoFitRowLabels() at the end unless in focus view.
+    if (window.APP.editor.viewMode === "focus") autoFitRowLabels(rootEl);
     fitRowsToHeight(rootEl);
     autoFitSubjectCodes(rootEl);
     // Layout can settle after this render (landing overlay closing, toolbar

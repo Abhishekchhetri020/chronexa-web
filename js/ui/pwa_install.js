@@ -199,7 +199,7 @@ import "./state.js";
       const bar = document.createElement("div");
       bar.id = "chrx-update-banner";
       bar.style.cssText = [
-        "position:fixed", "left:50%", "bottom:18px", "transform:translateX(-50%)",
+        "position:fixed", "right:16px", "top:12px",
         "z-index:10050", "display:flex", "align-items:center", "gap:12px",
         "background:#0d4f54", "color:#f6f1e6", "padding:9px 12px 9px 16px",
         "border-radius:999px", "box-shadow:0 8px 28px rgba(15,23,42,.35)",
