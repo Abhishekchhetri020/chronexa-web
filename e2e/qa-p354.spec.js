@@ -80,6 +80,17 @@ test("empty grid, seven-period mask, and closed result remain reviewable",async 
   expect(await page.evaluate(()=>window.APP.school.cards.length)).toBe(0);
 });
 
+test("Verification includes the class gap shown under relaxed conditions", async ({page})=>{
+  await page.goto("/");
+  const messages = await page.evaluate(s=>{
+    s.cards = [{lessonId:"C0S0",day:0,period:1},{lessonId:"C0S1",day:0,period:3}];
+    const issue = window.SolverUI.Relaxed.report(s,s.cards).items.find(i=>i.typ==="education-block");
+    return [issue.examples[0].message, window.VerificationPro.collectViolations(s)
+      .filter(v=>v.severity==="soft").map(v=>v.message)];
+  },fixture());
+  expect(messages[1]).toContain(messages[0]);
+});
+
 test("changing the condition retains metadata and sets per-class scope", async ({page})=>{
   await page.goto("/");
   await page.evaluate(s=>{
