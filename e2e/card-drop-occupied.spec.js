@@ -1,16 +1,10 @@
 import { test, expect } from "@playwright/test";
 import { loadDemoSchool } from "./helpers.js";
 
-// B1 — dropping a card onto an OCCUPIED slot must never lose a card.
-//
-// The rule is conservation: a swap puts the dragged card in the slot and hands
-// the displaced card to the cursor. From there the displaced card is either
-// placed somewhere legal or becomes UNPLACED — it is never deleted, and it is
-// never stacked onto the very cell the dragged card just took.
-//
-// Reproduced live at p257: dragging lesson A onto lesson B's slot left
-// school.cards with three cards where there had been four, with no menu and no
-// toast — the displaced card was riding the pointer, announced nowhere.
+// Dropping a card onto an OCCUPIED slot must never lose a card, and never
+// decide for the user: the "Collisions found" menu opens at the drop point and
+// lists the clashing lessons. "Remove collisions" sends them to Unplaced,
+// "Ignore conflicts" keeps both, and Cancel changes nothing.
 //
 // Fixture: the report's exact four-card state. The bundled demo file has cells
 // that already hold two cards, so it cannot express "a clean swap" reliably;
@@ -113,88 +107,118 @@ async function drag(page, fromCell, toCell) {
   await page.waitForTimeout(450);
 }
 
-test("dropping a card onto an occupied slot keeps every card and announces the swap", async ({ page }) => {
+const MENU = ".chrx-collision-menu";
+const cell = (id, c) => `${id}@${c.day}/${c.period}`;
+
+test("dropping on an occupied slot opens the collision menu there; Cancel changes nothing", async ({ page }) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  page.on("console", (m) => {
-    if (m.type() === "error") errors.push(m.text());
-  });
   await loadDemoSchool(page);
   const pair = await seedRepro(page);
-
   const before = await state(page);
-  expect(before.placed).toBe(4);
-
+  const slot = await page.locator(slotSel(B_CELL)).first().boundingBox();
   await drag(page, A_CELL, B_CELL);
+
+  const menu = page.locator(MENU);
+  await expect(menu).toContainText("Collisions found");
+  await expect(menu.locator(".chrx-collision-popup__item")).toHaveCount(1);
+  await expect(menu.locator("button")).toHaveText([
+    "Remove collisions and place the card", "Ignore conflicts and place the card", "Cancel"]);
+  await expect(menu.locator("button").first()).toBeFocused();
+  // Beside the drop, not a dialog in the middle of the screen.
+  const box = await menu.boundingBox();
+  expect(Math.abs(box.x - (slot.x + slot.width / 2))).toBeLessThan(40);
+  expect(Math.abs(box.y - (slot.y + slot.height / 2))).toBeLessThan(40);
+  // The carried card and its popup do not sit under or over the menu.
+  await expect(page.locator(".chrx-card-ghost")).toBeHidden();
+  await page.mouse.move(box.x + 20, box.y + 12);
+  await page.waitForTimeout(120);
+  await expect(page.locator(".chrx-drag-tooltip")).toBeHidden();
+  expect((await state(page)).keys).toEqual(before.keys);
+
+  await menu.getByRole("button", { name: "Cancel" }).click();
+  await expect(menu).toHaveCount(0);
   const after = await state(page);
-
-  // Conservation: placed + the card riding the cursor must equal the start.
-  expect(
-    after.placed + (after.inHand ? 1 : 0),
-    `card count changed: 4 before, ${after.placed} placed + ${after.inHand ? 1 : 0} in hand after`
-  ).toBe(before.placed);
-  expect(after.stacked, "the swap stacked two cards in one cell").toEqual([]);
-  expect(after.collisionMenu, "a clean swap should not be blocked").toBe(false);
-  expect(after.inHand, "a clean swap should hand the displaced card to the cursor").toBe(true);
-
-  // The displaced card rides the pointer; a card that silently left the grid
-  // with nothing naming it is exactly what read as data loss (B1).
-  expect(
-    after.toasts.some((t) => t.includes(pair.label) && /hand|unplaced/i.test(t)),
-    `no announcement naming ${pair.label}; toasts: ${JSON.stringify(after.toasts)}`
-  ).toBe(true);
-
-  // Escape must resolve the carried card, never lose it: it becomes Unplaced and
-  // is announced as such. The completed drop stands — Escape cancels the held
-  // card, it does not undo a committed swap.
-  await page.keyboard.press("Escape");
-  await page.waitForTimeout(500);
-  const parked = await state(page);
-  expect(parked.inHand, "Escape left a card in hand").toBe(false);
-  expect(parked.stacked, "Escape left two cards in one cell").toEqual([]);
-  expect(parked.placed, "Escape kept both the swap and the carried card").toBe(3);
-  expect(
-    parked.toasts.some((t) => t.includes(pair.label) && /unplaced/i.test(t)),
-    `no Unplaced notice for ${pair.label}; toasts: ${JSON.stringify(parked.toasts)}`
-  ).toBe(true);
-
-  expect(errors, `console/page errors: ${errors.join(" | ")}`).toEqual([]);
+  expect(after.keys).toEqual(before.keys);
+  expect(after.inHand).toBe(false);
+  expect(pair.a).not.toBe(pair.b);
+  expect(errors).toEqual([]);
 });
 
-test("handling a parked card while picking up another never stacks a cell or wipes a lesson", async ({ page }) => {
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
-  page.on("console", (m) => {
-    if (m.type() === "error") errors.push(m.text());
-  });
+test("Remove collisions places the card and sends the other to Unplaced", async ({ page }) => {
   await loadDemoSchool(page);
   const pair = await seedRepro(page);
-
-  // Swap 1: A onto B's cell. B is handed to the cursor.
+  const before = await state(page);
   await drag(page, A_CELL, B_CELL);
-  const afterFirst = await state(page);
-  expect(afterFirst.collisionMenu, "first swap unexpectedly blocked").toBe(false);
-  expect(afterFirst.inHand).toBe(true);
-  expect(afterFirst.stacked).toEqual([]);
-
-  // Now the user grabs a different card while B is still parked in the cursor.
-  // This used to put B back on the cell the dragged card had taken, leaving two
-  // cards in one cell — the same defect as B1, reached by a different gesture.
-  await page.locator(`${slotSel(A_MIRROR)} .chrx-vkarta`).first().click();
-  await page.waitForTimeout(600);
+  await page.keyboard.press("Enter");          // the first choice is the default
+  await expect(page.locator(MENU)).toHaveCount(0);
   const after = await state(page);
+  expect(after.inHand, "nothing may jump into the user's hand").toBe(false);
+  expect(after.keys).toEqual([cell(pair.a, B_CELL), cell(pair.a, A_MIRROR), cell(pair.b, B_MIRROR)].sort());
+  expect(after.toasts.some((t) => /unplaced/i.test(t))).toBe(true);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await state(page)).keys).toEqual(before.keys);
+});
 
-  expect(after.stacked, "two cards ended up in one cell").toEqual([]);
-  expect(after.placed, "no card may be added or removed by handling the parked one").toBe(3);
-  // Neither seeded lesson may be wiped out entirely: each still holds a
-  // placement (or is the card now in hand).
-  for (const lessonId of [pair.a, pair.b]) {
-    const held = await page.evaluate(
-      (id) => !!window.APP.editor.cardInHand && window.APP.editor.cardInHand.lessonId === id,
-      lessonId
-    );
-    const stillPlaced = after.keys.some((k) => k.startsWith(lessonId + "@"));
-    expect(stillPlaced || held, `lesson ${lessonId} vanished from the timetable`).toBe(true);
-  }
-  expect(errors, `console/page errors: ${errors.join(" | ")}`).toEqual([]);
+test("Ignore conflicts keeps both cards in the slot", async ({ page }) => {
+  await loadDemoSchool(page);
+  const pair = await seedRepro(page);
+  await drag(page, A_CELL, B_CELL);
+  await page.locator(MENU).getByRole("button", { name: /Ignore conflicts/ }).click();
+  const after = await state(page);
+  expect(after.keys).toEqual([cell(pair.a, B_CELL), cell(pair.b, B_CELL), cell(pair.a, A_MIRROR), cell(pair.b, B_MIRROR)].sort());
+});
+
+test("click-carry asks too, even where the teacher is busy in another class", async ({ page }) => {
+  await loadDemoSchool(page);
+  const pair = await seedRepro(page);
+  // A lesson of another class taught by A's teacher, at a slot free in A's row.
+  const other = await page.evaluate(({ a, row }) => {
+    const S = window.APP.school, L = S._idx.lessonById[a];
+    const o = S.lessons.find((l) => (l.classIds || []).length && !l.classIds.includes(row) &&
+      (l.lessonLength || 1) === 1 && !l.isLabDouble);
+    S._idx.lessonById[o.id].teacherIds = [...L.teacherIds];
+    S.cards.push({ lessonId: o.id, day: 2, period: 2 });
+    window.Editor.render(document.querySelector(".chrx-editor"));
+    return o.id;
+  }, { a: pair.a, row: pair.row });
+  const free = { day: 2, period: 2 };
+  await page.locator(`${slotSel(A_CELL)} .chrx-vkarta`).first().click();
+  await page.waitForFunction(() => !!window.APP.editor.cardInHand);
+  await page.locator(slotSel(free)).first().click();
+  await expect(page.locator(MENU).locator(".chrx-collision-popup__item")).toHaveCount(1);
+  await page.locator(MENU).getByRole("button", { name: /Remove collisions/ }).click();
+  const keys = (await state(page)).keys;
+  expect(keys).toContain(cell(pair.a, free));
+  expect(keys).not.toContain(cell(other, free));
+});
+
+test("a double is removed whole, and split groups of one class do not clash", async ({ page }) => {
+  await loadDemoSchool(page);
+  const pair = await seedRepro(page);
+  // B becomes an imported double: two rows, one lesson.
+  await page.evaluate(({ b, cells }) => {
+    const S = window.APP.school;
+    S._idx.lessonById[b].lessonLength = 2;
+    S.cards = S.cards.filter((c) => !(c.lessonId === b && c.day === cells.day));
+    S.cards.push({ lessonId: b, day: cells.day, period: 2 }, { lessonId: b, day: cells.day, period: 3 });
+    window.Editor.render(document.querySelector(".chrx-editor"));
+  }, { b: pair.b, cells: B_CELL });
+  await drag(page, A_CELL, B_CELL);
+  await expect(page.locator(".chrx-collision-popup__item")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  expect((await state(page)).keys).toEqual([cell(pair.a, B_CELL), cell(pair.a, A_MIRROR), cell(pair.b, B_MIRROR)].sort());
+
+  // Two halves of the class, different teachers and rooms: no question to ask.
+  await page.evaluate(({ a, b, row }) => {
+    const S = window.APP.school, I = S._idx.lessonById;
+    S.groups = [...(S.groups || []), { id: "ga", classId: row, divisionTag: 9 }, { id: "gb", classId: row, divisionTag: 9 }];
+    Object.assign(I[a], { groupIds: ["ga"], teacherIds: ["ta"], preferredRoomId: null });
+    Object.assign(I[b], { groupIds: ["gb"], teacherIds: ["tb"], preferredRoomId: null, lessonLength: 1 });
+    S.cards = [{ lessonId: a, day: 0, period: 1 }, { lessonId: b, day: 0, period: 2 }];
+    window.Editor.render(document.querySelector(".chrx-editor"));
+  }, pair);
+  await drag(page, A_CELL, B_CELL);
+  await expect(page.locator(MENU)).toHaveCount(0);
+  expect((await state(page)).keys).toEqual([cell(pair.a, B_CELL), cell(pair.b, B_CELL)].sort());
 });

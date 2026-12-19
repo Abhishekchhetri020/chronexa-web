@@ -191,16 +191,7 @@ body.chrx-card-in-hand .chrx-slot.empty.out-of-bell{outline:1px solid var(--chrx
 .chrx-editor-inspector:empty::before{content:"Select a class or hover a card";display:block;padding:18px 14px;color:var(--chrx-fg-tertiary);font-size:var(--chrx-font-small)}
 .chrx-pending-region{min-width:0}
 /* ─── Classic-style hover info tip (appears at bottom of inspector) ─── */
-.chrx-hover-tip{background:var(--chrx-bg-elev);color:var(--chrx-fg);border:1px solid var(--chrx-line);border-radius:var(--chrx-radius-md);padding:10px 12px;font-family:var(--chrx-font-sans);animation:chrx-tip-in 120ms ease-out;position:relative}
 @keyframes chrx-tip-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-.chrx-hover-tip__subject{display:flex;align-items:center;gap:7px;margin-bottom:7px}
-.chrx-hover-tip__dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;background:hsl(var(--chrx-tip-hue,210) 65% 50%)}
-.chrx-hover-tip__subj-abbr{font-size:13px;font-weight:800;color:var(--chrx-fg);letter-spacing:-.01em}
-.chrx-hover-tip__subj-full{font-size:11px;color:var(--chrx-fg-secondary);font-weight:500;margin-left:2px}
-.chrx-hover-tip__rows{display:flex;flex-direction:column;gap:4px}
-.chrx-hover-tip__row{display:grid;grid-template-columns:54px 1fr;gap:6px;align-items:baseline}
-.chrx-hover-tip__label{font-size:9.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--chrx-fg-tertiary);font-weight:700}
-.chrx-hover-tip__value{font-size:12px;font-weight:600;color:var(--chrx-fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* hand chip: compact colored strip at top of inspector while carrying */
 .chrx-hand-chip{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--chrx-line-soft);font-family:var(--chrx-font-sans);background:var(--chrx-bg-tile)}
 .chrx-hand-chip__dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;background:hsl(var(--chrx-hand-hue,210) 65% 50%)}
@@ -803,14 +794,6 @@ body.chrx-body--resizing * {
   border-color: var(--chrx-red-border);
   box-shadow: var(--chrx-shadow-lg);
 }
-:root[data-theme="dark"] .chrx-hover-tip {
-  background: var(--chrx-bg-elev);
-  color: var(--chrx-fg);
-}
-:root[data-theme="dark"] .chrx-hover-tip__subj-abbr { color: var(--chrx-fg); }
-:root[data-theme="dark"] .chrx-hover-tip__subj-full,
-:root[data-theme="dark"] .chrx-hover-tip__label,
-:root[data-theme="dark"] .chrx-hover-tip__value { color: var(--chrx-fg-secondary); }
 :root[data-theme="dark"] .chrx-hand-chip {
   background: var(--chrx-bg-tile);
   border-bottom-color: var(--chrx-line-soft);
@@ -871,11 +854,4 @@ body.chrx-body--resizing * {
 #editor-root :is(.chrx-h-period, .chrx-focus-period)[data-availability="soft-conflict"] {
   background: #fcd34d !important;
   color: #5c3100 !important;
-}
-
-/* B6: Floating hover tip while carrying when inspector host would overflow viewport. */
-.chrx-hover-tip.chrx-hover-tip--floating {
-  box-shadow: var(--chrx-shadow-lg, 0 10px 28px rgba(0, 0, 0, 0.18));
-  border: 1px solid var(--chrx-line, rgba(0, 0, 0, 0.14));
-  border-radius: var(--chrx-radius-md, 10px);
 }

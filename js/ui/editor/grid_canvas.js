@@ -218,7 +218,6 @@ window.Editor = (function () {
         };
         new MutationObserver(() => {
           if (holding()) return;
-          if (document.getElementById("chrx-hover-tip")?.style.visibility === "hidden") hideHoverTip();
           if (textPending) refit();
         }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
         new MutationObserver(() => {
@@ -2282,21 +2281,8 @@ window.Editor = (function () {
     const vk = ev.target.closest(".chrx-vkarta");
     if (vk && vk.dataset.lessonId) {
       setPasteAnchor(vk.closest(".chrx-slot"));
-      // While a card is in hand: show hover-target info as a tip inside the
-      // inspector (Classic-style: bottom-left detail panel updates on hover).
-      if (document.body.classList.contains("chrx-card-in-hand")) {
-        // This also fires between the lines of one card. While the carry popup
-        // explains the slot, these details would only cover it again.
-        if (document.querySelector(".chrx-drag-tooltip")?.style.display === "block") return;
-        showHoverTip(vk.dataset.lessonId, {
-          day: parseInt(vk.dataset.day, 10),
-          period: parseInt(vk.dataset.period, 10),
-          classroomId: vk.dataset.classroomId || undefined,
-          source: "target",
-          anchorRect: vk.getBoundingClientRect(),
-        });
-        return;
-      }
+      // While a card is in hand the carry panel and its popup explain the slot.
+      if (document.body.classList.contains("chrx-card-in-hand")) return;
       showCardPanel(vk.dataset.lessonId, {
         day: parseInt(vk.dataset.day, 10),
         period: parseInt(vk.dataset.period, 10),
@@ -2318,117 +2304,6 @@ window.Editor = (function () {
     if (window.FocusMode && typeof window.FocusMode.enter === "function") {
       window.FocusMode.enter(perspective, entityId, true);
     }
-  }
-
-  // Classic-style hover tip: updates a dedicated panel inside the inspector
-  // when hovering over any card, showing full subject·class·teacher·room detail.
-  // If the inspector host would push the tip outside the viewport (e.g. docked
-  // bottom curtain), float and clamp the tip inside the viewport near the card.
-  let hoverTipTimer = null;
-  function showHoverTip(lessonId, opts) {
-    const S = window.APP && window.APP.school;
-    const L = S && S._idx ? S._idx.lessonById[lessonId] : null;
-    if (!L) return;
-    const host = document.getElementById("editor-inspector-root");
-    const subject = S._idx.subjectById[L.subjectId];
-    const subjectAbbr = subject ? (subject.abbr || subject.name) : "?";
-    const subjectFull = subject ? subject.name : "?";
-    const classNames = (L.classIds || []).map(id => S._idx.classById[id]).filter(Boolean).map(c => c.name || c.id).join(", ");
-    const teacherNames = (L.teacherIds || []).map(id => S._idx.teacherById[id]).filter(Boolean).map(t => t.name || t.abbr).join(", ");
-    const roomId = (opts && opts.classroomId) ? opts.classroomId : L.preferredRoomId;
-    const room = roomId ? S._idx.classroomById[roomId] : null;
-    const slotLabel = (opts && Number.isFinite(opts.day) && Number.isFinite(opts.period))
-      ? `${DAY_LABELS_EN[opts.day] || ("D" + opts.day)} · P${opts.period}`
-      : "";
-    const hue = subjectHueForId(L.subjectId, subject);
-    // Built once, then only its text and position change. Adding or removing
-    // nodes makes the browser re-check page-wide :has() rules and lay out the
-    // whole grid again, which on a 2,800-card school froze every card the
-    // pointer crossed while dragging.
-    let tip = document.getElementById("chrx-hover-tip");
-    if (!tip) {
-      tip = document.createElement("div");
-      tip.id = "chrx-hover-tip";
-      tip.className = "chrx-hover-tip";
-      tip.innerHTML = `
-        <div class="chrx-hover-tip__subject">
-          <span class="chrx-hover-tip__dot"></span>
-          <span class="chrx-hover-tip__subj-abbr" data-tip="abbr"> </span>
-          <span class="chrx-hover-tip__subj-full" data-tip="full"> </span>
-        </div>
-        <div class="chrx-hover-tip__rows">
-          ${["Class", "Teacher", "Room", "Slot"].map(k => `<div class="chrx-hover-tip__row"><span class="chrx-hover-tip__label">${k}</span><span class="chrx-hover-tip__value" data-tip="${k.toLowerCase()}"> </span></div>`).join("")}
-        </div>`;
-    }
-    const setText = (key, text) => {
-      const node = tip.querySelector(`[data-tip="${key}"]`);
-      node.firstChild.data = text || " ";
-      (node.closest(".chrx-hover-tip__row") || node).style.display = text ? "" : "none";
-    };
-    setText("abbr", subjectAbbr);
-    setText("full", subjectAbbr !== subjectFull ? `· ${subjectFull}` : "");
-    setText("class", classNames);
-    setText("teacher", teacherNames);
-    setText("room", room ? room.name : "");
-    setText("slot", slotLabel);
-    tip.style.setProperty("--chrx-tip-hue", hue);
-    tip.style.visibility = "";
-
-    // Already floating during this carry: it stays there.
-    const floating = tip.parentNode === document.body &&
-      document.body.classList.contains("chrx-card-in-hand");
-    if (!floating) {
-      tip.classList.remove("chrx-hover-tip--floating");
-      for (const k of ["position", "left", "top", "zIndex", "pointerEvents", "maxWidth", "margin"]) tip.style[k] = "";
-    }
-    if (floating) {
-      // keep it where it is
-    } else if (host) {
-      if (tip.parentNode !== host) host.appendChild(tip);
-    } else if (tip.parentNode !== document.body) {
-      document.body.appendChild(tip);
-    }
-
-    const pad = 8;
-    const vw = window.innerWidth || document.documentElement.clientWidth || 1440;
-    const vh = window.innerHeight || document.documentElement.clientHeight || 900;
-    const tipRect = tip.getBoundingClientRect();
-    const hostRect = host && !floating ? host.getBoundingClientRect() : null;
-    const hostClipped = !hostRect || hostRect.height === 0 || hostRect.width === 0 ||
-      hostRect.bottom > vh - pad || hostRect.top >= vh - pad;
-    const tipOutOfView = tipRect.bottom > vh - pad || tipRect.top < pad ||
-      tipRect.right > vw - pad || tipRect.left < pad;
-
-    if (!host || hostClipped || tipOutOfView) {
-      if (tip.parentNode !== document.body) document.body.appendChild(tip);
-      tip.classList.add("chrx-hover-tip--floating");
-      tip.style.position = "fixed";
-      tip.style.zIndex = "9000";
-      tip.style.pointerEvents = "none";
-      tip.style.margin = "0";
-      tip.style.maxWidth = Math.min(280, Math.max(160, vw - pad * 2)) + "px";
-      const measured = tip.getBoundingClientRect();
-      const tipW = tip.offsetWidth || measured.width || 240;
-      const tipH = tip.offsetHeight || measured.height || 96;
-      const anchor = opts && opts.anchorRect;
-      let left = anchor ? anchor.left : pad;
-      let top = anchor ? (anchor.top - tipH - pad) : (vh - tipH - pad);
-      if (anchor && top < pad) top = anchor.bottom + pad;
-      left = Math.max(pad, Math.min(left, vw - tipW - pad));
-      top = Math.max(pad, Math.min(top, vh - tipH - pad));
-      tip.style.left = Math.round(left) + "px";
-      tip.style.top = Math.round(top) + "px";
-    }
-  }
-
-  function hideHoverTip() {
-    const tip = document.getElementById("chrx-hover-tip");
-    if (!tip) return;
-    // Mid-carry the pointer is only moving on to the next card: hide it, since
-    // removing and re-adding it restyles the whole page (see showHoverTip).
-    if (tip.parentNode === document.body && document.body.classList.contains("chrx-card-in-hand")) {
-      tip.style.visibility = "hidden";
-    } else tip.remove();
   }
 
   function subjectHueForId(subjectId, subject) {
@@ -2463,19 +2338,6 @@ window.Editor = (function () {
     if (cell && !cell.contains(ev.relatedTarget)) {
       highlightedPeriod?.classList.remove("is-inspected");
       highlightedPeriod = null;
-    }
-    // Hide hover tip when mouse leaves a card (in normal, non-carry mode)
-    if (!document.body.classList.contains("chrx-card-in-hand")) {
-      const vk = ev.target.closest(".chrx-vkarta");
-      if (vk) {
-        hideHoverTip();
-        return;
-      }
-    }
-    // Also hide if leaving the target while carrying
-    if (document.body.classList.contains("chrx-card-in-hand")) {
-      const vk = ev.target.closest(".chrx-vkarta");
-      if (vk) hideHoverTip();
     }
     const label = ev.target.closest(".chrx-rowlabel");
     if (!label) return;
@@ -2920,7 +2782,7 @@ window.Editor = (function () {
       // A card a swap pushed off the grid is already Unplaced — returning it to
       // its old slot now would drop it on the cell the dragged card took (B1),
       // so it simply stays unplaced while the user picks up the next card.
-      if (!held.sourceRetained && !held.fromSwap) placeCardOnSchool(held.lessonId, held.originDay, held.originPeriod);
+      if (!held.sourceRetained) placeCardOnSchool(held.lessonId, held.originDay, held.originPeriod);
       window.APP.editor.cardInHand = null;
       dispatch("editor:restore", { cardId: held.cardId, lessonId: held.lessonId,
         day: held.originDay, period: held.originPeriod, reason: "second-pickup" });
@@ -3299,22 +3161,13 @@ window.Editor = (function () {
           window.CardInHand.cancel();
           return;
         }
-        if (slot.classList.contains("chrx-slot--highlight-place") || slot.classList.contains("chrx-slot--highlight-swap")) {
-          const occupants = slot.querySelectorAll(".chrx-vkarta");
-          if (occupants.length) {
-            // Swap: the picked card takes this slot and the card sitting here
-            // moves to the cursor. swap() refuses (and opens the collision
-            // menu) if the picked card would be a hard conflict here once the
-            // displaced card is removed — e.g. its teacher is busy elsewhere.
-            const targetVk = ev.target.closest(".chrx-vkarta");
-            window.CardInHand.swap(d, p, slot, targetVk ? targetVk.dataset.lessonId : null);
-          } else {
-            window.CardInHand.commit(d, p, slot);
-          }
+        const targetVk = ev.target.closest(".chrx-vkarta");
+        const sameLesson = targetVk && targetVk.dataset.lessonId === window.APP.editor.cardInHand.lessonId;
+        if (!sameLesson && window.CardInHand.canDropOn(slot)) {
+          window.CardInHand.drop(d, p, slot, ev.clientX, ev.clientY);
           return;
         } else {
           // If they click another card in a different row, cancel selection and select the clicked one instead!
-          const targetVk = ev.target.closest(".chrx-vkarta");
           window.CardInHand.cancel();
           if (targetVk && targetVk.dataset.cardId !== window.APP.editor.cardInHand?.cardId) {
             handleCardClick(targetVk);

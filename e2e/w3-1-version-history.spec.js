@@ -34,7 +34,7 @@ function pickUniqueCard(page) {
 }
 
 /** An occupied slot in another single-period lesson's place — dropping on it
- *  swaps (or, when the swap cannot fit, offers the collision menu). The slot
+ *  offers the collision menu. The slot
  *  must hold exactly ONE card that is not the dragged lesson: a cell that
  *  already contains the dragged card (or a multi-card cell) turns the drop
  *  into a no-op, and a no-op is correctly not a new version. */
@@ -66,10 +66,7 @@ async function dragCardOnto(page, lessonId, target) {
   await page.mouse.up();
   await page.waitForTimeout(150);
 
-  // A swap that could not fit cleanly shows the collision menu instead.
-  const force = page.locator('.chrx-collision-popup__option[data-act="force"]');
-  if (await force.count()) await force.click();
-  else await page.keyboard.press("Escape");   // drop the card the swap displaced
+  await page.locator('.chrx-collision-popup__option[data-act="force"]').click();
   await expect(page.locator(".chrx-card-ghost")).toHaveCount(0, { timeout: 5_000 });
 }
 
@@ -130,7 +127,7 @@ test("3 edits produce 3+ versions; preview, diff and restore work and ⌘Z undoe
   await expect(rows.first()).toBeVisible({ timeout: 20_000 });   // list() is async
   expect(await rows.count()).toBeGreaterThanOrEqual(3);
   // Newest first, labelled with the last undo label.
-  await expect(rows.first()).toHaveAttribute("data-vh-label", /Move card|Swap cards/);
+  await expect(rows.first()).toHaveAttribute("data-vh-label", /Move card/);
   await expect(rows.first().locator(".chrx-vh-stat")).toHaveText(/cards/);
 
   // ── Preview a version read-only (published viewer, not the editor) ──────
