@@ -128,6 +128,39 @@ describe("Phase 4 ImproveMode & AICopilot", () => {
     expect(window.ImproveMode.countSubjectStacking(school)).toBe(0);
   });
 
+  it("keeps a class teacher in their own period", () => {
+    // T1 teaches C1 in P1 and P3. Swapping P1 with P2 would close the gap.
+    const build = (constraints) => ({
+      daysPerWeek: 1, bell: { periods: [1, 2, 3].map(index => ({ index })) }, teachers: [], subjects: [],
+      classes: [{ id: "C1", teacherId: "T1", constraints }],
+      lessons: ["T1", "T2", "T1"].map((tid, i) => ({ id: `L${i}`, subjectId: `S${i}`, classIds: ["C1"], teacherIds: [tid], periodsPerWeek: 1 })),
+      cards: [1, 2, 3].map((period, i) => ({ lessonId: `L${i}`, day: 0, period, ...(i === 2 ? { locked: true } : {}) })),
+    });
+    const classTeacherPos = [[["1000000"]]];
+    const periodsAfter = (constraints) => {
+      const school = build(constraints);
+      window.ImproveMode.run(school);
+      return school.cards.map(c => c.period);
+    };
+    expect(periodsAfter({ classTeacherPos, teacherPositionMode: "mandatory" })).toEqual([1, 2, 3]);
+    expect(periodsAfter({ classTeacherPos })).toEqual([1, 2, 3]);
+    expect(periodsAfter({ classTeacherPos, teacherPositionMode: "disabled" })).toEqual([2, 1, 3]);
+    expect(periodsAfter()).toEqual([2, 1, 3]);
+  });
+
+  it("does not open a gap in a class's own day", () => {
+    // Moving T1's P2 lesson to P4 would close T1's gap but leave C1 idle in P2.
+    const rows = [["A", "C1", "T2", 1, true], ["B", "C1", "T1", 2], ["C", "C1", "T3", 3, true], ["D", "C2", "T1", 5, true]];
+    const school = {
+      daysPerWeek: 1, bell: { periods: [1, 2, 3, 4, 5].map(index => ({ index })) },
+      classes: [{ id: "C1" }, { id: "C2" }], teachers: [], subjects: [],
+      lessons: rows.map(([id, cid, tid]) => ({ id, subjectId: id, classIds: [cid], teacherIds: [tid], periodsPerWeek: 1 })),
+      cards: rows.map(([lessonId, , , period, locked]) => ({ lessonId, day: 0, period, ...(locked ? { locked } : {}) })),
+    };
+    window.ImproveMode.run(school);
+    expect(school.cards.map(c => c.period)).toEqual([1, 2, 3, 5]);
+  });
+
   it("puts everything back when the timetable would end up worse", () => {
     const school = makeSchoolWithGaps();
     const before = structuredClone(school.cards);
