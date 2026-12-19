@@ -129,7 +129,58 @@ def test_compacts_a_gapped_draft_without_moving_the_lock():
     assert {a["lessonId"]: a["period"] for a in result["assignment"]} == {"l1": 1, "l2": 2}, result
 
 
+def test_quality_search_improves_a_large_draft():
+    """A complete but poor draft of 120 lessons: the search has to start from it."""
+    days, periods, classes = 5, 8, 3
+    subjects = [f"s{i}" for i in range(8)]
+    lessons, draft = [], []
+    for c in range(classes):
+        for i, subject in enumerate(subjects):
+            lesson = {"id": f"l{c}_{i}", "subjectId": subject, "classIds": [f"c{c}"],
+                      "teacherIds": [f"t{c}_{i}"], "periodsPerWeek": 5}
+            lessons.append(lesson)
+            # All five periods of a subject in a row, instead of one a day.
+            for k in range(5):
+                slot = i * 5 + k
+                draft.append({"lessonId": lesson["id"], "day": slot // periods, "period": slot % periods + 1})
+    school = {
+        "daysPerWeek": days, "bell": {"periods": [{"index": p} for p in range(1, periods + 1)]},
+        "classes": [{"id": f"c{c}", "name": f"C{c}"} for c in range(classes)],
+        "teachers": [{"id": L["teacherIds"][0], "name": L["teacherIds"][0]} for L in lessons],
+        "subjects": [{"id": s, "name": s} for s in subjects], "classrooms": [], "cards": [], "relations": [],
+        "lessons": lessons, "solverDraft": draft,
+    }
+
+    def stacked(rows):
+        seen = {}
+        for row in rows:
+            key = (row["lessonId"], row["day"])
+            seen[key] = seen.get(key, 0) + 1
+        return sum(n - 1 for n in seen.values())
+
+    solves = []
+    solve = solver_cpsat.cp_model.CpSolver.Solve
+
+    def recorded(self, model, callback=None):
+        proto = model.Proto()
+        solves.append((len(proto.solution_hint.vars), len(proto.variables)))
+        return solve(self, model, callback)
+
+    with patch.object(solver_cpsat.cp_model.CpSolver, "Solve", recorded):
+        out = solver_cpsat.build_and_solve(school, time_limit_sec=15, num_workers=2, seed=1)
+    stats = out["stats"]
+    # The quality search gets a complete solution. With only the placements
+    # hinted, a large school never got as far as improving anything.
+    hinted, variables = solves[-1]
+    assert len(solves) == 2 and hinted == variables, solves
+    assert stats["draftAccepted"] is True and stats["unplaced"] == 0, stats
+    assert "phase2Note" not in stats, stats
+    assert stacked(out["assignment"]) < stacked(draft) / 4, (stacked(draft), stacked(out["assignment"]), stats)
+    assert len({(r["lessonId"][:2], r["day"], r["period"]) for r in out["assignment"]}) == 120
+
+
 if __name__ == "__main__":
+    test_quality_search_improves_a_large_draft()
     test_compacts_a_gapped_draft_without_moving_the_lock()
     test_budget()
     test_ignores_min_seconds_env()

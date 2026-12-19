@@ -3874,7 +3874,8 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
 
     early_stops = []
 
-    def _solve_with_plateau(s, report, *, plateau_sec=None, is_minimize=False, require_all_placed=False, phase_name=""):
+    def _solve_with_plateau(s, report, *, plateau_sec=None, is_minimize=False, require_all_placed=False,
+                            phase_name="", stop_when_perfect=True):
         done_ev = threading.Event()
         state = {
             "best_obj": None,
@@ -3932,7 +3933,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                                     state["last_improve"] = now
                             all_spread = (all(self.Value(u) == 0 for u in under_vars)
                                           and all(self.Value(o) == 0 for o in over_vars))
-                            if all_spread:
+                            if all_spread and stop_when_perfect:
                                 with state_lock:
                                     state["stopped_reason"] = f"{phase_name}:perfect"
                                 self.StopSearch()
@@ -3971,27 +3972,13 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
         return st
 
     def _hint_from(prev):
+        # Hint every variable, the helpers behind the quality goals included.
+        # With only the placements hinted, a large school spent the whole
+        # quality search rebuilding the helpers and never improved anything.
         m.ClearHints()
-        seen = set()
-
-        def _h(v):
-            vid = v.Index()
-            if vid not in seen:
-                m.AddHint(v, prev.Value(v))
-                seen.add(vid)
-
-        for ci in range(len(cards)):
-            _h(placed[ci])
-            for v in assign[ci].values():
-                _h(v)
-        for v in yroom.values():
-            _h(v)
-        for v in under_vars:
-            _h(v)
-        for v in over_vars:
-            _h(v)
-        for v in slotidx_var.values():
-            _h(v)
+        for i in range(len(prev.ResponseProto().solution)):
+            var = m.GetIntVarFromProtoIndex(i)
+            m.AddHint(var, prev.Value(var))
 
     # A full draft is only a candidate until CP-SAT accepts it against the
     # complete model. Pin hints for this short probe only. On failure, the
@@ -4001,7 +3988,11 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
     if draft_hints == total_cards > 0 and remaining_time() > 10 and not cancelled():
         solver = _new_solver(min(8, remaining_time() * 0.15))
         solver.parameters.fix_variables_to_their_hinted_value = True
-        status = _solve_with_plateau(solver, None, phase_name="probe")
+        if do_quality:
+            # Placement is fixed here. This settles the helper variables at the
+            # draft's true penalty, which is where the quality search starts.
+            m.Minimize(sum(w * sv for (w, sv) in quality_terms))
+        status = _solve_with_plateau(solver, None, phase_name="probe", stop_when_perfect=not do_quality)
         elapsed += solver.WallTime()
         if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
             draft_accepted = True
@@ -4063,7 +4054,13 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                 m.Add(lock == 1)
         m.Minimize(sum(w * sv for (w, sv) in quality_terms))
         solver2 = _new_solver(remaining_time() * 0.6)
-        st2 = _solve_with_plateau(solver2, pstar, plateau_sec=8.0, is_minimize=True, phase_name="p2")
+        if total_cards > 100:
+            # Proving the optimum is out of reach at this size. Put every worker
+            # on improving the solution already in hand.
+            solver2.parameters.use_lns_only = True
+        # Schools rely on this phase for polish, so it keeps its full time and
+        # gives up only after a long stretch without any gain.
+        st2 = _solve_with_plateau(solver2, pstar, plateau_sec=20.0, is_minimize=True, phase_name="p2")
         elapsed += solver2.WallTime()
         if st2 in (cp_model.OPTIMAL, cp_model.FEASIBLE):
             solver, status = solver2, st2
