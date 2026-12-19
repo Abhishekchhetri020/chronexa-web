@@ -395,7 +395,9 @@ import { rowMatcher } from "../editor/grid_actions.js";
       el("button", { class: "chrx-vpro-close", "aria-label": "Close", onclick: close }, "×"),
     ));
 
+    const scanStarted = performance.now();
     const violations = scan();
+    const firstScanMs = performance.now() - scanStarted;
     const summaryWrap = el("div", { class: "chrx-vpro-summary-wrap" },
       el("div", { class: "chrx-vpro-summary" }, summaryText(violations)),
       el("div", { class: "chrx-vpro-filters", role: "group", "aria-label": "Filter violations by severity" },
@@ -440,13 +442,25 @@ import { rowMatcher } from "../editor/grid_actions.js";
     render(violations, school, panel, scan, showCard);
     panel.focus();
 
+    // Follow edits live while a scan is quick. On a big school it would freeze
+    // the page after every edit, so there only say that the list is old.
+    const LIVE_SCAN_MS = 120;
+    let scanMs = firstScanMs;
     let liveTimer = null;
     const onLiveChange = () => {
       if (!root.isConnected) return;
       if (liveTimer) clearTimeout(liveTimer);
       liveTimer = setTimeout(() => {
         liveTimer = null;
-        if (root.isConnected) render(scan(), school, panel, scan, showCard);
+        if (!root.isConnected) return;
+        if (scanMs > LIVE_SCAN_MS) {
+          panel.querySelector(".chrx-vpro-summary").textContent = "The timetable changed. Press Re-scan to update this list.";
+          return;
+        }
+        const started = performance.now();
+        const found = scan();
+        scanMs = performance.now() - started;
+        render(found, school, panel, scan, showCard);
       }, 220);
     };
     global.addEventListener("app:school-changed", onLiveChange);

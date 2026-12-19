@@ -1,6 +1,7 @@
 import "../state.js";
 import "../multi_doc_tabs.js";
 import "./verification_panel_pro.js";
+import "./version_history.js";
 
 /* Visual Multi-Timetable Admin Hub (Phase 3 — EduPage parity).
  *
@@ -10,7 +11,7 @@ import "./verification_panel_pro.js";
  *      placement/conflict/penalty KPIs, and 1-click actions.
  *   2. Saved multi-document timetable tabs (from MultiDocTabs / localStorage)
  *      with per-timetable miniature color previews, Switch, and Delete.
- *   3. Recent version history & snapshot timeline (IndexedDB `chronexa-backups`
+ *   3. Recent version history & snapshot timeline (VersionHistory.list()
  *      + `chronexa.snapshots.v1`) with 1-click access to Version History / Compare.
  */
 (function (global) {
@@ -49,6 +50,12 @@ import "./verification_panel_pro.js";
     const s = String(id || "");
     for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
     return PALETTE[Math.abs(h) % PALETTE.length];
+  }
+
+  // Colours come from opened files and end up in markup: allow only colours.
+  function safeColor(value) {
+    const color = String(value || "").trim();
+    return /^(#[0-9a-f]{3,8}|[a-z]+|(rgb|hsl)a?\([\d\s.,%/]+\))$/i.test(color) ? color : null;
   }
 
   function fmtTime(ts) {
@@ -138,7 +145,7 @@ import "./verification_panel_pro.js";
       const lesson = lessonById[c.lessonId] || lessonById[baseId];
       if (!lesson) continue;
       const subj = subjectById[lesson.subjectId];
-      const color = (subj && subj.color) || hashColor(lesson.subjectId || lesson.id);
+      const color = safeColor(subj && subj.color) || hashColor(lesson.subjectId || lesson.id);
       const span = Math.max(1, Math.min(periods - pIdx, c.span || 1));
 
       for (const cid of (lesson.classIds || [])) {
@@ -159,29 +166,11 @@ import "./verification_panel_pro.js";
     return parts.join("");
   }
 
-  function loadBackupMeta() {
-    return new Promise((resolve) => {
-      if (typeof indexedDB === "undefined") { resolve([]); return; }
-      try {
-        const req = indexedDB.open("chronexa-backups", 1);
-        req.onerror = () => resolve([]);
-        req.onupgradeneeded = () => resolve([]);
-        req.onsuccess = () => {
-          const db = req.result;
-          if (!db.objectStoreNames.contains("meta")) { db.close(); resolve([]); return; }
-          try {
-            const tx = db.transaction("meta", "readonly");
-            const all = tx.objectStore("meta").getAll();
-            all.onsuccess = () => {
-              const rows = (all.result || []).slice().sort((a, b) => (b.ts || b.savedAt || 0) - (a.ts || a.savedAt || 0));
-              db.close();
-              resolve(rows.slice(0, 8));
-            };
-            all.onerror = () => { db.close(); resolve([]); };
-          } catch (_) { db.close(); resolve([]); }
-        };
-      } catch (_) { resolve([]); }
-    });
+  // Version History owns its database. Opening it from here could create it
+  // empty, and every later backup would then fail.
+  async function loadBackupMeta() {
+    try { return (await global.VersionHistory.list()).slice(0, 8); }
+    catch (_) { return []; }
   }
 
   function loadLocalSnapshots() {
@@ -310,7 +299,7 @@ import "./verification_panel_pro.js";
             onclick: () => {
               if (global.MultiDocTabs && typeof global.MultiDocTabs.openCurrent === "function") {
                 const name = (school?.schoolName || "Timetable") + " (" + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + ")";
-                global.MultiDocTabs.openCurrent(name);
+                if (!global.MultiDocTabs.openCurrent(name)) return; // it says why
                 (global._chrxNotify || console.log)("Saved current timetable to Admin Hub.");
                 open();
               }
@@ -369,8 +358,10 @@ import "./verification_panel_pro.js";
               class: "chrx-ahub-btn chrx-ahub-btn--primary",
               onclick: () => {
                 if (global.MultiDocTabs && typeof global.MultiDocTabs.switchTo === "function") {
-                  global.MultiDocTabs.switchTo(tab.id);
-                  close();
+                  const current = global.APP && global.APP.school;
+                  if (current && !global.MultiDocTabs.isCurrentSaved() && !window.confirm(
+                    `Open “${tab.name}”? “${current.schoolName || "The open timetable"}” is not pinned, so changes you have not saved may be lost.`)) return;
+                  if (global.MultiDocTabs.switchTo(tab.id)) close();
                 }
               }
             }, "Open"),
@@ -379,7 +370,8 @@ import "./verification_panel_pro.js";
               class: "chrx-ahub-btn chrx-ahub-btn--danger",
               onclick: () => {
                 if (global.MultiDocTabs && typeof global.MultiDocTabs.close === "function") {
-                  global.MultiDocTabs.close(tab.id);
+                  if (!window.confirm(`Delete the saved copy “${tab.name}”? This cannot be undone.`)) return;
+                  global.MultiDocTabs.close(tab.id, { keepSchool: true });
                   open();
                 }
               }

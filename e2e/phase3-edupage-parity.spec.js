@@ -12,7 +12,7 @@ test.describe("Phase 3 EduPage Feature Parity (Gemini)", () => {
     await page.locator("#editor-root .chrx-slot").first().waitFor({ state: "visible", timeout: 20000 });
 
     // 1. Verify Phase 3 responsive quick-tools in menubar
-    for (const key of ["admin-hub", "buildings", "assign-rooms", "lock-all", "unlock-all", "improve", "analyze", "compare"]) {
+    for (const key of ["admin-hub", "buildings", "assign-rooms", "lock-all", "unlock-all", "improve", "analyze"]) {
       const btn = page.locator(`.chrx-menubar__quick [data-quick-tool="${key}"]`);
       await expect(btn).toBeVisible();
     }
@@ -60,5 +60,59 @@ test.describe("Phase 3 EduPage Feature Parity (Gemini)", () => {
     // Cancel pickup via Escape and verify clean teardown
     await page.keyboard.press("Escape");
     await expect(page.locator("#editor-root .chrx-day-head-group[data-day-availability]")).toHaveCount(0);
+  });
+
+  test("quick tools never run off the screen", async ({ page }) => {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await page.locator("#cta-landing-demo").click();
+    await page.locator("#editor-root .chrx-vkarta").first().waitFor();
+    for (const width of [1000, 1081, 1100, 1241, 1280, 1421, 1440, 2000]) {
+      await page.setViewportSize({ width, height: 800 });
+      const cut = await page.evaluate(() => [...document.querySelectorAll(".chrx-quick-pill")].filter(pill => {
+        const box = pill.getBoundingClientRect();
+        if (!box.width) return false;
+        return document.elementFromPoint(box.left + 2, box.top + box.height / 2) !== pill ||
+          document.elementFromPoint(box.right - 3, box.top + box.height / 2) !== pill;
+      }).map(pill => pill.textContent));
+      expect(cut, `at ${width}px`).toEqual([]);
+    }
+  });
+
+  test("opening the hub first leaves automatic backups working", async ({ page }) => {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.AdminHub && window.VersionHistory);
+    const stores = await page.evaluate(async () => {
+      window.AdminHub.open();
+      await window.VersionHistory.list();
+      return new Promise(resolve => {
+        const request = indexedDB.open("chronexa-backups");
+        request.onsuccess = () => resolve([...request.result.objectStoreNames].sort());
+      });
+    });
+    expect(stores).toEqual(["meta", "versions"]);
+  });
+
+  test("the checking panel stops rescanning when a scan is slow", async ({ page }) => {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await page.locator("#cta-landing-demo").click();
+    await page.locator("#editor-root .chrx-vkarta").first().waitFor();
+    const summary = (slowMs) => page.evaluate(async (slow) => {
+      const check = window.SolverConstraints.checkPlacement;
+      let first = true;
+      window.SolverConstraints.checkPlacement = (...args) => {
+        if (first) { first = false; const end = performance.now() + slow; while (performance.now() < end); }
+        return slow ? { hard: [], soft: [] } : check(...args);
+      };
+      const school = { ...window.APP.school, cards: window.APP.school.cards.slice(0, 20) };
+      window.VerificationPro.open(school);
+      window.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "cards" } }));
+      await new Promise(resolve => setTimeout(resolve, 600));
+      const text = document.querySelector(".chrx-vpro-summary").textContent;
+      window.SolverConstraints.checkPlacement = check;
+      document.querySelector(".chrx-vpro-close").click();
+      return text;
+    }, slowMs);
+    expect(await summary(300)).toContain("Press Re-scan");
+    expect(await summary(0)).toContain("violation(s) found");
   });
 });

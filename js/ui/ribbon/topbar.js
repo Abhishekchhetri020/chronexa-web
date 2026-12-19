@@ -291,7 +291,7 @@ import { ChrxIcons } from "../components/icons.js";
       }, def.label);
       mb.appendChild(b);
     }
-    const quick = el("div", { class: "chrx-menubar__quick", "aria-label": "Quick timetable tools" });
+    const quick = el("div", { class: "chrx-menubar__quick", role: "group", "aria-label": "Quick timetable tools" });
     const qbtn = (label, title, action, dataKey) => el("button", {
       type: "button",
       class: "chrx-quick-pill",
@@ -306,7 +306,6 @@ import { ChrxIcons } from "../components/icons.js";
     quick.appendChild(qbtn("Unlock all", "Unlock all fixed lessons", () => window.APP?.ai?.unlockAllPlacedCells?.(), "unlock-all"));
     quick.appendChild(qbtn("Improve", "Improve current schedule quality", () => dispatch("app:improve"), "improve"));
     quick.appendChild(qbtn("Analyze", "Analyze timetable by generation", () => dispatch("app:test"), "analyze"));
-    quick.appendChild(qbtn("Compare", "Compare with last saved timetable", () => dispatch("app:compare-last"), "compare"));
     mb.appendChild(quick);
   }
 

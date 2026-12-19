@@ -21,7 +21,9 @@ import "./state.js";
  *   window.MultiDocTabs.openCurrent(name?) — save current school as a tab
  *   window.MultiDocTabs.list()           — array of { id, name, updatedAt }
  *   window.MultiDocTabs.switchTo(id)     — load that tab as APP.school
- *   window.MultiDocTabs.close(id)        — remove from storage
+ *   window.MultiDocTabs.close(id, { keepSchool }) — remove from storage;
+ *     keepSchool leaves the open timetable on screen
+ *   window.MultiDocTabs.isCurrentSaved() — the open timetable has its own tab
  */
 (function (global) {
   "use strict";
@@ -46,9 +48,13 @@ import "./state.js";
     catch { return null; }
   }
   function persistTab(id, school) {
-    try { localStorage.setItem(STORAGE_PREFIX + id, JSON.stringify(school)); }
+    try { localStorage.setItem(STORAGE_PREFIX + id, JSON.stringify(school)); return true; }
     catch (e) {
-      (global._chrxNotify || console.log)("Tab save failed: " + e.message, "error");
+      const full = /quota/i.test(e.name + " " + e.message);
+      (global._chrxNotify || console.log)(full
+        ? "Not saved: this browser's storage is full. Remove a saved timetable, or use Files → Save as…"
+        : "Not saved: " + e.message, "error");
+      return false;
     }
   }
 
@@ -57,9 +63,9 @@ import "./state.js";
     const id = uid();
     const idx = loadIndex();
     const label = name || APP.school.schoolName || ("Tab " + (idx.length + 1));
+    if (!persistTab(id, APP.school)) return null;
     idx.push({ id, name: label, updatedAt: Date.now() });
     persistIndex(idx);
-    persistTab(id, APP.school);
     activeId = id;
     render();
     return id;
@@ -86,13 +92,14 @@ import "./state.js";
   }
 
   function switchTo(id) {
-    // Save the currently-active tab back before swapping.
+    const school = loadTab(id);
+    if (!school) { (global._chrxNotify || console.log)("Tab missing or corrupt", "error"); return false; }
+    // Save the currently-active tab back before swapping. If that fails, stay:
+    // leaving would lose its edits.
     if (activeId && APP.school) {
-      persistTab(activeId, APP.school);
+      if (!persistTab(activeId, APP.school)) return false;
       tabUndoStacks[activeId] = captureAuditState();
     }
-    const school = loadTab(id);
-    if (!school) { (global._chrxNotify || console.log)("Tab missing or corrupt", "error"); return; }
     APP.school = school;
     activeId = id;
     global.dispatchEvent(new CustomEvent("app:school-loaded",
@@ -101,16 +108,24 @@ import "./state.js";
     // saved per-tab stack after synchronous listeners have finished.
     restoreAuditState(tabUndoStacks[id]);
     render();
+    return true;
   }
 
-  function close(id) {
+  function close(id, { keepSchool = false } = {}) {
     const idx = loadIndex().filter(t => t.id !== id);
     persistIndex(idx);
     try { localStorage.removeItem(STORAGE_PREFIX + id); } catch {}
-    if (activeId === id) activeId = idx[0] && idx[0].id;
-    if (activeId) switchTo(activeId);
-    else render();
+    delete tabUndoStacks[id];
+    if (activeId === id) {
+      // The open timetable no longer has a tab. Forget it before switching,
+      // or switchTo would save it over the next tab's timetable.
+      activeId = null;
+      if (idx.length && !keepSchool) { switchTo(idx[0].id); return; }
+    }
+    render();
   }
+
+  function isCurrentSaved() { return !!activeId && loadIndex().some(t => t.id === activeId); }
 
   function list() { return loadIndex(); }
 
@@ -144,7 +159,10 @@ import "./state.js";
       const x = document.createElement("span");
       x.textContent = "×";
       x.style.cssText = "font-size:14px;line-height:1;cursor:pointer;opacity:.7";
-      x.onclick = (e) => { e.stopPropagation(); close(t.id); };
+      x.onclick = (e) => {
+        e.stopPropagation();
+        if (window.confirm(`Close “${t.name}”? Its saved copy in this browser will be deleted.`)) close(t.id);
+      };
       tab.appendChild(x);
       barEl.appendChild(tab);
     }
@@ -172,7 +190,7 @@ import "./state.js";
     return barEl;
   }
 
-  global.MultiDocTabs = { mount, openCurrent, switchTo, close, list };
+  global.MultiDocTabs = { mount, openCurrent, switchTo, close, list, isCurrentSaved };
 
   // Auto-mount on first school-loaded so users see the bar without manual hookup.
   global.addEventListener("app:school-loaded", () => {
