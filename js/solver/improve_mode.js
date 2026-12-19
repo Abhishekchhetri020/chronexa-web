@@ -5,7 +5,8 @@
  * "Improve" takes the CURRENT timetable and lowers conflicts, soft penalties,
  *   teacher idle windows (gaps) and same-day repeats of a subject, by moving
  *   single cards to free slots and swapping pairs. It never unplaces cards and
- *   never moves locked, fixed or multi-period ones.
+ *   never moves locked, fixed or multi-period ones. Special days stay special:
+ *   Saturday-only lessons are not spread over the week.
  *
  * Moves are ranked by the gaps and repeats they remove, which is cheap to
  * count; only the best few are then checked against every rule.
@@ -109,6 +110,38 @@ import { cardPeriodReader } from "./card_patterns.js";
     };
   }
 
+  /**
+   * Which days are interchangeable for each class. A school often keeps a day
+   * special (Saturday activities, a short Friday) without writing a rule, and
+   * the timetable itself is the only sign of it. Two days are alike when they
+   * share at least a third of their subjects, directly or through other days.
+   * A day on which the class has no lessons is like no other.
+   */
+  function similarDays(school, lessonOf, days) {
+    const subjectsOn = new Map(); // class -> [Set of subjects per day]
+    for (const card of school.cards) {
+      const lesson = lessonOf.get(card);
+      for (const id of lesson?.classIds || []) {
+        if (!subjectsOn.has(id)) subjectsOn.set(id, Array.from({ length: days }, () => new Set()));
+        subjectsOn.get(id)[card.day]?.add(lesson.subjectId);
+      }
+    }
+    const groupOf = new Map(); // class -> group number per day
+    for (const [id, sets] of subjectsOn) {
+      const group = sets.map((_, day) => day);
+      for (let a = 0; a < days; a++) for (let b = a + 1; b < days; b++) {
+        const shared = [...sets[a]].filter(subject => sets[b].has(subject)).length;
+        if (shared && shared * 3 >= Math.min(sets[a].size, sets[b].size)) {
+          const from = group[b], to = group[a];
+          group.forEach((g, day) => { if (g === from) group[day] = to; });
+        }
+      }
+      groupOf.set(id, group);
+    }
+    return (lesson, from, to) => from === to ||
+      (lesson.classIds || []).every(id => groupOf.get(id)?.[from] === groupOf.get(id)?.[to]);
+  }
+
   const countTeacherGaps = (school) => occupancy(school, getLessonMap(school)).gaps();
   const countSubjectStacking = (school) => occupancy(school, getLessonMap(school)).repeats();
 
@@ -132,6 +165,8 @@ import { cardPeriodReader } from "./card_patterns.js";
     const days = school.daysPerWeek || 6;
     const periods = (school.bell?.periods || [])
       .filter(p => p.isTeaching !== false && p.index > 0).map(p => p.index);
+
+    const mayMove = similarDays(school, lessonOf, days);
 
     const issues = new Map();
     const measure = () => {
@@ -184,6 +219,7 @@ import { cardPeriodReader } from "./card_patterns.js";
       const lesson = lessonOf.get(card);
       const options = [];
       const consider = (moves) => {
+        if (!moves.every(([c, day]) => mayMove(lessonOf.get(c), c.day, day))) return;
         const { delta, clash, undo } = tryMoves(moves);
         undo();
         const trouble = moves.reduce((sum, [c]) => sum + issues.get(c).score, 0);

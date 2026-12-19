@@ -92,6 +92,27 @@ describe("Phase 4 ImproveMode & AICopilot", () => {
     expect(school.cards.map(c => c.period)).toEqual([1, 4, 3, 2]);
   });
 
+  it("keeps a special Saturday special and a day off free", () => {
+    const week = ["Maths", "English", "Hindi", "Science"];
+    const lessons = [], cards = [];
+    const add = (subjectId, day, period, teacher, cid = "C1") => {
+      lessons.push({ id: `L${lessons.length}`, subjectId, classIds: [cid], teacherIds: [teacher], periodsPerWeek: 1 });
+      cards.push({ lessonId: lessons.at(-1).id, day, period });
+    };
+    for (let day = 0; day < 5; day++) week.forEach((subject, i) => add(subject, day, ((i + day) % 4) + 1, "T" + i));
+    ["Leisure", "Club", "Yoga", "Art"].forEach((subject, i) => add(subject, 5, i + 1, "T" + ((i * 3) % 4)));
+    for (let day = 0; day < 5; day++) week.forEach((subject, i) => add(subject, day, ((i * 3 + day) % 4) + 1, "T" + ((i + 1) % 4), "C2"));
+    const school = {
+      daysPerWeek: 6, bell: { periods: [1, 2, 3, 4].map(index => ({ index })) },
+      classes: [{ id: "C1" }, { id: "C2" }], teachers: [], subjects: [], lessons, cards,
+    };
+    const onSaturday = () => cards.filter(c => c.day === 5).map(c => c.lessonId).sort();
+    const before = onSaturday();
+    const result = window.ImproveMode.run(school);
+    expect(result.swaps + result.relocations).toBeGreaterThan(0);
+    expect(onSaturday()).toEqual(before);
+  });
+
   it("puts everything back when the timetable would end up worse", () => {
     const school = makeSchoolWithGaps();
     const before = structuredClone(school.cards);
