@@ -45,44 +45,151 @@ export function coversAllLessons(school, assignment) {
   return groups.size === 0;
 }
 
-// Compare complete schedules in the same units across JS and CP-SAT.
-// Count teaching gaps, consecutive teaching beyond four and the range
-// of each teacher's daily loads, excluding non-teaching periods.
-export function scheduleCost(school, rows) {
-  const lessons = new Map(school.lessons.map(l => [l.id, l]));
+function teacherConsecLimit(school, teacher) {
+  const raw = teacher?.maxConsecutivePeriods ??
+    teacher?.constraints?.teachers_maxconsecutiveperiods ??
+    school?.settings?.teacherMaxConsecutive;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 4;
+}
+
+function teacherAvailableDays(school, teacher, days) {
+  const to = teacher?.timeOff;
+  if (!Array.isArray(to) || !to.length) return days;
+  let avail = 0;
+  for (let d = 0; d < days; d++) {
+    const row = to[d];
+    if (!Array.isArray(row) || !row.length) { avail++; continue; }
+    if (row.some(cell => cell !== 0 && cell !== "X" && cell !== "off" && cell !== false)) avail++;
+  }
+  return Math.max(1, avail);
+}
+
+// Unified break-aware, limit-aware teacher workload metrics shared across
+// solver candidate ranking, multi-branch selection, and the result panel.
+export function workloadMetrics(school, rows) {
+  if (!school || !Array.isArray(rows)) return null;
+  const lessons = new Map((school.lessons || []).map(l => [String(l.id), l]));
+  const teachersById = new Map((school.teachers || []).map(t => [String(t.id), t]));
   const days = Number(school.daysPerWeek || 5);
-  if (!Number.isInteger(days) || days < 1 || days > 32) return Infinity;
+  if (!Number.isInteger(days) || days < 1 || days > 32) return null;
   const loads = new Map();
-  let penalty = 0;
   for (const card of rows) {
-    const l = lessons.get(card.lessonId);
+    const baseId = String(card?.lessonId || "").replace(/#\d+$/, "");
+    const l = lessons.get(baseId);
     if (!l || !Number.isInteger(card.period) || card.period < 1 || card.period > 32 ||
-        !Number.isInteger(card.day) || card.day < 0 || card.day >= days) return Infinity;
+        !Number.isInteger(card.day) || card.day < 0 || card.day >= days) return null;
     const span = card.span || legacyCardSpan(l);
-    if (!Number.isInteger(span) || span < 1 || span > 32) return Infinity;
+    if (!Number.isInteger(span) || span < 1 || span > 32) return null;
     for (const id of l.teacherIds || []) {
-      if (!loads.has(id)) loads.set(id, Array.from({ length: days }, () => new Set()));
-      const periods = loads.get(id)[card.day];
-      if (!periods) return Infinity;
+      const tid = String(id);
+      if (!loads.has(tid)) loads.set(tid, Array.from({ length: days }, () => new Set()));
+      const periods = loads.get(tid)[card.day];
+      if (!periods) return null;
       for (let k = 0; k < span; k++) periods.add(card.period + k);
     }
   }
-  for (const week of loads.values()) {
+  const dayBreaks = Array.from({ length: days }, (_, day) => {
+    const bell = school.bells?.find(b => b.id === school.weekdayBellIds?.[day]) || school.bell;
+    return new Set((bell?.periods || []).filter(p => p.isTeaching === false).map(p => p.index));
+  });
+
+  let teacherIdle = 0;
+  let extraDailyGaps = 0;
+  let maxConsecutive = 0;
+  let overLimitDays = 0;
+  let overLimitExcess = 0;
+  let overLimitQuadratic = 0;
+  let loadRangeSum = 0;
+  let loadExcess = 0;
+  const teachersWithMultiGaps = new Set();
+  const teachersOverLimit = new Set();
+
+  for (const [tid, week] of loads.entries()) {
+    const teacher = teachersById.get(tid);
+    const limit = teacherConsecLimit(school, teacher);
     const counts = week.map(d => d.size);
-    penalty += Math.max(...counts) - Math.min(...counts);
+    const weeklyTotal = counts.reduce((a, b) => a + b, 0);
+    const availDays = teacherAvailableDays(school, teacher, days);
+    const idealMax = Math.ceil(weeklyTotal / availDays);
+    const activeCounts = availDays < days ? counts.filter(c => c > 0) : counts;
+    if (activeCounts.length) {
+      loadRangeSum += Math.max(...activeCounts) - Math.min(...activeCounts);
+    }
+    for (const c of counts) {
+      if (c > idealMax) loadExcess += (c - idealMax);
+    }
+
     week.forEach((busy, day) => {
       if (!busy.size) return;
-      const bell = school.bells?.find(b => b.id === school.weekdayBellIds?.[day]) || school.bell;
-      const breaks = new Set(bell?.periods?.filter(p => p.isTeaching === false).map(p => p.index));
+      const breaks = dayBreaks[day];
       let run = 0;
+      let dayGaps = 0;
+      let dayOverLimit = false;
+      const start = Math.min(...busy);
       const end = Math.max(...busy);
-      for (let i = Math.min(...busy); i <= end; i++) {
-        if (busy.has(i)) { if (++run > 4) penalty++; }
-        else { run = 0; if (!breaks.has(i)) penalty += 2; }
+      for (let i = start; i <= end; i++) {
+        if (busy.has(i)) {
+          run++;
+          if (run > maxConsecutive) maxConsecutive = run;
+        } else {
+          if (run > limit) {
+            const ex = run - limit;
+            overLimitExcess += ex;
+            overLimitQuadratic += ex * ex;
+            dayOverLimit = true;
+          }
+          run = 0;
+          if (!breaks.has(i)) dayGaps++;
+        }
+      }
+      if (run > limit) {
+        const ex = run - limit;
+        overLimitExcess += ex;
+        overLimitQuadratic += ex * ex;
+        dayOverLimit = true;
+      }
+      teacherIdle += dayGaps;
+      if (dayGaps >= 2) {
+        extraDailyGaps += dayGaps - 1;
+        teachersWithMultiGaps.add(tid);
+      }
+      if (dayOverLimit) {
+        overLimitDays++;
+        teachersOverLimit.add(tid);
       }
     });
   }
-  return penalty;
+
+  return {
+    teacherIdle,
+    extraDailyGaps,
+    teachersWithMultiGaps: teachersWithMultiGaps.size,
+    maxConsecutive,
+    overLimitDays,
+    overLimitExcess,
+    overLimitQuadratic,
+    teachersOverLimit: teachersOverLimit.size,
+    loadRangeSum,
+    loadExcess,
+  };
+}
+
+// Compare complete schedules in the same units across JS, WASM and CP-SAT.
+// Escalating convex penalty for long consecutive runs (> limit, default 4),
+// followed by multi-gap teacher days, total teacher idle periods, and
+// daily load imbalance — excluding non-teaching break periods.
+export function scheduleCost(school, rows) {
+  const m = workloadMetrics(school, rows);
+  if (!m) return Infinity;
+  return (
+    m.overLimitQuadratic * 400 +
+    m.overLimitExcess * 200 +
+    m.extraDailyGaps * 120 +
+    m.teacherIdle * 40 +
+    m.loadExcess * 25 +
+    m.loadRangeSum * 15
+  );
 }
 
 export function verifiedComplete(school, result, verifier) {
