@@ -88,7 +88,7 @@ window.StartScreen = (function () {
     card.setAttribute("role", "button");
     // Name the accepted formats here too: this control is the landing page's
     // only route to a file picker that greys out .dif / .xlsx.
-    card.setAttribute("aria-label", "Open timetable — " + INPUT_FORMATS);
+    card.setAttribute("aria-label", "Import timetable file — " + INPUT_FORMATS);
 
     card.addEventListener("click", (e) => {
       if (e.target === input) return;

@@ -103,6 +103,7 @@ describe("constraint registry — does not drift from the solvers", () => {
     // room families, supervision) is still browser-only — a recorded gap, not
     // an oversight.
     const CLOUD = [
+      "class.teacherPositionMode", // mandatory, preferred or disabled
       "class.classTeacherPos",    // homeroom-teacher slot (soft)
       "class.lunch_periodfrom",   // lunch window (soft)
       "class.lunch_periodto",     // lunch window (soft)

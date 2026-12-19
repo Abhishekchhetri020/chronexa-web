@@ -32,8 +32,8 @@ const help = (key) => enforcementHelp("class", key) || undefined;
   if (!D) return;
   const { el } = D;
 
-  const CTPOS_DAYS    = 6;
-  const CTPOS_PERIODS = 9;
+  const dayCount = () => Number(window.APP?.school?.daysPerWeek || window.APP?.school?.settings?.daysPerWeek || 6);
+  const periodCount = () => Number(window.APP?.school?.periodsPerDay || window.APP?.school?.settings?.periodsPerDay || window.APP?.school?.bell?.periods?.length || 9);
 
   function defaultConstraints() {
     const _school = window.APP && window.APP.school;
@@ -59,26 +59,26 @@ const help = (key) => enforcementHelp("class", key) || undefined;
 
   function emptyCtposMatrix() {
     // Classic wire shape: [term][week][day] where day is a 9-char "0"/"1" string.
-    const day = "0".repeat(CTPOS_PERIODS);
-    const days = []; for (let d = 0; d < CTPOS_DAYS; d++) days.push(day);
+    const day = "0".repeat(periodCount());
+    const days = []; for (let d = 0; d < dayCount(); d++) days.push(day);
     return [[days]];
   }
 
-  // Coerce arbitrary shape to a normalized 6×9 grid (matches CTPOS_DAYS × CTPOS_PERIODS).
+  // Coerce arbitrary shape to a normalized 6×9 grid (matches dayCount() × periodCount()).
   // Returns a flat boolean[6][9] for UI editing.
   function ctposToGrid(wire) {
     const grid = [];
-    for (let d = 0; d < CTPOS_DAYS; d++) {
+    for (let d = 0; d < dayCount(); d++) {
       const row = [];
-      for (let p = 0; p < CTPOS_PERIODS; p++) row.push(false);
+      for (let p = 0; p < periodCount(); p++) row.push(false);
       grid.push(row);
     }
     if (!Array.isArray(wire) || !wire[0] || !Array.isArray(wire[0][0])) return grid;
     const days = wire[0][0];
-    for (let d = 0; d < CTPOS_DAYS; d++) {
+    for (let d = 0; d < dayCount(); d++) {
       const s = days[d];
       if (typeof s !== "string") continue;
-      for (let p = 0; p < CTPOS_PERIODS && p < s.length; p++) {
+      for (let p = 0; p < periodCount() && p < s.length; p++) {
         if (s[p] === "1") grid[d][p] = true;
       }
     }
@@ -86,8 +86,8 @@ const help = (key) => enforcementHelp("class", key) || undefined;
   }
   function gridToCtpos(grid) {
     const out = grid.map(row =>
-      row.slice(0, CTPOS_PERIODS).map(b => b ? "1" : "0").join("")
-         .padEnd(CTPOS_PERIODS, "0"));
+      row.slice(0, periodCount()).map(b => b ? "1" : "0").join("")
+         .padEnd(periodCount(), "0"));
     return [[out]];
   }
 
@@ -141,16 +141,16 @@ const help = (key) => enforcementHelp("class", key) || undefined;
 
   function buildCtposGrid(grid) {
     const wrap = el("div", { class: "chrx-ent-ctpos" });
-    wrap.style.gridTemplateColumns = `48px repeat(${CTPOS_PERIODS}, 1fr)`;
+    wrap.style.gridTemplateColumns = `48px repeat(${periodCount()}, 1fr)`;
     wrap.appendChild(el("div", { class: "chrx-ent-tomatrix__corner" }));
-    for (let p = 0; p < CTPOS_PERIODS; p++) {
+    for (let p = 0; p < periodCount(); p++) {
       wrap.appendChild(el("div", { class: "chrx-ent-tomatrix__h" }, `P${p + 1}`));
     }
     const days = (window.APP && window.APP.school && window.APP.school._idx && window.APP.school._idx.days)
       || ["Mon","Tue","Wed","Thu","Fri","Sat"];
-    for (let d = 0; d < CTPOS_DAYS; d++) {
+    for (let d = 0; d < dayCount(); d++) {
       wrap.appendChild(el("div", { class: "chrx-ent-tomatrix__h" }, days[d] || `D${d + 1}`));
-      for (let p = 0; p < CTPOS_PERIODS; p++) {
+      for (let p = 0; p < periodCount(); p++) {
         const cell = el("button", {
           type: "button",
           class: "chrx-ent-ctpos__c" + (grid[d][p] ? " is-on" : ""),
@@ -222,6 +222,10 @@ const help = (key) => enforcementHelp("class", key) || undefined;
     const ctposGrid = ctposToGrid(c.classTeacherPos || emptyCtposMatrix());
 
     // ---- controls ----
+    c.teacherPositionMode ||= classRow._teacherId ? "preferred" : "mandatory";
+    const mode = el("select", { onchange: e => c.teacherPositionMode = e.target.value });
+    for (const label of ["Mandatory", "Preferred", "Disabled"]) mode.appendChild(el("option", { value: label.toLowerCase() }, label));
+    mode.value = c.teacherPositionMode;
     const ctposBox = buildCtposGrid(ctposGrid);
 
     // Legacy files stored this as camelCase `maxQuestionMarked`; read either.
@@ -260,20 +264,21 @@ const help = (key) => enforcementHelp("class", key) || undefined;
       withSetForMore(control, classRow, fieldKey, get);
 
     const fields = [
-      { label: "Class teacher must teach this class in specific time every day",
+      { label: "Class teacher requirement", control: mode },
+      { label: "Class teacher periods",
         control: sfm(ctposBox, "classTeacherPos", () => gridToCtpos(ctposGrid)) },
-      { label: "Max. on the question marked",
+      { label: "Maximum lessons in tentative slots",
         helpText: help("maxquestionmarked"),
         control: sfm(fMaxQ, "maxquestionmarked", () => c.maxquestionmarked) },
-      { label: "Education block",
+      { label: "Teaching hours",
         control: sfm(fManual, "m_nManualnyBlok", () => c.m_nManualnyBlok) },
-      { label: "Education block - min - from",
+      { label: "Minimum teaching block starts",
         control: sfm(fMinFrom, "m_nMinBlokOd", () => c.m_nMinBlokOd) },
-      { label: "Education block - min - till",
+      { label: "Minimum teaching block ends",
         control: sfm(fMinTill, "m_nMinBlokDo", () => c.m_nMinBlokDo) },
-      { label: "Education block - max - from",
+      { label: "Maximum teaching block starts",
         control: sfm(fMaxFrom, "m_nMaxVyucOd", () => c.m_nMaxVyucOd) },
-      { label: "Education block - max - till",
+      { label: "Maximum teaching block ends",
         control: sfm(fMaxTill, "m_nMaxVyucDo", () => c.m_nMaxVyucDo) },
       { label: "Allow arrival on second lesson.",
         control: sfm(fDruhe, "m_bDruheHodiny", () => !!c.m_bDruheHodiny) },

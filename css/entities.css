@@ -826,3 +826,13 @@ th.chrx-ent-selection { z-index: 2; }
 @media (max-width:540px) {
   .chrx-ent-form:has(.chrx-school-heading) .chrx-ent-field { grid-template-columns:minmax(0,1fr); gap:5px; }
 }
+
+/* Keep actions reachable while long forms scroll inside the sheet. */
+.chrx-ent-sheet__body { min-height: 0; scroll-padding-bottom: 76px; }
+.chrx-ent-form__foot {
+  position: sticky; bottom: -18px; z-index: 4; align-items: center;
+  background: var(--chrx-bg-sheet); padding-block: 10px; flex-wrap: wrap;
+}
+.chrx-ent-field > * { min-width: 0; }
+.chrx-rel-col .chrx-ent-field { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+.chrx-rel-col .chrx-ent-help { overflow-wrap: anywhere; }

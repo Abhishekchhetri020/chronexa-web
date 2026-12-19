@@ -308,6 +308,13 @@ window.Curtain = (function () {
     function onMove(e) {
       if (pid != null && e.pointerId !== pid) return;
       latest = clamp(startH + (startY - e.clientY), collapsedHeight(), maxHeight());
+      if (bodyBox) {
+        const openNow = latest > collapsedHeight() + 8;
+        if (openNow && bodyBox.hidden) {
+          bodyBox.hidden = false;
+          bodyBox.removeAttribute("inert");
+        }
+      }
       applyHeight(latest);
       if (handle) handle.setAttribute("aria-valuenow", String(Math.round(latest)));
     }

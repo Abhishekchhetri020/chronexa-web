@@ -1711,3 +1711,18 @@ body:has(#step-1:not(.hidden)) .chrx-main{ overflow:visible; height:auto; }
   .chrx-report-picker { order:5; width:100%; grid-template-columns:1fr auto; align-items:center; }
   .chrx-print-command svg { display:none; }
 }
+
+@media screen and (min-width: 768px) {
+  .chrx-preview-shell .chrx-preview-controls { flex-wrap: wrap !important; }
+  .chrx-preview-controls__tools {
+    order: 100; flex: 1 0 100%; box-sizing: border-box; flex-wrap: wrap;
+    max-height: 128px; overflow-y: auto; gap: 4px;
+  }
+}
+@media print {
+  /* Chromium may drop fractional collapsed borders when printing scaled tables. */
+  .chrx-pivot-grid { border-collapse: separate !important; border-spacing: 0; }
+  .chrx-pivot-grid > :is(thead,tbody) > tr > :is(th,td) { border-top: 0 !important; }
+  .chrx-pivot-grid > :is(thead,tbody) > tr > :is(th,td):not(:first-child) { border-left: 0 !important; }
+  .chrx-pivot-grid .chrx-pivot-datacell { border-bottom: 1px solid #111 !important; }
+}

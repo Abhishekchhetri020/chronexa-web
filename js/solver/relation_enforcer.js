@@ -1,3 +1,4 @@
+import { schedulingView } from "./weekday_bells.js";
 import { occurrenceSpan } from "./card_patterns.js";
 /* Relation Enforcer — closes the #1 audit gap.
  *
@@ -407,6 +408,7 @@ export function relationSideMatchers(school, rel) {
   }
 
   function check(school, lessonId, day, period, candidate) {
+    school = schedulingView(school);
     const result = { hard: [], soft: [] };
     if (!school || !school.relations || !school.relations.length) return result;
     const lessonById = (school._idx && school._idx.lessonById) ||
@@ -553,7 +555,7 @@ export function relationSideMatchers(school, rel) {
           const sameDay = others.some(o => o.card.day === day);
           const otherDayPresent = others.some(o => o.card.day !== day);
           if (rel.typ === "n_1") {
-            if (sameDay) sink.push(`${meta.label} — already placed on this day`);
+            if (others.some(o => o.card.day === day && (rel.subjectids?.length === 1 || o.lesson.subjectId !== lesson.subjectId))) sink.push(`${meta.label} — already placed on this day`);
           } else {
             // must be same day (n_8/n_10/n_11)
             if (!sameDay && otherDayPresent) sink.push(`${meta.label} — sibling lesson is on a different day`);

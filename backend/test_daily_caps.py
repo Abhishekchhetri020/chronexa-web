@@ -182,6 +182,16 @@ slot = [p for p in out["assignment"] if p["day"] == 0 and p["period"] == 1]
 ok &= check("class-teacher slot gives the marked slot to the homeroom teacher",
             bool(slot) and all(p["lessonId"] == "la" for p in slot), str(slot))
 
+# A mandatory mask must be filled on both mornings.
+def _mandatory_mornings(sch):
+    _ctp(sch)
+    sch["classes"][0]["constraints"].update(
+        teacherPositionMode="mandatory", classTeacherPos=[[["1", "1"]]])
+out = solve_with(_mandatory_mornings)
+morning = {(p["day"], p["lessonId"]) for p in out["assignment"]
+           if p["day"] < 2 and p["period"] == 1}
+ok &= check("mandatory class-teacher slots are filled", morning == {(0, "la"), (1, "la")}, str(morning))
+
 # teacher gap caps stay soft: cards still place, gaps reduce.
 def _gaps(sch):
     sch["teachers"][0]["constraints"] = {"teachers_maxgapsday": 0}

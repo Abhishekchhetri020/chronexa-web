@@ -1433,6 +1433,7 @@ function buildModel(school, { relationTest = false } = {}) {
       const ti = teacherIdx.get(hrTid);
       if (ti != null) classHomeroomTeacher[cIdx] = ti;
     }
+    if (c.constraints?.teacherPositionMode === "disabled") continue;
     const wire = c.constraints && c.constraints.classTeacherPos;
     if (!Array.isArray(wire) || !wire[0] || !Array.isArray(wire[0][0])) continue;
     const grid = wire[0][0]; // [day][period-char]
@@ -1440,7 +1441,8 @@ function buildModel(school, { relationTest = false } = {}) {
       const row = grid[d];
       if (typeof row !== "string") continue;
       for (let p = 0; p < row.length && p < periodsPerDay; p++) {
-        if (row[p] === "1") classTeacherPosMask[(cIdx * days + d) * periodsPerDay + p] = 1;
+        if (row[p] === "1") classTeacherPosMask[(cIdx * days + d) * periodsPerDay + p] =
+          c.constraints.teacherPositionMode === "mandatory" ? 2 : 1;
       }
     }
   }
@@ -2609,6 +2611,18 @@ function canPlace(model, state, lessonIdx, slot, roomIdx) {
   if (period + span > model.periodsPerDay) return FAIL.LAB_DOUBLE_OOB;
   if (!fitsTeachingPeriods(model.lessonTeachingMask[lessonIdx] & model.weekdayMasks[model.slotDay[slot]], period, span, model.periodsPerDay)) {
     return FAIL.CLASS_BELL_PERIOD_INVALID;
+  }
+  if (model.scorerFlags?.teacherPos) {
+    for (let k = 0; k < model.lessonClassCount[lessonIdx]; k++) {
+      const c = model.lessonClassFlat[model.lessonClassStart[lessonIdx] + k];
+      const base = (c * model.days + model.slotDay[slot]) * model.periodsPerDay + period;
+      for (let off = 0; off < span; off++) {
+        if (model.classTeacherPosMask[base + off] !== 2) continue;
+        const start = model.lessonTeacherStart[lessonIdx];
+        if (!model.lessonTeacherFlat.subarray(start, start + model.lessonTeacherCount[lessonIdx])
+            .includes(model.classHomeroomTeacher[c])) return FAIL.FIXED_SLOT_MISMATCH;
+      }
+    }
   }
   if (model.parallelBreaks.length && model.parallelMember[lessonIdx] &&
       crossesParallelBreak(model.parallelBreaks, model.slotPeriod[slot] + 1, model.lessonSpan[lessonIdx])) return FAIL.LAB_DOUBLE_OOB;
