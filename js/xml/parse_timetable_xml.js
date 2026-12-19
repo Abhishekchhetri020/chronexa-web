@@ -28,8 +28,10 @@ _global.parseTimetableXml = (function () {
   "use strict";
 
   const DAYS_EN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const WEEK = [...DAYS_EN, "Sun"];
 
   function attr(el, name) { return el.getAttribute(name) || ""; }
+  function wholeNumber(value) { return /^\d+$/.test(value) ? Number(value) : undefined; }
   function pickLabel(el) {
     return (el.getAttribute("short") || el.getAttribute("name") || "").trim();
   }
@@ -146,6 +148,8 @@ _global.parseTimetableXml = (function () {
       }
     });
     if (daysPerWeek === 0) daysPerWeek = 5; // safety: never go below the inferDays default
+    // Screens keep their usual six columns; a seven-day school gets Sunday too.
+    const dayNames = daysPerWeek > DAYS_EN.length ? WEEK : DAYS_EN;
 
     // --- Periods (bell schedule from XML, not from local memory) ---------------
     const periods = [];
@@ -375,8 +379,10 @@ _global.parseTimetableXml = (function () {
         // Solvers treat requiredRoomIds as the only candidate rooms
         // (never the no-room sentinel, never UI room expansion).
         requiredRoomIds: roomIds.length ? roomIds.slice() : undefined,
-        fixedDay: undefined,
-        fixedPeriod: undefined,
+        // Chronexa's own "fix to this day / period" (day is 0-based, as in
+        // school data); aSc files do not have these attributes.
+        fixedDay: wholeNumber(attr(l, "fixedday")),
+        fixedPeriod: wholeNumber(attr(l, "fixedperiod")),
         isLabDouble: fixedSpan > 1 || undefined,
         _lessonRoomIds: roomIds,
         // Original def references — the export must emit ids that exist in
@@ -415,7 +421,7 @@ _global.parseTimetableXml = (function () {
       const locked = ["1", "true"].includes(attr(card, "locked")) || undefined;
       const span = invalidPatterns.has(lessonId) ? 1
         : Number(attr(card, "durationperiods") || attr(card, "periodspercard"));
-      for (let di = 0; di < days.length && di < DAYS_EN.length; di++) {
+      for (let di = 0; di < days.length && di < dayNames.length; di++) {
         if (days[di] !== "1") continue;
         cards.push({ lessonId, day: di, period, classroomId, weeks, terms, locked, _xmlRow: sourceRow,
           _cardRoomIds: cardRoomIds, ...(Number.isInteger(span) && span > 0 ? { span } : {}) });
@@ -597,7 +603,7 @@ _global.parseTimetableXml = (function () {
         sourceFilename: sourceName,
         sourceText: text,
         generatedAt: new Date().toISOString(),
-        days: DAYS_EN,
+        days: dayNames,
         parallelSubgroups,
         ...(warnings.length ? { warnings } : {}),
         counts: {
@@ -614,7 +620,7 @@ _global.parseTimetableXml = (function () {
       _idx: {
         teacherById, classById, classroomById, subjectById, lessonById, groupById,
         cardsByClass, cardsByTeacher, cardsByRoom,
-        days: DAYS_EN,
+        days: dayNames,
       },
     };
   }

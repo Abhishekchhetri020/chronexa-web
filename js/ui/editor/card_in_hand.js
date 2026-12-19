@@ -1564,7 +1564,7 @@ import { entityShort } from "../../util/entity_label.js";
   }
 
   function dayLabel(d) {
-    return ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d] || "D" + d;
+    return ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d] || "D" + d;
   }
 
   function paintTargets() {

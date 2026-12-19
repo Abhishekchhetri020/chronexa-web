@@ -23,7 +23,7 @@ import { weekdayBell, resolveSolverBells } from "./weekday_bells.js";
 import {
   DEFAULT_SOFT_WEIGHTS, FAIL, FAIL_NAME, Weight,
   lessonStudentCount, roomMaxConcurrentLessons, roomMaxStudents as roomMaxStudentsCap, expandRoomTiers,
-  buildingsAffectSolver, transferRequiredPeriods, transferBreakPrefixFor, classesNoGapsOn,
+  buildingsAffectSolver, transferRequiredPeriods, transferBreakPrefixFor, classesNoGapsOn, roomFitsType,
 } from "./constraints.js";
 
 // aSc advanced conditions (a_*) that Chronexa now enforces, scored because they
@@ -1020,6 +1020,11 @@ function buildModel(school, { relationTest = false } = {}) {
     } else {
       roomCands = [-1];
     }
+    // A required type also narrows an explicit room list (same test as
+    // checkPlacement: a room with no type is not refused).
+    if (l.requiredRoomType) {
+      roomCands = roomCands.filter(rx => rx >= 0 && roomFitsType(school.classrooms[rx], l.requiredRoomType));
+    }
     if (l.fixedRoomId !== undefined) {
       if (l.fixedRoomId == null || l.fixedRoomId === "") {
         roomCands = [-1];
@@ -1251,7 +1256,8 @@ function buildModel(school, { relationTest = false } = {}) {
           continue;
         }
         const current = subjectDailyLimit[key];
-        if (current < 0 || idealMax < current || (narrowedWeek && idealMax > current)) {
+        // The default of 2 must also let one whole block of 3 or more fit.
+        if (current < 0 || idealMax < current || maxPPC > current || (narrowedWeek && idealMax > current)) {
           subjectDailyLimit[key] = idealMax;
         }
       }
@@ -2591,6 +2597,11 @@ export function fitsTeachingPeriods(mask, period, span, periodsPerDay) {
   return (mask & occupied) === occupied;
 }
 
+/** True when the two blocks sit on consecutive periods, in either order. */
+function blocksTouch(periodA, spanA, periodB, spanB) {
+  return periodA + spanA === periodB || periodB + spanB === periodA;
+}
+
 function canPlace(model, state, lessonIdx, slot, roomIdx) {
   if (model.lessonHardLock[lessonIdx] && model.lessonFixedSlot[lessonIdx] < 0) return FAIL.FIXED_SLOT_MISMATCH;
   const period = model.slotPeriod[slot];
@@ -2619,8 +2630,11 @@ function canPlace(model, state, lessonIdx, slot, roomIdx) {
   // logs divergences. Off by default (slow).
   if (model._wasmEnabled) {
     // The optional AssemblyScript accelerator predates n_9 and class-specific
-    // edge masks. Keep these lessons on the complete JS constraint path.
-    if (model.multiSlice || model.lessonMustFirstLast[lessonIdx] || model.lessonOrderedBefore[lessonIdx] || model.lessonOrderedAfter[lessonIdx]
+    // edge masks, and its adjacency rules only know each block's first period.
+    // Keep these lessons on the complete JS constraint path.
+    if (model.multiSlice || span > 2 || model.lessonMustFirstLast[lessonIdx]
+        || model.lessonN0Partners[lessonIdx] || model.lessonMustFollowAny[lessonIdx]
+        || model.lessonMustFollowBefore[lessonIdx] || model.lessonMustFollowAfter[lessonIdx] || model.lessonOrderedBefore[lessonIdx] || model.lessonOrderedAfter[lessonIdx]
         || model.classOneBuildingPerDay || model.hasSharedCapacityRooms
         || (model.subjectMaxParallel && model.subjectMaxParallel[model.lessonSubject[lessonIdx]] > 0)
         || (model.lessonAllowedDayMasks && model.lessonAllowedDayMasks[lessonIdx])
@@ -2971,10 +2985,12 @@ function _canPlaceJS(model, state, lessonIdx, slot, roomIdx) {
   }
   const partnersN0 = model.lessonN0Partners && model.lessonN0Partners[lessonIdx];
   if (partnersN0) {
+    // n_0: compare whole blocks, so a partner right after a double counts too.
     for (const pIdx of partnersN0) {
       if (state.lessonAssigned && state.lessonAssigned[pIdx]) {
         const ps = state.lessonAssignedSlot[pIdx];
-        if (ps >= 0 && model.slotDay[ps] === d && Math.abs(model.slotPeriod[ps] - p) === 1) {
+        if (ps >= 0 && model.slotDay[ps] === d &&
+            blocksTouch(p, model.lessonSpan[lessonIdx], model.slotPeriod[ps], model.lessonSpan[pIdx])) {
           return FAIL.RELATION_CANNOT_FOLLOW;
         }
       }
@@ -3014,13 +3030,15 @@ function _canPlaceJS(model, state, lessonIdx, slot, roomIdx) {
   }
   const partnersFollow = model.lessonMustFollowAny && model.lessonMustFollowAny[lessonIdx];
   if (partnersFollow) {
-    // n_5: any placed partner must be at the same day, exactly one period away.
+    // n_5: any placed partner must touch this block on the same day.
     for (const pIdx of partnersFollow) {
       if (state.lessonAssigned && state.lessonAssigned[pIdx]) {
         const ps = state.lessonAssignedSlot[pIdx];
         if (ps < 0) continue;
-        const pd = model.slotDay[ps], pp = model.slotPeriod[ps];
-        if (pd !== d || Math.abs(pp - p) !== 1) return FAIL.RELATION_MUST_FOLLOW;
+        if (model.slotDay[ps] !== d ||
+            !blocksTouch(p, model.lessonSpan[lessonIdx], model.slotPeriod[ps], model.lessonSpan[pIdx])) {
+          return FAIL.RELATION_MUST_FOLLOW;
+        }
       }
     }
   }
@@ -3054,14 +3072,15 @@ function _canPlaceJS(model, state, lessonIdx, slot, roomIdx) {
       }
     }
   }
-  // n_6 ordered must-follow — "before" partners must occupy (d, p+1), "after" must occupy (d, p-1)
+  // n_6 ordered must-follow — a "before" partner starts right after this block ends;
+  // an "after" partner ends right before this block starts.
   const fBefore = model.lessonMustFollowBefore && model.lessonMustFollowBefore[lessonIdx];
   if (fBefore) {
     for (const pIdx of fBefore) {
       if (state.lessonAssigned && state.lessonAssigned[pIdx]) {
         const ps = state.lessonAssignedSlot[pIdx];
         if (ps < 0) continue;
-        if (!(model.slotDay[ps] === d && model.slotPeriod[ps] === p + 1)) {
+        if (!(model.slotDay[ps] === d && model.slotPeriod[ps] === p + model.lessonSpan[lessonIdx])) {
           return FAIL.RELATION_MUST_FOLLOW;
         }
       }
@@ -3073,7 +3092,7 @@ function _canPlaceJS(model, state, lessonIdx, slot, roomIdx) {
       if (state.lessonAssigned && state.lessonAssigned[pIdx]) {
         const ps = state.lessonAssignedSlot[pIdx];
         if (ps < 0) continue;
-        if (!(model.slotDay[ps] === d && model.slotPeriod[ps] === p - 1)) {
+        if (!(model.slotDay[ps] === d && model.slotPeriod[ps] + model.lessonSpan[pIdx] === p)) {
           return FAIL.RELATION_MUST_FOLLOW;
         }
       }
@@ -3084,7 +3103,7 @@ function _canPlaceJS(model, state, lessonIdx, slot, roomIdx) {
   if (span > 1) {
     if (p + span > model.periodsPerDay) return FAIL.LAB_DOUBLE_OOB;
     for (let off = 1; off < span; off++) {
-      const secondReason = canPlaceSecond(model, state, lessonIdx, slot + off, roomIdx);
+      const secondReason = canPlaceSecond(model, state, lessonIdx, slot + off, roomIdx, off);
       if (secondReason !== null) {
         // Translate to lab-double-prefixed reason
         switch (secondReason) {
@@ -3109,7 +3128,8 @@ function _canPlaceJS(model, state, lessonIdx, slot, roomIdx) {
   return null;
 }
 
-function canPlaceSecond(model, state, lessonIdx, slot, roomIdx) {
+// `off` = periods of this block already counted before this one (1 for a double).
+function canPlaceSecond(model, state, lessonIdx, slot, roomIdx, off) {
   // aSc daysdefid — same rule as canPlace: a day the pattern excludes is
   // excluded for the whole block, not just its first period.
   if (model.lessonAllowedDays && model.lessonAllowedDays[lessonIdx] &&
@@ -3155,7 +3175,7 @@ function canPlaceSecond(model, state, lessonIdx, slot, roomIdx) {
     } else if ((state.teacherOcc[td] & bit) !== 0) return FAIL.TEACHER_CONFLICT;
     if ((model.teacherAvailabilityMask[td] & bit) === 0) return FAIL.TEACHER_UNAVAILABLE;
     const maxDay = model.teacherMaxPerDay[t];
-    if (maxDay >= 0 && state.teacherDayLoad[td] + 1 >= maxDay) return FAIL.TEACHER_MAX_PER_DAY;
+    if (maxDay >= 0 && state.teacherDayLoad[td] + off >= maxDay) return FAIL.TEACHER_MAX_PER_DAY;
   }
   const classStart = model.lessonClassStart[lessonIdx];
   const classCount = model.lessonClassCount[lessonIdx];
@@ -3198,10 +3218,10 @@ function canPlaceSecond(model, state, lessonIdx, slot, roomIdx) {
       }
     }
     const maxDay = model.classMaxPerDay[c];
-    if (maxDay >= 0 && state.classDayLoad[cd] + 1 >= maxDay) return FAIL.CLASS_MAX_PER_DAY;
+    if (maxDay >= 0 && state.classDayLoad[cd] + off >= maxDay) return FAIL.CLASS_MAX_PER_DAY;
     const subjectKey = ((c * model.subjectCount) + subject) * model.days + d;
     const subjectLimit = model.subjectDailyLimit[subjectKey];
-    if (subjectLimit >= 0 && state.classSubjectDayCount[subjectKey] + 1 >= subjectLimit) {
+    if (subjectLimit >= 0 && state.classSubjectDayCount[subjectKey] + off >= subjectLimit) {
       return FAIL.SUBJECT_DAILY_LIMIT;
     }
   }
@@ -3226,21 +3246,6 @@ function canPlaceSecond(model, state, lessonIdx, slot, roomIdx) {
     } else {
       const rd = roomIdx * model.days + d;
       if ((state.roomOcc[rd] & bit) !== 0) return FAIL.ROOM_CONFLICT;
-    }
-  }
-
-  // n_0: cannot-follow — check adjacency of the SECOND slot (p) against placed
-  // partners. canPlace checks this for the first slot (p-1); partners at p+1
-  // (= first-slot p + 2) are only adjacent to the second slot and are missed.
-  const partnersN0 = model.lessonN0Partners && model.lessonN0Partners[lessonIdx];
-  if (partnersN0) {
-    for (const pIdx of partnersN0) {
-      if (state.lessonAssigned && state.lessonAssigned[pIdx]) {
-        const ps = state.lessonAssignedSlot[pIdx];
-        if (ps >= 0 && model.slotDay[ps] === d && Math.abs(model.slotPeriod[ps] - p) === 1) {
-          return FAIL.RELATION_CANNOT_FOLLOW;
-        }
-      }
     }
   }
 

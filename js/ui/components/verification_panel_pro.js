@@ -38,7 +38,7 @@ import { rowMatcher } from "../editor/grid_actions.js";
   }
 
   function slotLabel(day, period) {
-    const name = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][day] || `Day ${day + 1}`;
+    const name = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][day] || `Day ${day + 1}`;
     return `${name}, period ${period}`;
   }
 

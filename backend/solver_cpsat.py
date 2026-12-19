@@ -958,6 +958,55 @@ def build_and_solve(school, time_limit_sec=30, num_workers=8, seed=1,
     return best
 
 
+def _leading_int(value):
+    """Match parseInt: "30" -> 30, "*" or blank -> None."""
+    found = re.match(r"\s*[-+]?\d+", str(value)) if value is not None else None
+    return int(found.group()) if found else None
+
+
+def _first_int(*values):
+    return next((n for n in map(_leading_int, values) if n is not None), None)
+
+
+def _lesson_students(school, lesson, groups_by_id, classes_by_id):
+    """Headcount, mirroring lessonStudentCount in js/solver/constraints.js."""
+    direct = _first_int(lesson.get("studentCount"), lesson.get("maxstudents"), lesson.get("maxStudents"))
+    if direct is not None:
+        return direct
+    for ids, rows in ((lesson.get("groupIds"), groups_by_id), (lesson.get("classIds"), classes_by_id)):
+        total = sum(_leading_int((rows.get(i) or {}).get("studentCount")) or 0 for i in ids or [])
+        if total > 0:
+            return total
+    return 0
+
+
+def _room_limits(room):
+    """(lessons at once, students at once or 0 for no limit)."""
+    cons = room.get("constraints") or {}
+    lessons = _first_int(room.get("maxConcurrentLessons"), cons.get("maxCardsPos"))
+    lessons = max(1, lessons) if lessons is not None else (99 if room.get("isShared") else 1)
+    return lessons, _first_int(room.get("capacity"), cons.get("maxStudentsPos")) or 0
+
+
+def _lesson_rooms(lesson, rooms_by_id):
+    """Rooms a lesson may use, and whether it must have one.
+
+    Same order as the browser: pinned list, chosen list, imported list, then
+    the single preferred room, then any room of the required type. A required
+    type also narrows an explicit list; a room with no type is not refused.
+    """
+    wanted = lesson.get("requiredRoomType")
+    rooms = list(lesson.get("requiredRoomIds") or lesson.get("classroomIdsExpanded")
+                 or lesson.get("_lessonRoomIds") or [])
+    if not rooms and lesson.get("preferredRoomId") in rooms_by_id:
+        rooms = [lesson["preferredRoomId"]]
+    if not wanted:
+        return rooms, False
+    if not rooms:
+        return [r for r, row in rooms_by_id.items() if row.get("roomType") == wanted], True
+    return [r for r in rooms if (rooms_by_id.get(r) or {}).get("roomType") in (None, "", wanted)], True
+
+
 def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                           progress_fn, cancel_check, soft, gaps, progress_total_fn):
     started = time.monotonic()
@@ -975,6 +1024,9 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
     slot_index = {s: i for i, s in enumerate(slots)}
 
     groups_by_id = {g["id"]: g for g in school.get("groups", [])}
+    classes_by_id = {c["id"]: c for c in school.get("classes") or []}
+    rooms_by_id = {r["id"]: r for r in school.get("classrooms") or []}
+    room_limits = {r: _room_limits(row) for r, row in rooms_by_id.items()}
     parallel_sets = list(_parallel_sets(school))
     parallel_members = {lesson["id"] for members, shape in parallel_sets if shape for lesson in members}
     break_boundaries = {int(str(b.get("index"))) for b in school.get("breaks", []) if str(b.get("index")).isdigit()}
@@ -1061,10 +1113,9 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                 div = divisions.pop()
                 gkey = tuple(dict.fromkeys(g["id"] for g in mine))
                 cls_occ[c] = (("D", div), gkey)
-        # requiredRoomIds (aSc import pin) is a hard allowed-rooms list and
-        # wins over every softer derivation; _lessonRoomIds is the legacy
-        # fallback for schools serialized before the field existed.
-        rooms = list(L.get("requiredRoomIds") or L.get("_lessonRoomIds") or [])
+        rooms, needs_room = _lesson_rooms(L, rooms_by_id)
+        listed = L.get("requiredRoomIds") or L.get("classroomIdsExpanded") or L.get("_lessonRoomIds") or []
+        students = _lesson_students(school, L, groups_by_id, classes_by_id)
         fixed_day = L.get("fixedDay")
         fixed_period = L.get("fixedPeriod")
         locked_list = locked_cards_by_lesson.get(L["id"], [])
@@ -1083,11 +1134,16 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                 preserve_card = bool(locked_list[k].get("_mppHardLock"))
                 if locked_list[k].get("classroomId"):
                     fixed_room = locked_list[k]["classroomId"]
+            card_rooms, must_have_room = rooms, needs_room
+            if fixed_room and (not listed or (preserve_card and fixed_room in listed)):
+                card_rooms = [fixed_room]       # the lock's own room wins
+            elif is_locked and not fixed_room and needs_room and not listed:
+                card_rooms, must_have_room = [], False  # locked without a room: keep it so
             cards.append({
                 "lesson_id": L["id"], "subject": subject, "length": length,
                 "explicit_span": explicit_span,
                 "teachers": teachers, "classes": classes, "cls_occ": cls_occ,
-                "rooms": [fixed_room] if (explicit_span or preserve_card) and fixed_room and not rooms else rooms,
+                "rooms": card_rooms, "needs_room": must_have_room, "students": students,
                 "fixed_day": fday, "fixed_period": fper,
                 "is_locked": is_locked, "fixed_room": fixed_room, "preserve_card": preserve_card,
                 "allowed_days": allowed_days_for(L),
@@ -1222,8 +1278,16 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                        for day, bid in (school.get("weekdayBellIds") or {}).items()
                        if bid in named and str(day).isdigit()}
 
+    # A class with its own bell may only use that bell's teaching periods.
+    class_periods = {c["id"]: named[c["bellId"]] for c in school.get("classes") or []
+                     if c.get("bellId") in named
+                     and any(b.get("id") == c["bellId"] and b["periods"] for b in school["bells"]
+                             if isinstance(b.get("periods"), list))}
+
     def valid_starts(card):
         out = []
+        bell_sets = [] if card["preserve_card"] else \
+            [class_periods[c] for c in card["classes"] if c in class_periods]
         allowed = allowed_start_masks.get(relation_key(card))
         for (d, p) in slots:
             if allowed is not None and p not in allowed:
@@ -1245,7 +1309,8 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
             invalid_block = False
             for offset in range(card["length"]):
                 curr_p = periods[pidx[p] + offset]
-                if curr_p != p + offset or (d in weekday_periods and curr_p not in weekday_periods[d]):
+                if curr_p != p + offset or (d in weekday_periods and curr_p not in weekday_periods[d]) \
+                        or any(curr_p not in allowed_periods for allowed_periods in bell_sets):
                     invalid_block = True
                     break
                 bit = 1 << _pos_of(curr_p)
@@ -1289,7 +1354,8 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                 valid_r = [
                     r for r in card["rooms"]
                     if not (((card["explicit_span"] or card["preserve_card"]) and card["fixed_room"] and r != card["fixed_room"])
-                            or any(time_off_state("classrooms", r, d, p) == 2 for d, p in cov))
+                            or any(time_off_state("classrooms", r, d, p) == 2 for d, p in cov)
+                            or (not card["is_locked"] and 0 < room_limits.get(r, (1, 0))[1] < card["students"]))
                 ]
                 if not valid_r:
                     continue
@@ -1307,7 +1373,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                     a = m.NewBoolVar(f"a_{ci}_{slot_index[s]}")
                     m.Add(a == sum(rs))
                     avars[s] = a
-        else:
+        elif not card["needs_room"]:
             for s in vs:
                 avars[s] = m.NewBoolVar(f"a_{ci}_{slot_index[s]}")
         assign[ci] = avars
@@ -1319,13 +1385,26 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
             pattern_locks.append(pl)
         placed.append(pl)
 
+    def add_limit(entries, cap):
+        """Keep sum(weight * var) <= cap over (weight, var, locked) entries.
+
+        Locked cards are pinned later. Where they already pass the limit, keep
+        them and add nothing more, so one lock cannot make the run infeasible.
+        """
+        cap = max(cap, sum(w for w, _v, locked in entries if locked))
+        if sum(w for w, _v, _locked in entries) > cap:
+            m.Add(sum(w * v for w, v, _locked in entries) <= cap)
+
+    def room_is_locked(card, room):
+        return card["is_locked"] and (room == card["fixed_room"] or len(card["rooms"]) == 1)
+
     # ---- occupancy maps over occupied (period) slots ---------------------
     # Slice-aware (gap #5): keys carry the (week, term) slice so disjoint
     # Week A / Week B lessons may co-place; same-slice lessons still clash.
     # Merged views (cls_merged / t_merged) feed the soft scorers, which —
     # like the JS/WASM window scorers — look at the day regardless of slice.
     t_occ = defaultdict(list)               # (teacher, ps, slice) -> [vars]
-    room_occ = defaultdict(list)            # (room, ps, slice) -> [vars]
+    room_occ = defaultdict(list)            # (room, ps, slice) -> [(students, var, locked)]
     cls_at = defaultdict(list)              # (class, ps, slice) -> [(division, groups, var)]
     for ci, card in enumerate(cards):
         for start, avar in assign[ci].items():
@@ -1343,7 +1422,8 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                         continue
                     for sl in card.get("slices") or [(0, 0)]:
                         for ps in covered:
-                            room_occ[(r, ps, sl)].append(yv)
+                            locked = room_is_locked(card, r)
+                            room_occ[(r, ps, sl)].append((card["students"], yv, locked))
     # Option-block hard student ban (gap #16): with option blocks configured,
     # no student may be double-booked (proper class-matched tagging).
     if school.get("optionBlocks") and school.get("students"):
@@ -1391,29 +1471,53 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
         cons = c.get("constraints") or {}
         class_max_per_day[c["id"]] = _cap(c.get("maxPerDay")) or _cap(cons.get("maxperiodsday"))
 
-    teacher_day_vars = defaultdict(list)   # (t, day) -> avars
-    class_day_vars = defaultdict(list)     # (c, day) -> avars
+    # Limits are in periods, so a double counts as two.
+    teacher_day_vars = defaultdict(list)   # (t, day) -> [(periods, var, locked)]
+    class_day_vars = defaultdict(list)     # (c, day) -> [(periods, var, locked)]
     if any(teacher_max_per_day.values()) or any(class_max_per_day.values()):
         for ci, card in enumerate(cards):
             for start, avar in assign[ci].items():
                 d = start[0]
                 for t in card["teachers"]:
                     if teacher_max_per_day.get(t):
-                        teacher_day_vars[(t, d)].append(avar)
+                        teacher_day_vars[(t, d)].append((card["length"], avar, card["is_locked"]))
                 for c in card["cls_occ"].keys():
                     if class_max_per_day.get(c):
-                        class_day_vars[(c, d)].append(avar)
+                        class_day_vars[(c, d)].append((card["length"], avar, card["is_locked"]))
         for (t, d), vs in teacher_day_vars.items():
-            m.Add(sum(vs) <= teacher_max_per_day[t])
+            add_limit(vs, teacher_max_per_day[t])
         for (c, d), vs in class_day_vars.items():
-            m.Add(sum(vs) <= class_max_per_day[c])
+            add_limit(vs, class_max_per_day[c])
 
     for key, vs in t_occ.items():
         if len(vs) > 1:
             m.Add(sum(vs) <= 1)
-    for key, vs in room_occ.items():
-        if len(vs) > 1:
-            m.Add(sum(vs) <= 1)
+    for (room, _ps, _sl), entries in room_occ.items():
+        max_lessons, max_students = room_limits.get(room, (1, 0))
+        add_limit([(1, v, locked) for _n, v, locked in entries], max_lessons)
+        if max_students and max_lessons > 1:
+            add_limit(entries, max_students)
+
+    # ---- class stays in one building per day ------------------------------
+    settings = school.get("settings") or {}
+    building_of = {r: row.get("buildingId") or row.get("buildingid") for r, row in rooms_by_id.items()}
+    if settings.get("classInOneBuildingPerDay") is True and settings.get("buildingsAffectSolver") is not False:
+        by_class_day = defaultdict(lambda: defaultdict(list))  # (class, day) -> building -> [(var, locked)]
+        for (ci, start, r), yv in yroom.items():
+            if building_of.get(r):
+                locked = room_is_locked(cards[ci], r)
+                for c in cards[ci]["classes"]:
+                    by_class_day[(c, start[0])][building_of[r]].append((yv, locked))
+        for (c, d), by_building in by_class_day.items():
+            if len(by_building) < 2:
+                continue
+            used = []
+            for n, vs in enumerate(by_building.values()):
+                b = m.NewBoolVar(f"bld_{c}_{d}_{n}")
+                for v, _locked in vs:
+                    m.AddImplication(v, b)
+                used.append((1, b, any(locked for _v, locked in vs)))
+            add_limit(used, 1)
 
     # ---- a_15 (subject.maxParallel): at most N cards of a subject per period -
     if subject_max_parallel:
@@ -1486,10 +1590,12 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
     min_cs = {k: math.floor(v / (avail_days_cs.get(k) or ndays))
               for k, v in ncards_cs.items()}
     csd = defaultdict(list)                 # (class, subject, day) -> [start vars]
+    csd_periods = defaultdict(list)         # same key -> [(periods, var, locked)]
     for ci, card in enumerate(cards):
         for c in card["classes"]:
             for start, avar in assign[ci].items():
                 csd[(c, card["subject"], start[0])].append(avar)
+                csd_periods[(c, card["subject"], start[0])].append((card["length"], avar, card["is_locked"]))
 
     # A subject daily cap is hard only when the school states one
     # (school-wide constraints.subjectDailyLimit or a per-pair override).
@@ -1499,22 +1605,24 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
     _sdl_global = _sdl_global if isinstance(_sdl_global, (int, float)) and not isinstance(_sdl_global, bool) else None
     _sdl_pairs = school.get("subjectDailyLimit") if isinstance(school.get("subjectDailyLimit"), dict) else {}
 
-    def _stated_daily_cap(c_, subj_):
+    def _stated_daily_cap(c_, subj_, longest):
         per = (_sdl_pairs.get(c_) or {}).get(subj_)
         if per in ("i", "*") or per == -1:
             return float("inf")
         if isinstance(per, (int, float)) and not isinstance(per, bool):
             return max(0, int(per))
-        return _sdl_global
+        # The school-wide default still lets one whole double fit, as in the browser.
+        return None if _sdl_global is None else max(_sdl_global, longest)
 
     under_vars = []
     over_vars = []
     spread_upper_bound = 0
     for (c, subj, d), vs in csd.items():
-        stated = _stated_daily_cap(c, subj)
+        blocks = csd_periods[(c, subj, d)]
+        stated = _stated_daily_cap(c, subj, max(length for length, _v, _locked in blocks))
         if stated is not None:
-            if stated != float("inf") and len(vs) > stated:
-                m.Add(sum(vs) <= int(stated))
+            if stated != float("inf"):
+                add_limit(blocks, int(stated))
         else:
             hard = cap_cs[(c, subj)]
             if len(vs) > hard:
@@ -1597,6 +1705,15 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
         for start, avar in assign[ci].items():
             for ps in cover(card, start):
                 lesson_occ[(card["lesson_id"], ps)].append(avar)
+    lesson_blocks = defaultdict(list)       # (lid, day) -> [(first, last period, var)]
+    lesson_starts = defaultdict(list)       # (lid, day, period) -> vars whose block starts there
+    lesson_ends = defaultdict(list)         # (lid, day, period) -> vars whose block ends there
+    for ci, card in enumerate(cards):
+        for start, avar in assign[ci].items():
+            last = cover(card, start)[-1][1]
+            lesson_blocks[(card["lesson_id"], start[0])].append((start[1], last, avar))
+            lesson_starts[(card["lesson_id"], *start)].append(avar)
+            lesson_ends[(card["lesson_id"], start[0], last)].append(avar)
 
     def _occ(lid, d, p):
         vs = lesson_occ.get((lid, (d, p)))
@@ -1682,6 +1799,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                        if p.get("isTeaching") is False]
     _next_p = {p: (periods[i + 1] if i + 1 < len(periods) else None)
                for i, p in enumerate(periods)}
+    _prev_p = {p: (periods[i - 1] if i else None) for i, p in enumerate(periods)}
 
     _rel_budget = [60000]
 
@@ -1841,28 +1959,16 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                 for b in range(a + 1, n):
                     if A[a].get("subjectId") == A[b].get("subjectId"):
                         continue
-                    for d in days:
-                        for p in periods:
-                            i = pidx[p]
-                            pv = periods[i - 1] if i > 0 else None
-                            nx = periods[i + 1] if i + 1 < len(periods) else None
-                            ax = _occ(A[a]["id"], d, p)
-                            if ax:
-                                bn = (_occ(A[b]["id"], d, pv) or []) + (_occ(A[b]["id"], d, nx) or []) \
-                                    if pv is not None or nx is not None else []
-                                if pv is None:
-                                    bn = _occ(A[b]["id"], d, nx) or []
-                                elif nx is None:
-                                    bn = _occ(A[b]["id"], d, pv) or []
-                                m.Add(sum(ax) - sum(bn) <= 0)
-                            bx = _occ(A[b]["id"], d, p)
-                            if bx:
-                                an = []
-                                if pv is not None:
-                                    an += _occ(A[a]["id"], d, pv) or []
-                                if nx is not None:
-                                    an += _occ(A[a]["id"], d, nx) or []
-                                m.Add(sum(bx) - sum(an) <= 0)
+                    # Each block needs the other lesson directly before or after it.
+                    for one, other in ((A[a]["id"], A[b]["id"]), (A[b]["id"], A[a]["id"])):
+                        for d in days:
+                            by_block = defaultdict(list)
+                            for first, last, v in lesson_blocks.get((one, d), []):
+                                by_block[(first, last)].append(v)
+                            for (first, last), vs in by_block.items():
+                                beside = lesson_ends.get((other, d, _prev_p[first]), []) \
+                                    + lesson_starts.get((other, d, _next_p[last]), [])
+                                m.Add(sum(vs) - sum(beside) <= 0)
         elif typ == "n_6":
             a_sub = (rel.get("subjectids") or [None])[0]
             b_sub = (rel.get("subject2ids") or [None] * 2)[0] or \
@@ -1870,25 +1976,15 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
             if a_sub and b_sub:
                 a_lessons = [L for L in matched if L.get("subjectId") == a_sub]
                 b_lessons = [L for L in matched if L.get("subjectId") == b_sub]
-                last_p = periods[-1]
                 for AL in a_lessons:
                     for d in days:
-                        al = _occ(AL["id"], d, last_p)
-                        if al:
-                            m.Add(sum(al) <= 0)
-                        for p in periods:
-                            np_ = _next_p.get(p)
-                            if np_ is None:
-                                continue
-                            ap = _occ(AL["id"], d, p)
-                            if not ap:
-                                continue
-                            bnext = []
-                            for BL in b_lessons:
-                                bb = _occ(BL["id"], d, np_)
-                                if bb is not None:
-                                    bnext += bb
-                            m.Add(sum(ap) - sum(bnext) <= 0)
+                        by_end = defaultdict(list)
+                        for _first, last, v in lesson_blocks.get((AL["id"], d), []):
+                            by_end[last].append(v)
+                        for last, vs in by_end.items():
+                            after = [v for BL in b_lessons
+                                     for v in lesson_starts.get((BL["id"], d, _next_p[last]), [])]
+                            m.Add(sum(vs) - sum(after) <= 0)
         elif typ == "n_7":
             if _break_vals:
                 for a in range(n):
@@ -1913,19 +2009,13 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                 for b in range(a + 1, n):
                     if A[a].get("subjectId") == A[b].get("subjectId"):
                         continue
-                    for d in days:
-                        for p in periods:
-                            np_ = _next_p.get(p)
-                            if np_ is None:
-                                continue
-                            x1 = _occ(A[a]["id"], d, p)
-                            y1 = _occ(A[b]["id"], d, np_)
-                            if x1 and y1:
-                                m.Add(sum(x1) + sum(y1) <= 1)
-                            x2 = _occ(A[a]["id"], d, np_)
-                            y2 = _occ(A[b]["id"], d, p)
-                            if x2 and y2:
-                                m.Add(sum(x2) + sum(y2) <= 1)
+                    for one, other in ((A[a]["id"], A[b]["id"]), (A[b]["id"], A[a]["id"])):
+                        for d in days:
+                            for p in periods:
+                                ending = lesson_ends.get((one, d, p), [])
+                                starting = lesson_starts.get((other, d, _next_p[p]), [])
+                                if ending and starting:
+                                    m.Add(sum(ending) + sum(starting) <= 1)
         elif typ == "n_16":
             # first/last teaching period only (teaching-mask edges)
             first_p, last_p = periods[0], periods[-1]

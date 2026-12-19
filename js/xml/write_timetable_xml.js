@@ -60,6 +60,7 @@ const tables = [
     termsdefid: l.termsDefId ?? defaultDefinition(school, "terms", /year|yr/i),
     seminargroup: l.seminarGroup, capacity: l.maxstudents ?? l._capacityRaw ?? "*", studentcount: l.studentCount ?? undefined,
     roomtiers: l.roomTiers ? JSON.stringify(l.roomTiers) : undefined, partner_id: "",
+    fixedday: l.fixedDay, fixedperiod: l.fixedPeriod,
   })],
 ];
 
@@ -394,6 +395,8 @@ function updateRelations(root, school, original) {
   root.appendChild(block);
 }
 
+const SETTING_NAMES = ["buildingsaffectsolver", "classinonebuildingperday", "transfertimeperiods"];
+
 function updateSettings(root, school, original) {
   const pick = (s) => {
     const v = (s && s.settings) || {};
@@ -406,10 +409,15 @@ function updateSettings(root, school, original) {
   const current = pick(school);
   if (!Object.keys(current).length) return;
   if (JSON.stringify(current) === JSON.stringify(pick(original))) return;
+  const unknown = [];
   for (const element of Array.from(root.children)) {
-    if (element.localName === "settings" && [null, CX_NAMESPACE].includes(element.namespaceURI)) element.remove();
+    if (element.localName !== "settings" || ![null, CX_NAMESPACE].includes(element.namespaceURI)) continue;
+    unknown.push(...Array.from(element.attributes).filter(a => !a.name.startsWith("xmlns") && !SETTING_NAMES.includes(a.name)));
+    element.remove();
   }
   const block = root.ownerDocument.createElementNS(CX_NAMESPACE, "cx:settings");
+  // Settings this version does not know came from a newer one: keep them.
+  for (const { name, value } of unknown) block.setAttribute(name, value);
   for (const [k, val] of Object.entries(current)) block.setAttribute(k, val);
   root.appendChild(block);
 }
