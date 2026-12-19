@@ -294,6 +294,7 @@ import { ChrxIcons } from "../components/icons.js";
     const quick = el("div", { class: "chrx-menubar__quick", role: "group", "aria-label": "Quick timetable tools" });
     const qbtn = (label, title, action, dataKey) => el("button", {
       type: "button",
+      role: "menuitem",
       class: "chrx-quick-pill",
       title,
       "data-quick-tool": dataKey,
