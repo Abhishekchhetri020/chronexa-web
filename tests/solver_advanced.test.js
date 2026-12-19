@@ -121,3 +121,17 @@ it("reuses only a verified strategy, without saving school records", () => {
   SolverUI.runMultiBranch(school,options,2).cancel();
   expect(workers[2].options.strategy).toBe("pressure");
 });
+
+it("selects contiguous class days even when teachers have identical costs", () => {
+  const school = fixture();
+  school.settings = { classesNoGaps:true };
+  school.lessons = school.lessons.slice(0,2);
+  school.lessons[1].classIds = ["c0"];
+  const result = p => ({ status:"OK", stats:{ placed:2, unplaced:0, hardConflicts:0 },
+    assignment:[{lessonId:"l0",day:0,period:1},{lessonId:"l1",day:0,period:p}] });
+  const verifier = { collectViolations: () => [] };
+  expect(preferDraft(school,result(3),result(2),verifier)).toBe(false);
+  expect(preferDraft(school,result(2),result(3),verifier)).toBe(true);
+  school.classes[0].constraints = { m_nManualnyBlok:"0" };
+  expect(preferDraft(school,result(3),result(2),verifier)).toBe(true);
+});

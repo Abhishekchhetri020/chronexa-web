@@ -116,7 +116,21 @@ def test_locked_card_in_closed_room_is_reported():
     assert "movedLockedRooms" not in out["stats"], out["stats"]
 
 
+def test_compacts_a_gapped_draft_without_moving_the_lock():
+    school = _tiny_school()
+    school["settings"] = {"classesNoGaps": True}
+    school["days"] = school["days"][:1]
+    school["daysPerWeek"] = 1
+    for lesson in school["lessons"]:
+        lesson["periodsPerWeek"] = 1
+    school["cards"] = [{"lessonId": "l1", "day": 0, "period": 1, "locked": True}]
+    school["solverDraft"] = school["cards"] + [{"lessonId": "l2", "day": 0, "period": 4}]
+    result = solver_cpsat.build_and_solve(school, time_limit_sec=15, num_workers=1)
+    assert {a["lessonId"]: a["period"] for a in result["assignment"]} == {"l1": 1, "l2": 2}, result
+
+
 if __name__ == "__main__":
+    test_compacts_a_gapped_draft_without_moving_the_lock()
     test_budget()
     test_ignores_min_seconds_env()
     test_early_stop_skips_phase2_on_zero_penalty()

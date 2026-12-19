@@ -7078,6 +7078,131 @@ function repairNeighborhood(m, s, target, deadline) {
   return false;
 }
 
+// Densely occupied classes rarely have a free destination. Exchange two
+// lessons in the same class, occasionally moving into a free slot instead.
+// Keep the best feasible snapshot while cooling through temporary setbacks.
+function balanceComplete(m, s, deadline, seed, score) {
+  const groups = Array.from({ length: m.classCount }, () => []);
+  const eligible = [];
+  const bundles = new Map();
+  for (let i = 0; i < m.lessonCount; i++) {
+    const members = [i, ...(m.lessonParallel[i] || [])];
+    const c = m.lessonClassFlat[m.lessonClassStart[i]];
+    if (
+      members.some(
+        (k) =>
+          k < i ||
+          m.lessonHardLock[k] ||
+          m.lessonFixedSlot[k] >= 0 ||
+          m.lessonClassCount[k] !== 1 ||
+          m.lessonClassFlat[m.lessonClassStart[k]] !== c ||
+          !m.lessonCandidateCount[k] ||
+          s.lessonAssignedSlot[k] !== s.lessonAssignedSlot[i],
+      )
+    )
+      continue;
+    // Preserve required class-teacher positions even when a move would
+    // leave the old slot empty (canPlace checks only the destination).
+    const slot = s.lessonAssignedSlot[i];
+    const offset = (c * m.days + m.slotDay[slot]) * m.periodsPerDay + m.slotPeriod[slot];
+    if (members.some((k) => m.classTeacherPosMask.subarray(offset, offset + m.lessonSpan[k]).includes(2)))
+      continue;
+    bundles.set(i, members);
+    groups[c].push(i);
+    eligible.push(i);
+  }
+  if (!eligible.length) return 0;
+  // canPlace rejects the wrong teacher but cannot require that an
+  // otherwise empty slot is filled. Prefer filling those slots first.
+  const required = new Uint32Array(s.classOcc.length);
+  m.classTeacherPosMask.forEach((mode, index) => {
+    if (mode === 2) required[Math.floor(index / m.periodsPerDay)] |= 1 << (index % m.periodsPerDay);
+  });
+  const cost = () => {
+    let value = 900 * s.totalSiblingDeficit;
+    for (let cd = 0; cd < s.classDayGap.length; cd++) {
+      value += 1000000 * popcount32(required[cd] & ~s.classOcc[cd]);
+      if (m.classManualnyBlok[Math.floor(cd / m.days)]) value += 20000 * s.classDayGap[cd];
+    }
+    for (let td = 0; td < s.teacherDayLoad.length; td++) {
+      const gaps = s.teacherDayGap[td];
+      // Squared load rewards moving a lesson off a teacher's busiest day.
+      value +=
+        24 * s.teacherDayLoad[td] ** 2 +
+        100 * gaps +
+        180 * Math.max(0, gaps - 1) +
+        300 * overloadPenalty32(s.teacherOcc[td], 4, m.periodsPerDay);
+    }
+    return value;
+  };
+  const start = performance.now(),
+    width = deadline - start;
+  const iterations = Math.min(400000, eligible.length * 3000);
+  let current = cost(),
+    best = current,
+    gains = 0;
+  const maxPenalty = score();
+  const relationCost = () => softRelationPenalty(m, s) + advancedRelationPenalty(m, s);
+  const maxRelation = relationCost();
+  const spread = s.totalSiblingDeficit;
+  const pick = (n) => Math.floor(((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296) * n);
+  const slotOf = (i) => ({ lessonIdx: i, slot: s.lessonAssignedSlot[i], roomIdx: s.lessonAssignedRoom[i] });
+  const allowed = (i, slot, r) => {
+    const end = m.lessonCandidateStart[i] + m.lessonCandidateCount[i];
+    for (let k = m.lessonCandidateStart[i]; k < end; k++)
+      if (m.candidateSlot[k] === slot && m.candidateRoom[k] === r) return true;
+    return false;
+  };
+  const put = (a) => applyPlacement(m, s, a.lessonIdx, a.slot, a.roomIdx, null);
+  const fits = (a) => canPlace(m, s, a.lessonIdx, a.slot, a.roomIdx) === null;
+  for (let step = 0; step < iterations; step++) {
+    const elapsed = performance.now() - start;
+    if (elapsed >= width) break;
+    const i = eligible[pick(eligible.length)],
+      group = groups[m.lessonClassFlat[m.lessonClassStart[i]]];
+    const j = pick(4) ? group[pick(group.length)] : -1;
+    if (i === j) continue;
+    const from = s.lessonAssignedSlot[i];
+    const to =
+      j >= 0
+        ? s.lessonAssignedSlot[j]
+        : m.candidateSlot[m.lessonCandidateStart[i] + pick(m.lessonCandidateCount[i])];
+    if (from === to) continue;
+    const old = bundles.get(i).map(slotOf);
+    if (j >= 0) for (const k of bundles.get(j)) old.push(slotOf(k));
+    const moves = old.map((a) => ({ ...a, slot: a.slot === from ? to : from }));
+    if (!moves.every((a) => allowed(a.lessonIdx, a.slot, a.roomIdx))) continue;
+    for (const a of old) undoPlacement(m, s, a);
+    let placed = 0;
+    for (const a of moves) {
+      if (!fits(a)) break;
+      put(a);
+      placed++;
+    }
+    if (placed === moves.length) {
+      const next = cost();
+      const temperature = 1 + 310 * (1 - Math.max(step / iterations, elapsed / width)) ** 2;
+      if (
+        (next <= current || pick(1000000) < 1e6 * Math.exp((current - next) / temperature)) &&
+        relationCost() <= maxRelation
+      ) {
+        current = next;
+        if (next < best && s.totalSiblingDeficit <= spread && score() <= maxPenalty) {
+          best = next;
+          snapshotBest(s);
+          gains++;
+        }
+        continue;
+      }
+    }
+    while (placed) undoPlacement(m, s, moves[--placed]);
+    old.forEach(put);
+  }
+  materializeBestIntoState(m, s);
+  s.bestSoftScore = -score();
+  return gains;
+}
+
 // A bounded coordinate descent pass over an already complete schedule.
 // Evaluate real preference costs after every trial, including the period
 // term that the constructive search only refreshes at snapshot boundaries.
@@ -7118,6 +7243,7 @@ function improveComplete(m, s, deadline, seed, stopOnPlateau = false) {
                performance.now() - lastGain >= 100) break;
   }
   if (moved) { snapshotBest(s); s.bestSoftScore = -penalty; }
+  if (m.lessonCount <= 500 && m.scorerFlags.gaplessPref) moved += balanceComplete(m,s,deadline,seed,score);
   return moved;
 }
 
@@ -8857,7 +8983,10 @@ function solveFixedPatterns(school, options) {
     // so legacy schools keep their exact previous behaviour.
     if (model.scorerFlags && model.scorerFlags.gaplessPref && performance.now() < totalDeadlineMs) {
       const polishRemaining = Math.max(0, totalDeadlineMs - performance.now());
-      const polishDeadline = performance.now() + polishRemaining * (options.useLNS === true ? 0.5 : 0.9);
+      const reserve = options.optimizeQuality && model.lessonCount <= 500 &&
+        globalBest.assignedEntries === model.lessonCount ? Math.min(1200, polishRemaining * 0.75) : 0;
+      const polishDeadline = performance.now() + Math.min(polishRemaining - reserve,
+        polishRemaining * (options.useLNS === true ? 0.5 : 0.9));
       const polishCtx = { onProgress: null, nodesVisited: totalNodes, backtracks: totalBacktracks, t0, seed };
       dayShapePolish(model, globalBest.state, polishDeadline, polishCtx);
       globalBest.assignedEntries = globalBest.state.bestAssignedEntries;
@@ -8918,7 +9047,7 @@ function solveFixedPatterns(school, options) {
 
   // Allow a productive repair branch up to 1% of the preset budget for
   // scoring moves. The plateau check ends this pass when the gains stop.
-  const polishMs = repairOnPlateau ? Math.min(2000, Math.max(350, timeLimitSec * 10)) : 350;
+  const polishMs = model.lessonCount <= 500 && model.scorerFlags.gaplessPref ? 1200 : repairOnPlateau ? Math.min(2000, Math.max(350, timeLimitSec * 10)) : 350;
   const qualityMoves = !isAddUnplaced && !options.preservePlaced && !options.deterministic &&
     nodeCap < 0 && (options.optimizeQuality || options.mode === "best" || isImproveOnly)
     ? improveComplete(model, globalBest.state, Math.min(totalDeadlineMs, performance.now() + polishMs), seed, repairOnPlateau)
