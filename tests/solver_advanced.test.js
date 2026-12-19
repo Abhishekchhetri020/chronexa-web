@@ -156,3 +156,17 @@ it("closes an internal class gap while preserving a fixed first lesson", () => {
   expect(s.totalTeacherGap).toBe(0);
   expect(s.totalClassGap).toBe(0);
 });
+
+it("reserves a double for a required morning when every occurrence is needed", () => {
+  const school = fixture();
+  school.daysPerWeek = 2;
+  school.lessons = school.lessons.slice(0,2);
+  Object.assign(school.classes[0], { teacherId:"t0", constraints:{
+    teacherPositionMode:"mandatory", classTeacherPos:[[["100","100"]]] } });
+  Object.assign(school.lessons[1], { teacherIds:["t0"], classIds:["c0"], lessonLength:2, periodsPerCard:2 });
+  const m = engine.buildModel(school);
+  for (let i=0; i<2; i++) {
+    const start = m.lessonCandidateStart[i];
+    expect([...m.candidateSlot.slice(start,start+m.lessonCandidateCount[i])]).toEqual([0,3]);
+  }
+});

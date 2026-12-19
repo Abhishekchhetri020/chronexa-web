@@ -960,6 +960,28 @@ function buildModel(school, { relationTest = false } = {}) {
   //     teachers and classes of the lesson)
   //   - lab-double: the lesson's first slot must have a same-room next slot
   //     available too. We allow the candidate; canPlace double-checks.
+  // A lesson can cover at most one first period, even if it is a double.
+  // If every eligible occurrence is needed for mandatory mornings, reserve
+  // them in the initial domain. Otherwise canPlace only excludes the wrong
+  // teacher and a complete draft can still have an empty first period.
+  const requiredStarts = new Map();
+  if (!multiSlice) for (const cls of school.classes || []) {
+    const teacher = cls._teacherId || cls.teacherId;
+    const grid = cls.constraints?.classTeacherPos?.[0]?.[0];
+    if (!teacher || cls.constraints?.teacherPositionMode !== "mandatory" || !Array.isArray(grid)) continue;
+    const mornings = new Set();
+    for (let d = 0; d < days; d++) if (grid[d]?.[0] === "1") mornings.add(d);
+    if (!mornings.size) continue;
+    const eligible = [];
+    expanded.forEach((lesson, i) => {
+      if (lesson.classIds?.includes(cls.id) && lesson.teacherIds.includes(teacher)) eligible.push(i);
+    });
+    if (eligible.length !== mornings.size) continue;
+    for (const i of eligible) {
+      const prior = requiredStarts.get(i);
+      requiredStarts.set(i, prior ? new Set([...prior].filter(d => mornings.has(d))) : mornings);
+    }
+  }
   const lessonCandidateStart = new Int32Array(lessonCount);
   const lessonCandidateCount = new Int32Array(lessonCount);
   const candidateSlot = [];
@@ -1046,6 +1068,8 @@ function buildModel(school, { relationTest = false } = {}) {
     const teacherCount = l.teacherIds.length;
     for (let d = 0; d < days; d++) {
       let mask = periodsPerDay === 32 ? 0xffffffff : ((1 << periodsPerDay) - 1) >>> 0;
+      const required = requiredStarts.get(i);
+      if (required) mask = required.has(d) ? 1 : 0;
       for (const tid of l.teacherIds) {
         const t = teacherIdx.get(tid);
         mask = (mask & teacherAvailabilityMask[t * days + d]) >>> 0;
