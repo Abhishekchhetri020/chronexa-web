@@ -79,13 +79,13 @@ import { entityShort } from "../../util/entity_label.js";
     const classShort = (lesson.classIds || []).map(c => S._idx.classById[c])
       .filter(Boolean).map(c => c.name).join(", ");
       
-    if (mode === "drag") {
+    const spawnGhost = (srcElOverride) => {
       const hue = subjectHue(subj);
       // The ghost is the card itself, lifted: size it from the element the
-      // user grabbed (min. a readable 84×44) so the lift reads as physical.
-      const srcEl = d.sourceRect ? null : d.fromPending
+      // user grabbed or tapped (min. a readable 84×44) so the lift reads as physical.
+      const srcEl = d.sourceRect ? null : (srcElOverride || (d.fromPending
         ? document.querySelector(`.chrx-pending-strip .chrx-vkarta[data-card-id="${d.cardId}"]`)
-        : document.querySelector(`.chrx-editor .chrx-vkarta[data-card-id="${d.cardId}"]`);
+        : document.querySelector(`.chrx-editor .chrx-vkarta[data-card-id="${d.cardId}"]`)));
       // Reuse the pre-shading pointer measurement to avoid a full grid reflow.
       const srcRect = d.sourceRect || srcEl?.getBoundingClientRect();
       const gw = Math.round(Math.max(84, Math.min(220, srcRect ? srcRect.width : 96)));
@@ -101,24 +101,29 @@ import { entityShort } from "../../util/entity_label.js";
       document.body.appendChild(ghost);
       document.body.style.setProperty("--chrx-hand-hue", String(hue));
       document.body.classList.add("chrx-card-in-hand");
-      showCarryPanel(S, lesson, subjShort, classShort, teacherShort);
-
-      // (The v2 "pickup pulse" on the origin slot was removed here: the v3 skin
-      // disabled it via `.chrx-slot-pickup-pulse { animation: none }`, and the
-      // origin is already unmistakable — .chrx-vk-source drops it to 35% opacity
-      // with a faint inset ring while the ghost lifts off it.)
 
       // Preserve the pointer's relative grab position on the (resized) ghost.
       dx = Math.max(0, Math.min(gw, Number.isFinite(d.grabRatioX) ? d.grabRatioX * gw : gw / 2));
       dy = Math.max(0, Math.min(gh, Number.isFinite(d.grabRatioY) ? d.grabRatioY * gh : gh / 2));
-      // All callers pass sourceX/sourceY; the old `window.event` fallback was
-      // non-standard (undefined in modern browsers) — drop to a plain 0 origin
-      // (the first mousemove corrects it). BUG_REPORT_2026-06-13 S1.1.
-      px = (typeof d.sourceX === "number") ? d.sourceX : 0;
-      py = (typeof d.sourceY === "number") ? d.sourceY : 0;
+      if (typeof d.sourceX === "number" && typeof d.sourceY === "number") {
+        px = d.sourceX;
+        py = d.sourceY;
+      } else if (srcRect && srcRect.width > 0 && srcRect.height > 0) {
+        px = srcRect.left + srcRect.width / 2;
+        py = srcRect.top + srcRect.height / 2;
+      } else {
+        px = Math.round(window.innerWidth / 2);
+        py = Math.round(window.innerHeight / 2);
+      }
       lastPaintX = px;
-      activePointerId = Number.isFinite(d.pointerId) ? d.pointerId : null;
       apply();
+    };
+
+    if (mode === "drag") {
+      spawnGhost(null);
+      showCarryPanel(S, lesson, subjShort, classShort, teacherShort);
+
+      activePointerId = Number.isFinite(d.pointerId) ? d.pointerId : null;
       if (document.querySelector("#editor-root .chrx-h-period")) paintTargets();
       else prepareDropRows();
       paintSuggestionBest();
@@ -131,8 +136,8 @@ import { entityShort } from "../../util/entity_label.js";
       document.addEventListener("keydown", onKey, true);
       document.addEventListener("click", swallowClick, true);
     } else {
-      // Click mode!
-      // Add selection style to the card element
+      // Click / tap carry mode: lift a visible floating card that glides smoothly
+      // with the cursor so the user sees the card in hand, not just a + cursor.
       let cardEl = null;
       if (d.fromPending) {
         cardEl = document.querySelector(`.chrx-pending-strip .chrx-vkarta[data-card-id="${d.cardId}"]`);
@@ -153,6 +158,8 @@ import { entityShort } from "../../util/entity_label.js";
           document.querySelector(".chrx-curtain__head #chrx-curtain-toggle")?.before(tile);
         }
       }
+
+      spawnGhost(cardEl);
       
       // Show hand chip in click mode (Classic-style — always visible in inspector)
       showHandChip(S, lesson, subjShort, classShort, teacherShort);
@@ -161,8 +168,11 @@ import { entityShort } from "../../util/entity_label.js";
       paintTargets();
       paintSuggestionBest();
       
+      document.addEventListener("pointermove", onClickMove, true);
+      document.addEventListener("pointerdown", onCurtainPointerDown, true);
       document.addEventListener("keydown", onKey, true);
     }
+    setUnplaceZoneState(!inHand.fromPending, false);
     if (window.AvailabilityShading && typeof window.AvailabilityShading.paint === "function") {
       window.AvailabilityShading.paint(inHand);
     }
@@ -398,6 +408,33 @@ import { entityShort } from "../../util/entity_label.js";
     }
   }
 
+  function onClickMove(e) {
+    if (!ghost || !inHand || inHand.mode !== "click") return;
+    const xy = evXY(e);
+    px = xy.x; py = xy.y;
+    if (!rafId) rafId = requestAnimationFrame(flushClick);
+  }
+
+  function flushClick() {
+    rafId = 0;
+    if (!ghost || !inHand || inHand.mode !== "click") return;
+    const overTray = !inHand.fromPending && overPending(px, py);
+    setUnplaceZoneState(!inHand.fromPending, overTray);
+    apply();
+  }
+
+  function onCurtainPointerDown(e) {
+    if (!inHand || inHand.mode !== "click" || inHand.fromPending) return;
+    if (e.button != null && e.button !== 0) return;
+    const xy = evXY(e);
+    if (!overPending(xy.x, xy.y)) return;
+    // Let the explicit collapse chevron still toggle if needed, otherwise drop into Unplaced.
+    if (e.target && e.target.closest && e.target.closest("#chrx-curtain-toggle")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    unplaceToPending();
+  }
+
   function flush() {
     rafId = 0;
     if (!ghost) return;
@@ -411,7 +448,23 @@ import { entityShort } from "../../util/entity_label.js";
       if (!rafId) rafId = requestAnimationFrame(flush);
     }
     const now = performance.now();
-    if (now - lastValidate >= VALIDATE_MS) { lastValidate = now; paint(px, py); }
+    if (now - lastValidate >= VALIDATE_MS) {
+      lastValidate = now;
+      const overTray = inHand && !inHand.fromPending && overPending(px, py);
+      setUnplaceZoneState(!!(inHand && !inHand.fromPending), overTray);
+      if (overTray) {
+        if (lastSlot) {
+          lastSlot.removeAttribute("data-validity");
+          lastSlot.removeAttribute("title");
+          hideDragTooltip();
+          lastSlot = null;
+        }
+        for (const s of lastExtraSlots) s.removeAttribute("data-validity");
+        lastExtraSlots = [];
+      } else {
+        paint(px, py);
+      }
+    }
     // Hit-test before changing the ghost transform so the geometry reads
     // do not force another style pass on every pointer frame.
     apply();
@@ -574,10 +627,36 @@ import { entityShort } from "../../util/entity_label.js";
     if (why) slot.title = why; else slot.removeAttribute("title");
   }
 
-  // Is the point over the Pending Cards area (strip, its region, or header)?
+  const PENDING_ZONE_SEL = [
+    ".chrx-pending-strip",
+    "#pending-strip-root",
+    ".chrx-pending-region",
+    "#chrx-curtain",
+    ".chrx-curtain",
+    ".chrx-curtain__head",
+    ".chrx-curtain__body",
+    ".chrx-curtain__tray",
+    ".chrx-curtain__inspector",
+    "#chrx-curtain-handle",
+  ].join(", ");
+
+  // Is the point over the Pending / Unplaced tray area (including collapsed/empty bar)?
   function overPending(x, y) {
     const el = document.elementFromPoint(x, y);
-    return !!(el && el.closest && el.closest(".chrx-pending-strip, #pending-strip-root, .chrx-pending-region, #chrx-curtain-handle"));
+    return !!(el && el.closest && el.closest(PENDING_ZONE_SEL));
+  }
+
+  function setUnplaceZoneState(ready, hover) {
+    const targets = document.querySelectorAll("#chrx-curtain, #pending-strip-root");
+    for (const t of targets) {
+      if (ready) t.setAttribute("data-unplace-ready", "1");
+      else t.removeAttribute("data-unplace-ready");
+      if (ready && hover) t.setAttribute("data-unplace-hover", "1");
+      else t.removeAttribute("data-unplace-hover");
+    }
+    if (ghost) {
+      ghost.classList.toggle("chrx-card-ghost--unplace", !!(ready && hover));
+    }
   }
 
   // Drop a placed card onto the Pending area → unplace it (remove from grid;
@@ -609,7 +688,16 @@ import { entityShort } from "../../util/entity_label.js";
     cleanup();
     rerender(null, before);
     // Dispatch after the DOM update so halo/focus listeners see fresh nodes.
-    if (detail) document.dispatchEvent(new CustomEvent("editor:place", { detail }));
+    if (detail) {
+      document.dispatchEvent(new CustomEvent("editor:place", { detail }));
+      const trayEl = document.getElementById("chrx-curtain") || document.getElementById("pending-strip-root");
+      if (trayEl && !REDUCED_MOTION) {
+        trayEl.classList.remove("chrx-curtain--unplaced-flash");
+        void trayEl.offsetWidth;
+        trayEl.classList.add("chrx-curtain--unplaced-flash");
+        setTimeout(() => trayEl.classList.remove("chrx-curtain--unplaced-flash"), 360);
+      }
+    }
   }
 
   function onUp(e) {
@@ -1135,10 +1223,13 @@ import { entityShort } from "../../util/entity_label.js";
   function cleanup() {
     document.body.style.removeProperty("--chrx-hand-hue");
     document.removeEventListener("pointermove", onMove, true);
+    document.removeEventListener("pointermove", onClickMove, true);
+    document.removeEventListener("pointerdown", onCurtainPointerDown, true);
     document.removeEventListener("pointerup", onUp, true);
     document.removeEventListener("pointercancel", onUp, true);
     document.removeEventListener("keydown", onKey, true);
     document.removeEventListener("click", swallowClick, true);
+    setUnplaceZoneState(false, false);
     suppressClickUntil = 0;
     if (lastSlot) { lastSlot.removeAttribute("data-validity"); lastSlot.removeAttribute("title"); }
     lastSlot = null;

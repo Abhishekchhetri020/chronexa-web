@@ -748,8 +748,9 @@ body.chrx-card-in-hand .chrx-shell .chrx-slot[data-validity]:not(.out-of-bell)::
   box-shadow: inset 3px 0 0 hsl(var(--chrx-hand-hue, 210) var(--e3-card-rail-s) var(--e3-card-rail-l) / 0.9);
 }
 @keyframes e3-preview-in { from { transform: scale(0.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-body.chrx-card-in-hand .chrx-shell .chrx-slot[data-validity="green"] { background: var(--chrx-green-bg); cursor: copy; }
-body.chrx-card-in-hand .chrx-shell .chrx-slot[data-validity="amber"] { background: var(--chrx-amber-bg); cursor: copy; }
+body.chrx-card-in-hand { cursor: grabbing; }
+body.chrx-card-in-hand .chrx-shell .chrx-slot[data-validity="green"] { background: var(--chrx-green-bg); cursor: grabbing; }
+body.chrx-card-in-hand .chrx-shell .chrx-slot[data-validity="amber"] { background: var(--chrx-amber-bg); cursor: grabbing; }
 body.chrx-card-in-hand .chrx-shell .chrx-slot[data-validity="amber"]::after { border-color: var(--chrx-amber); box-shadow: inset 3px 0 0 var(--chrx-amber); }
 body.chrx-card-in-hand .chrx-shell .chrx-slot[data-validity="red"] { background: var(--chrx-red-bg); cursor: not-allowed; }
 body.chrx-card-in-hand .chrx-shell .chrx-slot[data-validity="red"]::after {
@@ -2370,4 +2371,57 @@ body:not(.chrx-card-in-hand) .chrx-shell #pending-strip-root.is-empty-tray .chrx
 html[data-grid-overflows-tray] .chrx-shell .chrx-overview-body .chrx-row:not(.chrx-row-head) {
   content-visibility: auto;
   contain-intrinsic-block-size: auto 26px;
+}
+
+
+/* === Tactile Card-Carry & Unplaced Tray Drop Zone === */
+.chrx-card-ghost.chrx-card-ghost--unplace > .chrx-vkarta,
+.chrx-shell .chrx-card-ghost.chrx-card-ghost--unplace > .chrx-vkarta {
+  animation: none;
+  transform: scale(0.92);
+  opacity: 0.94;
+  transition: transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 140ms ease, opacity 140ms ease;
+  box-shadow: 0 6px 18px rgba(245, 158, 11, 0.32), 0 0 0 2px rgba(245, 158, 11, 0.65);
+}
+
+#chrx-curtain[data-unplace-ready="1"],
+#pending-strip-root[data-unplace-ready="1"] {
+  transition: background-color 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+  box-shadow: inset 0 2px 0 0 rgba(245, 158, 11, 0.55);
+}
+
+#chrx-curtain[data-unplace-ready="1"] .chrx-curtain__head::after {
+  content: "Drop here to unplace";
+  margin-left: 10px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--chrx-amber, #b45309);
+  background: color-mix(in srgb, var(--chrx-amber, #f59e0b) 14%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--chrx-amber, #f59e0b) 55%, transparent);
+  transition: transform 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+#chrx-curtain[data-unplace-hover="1"],
+#pending-strip-root[data-unplace-hover="1"] {
+  background: color-mix(in srgb, var(--chrx-amber, #f59e0b) 10%, var(--chrx-bg-elevated, #ffffff)) !important;
+  box-shadow: inset 0 0 0 2px var(--chrx-amber, #f59e0b), 0 -4px 18px rgba(245, 158, 11, 0.22) !important;
+  cursor: grabbing;
+}
+
+#chrx-curtain[data-unplace-hover="1"] .chrx-curtain__head::after {
+  background: var(--chrx-amber, #f59e0b);
+  color: #ffffff;
+  border-style: solid;
+  transform: scale(1.04);
+}
+
+@keyframes e3-tray-unplaced-flash {
+  0%   { box-shadow: inset 0 0 0 2px var(--chrx-green, #10b981), 0 -2px 14px rgba(16, 185, 129, 0.28); }
+  100% { box-shadow: inset 0 0 0 0 transparent, 0 0 0 transparent; }
+}
+.chrx-curtain--unplaced-flash {
+  animation: e3-tray-unplaced-flash 340ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
