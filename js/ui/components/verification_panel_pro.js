@@ -185,10 +185,19 @@ import { rowMatcher } from "../editor/grid_actions.js";
     window.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "cards" } }));
   }
 
+  function computePenalty(violations) {
+    let score = 0;
+    for (const v of (violations || [])) {
+      score += v.severity === "hard" ? 100 : 10;
+    }
+    return score;
+  }
+
   function summaryText(violations) {
-    return `${violations.length} violation(s) found · ` +
-      `${violations.filter(v => v.severity === "hard").length} hard · ` +
-      `${violations.filter(v => v.severity === "soft").length} soft`;
+    const hard = violations.filter(v => v.severity === "hard").length;
+    const soft = violations.filter(v => v.severity === "soft").length;
+    const penalty = computePenalty(violations);
+    return `${violations.length} violation(s) found · ${hard} hard · ${soft} soft · Penalty ${penalty}`;
   }
 
   function refreshSummary(panel, violations) {
@@ -200,28 +209,73 @@ import { rowMatcher } from "../editor/grid_actions.js";
     // B9 — the header count must reflect the current list after every
     // apply/auto-fix, not just the initial open.
     refreshSummary(panel, violations);
+    const filterMode = panel.dataset.vproFilter || "all";
+    const filtered = filterMode === "all"
+      ? violations
+      : violations.filter(v => v.severity === filterMode);
+
+    // Sync filter pill counts
+    const hardN = violations.filter(v => v.severity === "hard").length;
+    const softN = violations.filter(v => v.severity === "soft").length;
+    panel.querySelectorAll(".chrx-vpro-filter-btn").forEach(btn => {
+      const f = btn.dataset.filter;
+      btn.setAttribute("aria-pressed", String(f === filterMode));
+      btn.classList.toggle("is-active", f === filterMode);
+      if (f === "all") btn.textContent = `All (${violations.length})`;
+      else if (f === "hard") btn.textContent = `Hard (${hardN})`;
+      else if (f === "soft") btn.textContent = `Soft (${softN})`;
+    });
+
     const listEl = panel.querySelector(".chrx-vpro-list");
     listEl.innerHTML = "";
-    if (!violations.length) {
-      listEl.appendChild(el("div", { class: "chrx-vpro-empty" }, "🎉 No violations — your timetable is clean."));
+    if (!filtered.length) {
+      const msg = violations.length
+        ? `No ${filterMode} violations.`
+        : "🎉 No violations — your timetable is clean.";
+      listEl.appendChild(el("div", { class: "chrx-vpro-empty" }, msg));
       return;
     }
-    // Group by type
+    // Group by type into a collapsible EduPage-style tree
     const groups = {};
-    for (const v of violations) {
+    for (const v of filtered) {
       const key = v.type + " · " + v.severity;
       (groups[key] = groups[key] || []).push(v);
     }
     Object.entries(groups).forEach(([groupName, items]) => {
-      const groupHeader = el("div", { class: "chrx-vpro-group" },
-        `${groupName} (${items.length})`);
+      const groupBody = el("div", { class: "chrx-vpro-group-body" });
+      const groupHeader = el("button", {
+        type: "button",
+        class: "chrx-vpro-group",
+        "aria-expanded": "true",
+        onclick: () => {
+          const expanded = groupHeader.getAttribute("aria-expanded") !== "false";
+          groupHeader.setAttribute("aria-expanded", String(!expanded));
+          groupBody.hidden = expanded;
+        },
+      },
+        el("span", { class: "chrx-vpro-chev", "aria-hidden": "true" }, "▾"),
+        el("span", null, `${groupName} (${items.length})`)
+      );
       listEl.appendChild(groupHeader);
+      listEl.appendChild(groupBody);
       function addRow(v, before = null) {
-        const row = el("div", { class: "chrx-vpro-row chrx-vpro-row--" + v.severity });
+        const row = el("div", {
+          class: "chrx-vpro-row chrx-vpro-row--" + v.severity + (showCard ? " is-clickable" : ""),
+          onclick: (ev) => {
+            if (!showCard || ev.target.closest("button")) return;
+            listEl.querySelectorAll(".chrx-vpro-row.is-selected").forEach(r => r.classList.remove("is-selected"));
+            row.classList.add("is-selected");
+            showCard(v.card);
+          },
+        });
         row.appendChild(el("div", { class: "chrx-vpro-msg" },
           el("strong", null, v.entity), " · ", v.message));
         if (showCard) {
-          row.appendChild(el("button", { class: "chrx-vpro-show", onclick: () => showCard(v.card) }, "Show card"));
+          row.appendChild(el("button", { class: "chrx-vpro-show", onclick: () => {
+            listEl.querySelectorAll(".chrx-vpro-row.is-selected").forEach(r => r.classList.remove("is-selected"));
+            row.classList.add("is-selected");
+            showCard(v.card);
+          } }, "Show card"));
         }
         const refusal = moveRefusal(v.card, v.lesson);
         const fixBtn = el("button", { class: "chrx-vpro-fix", disabled: refusal ? "" : null }, refusal || "Suggest fix");
@@ -256,7 +310,7 @@ import { rowMatcher } from "../editor/grid_actions.js";
           };
         };
         row.appendChild(fixBtn);
-        listEl.insertBefore(row, before);
+        groupBody.insertBefore(row, before);
         return row;
       }
       items.slice(0, 100).forEach(v => addRow(v));
@@ -266,7 +320,7 @@ import { rowMatcher } from "../editor/grid_actions.js";
           more.remove();
           rows[0]?.querySelector("button:not([disabled])")?.focus();
         } }, `Show ${items.length - 100} more`);
-        listEl.appendChild(more);
+        groupBody.appendChild(more);
       }
     });
   }
@@ -342,7 +396,22 @@ import { rowMatcher } from "../editor/grid_actions.js";
     ));
 
     const violations = scan();
-    panel.appendChild(el("div", { class: "chrx-vpro-summary" }, summaryText(violations)));
+    const summaryWrap = el("div", { class: "chrx-vpro-summary-wrap" },
+      el("div", { class: "chrx-vpro-summary" }, summaryText(violations)),
+      el("div", { class: "chrx-vpro-filters", role: "group", "aria-label": "Filter violations by severity" },
+        ...["all", "hard", "soft"].map(f => el("button", {
+          type: "button",
+          class: "chrx-vpro-filter-btn" + (f === "all" ? " is-active" : ""),
+          "data-filter": f,
+          "aria-pressed": String(f === "all"),
+          onclick: () => {
+            panel.dataset.vproFilter = f;
+            render(scan(), school, panel, scan, showCard);
+          },
+        }, f === "all" ? "All" : f === "hard" ? "Hard" : "Soft"))
+      )
+    );
+    panel.appendChild(summaryWrap);
 
     panel.appendChild(el("div", { class: "chrx-vpro-list" }));
     panel.appendChild(el("footer", null,
@@ -371,7 +440,24 @@ import { rowMatcher } from "../editor/grid_actions.js";
     render(violations, school, panel, scan, showCard);
     panel.focus();
 
+    let liveTimer = null;
+    const onLiveChange = () => {
+      if (!root.isConnected) return;
+      if (liveTimer) clearTimeout(liveTimer);
+      liveTimer = setTimeout(() => {
+        liveTimer = null;
+        if (root.isConnected) render(scan(), school, panel, scan, showCard);
+      }, 220);
+    };
+    global.addEventListener("app:school-changed", onLiveChange);
+    global.addEventListener("entity:changed", onLiveChange);
+    document.addEventListener("editor:place", onLiveChange);
+
     function close({ restoreFocus = true } = {}) {
+      if (liveTimer) { clearTimeout(liveTimer); liveTimer = null; }
+      global.removeEventListener("app:school-changed", onLiveChange);
+      global.removeEventListener("entity:changed", onLiveChange);
+      document.removeEventListener("editor:place", onLiveChange);
       root.remove();
       if (activeRoot === root) activeRoot = null;
       document.removeEventListener("keydown", onKey, true);
@@ -437,7 +523,16 @@ body.chrx-vpro-docked .chrx-grid-scroll{padding-bottom:calc(var(--chrx-vpro-dock
 .chrx-vpro-handle{grid-column:1/-1;border-radius:0}
 .chrx-vpro-panel header{grid-column:1;grid-row:2;padding:8px 14px}
 .chrx-vpro-panel h2{font-size:15px}
-.chrx-vpro-summary{grid-column:1;grid-row:3;align-self:start;border-bottom:0;margin:8px 14px;border-radius:var(--chrx-radius-xs)}
+.chrx-vpro-summary-wrap{grid-column:1;grid-row:3;align-self:start;display:flex;flex-direction:column;gap:8px;margin:8px 14px}
+.chrx-vpro-summary{border-bottom:0;border-radius:var(--chrx-radius-xs);font-weight:600}
+.chrx-vpro-filters{display:flex;flex-wrap:wrap;gap:6px}
+.chrx-vpro-filter-btn{background:var(--chrx-bg-input);border:1px solid var(--chrx-line);color:var(--chrx-fg-secondary);padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:600;cursor:pointer}
+.chrx-vpro-filter-btn.is-active{background:var(--chrx-accent);color:var(--chrx-accent-on);border-color:transparent}
+button.chrx-vpro-group{width:100%;border:0;text-align:left;cursor:pointer;display:flex;align-items:center;gap:6px;font-weight:700}
+button.chrx-vpro-group[aria-expanded="false"] .chrx-vpro-chev{transform:rotate(-90deg)}
+.chrx-vpro-chev{display:inline-block;transition:transform .12s ease}
+.chrx-vpro-row.is-clickable{cursor:pointer}
+.chrx-vpro-row.is-selected{outline:2px solid var(--chrx-accent);outline-offset:-2px}
 .chrx-vpro-panel footer{grid-column:1;grid-row:4;justify-content:flex-start;border-top:0;background:none;padding:8px 14px}
 .chrx-vpro-list{grid-column:2;grid-row:2/5;min-height:0;border-left:1px solid var(--chrx-line);padding:6px 12px}
 }
@@ -451,7 +546,7 @@ body:has(.chrx-shell:not(.is-side-hidden) .chrx-sidebar) .chrx-vpro-root{left:21
   window.addEventListener("app:verification-pro", () => open());
   window.addEventListener("app:verify", event => open(undefined, event.detail || {}));
 
-  global.VerificationPro = { open, collectViolations, countHardConflicts, statusChipText, suggestFix };
+  global.VerificationPro = { open, collectViolations, countHardConflicts, computePenalty, statusChipText, suggestFix };
 
   // B1 — chip warning style must exist even before the panel first opens.
   try { if (typeof document !== "undefined") ensureStyles(); } catch (_) {}

@@ -291,6 +291,23 @@ import { ChrxIcons } from "../components/icons.js";
       }, def.label);
       mb.appendChild(b);
     }
+    const quick = el("div", { class: "chrx-menubar__quick", "aria-label": "Quick timetable tools" });
+    const qbtn = (label, title, action, dataKey) => el("button", {
+      type: "button",
+      class: "chrx-quick-pill",
+      title,
+      "data-quick-tool": dataKey,
+      onclick: (e) => { e.stopPropagation(); closeAllMenus(); action(); },
+    }, label);
+    quick.appendChild(qbtn("Admin Hub", "Open visual multi-timetable Admin Hub & version history", () => dispatch("app:open-admin-hub"), "admin-hub"));
+    quick.appendChild(qbtn("Buildings", "Manage school buildings & transfer rules", () => dispatch("app:open-entity", { kind: "buildings" }), "buildings"));
+    quick.appendChild(qbtn("Assign rooms", "Auto-assign default classrooms to placed cards", () => window.APP?.ai?.assignClassroomsBulk?.(), "assign-rooms"));
+    quick.appendChild(qbtn("Lock all", "Lock all placed lessons as fixed", () => window.APP?.ai?.lockAllPlacedCells?.(), "lock-all"));
+    quick.appendChild(qbtn("Unlock all", "Unlock all fixed lessons", () => window.APP?.ai?.unlockAllPlacedCells?.(), "unlock-all"));
+    quick.appendChild(qbtn("Improve", "Improve current schedule quality", () => dispatch("app:improve"), "improve"));
+    quick.appendChild(qbtn("Analyze", "Analyze timetable by generation", () => dispatch("app:test"), "analyze"));
+    quick.appendChild(qbtn("Compare", "Compare with last saved timetable", () => dispatch("app:compare-last"), "compare"));
+    mb.appendChild(quick);
   }
 
   APP.ribbon = {
