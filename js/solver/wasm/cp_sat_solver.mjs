@@ -905,7 +905,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
           if (!(allowed & (1 << (p - 1)))) { m.addEquality(avar, 0); relCons++; } } }
     }
   }
-  console.error('RELATIONS: encoded constraints=', relCons, 'locked lessons=', relationLockedLessons.size);
+  console.debug('RELATIONS: encoded constraints=', relCons, 'locked lessons=', relationLockedLessons.size);
 
   // --- Advanced (a_*) relations + n_19 reserve (R3) --------------------------
   // Encoded: a_0, a_7, a_10, a_22, a_32/a_33 (non-strict weighted; strict bans
@@ -2584,7 +2584,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
       draftHints++;
     }
   }
-  if (improve && lockedCards) console.error('IMPROVE mode: relation-locked cards =', lockedCards);
+  if (improve && lockedCards) console.debug('IMPROVE mode: relation-locked cards =', lockedCards);
 
   // Improve mode: lock placement at the warm-start level so the solver keeps
   // the given timetable and only improves it (places more / better soft),
@@ -2600,7 +2600,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     const slack = options.mode === "generate" ? 10 : 0;
     const floorN = Math.min(hintedCards, cards.length) - slack;
     if (floorN > 0) atLeast(m, sum(placed), floorN);
-    console.error('IMPROVE mode: placement floor =', floorN, '(hinted:', hintedCards + ')');
+    console.debug('IMPROVE mode: placement floor =', floorN, '(hinted:', hintedCards + ')');
   }
 
   const softTerms = [];
@@ -2709,9 +2709,9 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
         }
       }
     }
-    if (softRelCount) console.error('SOFT RELATIONS: terms added=', softRelCount);
+    if (softRelCount) console.debug('SOFT RELATIONS: terms added=', softRelCount);
     for (const t of advSoftTerms) softTerms.push(t);
-    if (advSoftTerms.length) console.error('ADV RELATIONS (a_* / n_19): weighted terms added=', advSoftTerms.length);
+    if (advSoftTerms.length) console.debug('ADV RELATIONS (a_* / n_19): weighted terms added=', advSoftTerms.length);
     for (const u of underDailySubjectVars) {
       softTerms.push([1000, u]);
     }
@@ -2746,7 +2746,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     const skipExtSoftForMemory = cards.length > 1000 && options.extSoft !== true;
     if (skipExtSoftForMemory) {
       phase2Note = `Large school (${cards.length} cards): budgeted soft polish (gap + education-block terms kept; other extended-soft skipped for browser memory)`;
-      console.error('EXTENDED SOFT: budgeted subset on large model (cards=', cards.length, ')');
+      console.debug('EXTENDED SOFT: budgeted subset on large model (cards=', cards.length, ')');
     }
     if (options.extSoft !== false) {
       const S = 20; // JS-weight → CP-SAT-weight scale
@@ -2801,9 +2801,20 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
         for (const e of entries) arr.push(e);
       }
       // tVars(t,d,P): array of assignment BoolVars covering (t,d,P) across slices.
+      // Week A and Week B lessons may share a slot, so with several slices the
+      // variables can sum above 1: use one busy flag, or sharing looks like overload.
+      const tBusyCache = new Map();
       const tVars = (t, d, P) => {
-        const set = tMerged.get(`t|${t}|${d},${P}`);
-        return set && set.size ? [...set] : null;
+        const key = `t|${t}|${d},${P}`;
+        const set = tMerged.get(key);
+        if (!set || !set.size) return null;
+        if (!jm.multiSlice || set.size === 1) return [...set];
+        if (!tBusyCache.has(key)) {
+          const b = m.newBoolVar(`tu_${t}_${d}_${P}`);
+          m.addMaxEquality(b, [...set]);
+          tBusyCache.set(key, b);
+        }
+        return [tBusyCache.get(key)];
       };
       // cBusy(c,d,P): BoolVar — 1 iff the class has ANY activity (group sums
       // can exceed 1, so a literal is required). b ≥ each v, b ≤ Σv.
@@ -2820,6 +2831,15 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
         cBusyCache.set(key, b);
         return b;
       };
+
+      // Let Week A and Week B lessons share a slot: charge a little for every
+      // slot a class or teacher uses in any week, far below the other goals.
+      if (jm.multiSlice) {
+        for (const d of days) for (const P of periods) {
+          for (const c of classIdsInUse) { const b = cBusy(c, d, P); if (b) softTerms.push([30, b]); }
+          for (const t of teacherIdsInUse) { const b = tVars(t, d, P); if (b) softTerms.push([10, b[0]]); }
+        }
+      }
 
       // ---- 1+2. teacher gaps / class gaps (island counting) --------------
       // gaps(day) = (#teaching islands) − (any teaching at all). starts_p is
@@ -3047,7 +3067,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
               const pos = bellPosOf.get(ps[1]);
               if (pos != null) score += pref[pos] || 0;
             }
-            if (score) softTerms.push([cards.length <= 500 ? score * 5 : score * (jw[7] || 20), avar]);
+            if (score) softTerms.push([score * (jw[7] || 20), avar]);
           }
         }
       }
@@ -3442,13 +3462,13 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
         }
       }
 
-      console.error('EXTENDED SOFT: terms added=', softTerms.length - nExtBefore);
+      console.debug('EXTENDED SOFT: terms added=', softTerms.length - nExtBefore);
       } // end budgeted-skip guard for sections 12-20
     }
   };
 
   const totalCards = cards.length;
-  console.error('MODEL BUILD: cards=', cards.length, 'placed_vars=', placed.length, 'slot_vars=', assign.reduce((acc, m) => acc + m.size, 0), 'soft_terms=', softTerms.length);
+  console.debug('MODEL BUILD: cards=', cards.length, 'placed_vars=', placed.length, 'slot_vars=', assign.reduce((acc, m) => acc + m.size, 0), 'soft_terms=', softTerms.length);
   const doQuality = soft;
   let elapsed = 0;
   const remainingTime = () => timeLimitSec - (useDraft ? (performance.now() - started) / 1000 : elapsed);
@@ -3539,14 +3559,14 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     status1 = await solver1.solve(m, new Phase1Cb(null));
     elapsed += solver1.wallTime;
   }
-  console.error('PHASE 1 status:', status1);
+  console.debug('PHASE 1 status:', status1);
   let pstar = 0;
   if (status1 === 'OPTIMAL' || status1 === 'FEASIBLE') {
     for (const p of placed) {
       if (solver1.value(p) > 0) pstar++;
     }
   }
-  console.error('PHASE 1 pstar:', pstar, 'wall:', solver1.wallTime);
+  console.debug('PHASE 1 pstar:', pstar, 'wall:', solver1.wallTime);
 
   let solver = solver1, status = status1;
   if (status1 === "OPTIMAL" || status1 === "FEASIBLE") {
@@ -3584,7 +3604,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
       if (status1b === 'OPTIMAL' || status1b === 'FEASIBLE') {
         let pstar1b = 0;
         for (const p of placed) { if (solver1b.value(p) > 0) pstar1b++; }
-        console.error('PHASE 1b pstar:', pstar1b, 'wall:', solver1b.wallTime);
+        console.debug('PHASE 1b pstar:', pstar1b, 'wall:', solver1b.wallTime);
         if (pstar1b > pstar) {
           pstar = pstar1b;
           solver = solver1b; status = status1b;
@@ -3626,7 +3646,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
           }
         }
       }
-      console.error('PHASE 2 hints:', nh, 'card vars +', nhr, 'room vars');
+      console.debug('PHASE 2 hints:', nh, 'card vars +', nhr, 'room vars');
     }
     const weightedTerms = softTerms.map(([w, v]) => LinearExpr.term(v, w));
     const softSum = weightedTerms.length ? LinearExpr.sum(weightedTerms) : 0;
@@ -3652,10 +3672,10 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     } catch (e) {
       console.error('PHASE 2 solve threw:', (e && e.message) || String(e));
     }
-    console.error('PHASE 2 status:', st2, 'wall:', st2 ? solver2.wallTime : 'n/a', 'terms:', softTerms.length);
+    console.debug('PHASE 2 status:', st2, 'wall:', st2 ? solver2.wallTime : 'n/a', 'terms:', softTerms.length);
     if (st2) elapsed += solver2.wallTime;
     if (st2 === 'MODEL_INVALID') {
-      try { console.error('PHASE 2 validator:', solver2.solutionInfo()); } catch (e) { console.error('PHASE 2 validator read failed:', String(e).slice(0, 120)); }
+      try { console.debug('PHASE 2 validator:', solver2.solutionInfo()); } catch (e) { console.error('PHASE 2 validator read failed:', String(e).slice(0, 120)); }
     }
     if (st2 === 'OPTIMAL' || st2 === 'FEASIBLE') {
       solver = solver2; status = st2;

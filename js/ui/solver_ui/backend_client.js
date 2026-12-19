@@ -353,14 +353,14 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
       if (ev.type !== "done" && ev.type !== "error") return;
       draft = ev.result;
       const draftComplete = verifiedComplete(school, draft, global.VerificationPro || global.VerificationPanelPro);
-      // Run Stage 2 WASM CP-SAT polish on complete drafts when preset is
-      // balanced/best (or Best mode) and workload still has room to improve
-      // (consecutive overload, multi-gap days, or >4 teacher idle periods).
+      // Quick returns its complete draft. Longer Best runs give CP-SAT the
+      // remaining budget, and so do small schools whose teacher workload still
+      // has room to improve.
       const dm = draftComplete && Array.isArray(draft?.assignment) ? workloadMetrics(school, draft.assignment) : null;
       const needsWorkloadPolish = !!(dm && totalCards <= 500 && budget >= 15 &&
         (dm.overLimitDays > 0 || dm.teachersWithMultiGaps > 0 || dm.teacherIdle > 4));
-      const polish = (options.mode === "best" || options.preset === "best" || (options.preset !== "fast" && needsWorkloadPolish)) &&
-        budget >= 15;
+      const polish = (options.mode === "best" && budget >= 45) ||
+        (options.preset !== "fast" && needsWorkloadPolish);
       if (draft?.capacityIssues?.length || (draftComplete && !polish && (!useDraft || draft.stats.strategy === "recurring"))) {
         sub.emit({ type: "phase", phase: "applying" });
         sub.emit({ type: "done", result: draft });

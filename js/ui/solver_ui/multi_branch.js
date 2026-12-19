@@ -143,7 +143,8 @@ function strategyHistory(school, options) {
       sub.emit(ev);
     }
 
-    const balanceDays = target <= 500 && school.settings?.classesNoGaps === true;
+    const small = target <= 500;
+    const balanceDays = small && school.settings?.classesNoGaps === true;
     function completeDraft(result) {
       if ((!quick && !adaptive && !balanceDays && result?.stats?.strategy !== "recurring") || !target || result?.status !== "FEASIBLE" || result.assignment?.length !== target) return false;
       return verifiedComplete(school, result, global.VerificationPro || global.VerificationPanelPro);
@@ -152,9 +153,10 @@ function strategyHistory(school, options) {
     function finished() {
       if (doneCount >= N) return true;
       if (!bestVerified) return false;
-      // Never early-stop while the best draft still has consecutive-run overload
-      // (> limit) or class gaps if other branches are still running.
-      const cleanWorkload = bestOverLimit === 0 && (balanceDays ? bestGaps === 0 : true);
+      // Small schools: wait for the other branches while the best draft has long
+      // teaching runs or class gaps. Large ones rarely reach zero, so they would
+      // always wait the full time for no better result.
+      const cleanWorkload = !small || bestOverLimit === 0 && (balanceDays ? bestGaps === 0 : true);
       if (!adaptive) return (quick && doneCount >= shortBranches && cleanWorkload) || bestResult.stats.strategy === "recurring";
       // Use the same quality bands as the result panel. Good can win
       // immediately once workload has no consecutive-run overload. For Fair,
@@ -185,9 +187,9 @@ function strategyHistory(school, options) {
         if (pct >= 60) fairOrBetter++;
         if (pct >= 80) goodScore = true;
       }
-      // Compare all complete unpatterned drafts on the same occupancy data
+      // Compare small schools' complete drafts on the same occupancy data
       // (class gaps first when gapless is enabled, then unified scheduleCost).
-      const compareComplete = !patterned && placed > 0 && placed === target && !unplaced &&
+      const compareComplete = small && !patterned && placed > 0 && placed === target && !unplaced &&
         !stats?.hardConflicts && Array.isArray(result?.assignment);
       const gaps = compareComplete && balanceDays ? classGapCount(school, result.assignment) : 0;
       const wm = compareComplete ? workloadMetrics(school, result.assignment) : null;

@@ -182,7 +182,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
       }
       if (wm && wm.teachersOverLimit > 0) {
         const n = wm.teachersOverLimit;
-        out.push(`${n} teacher${n === 1 ? " has" : "s have"} 5+ back-to-back lessons`);
+        out.push(`${n} teacher${n === 1 ? " has" : "s have"} more back-to-back lessons than the limit`);
       }
       if (out.length === 0) {
         out.push("Balanced days with minimal teacher gaps and good subject spread");

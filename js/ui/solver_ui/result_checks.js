@@ -1,4 +1,5 @@
 import { classEducationViolations } from "../../solver/constraints.js";
+import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
 import { cardsByLesson, legacyCardSpan, lessonSpans, remainingCardSpans } from "../../solver/card_patterns.js";
 
 // Cloud CP-SAT emits consecutive rows for every occupied period of a
@@ -54,13 +55,12 @@ function teacherConsecLimit(school, teacher) {
 }
 
 function teacherAvailableDays(school, teacher, days) {
-  const to = teacher?.timeOff;
-  if (!Array.isArray(to) || !to.length) return days;
+  if (!teacher?.timeOff) return days;
   let avail = 0;
   for (let d = 0; d < days; d++) {
-    const row = to[d];
-    if (!Array.isArray(row) || !row.length) { avail++; continue; }
-    if (row.some(cell => cell !== 0 && cell !== "X" && cell !== "off" && cell !== false)) avail++;
+    const bell = school.bells?.find(b => b.id === school.weekdayBellIds?.[d]) || school.bell;
+    const periods = (bell?.periods || []).filter(p => p.isTeaching !== false);
+    if (!periods.length || periods.some(p => timeOffState(teacher.timeOff, d, p.index) !== UNAVAILABLE)) avail++;
   }
   return Math.max(1, avail);
 }

@@ -7307,6 +7307,15 @@ function balanceComplete(m, s, deadline, seed, score) {
   const relationCost = () => softRelationPenalty(m, s) + advancedRelationPenalty(m, s);
   const maxRelation = relationCost();
   const spread = s.totalSiblingDeficit;
+  // cost() replaces the general gap, run and period-load terms. Everything
+  // else in the full score is a preference the school set: never worsen it.
+  const preferenceCost = () => {
+    const w = m.weights;
+    return score() - s.totalTeacherGap * w[0] - s.totalClassGap * w[1] -
+      s.totalTeacherConsecutiveOverload * w[4] - s.totalClassConsecutiveOverload * w[5] -
+      s.totalPeriodLoadBalance * w[7] - s.totalTeacherConsecHeavy * w[9] - s.totalSiblingDeficit * w[10];
+  };
+  const maxPreference = preferenceCost();
   const pick = (n) => Math.floor(((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296) * n);
   const slotOf = (i) => ({ lessonIdx: i, slot: s.lessonAssignedSlot[i], roomIdx: s.lessonAssignedRoom[i] });
   const allowed = (i, slot, r) => {
@@ -7472,7 +7481,7 @@ function balanceComplete(m, s, deadline, seed, score) {
       const next = cost();
       if (acceptFn(next) && relationCost() <= maxRelation) {
         current = next;
-        if (next < best && s.totalSiblingDeficit <= spread) {
+        if (next < best && s.totalSiblingDeficit <= spread && preferenceCost() <= maxPreference) {
           best = next;
           snapshotBest(s);
           gains++;
@@ -7489,18 +7498,18 @@ function balanceComplete(m, s, deadline, seed, score) {
   // best snapshot) + reserve 250ms at the end for deterministic greedy sweep.
   const saWidth = Math.max(100, width - 250);
   const cycles = 4;
-  const stepCap = Math.min(iterations, Math.max(4000, eligible.length * 55));
-  const cycleSteps = Math.max(1, stepCap / cycles);
-  let perfect = false;
+  let perfect = false, elapsed = 0;
 
-  for (let step = 0; step < stepCap; step++) {
-    if ((step & 255) === 0) {
-      const el = performance.now() - start;
-      if (el >= saWidth) break;
-      refreshHot();
+  for (let step = 0; step < iterations; step++) {
+    if ((step & 15) === 0) {
+      elapsed = performance.now() - start;
+      if (elapsed >= saWidth) break;
+      if ((step & 255) === 0) refreshHot();
     }
-    const cycleIdx = Math.min(cycles - 1, Math.floor(step / cycleSteps));
-    const cycleProg = Math.min(1, (step - cycleIdx * cycleSteps) / cycleSteps);
+    // Cool over the time allowed, so a longer run searches for longer.
+    const phase = cycles * Math.max(step / iterations, elapsed / saWidth);
+    const cycleIdx = Math.min(cycles - 1, Math.floor(phase));
+    const cycleProg = Math.min(1, phase - cycleIdx);
     if (step > 0 && cycleIdx > lastBestStep && current > best) {
       materializeBestIntoState(m, s);
       rebuildIndex();
