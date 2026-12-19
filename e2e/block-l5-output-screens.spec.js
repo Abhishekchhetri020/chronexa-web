@@ -218,8 +218,15 @@ test.describe("Block L5/L6 — Output screens, local-date exports & strict subst
 
     await expect(page.locator(".csu-result")).toBeVisible({ timeout: 45_000 });
     expect(await page.locator("#csu-result-status").innerText()).toMatch(/The 4 earlier conflicts are resolved/i);
-    await page.locator("#csu-result-reject").click();
-    await expect(page.locator(".csu-result")).toBeHidden({ timeout: 5_000 });
+    // Discard asks first: "no" keeps the result open, "yes" closes it.
+    for (const [answer, visible] of [["dismiss", true], ["accept", false]]) {
+      page.once("dialog", (dialog) => {
+        expect(dialog.message()).toContain("Discard this generated timetable?");
+        return dialog[answer]();
+      });
+      await page.locator("#csu-result-reject").click();
+      await expect(page.locator(".csu-result")).toBeVisible({ visible, timeout: 5_000 });
+    }
 
     // 2. Dark mode Print preview prints white paper
     await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));

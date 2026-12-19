@@ -21,9 +21,9 @@ test.describe("Block L4 — Generate flow & Grid polish", () => {
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:generate")));
     await expect(page.locator(".csu-prelaunch")).toBeVisible({ timeout: 10_000 });
 
-    // Item (a): pre-launch uses same unit as progress/result (946 lesson periods to place)
+    // Item (a): pre-launch counts cards, the same unit as progress and result
     const sumText = await page.locator("#csu-prelaunch-summary").innerText();
-    expect(sumText).toMatch(/946\s+lesson periods to place/i);
+    expect(sumText).toMatch(/946\s+lesson cards to place/i);
     expect(sumText).toMatch(/currently on the grid/i);
 
     // Item (f): no stray hover tooltip while dialog is open
