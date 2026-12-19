@@ -86,8 +86,40 @@ window.Editor = (function () {
     return Math.max(1, Math.min(DAY_LABELS_EN.length, n || NUM_DAYS));
   }
 
+  // Phase 2 Speed Engine: DOM-preserving perspective cache for instant view switching.
+  // Cleared automatically on any school mutation, solve apply, reload, resize, or explicit render().
+  const _persCache = new Map();
+  let _persCacheBound = false;
+  function clearPersCache() { _persCache.clear(); }
+  function bindPersCacheInvalidation() {
+    if (_persCacheBound || typeof document === "undefined") return;
+    _persCacheBound = true;
+    document.addEventListener("app:school-changed", clearPersCache);
+    window.addEventListener("school:loaded", clearPersCache);
+    window.addEventListener("app:solve-applied", clearPersCache);
+    window.addEventListener("resize", clearPersCache);
+  }
+  function persCacheKey(S, perspective) {
+    const ed = window.APP && window.APP.editor || {};
+    const f = currentViewFilter();
+    return [
+      perspective,
+      ed.viewMode || "overview",
+      currentZoom(),
+      ed.gridZoom || 1,
+      ed.colorBy || "subject",
+      f.week || "all",
+      f.term || "all",
+      (S.cards && S.cards.length) || 0,
+      window.innerWidth,
+      window.innerHeight,
+    ].join("|");
+  }
+
   /** Render into a host element. Re-render is safe (innerHTML replaced). */
-  function render(rootEl, { previewSchool } = {}) {
+  function render(rootEl, { previewSchool, _preserveCache } = {}) {
+    bindPersCacheInvalidation();
+    if (!_preserveCache) clearPersCache();
     if (!rootEl) return;
     ensureEditorState();
     const S = previewSchool || window.APP.school;
@@ -270,10 +302,46 @@ window.Editor = (function () {
     return [];
   }
 
-  /** Switch perspective and re-render. */
+  /** Switch perspective and re-render (uses DOM cache when school state is unchanged). */
   function setPerspective(p, hostEl) {
     ensureEditorState();
+    bindPersCacheInvalidation();
+    const prevP = window.APP.editor.perspective;
+    const S = window.APP && window.APP.school;
+    const canCache = !!(
+      hostEl && S && window.APP.editor.viewMode !== "focus" &&
+      !document.body.classList.contains("chrx-card-in-hand") &&
+      prevP && prevP !== p
+    );
+    if (canCache && hostEl.firstChild) {
+      const prevKey = persCacheKey(S, prevP);
+      const prevScroll = hostEl.querySelector(".chrx-grid-scroll");
+      const frag = document.createDocumentFragment();
+      while (hostEl.firstChild) frag.appendChild(hostEl.firstChild);
+      _persCache.set(prevKey, {
+        frag,
+        scrollTop: prevScroll ? prevScroll.scrollTop : 0,
+        scrollLeft: prevScroll ? prevScroll.scrollLeft : 0,
+        overflows: document.documentElement.hasAttribute("data-grid-overflows-tray"),
+      });
+    }
     window.APP.editor.perspective = p;
+    if (canCache) {
+      const nextKey = persCacheKey(S, p);
+      const hit = _persCache.get(nextKey);
+      if (hit) {
+        _persCache.delete(nextKey);
+        document.documentElement.toggleAttribute("data-grid-overflows-tray", !!hit.overflows);
+        hostEl.classList.toggle("chrx-readonly", p === "student" || p === "supervision");
+        hostEl.replaceChildren(hit.frag);
+        const sc = hostEl.querySelector(".chrx-grid-scroll");
+        if (sc) { sc.scrollTop = hit.scrollTop; sc.scrollLeft = hit.scrollLeft; }
+        fillOverviewStats(hostEl, S, rowsFor(S, p), p);
+        return;
+      }
+      render(hostEl, { _preserveCache: true });
+      return;
+    }
     render(hostEl);
   }
 
@@ -1833,19 +1901,27 @@ window.Editor = (function () {
     // co-taught subjects stacked) is 7px narrower than a plain one, and measuring
     // the first line only meant 'Sans' was kept at 22px inside an 18px box — the
     // last 37 mid-glyph cuts on Compact.
-    const targets = [];
-    for (const el of lines) {
-      const card = el.closest(".chrx-vkarta");
+    // Phase 2 Speed Engine: sample layout metrics ONCE per card type (normal vs split)
+    // instead of 971× getComputedStyle() + clientWidth + clientHeight reads.
+    let normSample = null;
+    let splitSample = null;
+    const targets = new Array(lines.length);
+    for (let i = 0; i < lines.length; i++) {
+      const el = lines[i];
+      const card = el.parentElement;
+      const isSplit = !!(card && card.parentElement && card.parentElement.classList.contains("chrx-slot--split2"));
+      let metrics = isSplit ? splitSample : normSample;
+      if (!metrics) {
+        metrics = {
+          avail: Math.max(10, el.clientWidth || slotW),
+          size: parseFloat(getComputedStyle(el).fontSize) || fontPx,
+          cardH: card ? card.clientHeight - (isSplit ? 0 : 2) : 0,
+        };
+        if (isSplit) splitSample = metrics; else normSample = metrics;
+      }
       const lesson = card && S._idx.lessonById[card.dataset.lessonId];
       const subject = lesson && S._idx.subjectById[lesson.subjectId];
-      targets.push({
-        el, subject,
-        avail: Math.max(10, el.clientWidth || slotW),
-        size: parseFloat(getComputedStyle(el).fontSize) || fontPx,
-        // Stacked split halves get one line of the school's name (their height
-        // allows no second line, which wrapSize measures).
-        cardH: card ? card.clientHeight - (card.closest(".chrx-slot--split2") ? 0 : 2) : 0,
-      });
+      targets[i] = { el, subject, isSplit, avail: metrics.avail, size: metrics.size, cardH: metrics.cardH };
     }
     // aSc prints the school's own short name ("Hindi Gram", "Sleeping Time")
     // over up to two lines instead of a derived 4-letter code. Largest size at
@@ -1856,8 +1932,6 @@ window.Editor = (function () {
       for (let s = size; s >= WRAP_MIN_PX; s -= FIT_STEP_PX) {
         let lines = 1, cur = "", ok = true;
         for (const w of words) {
-          // Never break a single word mid-word (e.g. "Engli/sh"): fall through
-          // to the short-code / shrink ladder when a word does not fit whole.
           if (wOf(w, s) > avail) {
             ok = false;
             break;
@@ -1870,7 +1944,25 @@ window.Editor = (function () {
       return null;
     };
     const cache = new Map();
-    for (const { el, subject, avail, size, cardH } of targets) {
+    const fitResultCache = new Map();
+    for (let ti = 0; ti < targets.length; ti++) {
+      const { el, subject, isSplit, avail, size, cardH } = targets[ti];
+      if (!subject) {
+        if (el.style.fontSize) el.style.fontSize = "";
+        if (el.style.textOverflow) el.style.textOverflow = "";
+        if (el.dataset.fit) delete el.dataset.fit;
+        continue;
+      }
+      const rk = subject.id + ":" + (isSplit ? 1 : 0);
+      let res = fitResultCache.get(rk);
+      if (res) {
+        if (el.textContent !== res.text) el.textContent = res.text;
+        if (el.style.fontSize !== res.fontSize) el.style.fontSize = res.fontSize;
+        if (el.style.textOverflow !== res.textOverflow) el.style.textOverflow = res.textOverflow;
+        if (res.fit) { if (el.dataset.fit !== res.fit) el.dataset.fit = res.fit; }
+        else if (el.dataset.fit) delete el.dataset.fit;
+        continue;
+      }
       // Reset whatever a previous pass (or a post-drag re-fit of this row) left
       // behind, so the pass is idempotent and always re-measures the natural code.
       el.style.fontSize = "";
@@ -1880,9 +1972,12 @@ window.Editor = (function () {
       const own = String(subject.abbr || subject.name || "").replace(/\s+/g, " ").trim();
       const ws = own && cardH ? wrapSize(own, avail, cardH, size) : null;
       if (ws) {
+        const fs = ws < size ? ws + "px" : "";
+        fitResultCache.set(rk, { text: own, fit: "wrap", fontSize: fs, textOverflow: "" });
         if (el.textContent !== own) el.textContent = own;
         el.dataset.fit = "wrap";
-        if (ws < size) el.style.fontSize = ws + "px";
+        if (el.style.fontSize !== fs) el.style.fontSize = fs;
+        if (el.style.textOverflow) el.style.textOverflow = "";
         continue;
       }
       const preferred = subjectCode(subject);
@@ -1922,18 +2017,22 @@ window.Editor = (function () {
                      pickFrom(long, FIT_MIN_PX) || pickFrom(sizes, FIT_MIN_PX);
       if (chosen) {
         const [cand, s] = chosen;
+        const fs = s < size ? s + "px" : "";
+        const fit = s < size ? "shrink" : "";
+        fitResultCache.set(rk, { text: cand, fit, fontSize: fs, textOverflow: "" });
         if (el.textContent !== cand) el.textContent = cand;
-        if (s < size) {
-          el.style.fontSize = s + "px";
-          el.dataset.fit = "shrink";
-        }
+        if (el.style.fontSize !== fs) el.style.fontSize = fs;
+        if (el.style.textOverflow) el.style.textOverflow = "";
+        if (fit) el.dataset.fit = fit; else if (el.dataset.fit) delete el.dataset.fit;
         continue;
       }
       // Nothing fits whole even at the floor: the shortest rung plus an ellipsis,
       // so the cell reads as abbreviated rather than as a wrong code.
       const shortest = ladder[ladder.length - 1] || preferred;
+      const fs = FIT_MIN_PX + "px";
+      fitResultCache.set(rk, { text: shortest, fit: "truncate", fontSize: fs, textOverflow: "ellipsis" });
       if (el.textContent !== shortest) el.textContent = shortest;
-      el.style.fontSize = FIT_MIN_PX + "px";
+      el.style.fontSize = fs;
       el.style.textOverflow = "ellipsis";
       el.dataset.fit = "truncate";
     }
@@ -3542,8 +3641,7 @@ window.Editor = (function () {
 
     // Step 1 — reset transforms and temporarily let labels be auto-width
     // so we can measure their natural text width
-    for (const m of mains) m.style.transform = "none";
-    grid.style.setProperty("--chrx-rowlabel-w", "auto");
+    for (const m of mains) if (m.style.transform) m.style.transform = "";
 
     // Step 2 — find the widest label's natural text width. Measured from the
     // text itself: the rendered box is already constrained by the label CSS,
@@ -3566,7 +3664,7 @@ window.Editor = (function () {
     let maxW = 0;
     for (const m of mains) {
       const text = m.textContent.trim();
-      let w = Math.max(twoLines ? 0 : m.scrollWidth, textW(text));
+      let w = textW(text);
       if (twoLines) {
         const words = text.split(/\s+/);
         for (let i = 1; i < words.length; i++) {

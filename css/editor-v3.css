@@ -2358,3 +2358,16 @@ body:not(.chrx-card-in-hand) .chrx-shell #pending-strip-root.is-empty-tray .chrx
   border-bottom-left-radius: 0;
   padding: 5px 3px;
 }
+
+
+/* === Phase 2 Speed Engine (Gemini): row layout containment + native row virtualization === */
+.chrx-shell .chrx-overview-body .chrx-row:not(.chrx-row-head) {
+  contain: layout style;
+}
+.chrx-shell .chrx-overview-body .chrx-slot {
+  contain: layout style;
+}
+html[data-grid-overflows-tray] .chrx-shell .chrx-overview-body .chrx-row:not(.chrx-row-head) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 26px;
+}
