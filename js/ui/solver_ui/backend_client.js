@@ -1,3 +1,4 @@
+import { schedulingView } from "../../solver/weekday_bells.js";
 import { cloudSessionResult, preferDraft, verifiedComplete, scheduleCost } from "./result_checks.js";
 /* Chronexa Solver — Backend client + browser-worker adapter.
  *
@@ -152,6 +153,10 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
   // static WASM build (js/solver/wasm/cp_sat_worker.js). Requires the page to
   // be cross-origin isolated (COOP/COEP — provided by sw.js).
   function runWasm(school, options) {
+    // The bundled pthread runtime transfers shared memory even with one worker.
+    if (!global.crossOriginIsolated || typeof SharedArrayBuffer === "undefined" || typeof WebAssembly.promising !== "function") {
+      return runBrowser(school, options);
+    }
     const sub = makeSubscribable();
     let cancelled = false;
     let finished = false;
@@ -458,7 +463,7 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
     const finished = fetch(baseUrl + "/solve", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ school, options }),
+      body: JSON.stringify({ school: schedulingView(school), options }),
       signal: ctl.signal,
     })
       .then(r => r.ok ? r.json() : r.json().then(b => Promise.reject(new Error(b.error || ("HTTP " + r.status)))))
@@ -589,7 +594,7 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
       _started: fetch(baseUrl + "/solve/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ school, options }),
+        body: JSON.stringify({ school: schedulingView(school), options }),
         // Without a timeout a sleeping/overloaded backend hangs the start
         // forever with zero UI feedback; on abort the caller falls back to
         // the in-browser solver via onFallback.

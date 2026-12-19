@@ -1085,6 +1085,16 @@ export function checkPlacement(school, lessonId, day, period, roomId, candidate)
   const subj = idx.subjectById[lesson.subjectId];
   const subjName = subj ? (subj.name || subj.abbr || lesson.subjectId) : lesson.subjectId;
   const myClasses = new Set(lesson.classIds || []);
+  for (const id of myClasses) {
+    const cls = idx.classById?.[id];
+    if (cls?.constraints?.teacherPositionMode !== "mandatory") continue;
+    const row = cls.constraints.classTeacherPos?.[0]?.[0]?.[day];
+    const span = candidate?.span || lesson.lessonLength || lesson.periodsPerCard || 1;
+    if (row?.slice(period - 1, period - 1 + span).includes("1") &&
+        !lesson.teacherIds?.includes(cls._teacherId || cls.teacherId)) {
+      result.hard.push((cls.name || id) + " requires its class teacher in this period.");
+    }
+  }
   const myTeachers = new Set(lesson.teacherIds || []);
   const rid = roomId || lesson.preferredRoomId;
   const room = rid ? idx.classroomById[rid] : null;

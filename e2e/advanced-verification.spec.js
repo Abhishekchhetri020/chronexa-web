@@ -33,6 +33,6 @@ test("violated advanced relation appears in the Verification panel on the demo",
   const panel = page.locator(".chrx-vpro-panel");
   await expect(panel).toBeVisible();
   await expect(panel.getByText(/Max days per week/)).toBeVisible();
-  await expect(panel.getByText(new RegExp(seeded.className.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))).toBeVisible();
+  await expect(panel.locator(".chrx-vpro-row").filter({ hasText: "Max days per week" }).getByText(new RegExp(seeded.className.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))).toBeVisible();
   expect(pageErrors).toEqual([]);
 });

@@ -78,7 +78,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     );
 
     const apply = el("button", { type: "button", class: "chrx-btn chrx-btn--primary", onclick: doApply, id: "csu-result-apply" }, "Use this timetable");
-    const retry = el("button", { type: "button", class: "chrx-btn", id: "csu-result-retry", onclick: () => { close(); window.dispatchEvent(new CustomEvent("app:generate")); } }, "Try again");
+    const retry = el("button", { type: "button", class: "chrx-btn", id: "csu-result-retry", onclick: () => { doClose(); window.dispatchEvent(new CustomEvent("app:generate")); } }, "Try again");
     const view  = el("button", { type: "button", class: "chrx-btn", onclick: doView }, "See issues");
     const relaxedBtn = el("button", { type: "button", class: "chrx-btn", id: "csu-result-relaxed", hidden: "",
       onclick: () => global.SolverUI.Relaxed && global.SolverUI.Relaxed.open({
@@ -87,12 +87,14 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     const rejectBtn = el("button", { type: "button", class: "chrx-btn", onclick: doReject, id: "csu-result-reject" }, "Discard");
     const closeBtn = el("button", { type: "button", class: "chrx-btn", id: "csu-result-close", onclick: doClose }, "Close");
     // Quiet actions on the left, the decision on the right.
-    const actionsLeft = el("div", { class: "csu-result__actionsLeft" }, disc, rejectBtn, view, relaxedBtn);
+    const actionsLeft = el("div", { class: "csu-result__actionsLeft" }, disc, rejectBtn);
     const actions = el("div", { class: "csu-dialog__actions" }, actionsLeft, retry, closeBtn, apply);
 
     const diagSection = el("div", { class: "csu-result__diag", id: "csu-result-diag" });
 
-    dlg.append(head, hero, reasons, diagSection, gridDetails, actions);
+    const scroll = el("div", { class:"csu-result__scroll" }, hero, reasons,
+      el("div", { class:"csu-result__actionsLeft" }, view, relaxedBtn), diagSection, gridDetails);
+    dlg.append(head, scroll, actions);
     host.appendChild(dlg);
     document.body.appendChild(host);
 
@@ -109,7 +111,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
         const previewCards = mergePreservedCards(school, assignmentToCards(result.assignment));
         const previewSchool = Object.assign({}, school, { cards: previewCards });
         const verified = VPro.collectViolations
-          ? VPro.collectViolations(previewSchool).filter(v => v.severity === "hard").length
+          ? VPro.collectViolations(previewSchool).filter(v => v.severity === "hard" && v.type !== "coverage").length
           : VPro.countHardConflicts(previewSchool);
         if (!Number.isFinite(verified)) return null;
         return Math.max(solverHard, verified);
@@ -405,11 +407,17 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
           style: "font-size:0.75em;font-weight:600;margin-right:6px;padding:1px 6px;border-radius:4px;" +
             (isImp ? "background:#fde2e2;color:#b42318;" : "background:#fef3c7;color:#92400e;"),
         }, isImp ? "FIX FILE" : "CONTENTION");
+        const guidance = /relation_simultaneous/.test(d.reason) ? "Check both groups’ common teacher availability and weekly counts."
+          : /teacher_unavailable|teacher_conflict/.test(d.reason) ? "Review this teacher’s time off and other classes."
+          : /room_conflict|room_unavailable/.test(d.reason) ? "Check room availability or allow another room."
+          : /class_conflict/.test(d.reason) ? "Check the class schedule and division selections."
+          : "";
         list.appendChild(el("li", {},
           badge,
           el("strong", {}, name),
           el("br"),
           el("span", { class: "csu-result__diagReason" }, humanize(d.reason)),
+          guidance ? el("div", {}, guidance) : null,
         ));
       }
       if (ordered.length > cap) {
@@ -655,53 +663,37 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
   function doView() {
     if (!state) return;
     const v = (state.result && state.result.violations) || [];
-    // Auto-apply on view-violations too (same intent as close).
-    if (canAutoApply()) doApply();
-    close();
-    if (state.onViewViolations) try { state.onViewViolations(v); } catch (e) { console.error(e); }
-  }
-  function canAutoApply() {
-    if (!state) return false;
-    if (state.mode === "test") return false;
-    if (state.applied || state.discarded || state.needsReview) return false;
-    const r = state.result;
-    if (!r) return false;
-    const a = r.assignment;
-    if (!Array.isArray(a) || a.length === 0) return false;
-    // INFEASIBLE with zero placements — never auto-apply.
-    if (r.status === "INFEASIBLE" && a.length === 0) return false;
-    // scrubbedConflicts = actual constraint violations in the placed
-    // schedule (teacher overlaps, class overlaps, etc.). If any exist,
-    // block auto-apply. Note: hardConflicts in the solver output counts
-    // UNPLACED lessons, not violations in placed cards.
-    const scrubbed = (r.stats && r.stats.scrubbedConflicts) || 0;
-    if (scrubbed > 0) return false;
-    // TIMEOUT is the *normal* outcome for medium-to-large schools. The solver
-    // always uses its full time budget and returns the best result found.
-    // Auto-apply if the result placed ≥ 90% of cards.
-    const placed = (r.stats && r.stats.placed) || a.length;
-    const unplaced = (r.stats && r.stats.unplaced) || 0;
-    const total = placed + unplaced;
-    if (total > 0 && placed / total < 0.90) return false;
-    // Don't silently overwrite a working timetable with a much smaller one
-    // (protect against solver regression). Threshold: result must have at
-    // least 85% of the existing card count.
-    const before = (state.school && state.school.cards && state.school.cards.length) || 0;
-    if (before > 0 && a.length < before * 0.85) return false;
-    return true;
+    const show = state.onViewViolations;
+    doClose();
+    if (show) try { show(v); } catch (e) { console.error(e); }
   }
   function doReject() {
     if (!state) return;
+    if (state.result?.assignment?.length && !global.confirm("Discard this generated timetable? Your current grid will stay unchanged.")) return;
     state.discarded = true;
     close();
     if (state.onDiscard) try { state.onDiscard(); } catch (e) { console.error(e); }
     state = null;
   }
   function doClose() {
-    // Implicit-apply: if the solver produced placements and the user
-    // didn't explicitly Discard, treat Close as "keep these cards" so
-    // a successful run isn't silently thrown away.
-    if (canAutoApply()) doApply();
+    if (!state) return;
+    if (state.mode !== "test" && state.result?.assignment?.length && !state.applied) {
+      const draft = state;
+      const source = global.APP?.school;
+      const snapshot = () => JSON.stringify(source && [source.lessons, source.cards, source.classes,
+        source.teachers, source.relations, source.bell, source.classrooms, source.settings]);
+      const signature = snapshot();
+      const resume = el("button", { class:"chrx-btn chrx-btn--primary", type:"button",
+        id:"csu-resume-draft", onclick:() => {
+          if (global.APP?.school !== source || signature !== snapshot()) {
+            global.alert("The timetable changed. Generate again before applying this draft.");
+            return;
+          }
+          resume.remove();
+          open(draft);
+        } }, "Review generated timetable");
+      document.body.appendChild(resume);
+    }
     close();
     if (state && state.onClose) try { state.onClose(); } catch (e) { console.error(e); }
     state = null;
@@ -710,6 +702,8 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
   function open(opts) {
     try { if (global.CardInHand && global.CardInHand._cleanup) global.CardInHand._cleanup(); } catch (_) {}
     if (!host) build();
+    document.getElementById("csu-resume-draft")?.remove();
+    dlg.querySelector(".csu-result__scroll").scrollTop = 0;
     state = {
       result: opts.result || { stats: {}, assignment: [], violations: [] },
       school: opts.school || null,

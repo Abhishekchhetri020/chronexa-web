@@ -43,7 +43,7 @@ import "../components/time_off_matrix.js";
         isShared: rm.isShared ? "Yes" : "",
         subjectsFor: (rm.allowedSubjectIds || [])
           .map(id => idxS[id]?.abbr || idxS[id]?.name).filter(Boolean).join(", "),
-        bell: rm.bell || "default",
+        bell: rm.bellId || rm.bell || "default",
         timeOff: rm.timeOff || {},
         _ref: rm, _nP: nP, _nD: nD,
       };
@@ -141,8 +141,13 @@ import "../components/time_off_matrix.js";
       searchPlaceholder: "Search subjects…",
       onChange: (ids) => { draft.allowedSubjectIds = ids; },
     });
-    const fBell = D.el("input", { type:"text", value:draft.bell, placeholder:"default",
-      oninput:(e)=>draft.bell = e.target.value });
+    const fBell = D.el("select", { "aria-label":"Bell schedule", onchange:e => draft.bell = e.target.value });
+    fBell.appendChild(D.el("option", { value:"" }, "Use school default"));
+    for (const b of window.APP.school.bells || []) fBell.appendChild(D.el("option", { value:b.id }, b.name || b.id));
+    if (draft.bell && !Array.from(fBell.options).some(o => o.value === draft.bell)) {
+      fBell.appendChild(D.el("option", { value:draft.bell }, draft.bell));
+    }
+    fBell.value = draft.bell;
 
     function save() {
       if (!draft.name.trim()) { fName.focus(); return false; }
@@ -163,7 +168,7 @@ import "../components/time_off_matrix.js";
           rm.needsSupervision = !!draft.needsSupervision;
           rm.isShared = !!draft.isShared;
           rm.allowedSubjectIds = draft.allowedSubjectIds.slice();
-          rm.bell = draft.bell || undefined;
+          rm.bellId = rm.bell = draft.bell || undefined;
           rm.customValues = Object.keys(draftCustomValues).length ? { ...draftCustomValues } : undefined;
           window.APP.audit.append({ entity:"classrooms", op:"update", before, after:{...rm} });
         });
@@ -180,7 +185,7 @@ import "../components/time_off_matrix.js";
           needsSupervision: !!draft.needsSupervision,
           isShared: !!draft.isShared,
           allowedSubjectIds: draft.allowedSubjectIds.slice(),
-          bell:draft.bell || undefined,
+          bellId:draft.bell || undefined, bell:draft.bell || undefined,
           customValues: Object.keys(draftCustomValues).length ? { ...draftCustomValues } : undefined };
         if (all.some(x => x.name === nr.name)) { fName.focus(); return false; }
         window.APP.mutate("Add classroom", (school) => {
@@ -211,8 +216,9 @@ import "../components/time_off_matrix.js";
         { label:"Color", control:fColor, helpText:"Used when the editor or printout is colored by classroom." },
         { label:"Needs supervision", control:fSup, helpText:"Marks spaces that require an assigned supervisor while occupied." },
         { label:"Shared room", control:fShared, helpText:"Allows compatible lessons to share the room instead of treating every overlap as a hard conflict." },
+        { label:"Bell schedule", control:fBell },
         { label:"For subjects", control:fSubjects, helpText:"Restrict this room to selected subjects, such as Science for a laboratory." },
-        { label:"Bell", control:fBell, helpText:"Use only when lessons in this room follow a different bell schedule." },
+
         ...cfInputs,
       ],
       onSave: save,

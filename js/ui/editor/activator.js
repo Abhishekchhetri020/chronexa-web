@@ -174,7 +174,7 @@ import { lessonMatchesFilter } from "./view_filter.js";
     });
     // #chrx-hero-sample-btn carries [data-closing-demo], handled by main.js loadBundledDemo()
     root.querySelector("#chrx-hero-first-lesson")?.addEventListener("click", fire("lessons"));
-    root.querySelector("[data-quick-add]")?.addEventListener("submit", quickAdd);
+    bindQuickAdd(root.querySelector("[data-quick-add]"));
   }
 
   function quickAddForm(nextKind, readyForLessons) {
@@ -184,6 +184,8 @@ import { lessonMatchesFilter } from "./view_filter.js";
               <option value="subjects"${nextKind === "subjects" ? " selected" : ""}>Subject</option>
               <option value="teachers"${nextKind === "teachers" ? " selected" : ""}>Teacher</option>
               <option value="classes"${nextKind === "classes" ? " selected" : ""}>Class</option>
+              <option value="classrooms">Classroom</option>
+              <option value="lessons">Lesson…</option>
             </select>
             <input name="name" required maxlength="80" placeholder="Name" aria-label="Name">
             <input name="abbr" maxlength="12" placeholder="Short code (optional)" aria-label="Short code">
@@ -197,12 +199,23 @@ import { lessonMatchesFilter } from "./view_filter.js";
     dialog.className = "chrx-school-dialog";
     dialog.setAttribute("aria-label", "Quick add");
     dialog.innerHTML = quickAddForm("subjects", false) + '<footer><button type="button">Done</button></footer>';
-    dialog.querySelector("form").onsubmit = quickAdd;
+    bindQuickAdd(dialog.querySelector("form"));
     dialog.querySelector("footer button").onclick = () => dialog.close();
     dialog.onclose = () => dialog.remove();
     document.body.append(dialog);
     dialog.showModal();
     dialog.querySelector('[name="name"]').focus();
+  }
+
+  function bindQuickAdd(form) {
+    if (!form) return;
+    form.onsubmit = quickAdd;
+    form.elements.kind.onchange = () => {
+      if (form.elements.kind.value !== "lessons") return;
+      form.reset();
+      form.closest("dialog")?.close();
+      global.EntityLessons.open({ create:true });
+    };
   }
 
   function quickAdd(event) {
@@ -213,7 +226,7 @@ import { lessonMatchesFilter } from "./view_filter.js";
     const abbr = form.elements.abbr.value.trim();
     const message = form.querySelector("[data-quick-add-message]");
     const school = global.APP && global.APP.school;
-    if (!school || !name || !["subjects", "teachers", "classes"].includes(kind)) return;
+    if (!school || !name || !["subjects", "teachers", "classes", "classrooms"].includes(kind)) return;
     const list = school[kind] || (school[kind] = []);
     if (list.some((item) => String(item.name || "").toLowerCase() === name.toLowerCase())) {
       if (message) message.textContent = name + " already exists.";
@@ -222,7 +235,7 @@ import { lessonMatchesFilter } from "./view_filter.js";
     }
 
     const D = global.EntityDialog;
-    const prefix = kind === "subjects" ? "s" : kind === "teachers" ? "t" : "c";
+    const prefix = kind === "subjects" ? "s" : kind === "teachers" ? "t" : kind === "classrooms" ? "r" : "c";
     const entity = {
       id: D && D.uid ? D.uid(prefix) : prefix + "_" + Date.now().toString(36),
       name,

@@ -1152,3 +1152,12 @@
 }
 .csu-backdrop > .csu-prelaunch .csu-radio :is(.csu-radio__title, .csu-radio__hint) { grid-column: 2; padding-right: 0; }
 .csu-backdrop > .csu-result .csu-result__diag { border: 0; padding: 0; margin: 0; }
+
+.csu-backdrop > .csu-result {
+  display: flex; flex-direction: column; max-height: calc(100dvh - 40px);
+  overflow: hidden; box-sizing: border-box;
+}
+.csu-result__scroll { min-height: 0; overflow: auto; padding-inline: 2px; }
+.csu-result__head, .csu-result > .csu-dialog__actions { flex: none; }
+#csu-resume-draft { position: fixed; bottom: 18px; right: 20px; z-index: 1200; }
+@media print { #csu-resume-draft { display: none; } }

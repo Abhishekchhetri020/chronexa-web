@@ -2425,3 +2425,8 @@ html[data-grid-overflows-tray] .chrx-shell .chrx-overview-body .chrx-row:not(.ch
 .chrx-curtain--unplaced-flash {
   animation: e3-tray-unplaced-flash 340ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+
+.chrx-command-strip .chrx-save-more {
+  align-self: stretch; display: inline-flex; align-items: center; justify-content: center;
+  margin-inline-start: -4px; min-width: 20px; color: inherit; cursor: pointer;
+}

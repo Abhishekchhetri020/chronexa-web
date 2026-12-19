@@ -114,7 +114,6 @@ import "../state.js";
       fontColorScreen: row.fontColorScreen || "#000000",
       fontColorPrint: row.fontColorPrint || "#000000",
       fontColorPrint2: row.fontColorPrint2 || "#000000",
-      bellId: row.bellId || "",
       nearbyClassroomIds: Array.isArray(row.nearbyClassroomIds) ? row.nearbyClassroomIds.slice() : [],
       gradeId: row.gradeId || "",
       printSubjectPictures: !!row.printSubjectPictures,
@@ -158,18 +157,6 @@ import "../state.js";
       });
     }
     else if (kind === "classroom") {
-      // Bells (FK to bells)
-      const fBell = el("select", {
-        onchange: e => draft.bellId = e.target.value,
-        style: "padding:5px 8px;border:1px solid #cbd5e1;border-radius:5px;font-size:13px;flex:1" });
-      fBell.appendChild(el("option", { value: "" }, "Use school default"));
-      (school.bells || []).forEach(b => {
-        const o = el("option", { value: b.id }, b.name || b.id);
-        if (draft.bellId === b.id) o.setAttribute("selected", "selected");
-        fBell.appendChild(o);
-      });
-      addFieldRow(sheetEl, "Bell schedule", fBell);
-
       // Nearby classrooms (multi-select via checkbox list)
       const nearby = new Set(draft.nearbyClassroomIds);
       const fNearbyWrap = el("div", { style: "flex:1;max-height:120px;overflow-y:auto;border:1px solid #cbd5e1;border-radius:5px;padding:4px 8px;font-size:12px" });
@@ -229,7 +216,7 @@ import "../state.js";
           current.fontColorPrint = empty(draft.fontColorPrint);
           current.fontColorPrint2 = empty(draft.fontColorPrint2);
         } else if (kind === "classroom") {
-          current.bellId = empty(draft.bellId);
+          // The classroom editor saves its own bell schedule.
           current.nearbyClassroomIds = draft.nearbyClassroomIds.length ? draft.nearbyClassroomIds.slice() : undefined;
         } else if (kind === "class") {
           current.gradeId = empty(draft.gradeId);

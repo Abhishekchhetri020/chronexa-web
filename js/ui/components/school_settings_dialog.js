@@ -56,7 +56,7 @@ import { classesNoGapsOn } from "../../solver/constraints.js";
       multiWeek:      !!s.multiWeek,
       zeroPeriods:    !!s.zeroPeriods,
       showDayNumbers: !!s.showDayNumbers,
-      weekend:        s.weekend || "Saturday - Sunday",
+      weekend:        s.weekend || (Number(school.daysPerWeek || s.daysPerWeek || 6) === 6 ? "Sunday" : "Saturday - Sunday"),
       maxCardsPerCell: s.maxCardsPerCell || 1,
       defaultLessonDuration: s.defaultLessonDuration || 40,
       transferTimePeriods: s.transferTimePeriods || 0,

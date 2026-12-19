@@ -302,7 +302,7 @@ import { historyKey, attachHistory } from "./version_history.js";
     if (!pill) return;
     const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     pill.style.transition = reduced ? "none" : "opacity 200ms ease,background 200ms ease";
-    pill.textContent = prefix === "↶ Restored"
+    pill.textContent = tone === "warn" ? "Save failed. Download your project before closing." : prefix === "↶ Restored"
       ? "↶ Restored previous session"
       : `${prefix} Auto-saved · ${new Date().toLocaleTimeString()}`;
     pill.style.background = tone === "warn" ? "#92400e" : "#0f172a";

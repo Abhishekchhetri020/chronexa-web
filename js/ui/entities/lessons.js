@@ -431,6 +431,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       for (const div of cls.divisions) {
         if (Array.isArray(div.groups)) {
           for (const g of div.groups) {
+            if (g.id === "g_full" || g.entireClass || div.id === "d_full") continue;
             groups.push({ id: g.id, name: g.name || div.name + " " + (g.name || "") });
           }
         }
@@ -698,9 +699,13 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
     const fTags = D.el("input", { type:"text", value:draft.tags,
       placeholder:"e.g. LAB, PE, HEAVY",
       oninput:(e)=>draft.tags = e.target.value });
-    const fDay = D.el("input", { type:"number", min:"0", max:"5",
-      placeholder:"any", value:draft.fixedDay,
-      oninput:(e)=>draft.fixedDay = e.target.value });
+    const fDay = D.el("select", { onchange:e => draft.fixedDay = e.target.value });
+    fDay.appendChild(D.el("option", { value:"" }, "Any day"));
+    const dayNames = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+    for (let i = 0; i < (window.APP.school.daysPerWeek || 6); i++) {
+      fDay.appendChild(D.el("option", { value:String(i) }, dayNames[i] || "Day " + (i+1)));
+    }
+    fDay.value = String(draft.fixedDay ?? "");
     const fPeriod = D.el("input", { type:"number", min:"1", max:"10",
       placeholder:"any", value:draft.fixedPeriod,
       oninput:(e)=>draft.fixedPeriod = e.target.value });
@@ -940,7 +945,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
         { label:"Term", control:fTermsDef, helpText:"Optional term restriction when this lesson runs only during part of the year." },
         { label:"Max students", control:fMaxStudents, helpText:"Expected upper student count used for room-capacity checks." },
         { label:"Activity tags", control:fTags, helpText:"Tags connect lessons to room rules, reporting filters, and custom constraints." },
-        { label:"Fixed day (0–5)", control:fDay, helpText:"Lock the lesson to a weekday: 0 is Monday and 5 is Saturday. Leave blank for the solver to choose." },
+        { label:"Fixed day", control:fDay, helpText:"Select a weekday or let the solver choose." },
         { label:"Fixed period", control:fPeriod, helpText:"Lock the lesson to a period number. Leave blank for the solver to choose." },
         { label:null, control:cardPreview },
       ],
@@ -959,14 +964,13 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
           return false;
         }
         const length = cardPatterns ? 1 : draft.lessonLength;
-        if (!draft.subjectId) {
-          fSubj.focus();
-          window.APP?.toast?.("Choose a subject before saving this lesson.", "warn");
-          return;
-        }
-        if (!draft.classIds.length) {
-          window.APP?.toast?.("Pick at least one class before saving this lesson.", "warn");
-          return;
+        const foot = fSubj.closest(".chrx-ent-form")?.querySelector(".chrx-ent-form__foot");
+        foot?.querySelector("[role=alert]")?.remove();
+        if (!draft.subjectId || !classSet.size) {
+          const message = !draft.subjectId ? "Choose a subject." : "Pick at least one class.";
+          foot?.prepend(D.el("strong", { role:"alert", style:"color:var(--chrx-red,#ba2424)" }, message));
+          if (!draft.subjectId) fSubj.focus();
+          return false;
         }
 
         // Sync teacher/class sets to draft
@@ -1075,6 +1079,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
         // changed — they listen for `entity:changed` (activator.js:170)
         // and stay stale otherwise.
         window.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "lessons" } }));
+        window.AutoSave?.save({ autoRestore: true });
       },
     });
   }

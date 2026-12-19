@@ -313,7 +313,7 @@ import "../components/help_tooltip.js";
         class: "chrx-ent-rail__btn" + (active ? " is-active" : ""),
         "data-rail-entity": item.kind,
         title: item.label,
-        "aria-label": item.label,
+        "aria-label": "Manage " + item.label,
         "aria-current": active ? "page" : null,
         onclick: () => switchEntity(item.kind),
       }, icWrap, el("span", { class: "chrx-ent-rail__label" }, item.label)));
@@ -721,7 +721,7 @@ import "../components/help_tooltip.js";
 
   // ---- form helpers (shared by entity modules) ---------------------------
   function buildField(label, control, helpText) {
-    const wrap = el("label", { class:"chrx-ent-field" },
+    const wrap = el(control?.matches?.("input,select,textarea") ? "label" : "div", { class:"chrx-ent-field" },
       el("span", { class:"chrx-ent-field__lbl" }, label),
       control,
     );
