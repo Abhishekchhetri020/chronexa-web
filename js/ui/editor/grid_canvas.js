@@ -71,7 +71,12 @@ window.Editor = (function () {
     window.APP.editor.gridZoom = scale;
     document.getElementById("editor-root")?.classList.toggle("chrx-picture-zoom", scale > 1);
     const grid = document.querySelector("#editor-root .chrx-grid");
-    if (grid) grid.style.setProperty("--chrx-grid-zoom", String(scale));
+    if (grid) {
+      grid.style.setProperty("--chrx-grid-zoom", String(scale));
+      const rootEl = document.getElementById("editor-root");
+      fitRowsToHeight(rootEl);
+      autoFitSubjectCodes(rootEl);
+    }
   });
 
   // The school decides how many weekdays to show (set in School settings at
@@ -164,16 +169,26 @@ window.Editor = (function () {
       // curtain publishes its height on <html>, so refit when that changes.
       if (typeof MutationObserver === "function") {
         let lastTray = "";
-        new MutationObserver(() => {
-          const h = document.documentElement.style.getPropertyValue("--chrx-curtain-live-h");
-          if (h === lastTray) return;
-          lastTray = h;
+        const refit = () => {
           cancelAnimationFrame(raf);
           raf = requestAnimationFrame(() => {
             fitRowsToHeight(rootEl);
             autoFitSubjectCodes(rootEl);
           });
+        };
+        new MutationObserver(() => {
+          // Refitting ~1000 cards on every pointer move made dragging the
+          // tray lag (~250 ms a move); the release below refits once.
+          if (document.body.classList.contains("chrx-body--curtain-dragging")) return;
+          const h = document.documentElement.style.getPropertyValue("--chrx-curtain-live-h");
+          if (h === lastTray) return;
+          lastTray = h;
+          refit();
         }).observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+        document.addEventListener("curtain:state", () => {
+          lastTray = document.documentElement.style.getPropertyValue("--chrx-curtain-live-h");
+          refit();
+        });
       }
     }
     syncUnplacedCount(S);
@@ -921,16 +936,9 @@ window.Editor = (function () {
     if (perspective === "supervision") {
       return supervisionRowsFor(S);
     }
-    // default = class — hide empty duty-area rows (e.g. "1st Floor", "2nd Floor", "3rd Floor")
-    // that have zero lessons and zero cards when regular classes exist.
-    const usedClassIds = new Set();
-    for (const l of (S.lessons || [])) {
-      for (const cid of (l.classIds || [])) usedClassIds.add(cid);
-    }
-    const isDutyAreaName = (name) => /\b(floor|duty|corridor|gate|ground|wing|assembly)\b/i.test(name || "");
-    const filtered = S.classes.filter(c => usedClassIds.has(c.id) || !isDutyAreaName(c.name));
-    const list = filtered.length > 0 ? filtered : S.classes;
-    return list.map(c => ({ key: c.id, label: c.name, sub: "" }));
+    // default = class. Every class gets a row, as in aSc, including ones with
+    // no lessons yet such as "1st Floor" duty areas.
+    return S.classes.map(c => ({ key: c.id, label: c.name, sub: "" }));
   }
 
   function html(S, rows, periods, mobileDay, cardLookup) {
@@ -2140,7 +2148,10 @@ window.Editor = (function () {
         window.APP.editor.gridZoom = z;
         rootEl.classList.toggle("chrx-picture-zoom", z > 1);
         const g = rootEl.querySelector(".chrx-grid");
-        if (g) g.style.setProperty("--chrx-grid-zoom", z.toFixed(3));
+        if (g) {
+          g.style.setProperty("--chrx-grid-zoom", z.toFixed(3));
+          fitRowsToHeight(rootEl);
+        }
       }, { passive: false });
       rootEl.addEventListener("touchend", (ev) => { if (!ev.touches || ev.touches.length < 2) pinch = null; }, { passive: true });
       rootEl._chrxWired = true;
@@ -3448,7 +3459,7 @@ window.Editor = (function () {
   function trayReserve() {
     const tray = document.getElementById("chrx-curtain");
     const target = parseFloat(document.documentElement.style.getPropertyValue("--chrx-curtain-live-h"));
-    if (tray && getComputedStyle(tray).position === "fixed" && target > 0) return Math.ceil(target) + 4;
+    if (tray && getComputedStyle(tray).position === "fixed" && target > 0) return Math.ceil(target) + 1;
     return window.innerWidth >= 901 ? 74 : 48;
   }
   function fitRowsToHeight(rootEl) {
@@ -3457,6 +3468,7 @@ window.Editor = (function () {
     if (!grid || !scroll) return;
     grid.style.removeProperty("--chrx-fit-row-h");
     grid.removeAttribute("data-fit-rows");
+    document.documentElement.removeAttribute("data-grid-overflows-tray");
     if (window.APP.editor.viewMode === "focus") return;
     const rows = grid.querySelectorAll(".chrx-row:not(.chrx-row-head)");
     if (!rows.length) return;
@@ -3467,10 +3479,27 @@ window.Editor = (function () {
     // borders and toolbars above it are all accounted for.
     const firstTop = rows[0].getBoundingClientRect().top + (scroll.scrollTop || 0);
     const avail = Math.floor(window.innerHeight - trayReserve() - Math.max(firstTop, top + headH));
-    const fit = Math.max(FIT_ROW_MIN, Math.min(FIT_ROW_MAX, Math.floor(avail / rows.length)));
+    // Fractional heights: rounding each of ~23 rows down to whole pixels left
+    // a visible blank band under the last class.
+    const fit = Math.max(FIT_ROW_MIN, Math.min(FIT_ROW_MAX, Math.floor(avail / rows.length * 100) / 100));
     if (!Number.isFinite(fit)) return;
-    grid.style.setProperty("--chrx-fit-row-h", fit + "px");
-    grid.setAttribute("data-fit-rows", "");
+    // The fit is what 100% means; picture zoom scales it. A larger density,
+    // or a phone's touch-sized rows, is a size the user needs: those may grow
+    // to fill the window but never shrink, and scroll instead.
+    const current = rows[0].getBoundingClientRect().height;
+    const scaled = fit * (window.APP.editor.gridZoom || 1);
+    const mayShrink = currentZoom() === "far" && window.innerWidth > 767;
+    const rowH = mayShrink ? Math.max(FIT_ROW_MIN, scaled) : Math.max(current, scaled);
+    // Only when the rows overflow does the workspace need the extra scroll
+    // room under the grid (see #chrx-main::after); otherwise it showed as a
+    // large blank band below the last class.
+    if (rowH * rows.length > avail + 1) document.documentElement.setAttribute("data-grid-overflows-tray", "");
+    if (mayShrink || rowH > current) {
+      grid.style.setProperty("--chrx-fit-row-h", rowH.toFixed(2) + "px");
+      grid.setAttribute("data-fit-rows", "");
+    }
+    // Row height decides whether labels may wrap, so refit their column.
+    autoFitRowLabels(rootEl);
   }
 
   function autoFitRowLabels(rootEl) {
@@ -3490,11 +3519,31 @@ window.Editor = (function () {
     const mctx = (autoFitRowLabels._c || (autoFitRowLabels._c = document.createElement("canvas").getContext("2d")));
     const mcs = getComputedStyle(mains[0]);
     mctx.font = `${mcs.fontWeight} ${mcs.fontSize} ${mcs.fontFamily}`;
+    // A row tall enough for two lines lets a long label ("1st Floor",
+    // "Ms. Sushmita") wrap between words, so one long name no longer widens
+    // the column for every short one ("I A").
+    const firstRow = grid.querySelector(".chrx-row:not(.chrx-row-head)");
+    const lineH = (parseFloat(mcs.fontSize) || 12) * 1.15;
+    // Judge by the height the rows are being fitted to, not the height they
+    // have right now: during a render the fit is briefly removed (26px rows)
+    // and the decision flipped back and forth.
+    const rowH = parseFloat(grid.style.getPropertyValue("--chrx-fit-row-h")) ||
+      (firstRow ? firstRow.getBoundingClientRect().height : 0);
+    const twoLines = rowH >= 2 * lineH + 2;
+    const textW = (t) => Math.ceil(mctx.measureText(t).width);
     let maxW = 0;
     for (const m of mains) {
-      const w = Math.max(m.scrollWidth, Math.ceil(mctx.measureText(m.textContent.trim()).width));
+      const text = m.textContent.trim();
+      let w = Math.max(twoLines ? 0 : m.scrollWidth, textW(text));
+      if (twoLines) {
+        const words = text.split(/\s+/);
+        for (let i = 1; i < words.length; i++) {
+          w = Math.min(w, Math.max(textW(words.slice(0, i).join(" ")), textW(words.slice(i).join(" "))));
+        }
+      }
       if (w > maxW) maxW = w;
     }
+    grid.toggleAttribute("data-label-wrap", twoLines);
 
     // Step 3 — compute optimal column width (text + 6px padding), clamped
     // The label box's real side padding (v3 CSS uses more than the 3px this

@@ -447,7 +447,7 @@
   /* Width comes from autoFitRowLabels (set on .chrx-grid); redefining the var
      here pinned every label to 72px and clipped "Pre Nursery". */
   width: var(--chrx-rowlabel-w, 72px); min-width: var(--chrx-rowlabel-w, 72px);
-  padding: 0 10px;
+  padding: 0 6px;
   background: var(--chrx-bg-canvas);
   border-right: 1px solid var(--line);
   font: 600 12px/1.15 var(--chrx-font-sans); letter-spacing: -0.005em;
@@ -456,6 +456,9 @@
   transition: background var(--e3-fast) var(--e3-ease), color var(--e3-fast) var(--e3-ease);
 }
 .chrx-shell .chrx-rowlabel:hover { background: var(--chrx-bg-tile-thin); }
+/* Rows tall enough for two lines: long labels wrap between words
+   (autoFitRowLabels sets the attribute and sizes the column for it). */
+.chrx-shell .chrx-grid[data-label-wrap] .chrx-rowlabel-main { white-space: normal; max-width: 100%; line-height: 1.15; }
 .chrx-shell .chrx-row--selected .chrx-rowlabel { background: var(--chrx-accent-soft); color: var(--chrx-accent); box-shadow: inset 2.5px 0 0 var(--chrx-accent); }
 .chrx-shell .chrx-row--selected .chrx-slot { background: var(--chrx-accent-soft); }
 
@@ -1797,10 +1800,10 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
 /* Bottom: the collapsed tray handle (32px, an overlay — curtain.js) gets its
    own band, so no view's last row sits under it. */
 .chrx-shell.is-fullscreen #chrx-main { padding: 3px 3px 34px !important; }
-/* A raised tray (peek/expanded) overlays more than that band. Add matching
-   scroll room after the grid (none when collapsed), never touching the grid
-   box, so every class row can be scrolled clear of the tray. */
-.chrx-shell.is-fullscreen #chrx-main::after {
+/* When even the smallest rows cannot fit above a raised tray (very small
+   windows), add matching scroll room after the grid so every class row can
+   be scrolled clear of it. grid_canvas.js sets the attribute only then. */
+html[data-grid-overflows-tray] .chrx-shell.is-fullscreen #chrx-main::after {
   content: "";
   display: block;
   height: max(0px, calc(var(--chrx-curtain-live-h, 58px) - 58px));
@@ -2283,8 +2286,10 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
   }
 }
 
-/* Keep counts separate from class names, including during a drag. */
-.chrx-shell .chrx-overview-body .chrx-grid[data-perspective="class"] .chrx-rowlabel:not(.chrx-corner) {
+/* Keep counts separate from class names, including during a drag. Reserve
+   the badge's room only while some class actually shows a count; otherwise
+   it was a blank 24px strip at the left of every row. */
+.chrx-shell .chrx-overview-body .chrx-grid[data-perspective="class"]:has(.chrx-rowlabel[data-unplaced-count]) .chrx-rowlabel:not(.chrx-corner) {
   padding-left: 24px;
 }
 .chrx-rowlabel[data-unplaced-count]::before {

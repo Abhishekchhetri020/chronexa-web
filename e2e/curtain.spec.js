@@ -172,6 +172,25 @@ test.describe("bottom curtain", () => {
     expect(heights.expanded).toBeLessThan(heights.collapsed);
   });
 
+  test("zooming in still enlarges fitted rows, and the last class stays reachable", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loadDemoSchool(page, { view: null });
+    await setCurtainState(page, "expanded");
+    const rowH = () => page.evaluate(() =>
+      document.querySelector("#editor-root .chrx-row[data-row]:not(.chrx-row-head)").getBoundingClientRect().height);
+    const zoom = (z) => page.evaluate((z) => window.dispatchEvent(new CustomEvent("app:zoom", { detail: { zoom: z } })), z);
+    await zoom(100);
+    const at100 = await rowH();
+    await zoom(150);
+    await expect.poll(rowH).toBeCloseTo(at100 * 1.5, 0);
+    const gap = await page.evaluate(() => {
+      const last = [...document.querySelectorAll("#editor-root .chrx-row[data-row]:not(.chrx-row-head)")].at(-1);
+      for (let el = last.parentElement; el; el = el.parentElement) el.scrollTop = 1e6;
+      return document.querySelector("#chrx-curtain").getBoundingClientRect().top - last.getBoundingClientRect().bottom;
+    });
+    expect(gap).toBeGreaterThanOrEqual(0);
+  });
+
   test("dragging the handle up snaps to expanded, and the grid still does not move", async ({ page }) => {
     await loadDemoSchool(page);
     const before = await gridBox(page);
