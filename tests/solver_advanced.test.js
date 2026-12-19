@@ -135,3 +135,24 @@ it("selects contiguous class days even when teachers have identical costs", () =
   school.classes[0].constraints = { m_nManualnyBlok:"0" };
   expect(preferDraft(school,result(3),result(2),verifier)).toBe(true);
 });
+
+it("closes an internal class gap while preserving a fixed first lesson", () => {
+  const school = fixture();
+  school.settings = { classesNoGaps:true };
+  school.lessons = school.lessons.slice(0,2);
+  school.subjects.push({id:"other"});
+  Object.assign(school.lessons[0], {fixedDay:0, fixedPeriod:1});
+  Object.assign(school.lessons[1], {classIds:["c0"], teacherIds:["t0"], subjectId:"other"});
+  const m = engine.buildModel(school);
+  const s = engine.makeState(m);
+  engine.applyPlacement(m,s,0,0,-1,null);
+  engine.applyPlacement(m,s,1,2,-1,null);
+  s.bestLessonAssigned.set(s.lessonAssigned);
+  s.bestLessonAssignedSlot.set(s.lessonAssignedSlot);
+  s.bestLessonAssignedRoom.set(s.lessonAssignedRoom);
+  s.bestAssignedEntries = 2;
+  engine.improveComplete(m,s,performance.now()+500,1);
+  expect([...s.bestLessonAssignedSlot]).toEqual([0,1]);
+  expect(s.totalTeacherGap).toBe(0);
+  expect(s.totalClassGap).toBe(0);
+});

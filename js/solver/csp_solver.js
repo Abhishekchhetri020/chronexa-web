@@ -7135,6 +7135,20 @@ function balanceComplete(m, s, deadline, seed, score) {
     }
     return value;
   };
+  // Front-load possible repairs. Random exchanges alone can spend the
+  // entire short run without ever selecting the single empty period.
+  const repairs = [];
+  for (let cd = 0; cd < required.length; cd++) {
+    const c = Math.floor(cd / m.days);
+    const mask = s.classOcc[cd];
+    for (let p = 0; p < m.periodsPerDay; p++) {
+      if ((mask >>> p) & 1) continue;
+      const inside = p > 0 && p < 31 && (mask & ((1 << p) - 1)) && (mask >>> (p + 1));
+      if (!((required[cd] >>> p) & 1) && !(inside && m.classManualnyBlok[c])) continue;
+      const slot = (cd % m.days) * m.periodsPerDay + p;
+      for (const i of groups[c]) repairs.push({ i, slot });
+    }
+  }
   const start = performance.now(),
     width = deadline - start;
   const iterations = Math.min(400000, eligible.length * 3000);
@@ -7158,12 +7172,13 @@ function balanceComplete(m, s, deadline, seed, score) {
   for (let step = 0; step < iterations; step++) {
     const elapsed = performance.now() - start;
     if (elapsed >= width) break;
-    const i = eligible[pick(eligible.length)],
+    const repair = step < repairs.length ? repairs[step] : null;
+    const i = repair ? repair.i : eligible[pick(eligible.length)],
       group = groups[m.lessonClassFlat[m.lessonClassStart[i]]];
-    const j = pick(4) ? group[pick(group.length)] : -1;
+    const j = !repair && pick(4) ? group[pick(group.length)] : -1;
     if (i === j) continue;
     const from = s.lessonAssignedSlot[i];
-    const to =
+    const to = repair ? repair.slot :
       j >= 0
         ? s.lessonAssignedSlot[j]
         : m.candidateSlot[m.lessonCandidateStart[i] + pick(m.lessonCandidateCount[i])];
@@ -7215,6 +7230,11 @@ function improveComplete(m, s, deadline, seed, stopOnPlateau = false) {
     s._scoreDirty = true;
     return softScore(m,s);
   };
+  // A single-card pass can consume the whole budget, or re-open a
+  // class gap after an exchange. Use the joint search for compact days.
+  if (m.lessonCount <= 500 && m.scorerFlags.gaplessPref) {
+    return balanceComplete(m,s,deadline,seed,score);
+  }
   let penalty = score(), moved = 0;
   // A few immovable cards do not establish a plateau. Require a quarter
   // of a pass without an improving move as well as 100 ms of no progress.
@@ -7243,7 +7263,6 @@ function improveComplete(m, s, deadline, seed, stopOnPlateau = false) {
                performance.now() - lastGain >= 100) break;
   }
   if (moved) { snapshotBest(s); s.bestSoftScore = -penalty; }
-  if (m.lessonCount <= 500 && m.scorerFlags.gaplessPref) moved += balanceComplete(m,s,deadline,seed,score);
   return moved;
 }
 
@@ -8984,7 +9003,7 @@ function solveFixedPatterns(school, options) {
     if (model.scorerFlags && model.scorerFlags.gaplessPref && performance.now() < totalDeadlineMs) {
       const polishRemaining = Math.max(0, totalDeadlineMs - performance.now());
       const reserve = options.optimizeQuality && model.lessonCount <= 500 &&
-        globalBest.assignedEntries === model.lessonCount ? Math.min(1200, polishRemaining * 0.75) : 0;
+        globalBest.assignedEntries === model.lessonCount ? Math.min(3000, polishRemaining * 0.9) : 0;
       const polishDeadline = performance.now() + Math.min(polishRemaining - reserve,
         polishRemaining * (options.useLNS === true ? 0.5 : 0.9));
       const polishCtx = { onProgress: null, nodesVisited: totalNodes, backtracks: totalBacktracks, t0, seed };
@@ -9047,7 +9066,7 @@ function solveFixedPatterns(school, options) {
 
   // Allow a productive repair branch up to 1% of the preset budget for
   // scoring moves. The plateau check ends this pass when the gains stop.
-  const polishMs = model.lessonCount <= 500 && model.scorerFlags.gaplessPref ? 1200 : repairOnPlateau ? Math.min(2000, Math.max(350, timeLimitSec * 10)) : 350;
+  const polishMs = model.lessonCount <= 500 && model.scorerFlags.gaplessPref ? 3000 : repairOnPlateau ? Math.min(2000, Math.max(350, timeLimitSec * 10)) : 350;
   const qualityMoves = !isAddUnplaced && !options.preservePlaced && !options.deterministic &&
     nodeCap < 0 && (options.optimizeQuality || options.mode === "best" || isImproveOnly)
     ? improveComplete(model, globalBest.state, Math.min(totalDeadlineMs, performance.now() + polishMs), seed, repairOnPlateau)
