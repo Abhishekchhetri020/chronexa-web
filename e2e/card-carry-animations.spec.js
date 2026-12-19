@@ -4,6 +4,13 @@ import { loadDemoSchool } from "./helpers.js";
 test.describe("Tactile Floating Card Carry & Unplaced Tray Drop", () => {
   test.use({ viewport: { width: 1450, height: 760 } });
 
+  // Pick up one card with a single click.
+  async function hold(page, index = 3) {
+    const card = page.locator(".chrx-editor .chrx-vkarta").nth(index);
+    await card.click();
+    await expect(page.locator(".chrx-card-ghost")).toBeVisible();
+  }
+
   test("tapping a card lifts a visible cursor-following floating card and clears cleanly on Escape", async ({ page }) => {
     await loadDemoSchool(page, { view: null });
     await page.waitForSelector(".chrx-editor .chrx-vkarta", { timeout: 10000 });
@@ -91,36 +98,35 @@ test.describe("Tactile Floating Card Carry & Unplaced Tray Drop", () => {
     await expect(page.locator(".chrx-card-ghost")).toHaveCount(0);
   });
 
-  test("tapping a placed card and clicking the bottom Unplaced tray unplaces it smoothly", async ({ page }) => {
+  test("tapping a placed card and clicking free tray space unplaces it, once per click", async ({ page }) => {
     await loadDemoSchool(page, { view: null });
-    await page.waitForSelector(".chrx-editor .chrx-vkarta", { timeout: 10000 });
-
-    const beforeCount = await page.evaluate(() => window.APP.school.cards.length);
-    const cardBox = await page.locator(".chrx-editor .chrx-vkarta").first().boundingBox();
-    const trayBox = await page.evaluate(() => {
-      const el = document.getElementById("chrx-curtain") || document.getElementById("pending-strip-root");
-      if (!el) return null;
-      const r = el.getBoundingClientRect();
-      return { x: r.left, y: r.top, width: r.width, height: r.height };
-    });
-    expect(cardBox).toBeTruthy();
-    expect(trayBox).toBeTruthy();
-
-    // Tap card to pick up in click-carry mode
-    await page.mouse.click(cardBox.x + cardBox.width / 2, cardBox.y + cardBox.height / 2);
-    await expect(page.locator(".chrx-card-ghost")).toBeVisible();
-
-    // Glide to bottom tray and click to drop into Unplaced
-    const dropX = trayBox.x + Math.min(260, trayBox.width / 2);
-    const dropY = trayBox.y + Math.min(18, Math.max(8, trayBox.height / 2));
-    await page.mouse.move(dropX, dropY, { steps: 6 });
-    await page.waitForTimeout(50);
-    await page.mouse.click(dropX, dropY);
-    await page.waitForTimeout(150);
-
-    const afterCount = await page.evaluate(() => window.APP.school.cards.length);
-    expect(afterCount).toBeLessThan(beforeCount);
-    await expect(page.locator(".chrx-card-ghost")).toHaveCount(0);
+    const count = () => page.evaluate(() => window.APP.school.cards.length);
+    const spot = (selector, fx, fy) => page.locator(selector).evaluate((el, [x, y]) => {
+      const box = el.getBoundingClientRect();
+      return { x: box.x + box.width * x, y: box.y + box.height * y };
+    }, [fx, fy]);
+    let expected = await count();
+    for (const [name, selector, fx, fy, drops] of [
+      ["the details pane", ".chrx-curtain__inspector", 0.5, 0.5, false],
+      ["the badge", ".chrx-curtain__head", 0.96, 0.5, true],
+      ["the handle, without dragging it", "#chrx-curtain-handle", 0.5, 0.5, true],
+      ["the empty tray", ".chrx-curtain__tray", 0.6, 0.8, true],
+    ]) {
+      await hold(page, 8);
+      // Measure after the pickup: the tray grows when a card is in hand.
+      const at = await spot(selector, fx, fy);
+      await page.mouse.move(at.x, at.y, { steps: 6 });
+      await expect(page.locator("#chrx-curtain")).toHaveAttribute("data-unplace-ready", "1");
+      const hovering = expect(page.locator("#chrx-curtain"), name);
+      await (drops ? hovering : hovering.not).toHaveAttribute("data-unplace-hover", "1");
+      await page.mouse.click(at.x, at.y);
+      if (drops) expected--;
+      await expect.poll(count, { message: name }).toBe(expected);
+      await expect(page.locator(".chrx-card-ghost"), name).toHaveCount(drops ? 0 : 1);
+      await page.keyboard.press("Escape");
+      await expect(page.locator(".chrx-card-ghost")).toHaveCount(0);
+      expect(await count(), name).toBe(expected);
+    }
   });
 
   test("dragging the bottom tray handle reveals the tray body live and tap-carry shows live collision feedback", async ({ page }) => {
@@ -173,4 +179,109 @@ test.describe("Tactile Floating Card Carry & Unplaced Tray Drop", () => {
     await page.keyboard.press("Escape");
   });
 
+  const state = (page) => page.evaluate(() => ({
+    placed: window.APP.school.cards.length, held: !!window.APP.editor.cardInHand,
+  }));
+
+  test("the tray's own controls still work and never unplace the held card", async ({ page }) => {
+    await loadDemoSchool(page, { view: null });
+    await hold(page);
+    const before = await state(page);
+    expect(before.held).toBe(true);
+
+    const search = page.getByRole("searchbox", { name: "Search unplaced lessons" })
+      .or(page.getByLabel("Search unplaced lessons")).first();
+    await search.click();
+    await expect(search).toBeFocused();
+    for (const tab of await page.locator("#chrx-curtain .chrx-pending-tab").all()) {
+      await tab.click();
+      await expect(tab).toHaveClass(/active/);
+      expect(await state(page)).toEqual(before);
+    }
+    const height = () => page.locator("#chrx-curtain").evaluate(el => el.getBoundingClientRect().height);
+    const was = await height();
+    const handle = await page.locator("#chrx-curtain-handle").boundingBox();
+    const x = handle.x + handle.width / 2;
+    await page.mouse.move(x, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, handle.y - 150, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(height).toBeGreaterThan(was + 60);
+    expect(await state(page)).toEqual(before);
+
+    await page.locator("#chrx-curtain #editor-unplaced-count").click();
+    await expect(page.locator(".chrx-vpro-panel")).toBeVisible();
+    expect((await state(page)).placed).toBe(before.placed);
+  });
+
+  test("moving over slots adds no elements, and only one popup shows", async ({ page }) => {
+    await loadDemoSchool(page, { view: null });
+    await hold(page);
+    const rows = page.locator(".chrx-editor .chrx-row:not(.chrx-row-head)");
+    const from = await rows.nth(6).locator(".chrx-slot").nth(2).boundingBox();
+    await page.mouse.move(from.x + 5, from.y + 5);
+    const tip = page.locator(".chrx-drag-tooltip");
+    await expect(tip).toBeVisible();
+
+    // Adding nodes makes the browser re-check the whole grid: that halved the speed.
+    await page.evaluate(() => {
+      window.__changed = 0;
+      new MutationObserver(list => { window.__changed += list.length; })
+        .observe(document.querySelector(".chrx-drag-tooltip"), { childList: true, subtree: true });
+    });
+    const texts = new Set();
+    for (let slot = 3; slot < 9; slot++) {
+      const box = await rows.nth(6).locator(".chrx-slot").nth(slot).boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.waitForTimeout(80);
+      texts.add(await tip.innerText());
+      const hover = page.locator("#chrx-hover-tip");
+      if (await hover.count()) await expect(hover).toBeHidden();
+    }
+    expect(texts.size).toBeGreaterThan(1);
+    expect(await page.evaluate(() => window.__changed)).toBe(0);
+
+    // Near the bottom right corner it still fits inside the window.
+    const last = await page.locator(".chrx-editor .chrx-row:not(.chrx-row-head)").last().locator(".chrx-slot").last().boundingBox();
+    await page.mouse.move(last.x + last.width - 4, Math.min(last.y + 4, 600));
+    await expect(tip).toBeVisible();
+    const box = await tip.boundingBox();
+    expect(box.x + box.width).toBeLessThanOrEqual(1450);
+    expect(box.y + box.height).toBeLessThanOrEqual(760);
+  });
+
+  test("picked up by keyboard, the card stays in the window and follows the focus", async ({ page }) => {
+    await loadDemoSchool(page, { view: null });
+    // The last period of the week sits against the right edge.
+    const card = page.locator('.chrx-editor .chrx-vkarta[data-day="5"][data-period="7"]').first();
+    await card.focus();
+    await page.keyboard.press("Enter");
+    const ghost = page.locator(".chrx-card-ghost");
+    await expect(ghost).toBeVisible();
+    const inside = async () => {
+      const box = await ghost.boundingBox();
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(1450 + 1);
+      return box;
+    };
+    await inside();
+    let previous = null;
+    for (let i = 0; i < 3; i++) {
+      await page.keyboard.press("Tab");
+      await page.waitForTimeout(200);
+      const slot = await page.evaluate(() => {
+        const r = document.activeElement.closest(".chrx-slot").getBoundingClientRect();
+        return { x: r.x + r.width / 2, top: r.top, bottom: r.bottom };
+      });
+      const box = await inside();
+      expect(Math.abs(box.x + box.width / 2 - slot.x)).toBeLessThan(90);
+      expect(Math.min(Math.abs(box.y - slot.bottom), Math.abs(box.y + box.height - slot.top))).toBeLessThan(25);
+      if (previous) expect(box.x).not.toBe(previous.x);
+      previous = box;
+    }
+    const before = await state(page);
+    await page.keyboard.press("Escape");
+    await expect(ghost).toHaveCount(0);
+    expect((await state(page)).placed).toBeGreaterThanOrEqual(before.placed);
+  });
 });
