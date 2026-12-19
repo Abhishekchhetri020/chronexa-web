@@ -284,4 +284,26 @@ test.describe("Tactile Floating Card Carry & Unplaced Tray Drop", () => {
     await expect(ghost).toHaveCount(0);
     expect((await state(page)).placed).toBeGreaterThanOrEqual(before.placed);
   });
+
+  test("moving inside one slot never brings back a second popup", async ({ page }) => {
+    await loadDemoSchool(page, { view: null });
+    await hold(page);
+    const slot = page.locator(".chrx-editor .chrx-row:not(.chrx-row-head)").nth(6).locator(".chrx-slot").nth(4);
+    const box = await slot.boundingBox();
+    const tip = page.locator(".chrx-drag-tooltip");
+    // Edge, text, padding and back: each step enters another element of the card.
+    for (const [fx, fy] of [[0.02, 0.05], [0.5, 0.5], [0.98, 0.95], [0.5, 0.3], [0.1, 0.5], [0.5, 0.7]]) {
+      await page.mouse.move(box.x + box.width * fx, box.y + box.height * fy);
+      await page.waitForTimeout(90);
+      await expect(tip).toBeVisible();
+      const popups = await page.evaluate(() => {
+        const shown = (el) => !!el && getComputedStyle(el).visibility !== "hidden" && el.getBoundingClientRect().width > 0;
+        return {
+          details: shown(document.getElementById("chrx-hover-tip")),
+          titles: [...document.querySelectorAll(".chrx-editor .chrx-slot[data-validity][title]")].length,
+        };
+      });
+      expect(popups, `at ${fx}, ${fy}`).toEqual({ details: false, titles: 0 });
+    }
+  });
 });

@@ -28,6 +28,7 @@ import { entityShort } from "../../util/entity_label.js";
   let lastExtraSlots = [];                  // block-footprint cells painted with the hovered slot
   let pickupSnap = null;                    // S.cards snapshot from pickup — drives cell-diff patching
   let scrollEl = null, scrollRect = null, scrollRectAt = 0, scrollVX = 0, scrollVY = 0;  // edge auto-scroll
+  let trayTop = Infinity, rowsFit = false;   // cached with scrollRect
   const VALIDATE_MS = 16;
   const REDUCED_MOTION = typeof matchMedia === "function" &&
     matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -434,6 +435,25 @@ import { entityShort } from "../../util/entity_label.js";
     if (!rafId) rafId = requestAnimationFrame(flushClick);
   }
 
+  // Over the tray nothing in the grid is being judged any more, so the last
+  // slot's colours, popup and side-panel warning must go with it.
+  function leaveGridForTray() {
+    if (lastSlot) {
+      lastSlot.removeAttribute("data-validity");
+      lastSlot.removeAttribute("title");
+      lastSlot = null;
+    }
+    hideDragTooltip();
+    for (const s of lastExtraSlots) s.removeAttribute("data-validity");
+    lastExtraSlots = [];
+    const status = carryPanel && carryPanel.querySelector(".chrx-carry-panel__status");
+    if (status && status.dataset.state !== "tray") {
+      status.dataset.state = "tray";
+      status.textContent = "Drop here to unplace";
+      if (consequenceEl) consequenceEl.hidden = true;
+    }
+  }
+
   function flushClick() {
     rafId = 0;
     if (!ghost || !inHand || inHand.mode !== "click") return;
@@ -443,14 +463,7 @@ import { entityShort } from "../../util/entity_label.js";
       const overTray = !inHand.fromPending && overTrayDrop(px, py);
       setUnplaceZoneState(!inHand.fromPending, overTray);
       if (overTray) {
-        if (lastSlot) {
-          lastSlot.removeAttribute("data-validity");
-          lastSlot.removeAttribute("title");
-          hideDragTooltip();
-          lastSlot = null;
-        }
-        for (const s of lastExtraSlots) s.removeAttribute("data-validity");
-        lastExtraSlots = [];
+        leaveGridForTray();
       } else {
         paint(px, py);
       }
@@ -515,14 +528,7 @@ import { entityShort } from "../../util/entity_label.js";
       const overTray = inHand && !inHand.fromPending && overPending(px, py);
       setUnplaceZoneState(!!(inHand && !inHand.fromPending), overTray);
       if (overTray) {
-        if (lastSlot) {
-          lastSlot.removeAttribute("data-validity");
-          lastSlot.removeAttribute("title");
-          hideDragTooltip();
-          lastSlot = null;
-        }
-        for (const s of lastExtraSlots) s.removeAttribute("data-validity");
-        lastExtraSlots = [];
+        leaveGridForTray();
       } else {
         paint(px, py);
       }
@@ -566,7 +572,15 @@ import { entityShort } from "../../util/entity_label.js";
     if (!scrollRect || now - scrollRectAt > 250) {   // the rect is stable; re-read cheaply
       scrollRect = scrollEl.getBoundingClientRect();
       scrollRectAt = now;
+      // Rows below the tray's edge are hidden, so the usable bottom is the
+      // tray. With every row already above it there is nothing to reveal, and
+      // scrolling would only slide the grid away while a card heads for the tray.
+      const tray = document.getElementById("chrx-curtain");
+      trayTop = tray && tray.offsetHeight ? tray.getBoundingClientRect().top : Infinity;
+      const lastRow = scrollEl.querySelector(".chrx-row[data-row]:last-child");
+      rowsFit = !!lastRow && lastRow.getBoundingClientRect().bottom <= Math.min(trayTop, scrollRect.bottom + 2);
     }
+    if (py >= trayTop) return;
     // OUT: tiny forgiveness just past the scroller's edge. Keep it small —
     // the pending strip sits directly below the scroller, and a drag that
     // starts there (or aims for it) must never trigger downward scroll
@@ -574,12 +588,13 @@ import { entityShort } from "../../util/entity_label.js";
     const ZONE = 28, MAX = 16, OUT = 8;
     const r = scrollRect;
     const inX = px >= r.left - OUT && px <= r.right + OUT;
-    const inY = py >= r.top - OUT && py <= r.bottom + OUT;
+    const bottom = Math.min(r.bottom, trayTop);
+    const inY = py >= r.top - OUT && py <= bottom + OUT;
     const ramp = depth => MAX * Math.pow(Math.max(0, Math.min(1, depth / ZONE)), 1.4);
     if (inX) {
-      const dTop = py - r.top, dBot = r.bottom - py;
+      const dTop = py - r.top, dBot = bottom - py;
       if (dTop < ZONE && py > r.top - OUT) scrollVY = -ramp(ZONE - dTop);
-      else if (dBot < ZONE && py < r.bottom + OUT) scrollVY = ramp(ZONE - dBot);
+      else if (!rowsFit && dBot < ZONE && py < bottom + OUT) scrollVY = ramp(ZONE - dBot);
     }
     if (inY) {
       const dLeft = px - r.left, dRight = r.right - px;
@@ -689,8 +704,10 @@ import { entityShort } from "../../util/entity_label.js";
     // the drag. Uncapped, a slot with six violations wrote a paragraph into the
     // OS tooltip, which then covered the very cell being judged.
     const why = summariseReasons(v.reasons);
-    if (why) slot.title = why; else slot.removeAttribute("title");
-    if ((v.validity === "red" || v.validity === "amber") && Array.isArray(v.reasons) && v.reasons.length) {
+    const explained = (v.validity === "red" || v.validity === "amber") && Array.isArray(v.reasons) && v.reasons.length > 0;
+    // The browser shows a title as a third popup, so never set it beside ours.
+    if (why && !explained) slot.title = why; else slot.removeAttribute("title");
+    if (explained) {
       showDragTooltip(v.reasons.slice(0, TOOLTIP_REASONS), v.validity, x, y);
     } else {
       hideDragTooltip();

@@ -2285,6 +2285,9 @@ window.Editor = (function () {
       // While a card is in hand: show hover-target info as a tip inside the
       // inspector (Classic-style: bottom-left detail panel updates on hover).
       if (document.body.classList.contains("chrx-card-in-hand")) {
+        // This also fires between the lines of one card. While the carry popup
+        // explains the slot, these details would only cover it again.
+        if (document.querySelector(".chrx-drag-tooltip")?.style.display === "block") return;
         showHoverTip(vk.dataset.lessonId, {
           day: parseInt(vk.dataset.day, 10),
           period: parseInt(vk.dataset.period, 10),

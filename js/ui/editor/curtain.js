@@ -10,9 +10,12 @@
 //   collapsed  32px on phones, 58px on desktop   handle row only (body hidden + inert)
 //   peek       ~118px  resting state while there is work
 //   (an EMPTY tray rests collapsed — see reapplyEmptyRule)
-//   expanded   >=190px user-chosen height (persisted)
+//   expanded   any height the user dragged to (persisted), up to the whole grid
 //
-// SNAP RULE (why it is deliberately timid)
+// DRAG RULE (aSc): the divider rests exactly where it is released, and stays
+//   there when lessons enter or leave the tray (`pinned`).
+//
+// AUTOMATIC MOVEMENT (why it is deliberately timid)
 //   Automatic movement is confined to `peek`. The curtain never expands
 //   itself, and never moves at all while a card is in hand or while the user
 //   is dragging — moving a drop surface under a dragging pointer is the
@@ -51,7 +54,8 @@ window.Curtain = (function () {
   const PEEK_WORK_PX = 168;
   const EXPANDED_MIN = 190;
   const EXPANDED_DEFAULT = 268;
-  const EXPANDED_MAX_RATIO = 0.55;
+  const EXPANDED_MAX_RATIO = 0.55;   // small screens; desktop may cover the grid
+  const CLOSE_SLOP_PX = 14;          // released this near the bottom = closed
 
   let mounted = false;
   let root = null;
@@ -66,6 +70,7 @@ window.Curtain = (function () {
   let count = 0;
   let countKnown = false;
   let manualDuringEmpty = false;
+  let pinned = false;   // the user set the height by hand: never move it for them
   let dragging = false;
   let lastNonCollapsed = "peek";
   let hueObserver = null;
@@ -79,6 +84,11 @@ window.Curtain = (function () {
 
   function maxHeight() {
     const vh = viewportH();
+    if (window.innerWidth >= 901) {
+      const grid = document.getElementById("editor-root");
+      const top = grid ? grid.getBoundingClientRect().top : 0;
+      if (top > 0) return Math.max(EXPANDED_MIN, Math.round(vh - top));
+    }
     return Math.max(EXPANDED_MIN, Math.min(Math.round(vh * EXPANDED_MAX_RATIO), vh - 140));
   }
 
@@ -93,14 +103,12 @@ window.Curtain = (function () {
       // Phone grouping tabs occupy a second row above the stacks.
       return PEEK_WORK_PX + (window.innerWidth <= 767 ? 18 : 0);
     }
-    return clamp(expandedHeight, EXPANDED_MIN, maxHeight());
+    return clamp(expandedHeight, collapsedHeight() + CLOSE_SLOP_PX, maxHeight());
   }
 
-  /** Which snap state a raw pixel height belongs to. */
+  /** Which state a released pixel height belongs to: closed, or exactly there. */
   function snapFor(h) {
-    if (h <= (collapsedHeight() + PEEK_EMPTY_PX) / 2) return "collapsed";
-    if (h <= (heightFor("peek") + heightFor("expanded")) / 2) return "peek";
-    return "expanded";
+    return h <= collapsedHeight() + CLOSE_SLOP_PX ? "collapsed" : "expanded";
   }
 
   // ── persistence ──────────────────────────────────────────────────────────
@@ -110,6 +118,7 @@ window.Curtain = (function () {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
         state: state,
         height: expandedHeight,
+        pinned: pinned,
       }));
     } catch (_) { /* private mode / storage disabled — geometry is not critical */ }
   }
@@ -122,7 +131,9 @@ window.Curtain = (function () {
     } catch (_) { parsed = null; }
     if (!parsed || typeof parsed !== "object") return;
     if (STATES.indexOf(parsed.state) !== -1) state = parsed.state;
-    if (Number.isFinite(parsed.height)) expandedHeight = clamp(parsed.height, EXPANDED_MIN, maxHeight());
+    // heightFor() clamps to this window; keep the number the user chose.
+    if (Number.isFinite(parsed.height) && parsed.height > 0) expandedHeight = parsed.height;
+    pinned = parsed.pinned === true;
     if (state !== "collapsed") lastNonCollapsed = state;
   }
 
@@ -199,7 +210,9 @@ window.Curtain = (function () {
 
   /**
    * @param {string} next   collapsed | peek | expanded
-   * @param {{user?: boolean, silent?: boolean, instant?: boolean}} [opts]
+   * @param {{user?: boolean, silent?: boolean, instant?: boolean, height?: number, pin?: boolean}} [opts]
+   *   height  — exact height for `expanded` (a drag, or re-opening to it)
+   *   pin     — set by hand on the curtain itself: keep it there from now on
    *   user    — a human moved it, so remember that intent while the tray is empty
    *   silent  — suppress the `curtain:state` event (used during restore)
    *   instant — skip the height transition (content-driven re-fit)
@@ -207,6 +220,12 @@ window.Curtain = (function () {
   function setState(next, opts) {
     opts = opts || {};
     if (STATES.indexOf(next) === -1) next = "peek";
+    if (next === "expanded") {
+      if (Number.isFinite(opts.height)) expandedHeight = opts.height;
+      // Asked to open without a height: a sliver left by a drag is not "open".
+      else if (state !== "expanded" && expandedHeight < EXPANDED_MIN) expandedHeight = EXPANDED_DEFAULT;
+    }
+    if (opts.pin) pinned = true;
     state = next;
     if (next !== "collapsed") lastNonCollapsed = next;
     if (opts.user) manualDuringEmpty = count === 0;
@@ -220,7 +239,8 @@ window.Curtain = (function () {
   }
 
   function toggle() {
-    return setState(state === "collapsed" ? lastNonCollapsed : "collapsed", { user: true });
+    return setState(state === "collapsed" ? lastNonCollapsed : "collapsed",
+      { user: true, pin: true, height: expandedHeight });
   }
 
   /**
@@ -236,7 +256,7 @@ window.Curtain = (function () {
       // Work exists: forget the "user opened it while empty" intent, and make
       // sure the tray is at least discoverable.
       manualDuringEmpty = false;
-      if (state === "collapsed" && !dragging && !inHand) setState("peek");
+      if (state === "collapsed" && !pinned && !dragging && !inHand) setState("peek");
     } else {
       reapplyEmptyRule();
     }
@@ -266,7 +286,7 @@ window.Curtain = (function () {
    */
   function reapplyEmptyRule() {
     if (!mounted || dragging) return false;
-    if (count !== 0 || manualDuringEmpty) return false;
+    if (count !== 0 || manualDuringEmpty || pinned) return false;
     if (window.APP && window.APP.editor && window.APP.editor.cardInHand) return false;
     // An empty tray rests on its handle row: aSc gives the grid the whole
     // height when nothing is unplaced, and the 118px "every lesson is on the
@@ -322,13 +342,9 @@ window.Curtain = (function () {
     function onUp(e) {
       if (pid != null && e.pointerId !== pid) return;
       cleanup();
-      // Snapping into `expanded` is where the user CHOOSES the taller height,
-      // so that is where it is remembered. Coming back to it later restores
-      // what they picked instead of the factory default.
-      const target = snapFor(latest);
-      if (target === "expanded") expandedHeight = clamp(latest, EXPANDED_MIN, maxHeight());
-      // `user:true` — this was a hand.
-      setState(target, { user: true });
+      // A click on the handle, or a tremor, is not a resize.
+      if (Math.abs(latest - startH) < 3) return void applyHeight(heightFor(state));
+      setState(snapFor(latest), { user: true, pin: true, height: latest });
     }
 
     function cleanup() {
@@ -356,14 +372,14 @@ window.Curtain = (function () {
     if (!up && !down && !home && !end && !toggleKey && !escape) return;
 
     ev.preventDefault();
-    if (home) return void setState("collapsed", { user: true });
-    if (end) return void setState("expanded", { user: true });
-    if (escape) return void setState("collapsed", { user: true });
+    if (home) return void setState("collapsed", { user: true, pin: true });
+    if (end) return void setState("expanded", { user: true, pin: true });
+    if (escape) return void setState("collapsed", { user: true, pin: true });
     if (toggleKey) return void toggle();
 
     const idx = STATES.indexOf(state);
     const next = STATES[clamp(idx + (up ? 1 : -1), 0, STATES.length - 1)];
-    setState(next, { user: true });
+    setState(next, { user: true, pin: true });
   }
 
   // ── inspector hue inheritance ────────────────────────────────────────────
@@ -490,6 +506,7 @@ window.Curtain = (function () {
     inspectorSlot = root.querySelector(".chrx-curtain__inspector");
     traySlot = root.querySelector(".chrx-curtain__tray");
 
+    restore();
     applyHeight(heightFor(state));
     host.appendChild(root);
 
@@ -618,7 +635,7 @@ window.Curtain = (function () {
   document.addEventListener("pointerup", () => { pointerHeld = false; }, true);
   document.addEventListener("pointercancel", () => { pointerHeld = false; }, true);
   document.addEventListener("editor:pickup", () => {
-    if (!pointerHeld && mounted && !dragging && count === 0 && state === "collapsed") setState("peek", { instant: true });
+    if (!pointerHeld && !pinned && mounted && !dragging && count === 0 && state === "collapsed") setState("peek", { instant: true });
   });
   document.addEventListener("curtain:open", (e) => open(e.detail || {}));
   document.addEventListener("curtain:close", () => close());
