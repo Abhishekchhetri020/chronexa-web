@@ -721,6 +721,12 @@ import "../components/help_tooltip.js";
 
   // ---- form helpers (shared by entity modules) ---------------------------
   function buildField(label, control, helpText) {
+    // A grouped field is not a <label>, which would have named its first control.
+    const first = control?.querySelector?.("input,select,textarea");
+    if (label && first && !first.labels?.length &&
+        !first.hasAttribute("aria-label") && !first.hasAttribute("aria-labelledby")) {
+      first.setAttribute("aria-label", label);
+    }
     const wrap = el(control?.matches?.("input,select,textarea") ? "label" : "div", { class:"chrx-ent-field" },
       el("span", { class:"chrx-ent-field__lbl" }, label),
       control,
