@@ -1403,6 +1403,10 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
     # Week A / Week B lessons may co-place; same-slice lessons still clash.
     # Merged views (cls_merged / t_merged) feed the soft scorers, which —
     # like the JS/WASM window scorers — look at the day regardless of slice.
+    homeroom_slots = defaultdict(list)
+    homerooms = {c["id"]: c.get("_teacherId") or c.get("teacherId")
+                 for c in school.get("classes", []) if (c.get("constraints") or {}).get("classTeacherPos")
+                 or (c.get("constraints") or {}).get("classteacherpos")}
     t_occ = defaultdict(list)               # (teacher, ps, slice) -> [vars]
     room_occ = defaultdict(list)            # (room, ps, slice) -> [(students, var, locked)]
     cls_at = defaultdict(list)              # (class, ps, slice) -> [(division, groups, var)]
@@ -1414,6 +1418,8 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                     for t in card["teachers"]:
                         t_occ[(t, ps, sl)].append(avar)
                     for c, (dk, gk) in card["cls_occ"].items():
+                        if homerooms.get(c) in card["teachers"]:
+                            homeroom_slots[c, ps].append(avar)
                         cls_at[(c, ps, sl)].append((dk, gk, avar))
             if card["rooms"]:
                 for r in card["rooms"]:
@@ -1424,6 +1430,15 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                         for ps in covered:
                             locked = room_is_locked(card, r)
                             room_occ[(r, ps, sl)].append((card["students"], yv, locked))
+    for cls in school.get("classes", []):
+        cons = cls.get("constraints") or {}
+        if cons.get("teacherPositionMode") != "mandatory":
+            continue
+        wire = cons.get("classTeacherPos") or cons.get("classteacherpos") or [[[]]]
+        for d, row in zip(days, wire[0][0]):
+            for p, mark in zip(periods, row):
+                if mark == "1":
+                    m.Add(sum(homeroom_slots[cls["id"], (d, p)]) >= 1)
     # Option-block hard student ban (gap #16): with option blocks configured,
     # no student may be double-booked (proper class-matched tagging).
     if school.get("optionBlocks") and school.get("students"):
@@ -1667,6 +1682,8 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
             if cards[a]["explicit_span"] or lid in parallel_members:
                 order.OnlyEnforceIf([placed[a], placed[b]])
 
+    paired = {frozenset(r.get("lessonids") or []) for r in school.get("relations") or []
+              if r.get("typ") == "n_18" and r.get("perClass") and not r.get("disabled")}
     for members, shape in parallel_sets:
         scopes = [_calendar_scope(school, lesson) for lesson in members]
         for i, left in enumerate(members):
@@ -1678,6 +1695,8 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                 if shape:
                     # A placed card's slot index is its unique one-hot start.
                     for a, b in zip(left_cards, right_cards):
+                        if frozenset(l["id"] for l in members) in paired:
+                            m.Add(placed[a] == placed[b])
                         m.Add(_slotidx(a) == _slotidx(b)).OnlyEnforceIf([placed[a], placed[b]])
                 else:
                     # Unequal shapes: still sync occurrence k starts pairwise
@@ -1914,7 +1933,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
         elif typ == "n_1":
             for a in range(n):
                 for b in range(a + 1, n):
-                    if A[a].get("subjectId") == A[b].get("subjectId"):
+                    if len(rel.get("subjectids") or []) != 1 and A[a].get("subjectId") == A[b].get("subjectId"):
                         continue
                     for d in days:
                         ba, bb = day_bool(A[a]["id"], d), day_bool(A[b]["id"], d)
@@ -3681,7 +3700,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
             cons = c.get("constraints") or {}
             wire = cons.get("classTeacherPos") or cons.get("classteacherpos")
             homeroom = c.get("_teacherId") or c.get("teacherId")
-            if not wire or not homeroom:
+            if not wire or not homeroom or cons.get("teacherPositionMode") in ("mandatory", "disabled"):
                 continue
             grid = wire[0][0] if isinstance(wire, list) and wire and isinstance(wire[0], list) else None
             if not isinstance(grid, list):
@@ -3695,7 +3714,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                     vs = cls_merged.get((c["id"], (days[di], periods[pi])))
                     if not vs:
                         continue
-                    homeroom_vars = [v for _dk, _gk, v in vs if True]
+                    homeroom_vars = homeroom_slots[c["id"], (days[di], periods[pi])]
                     ok_var = m.NewBoolVar(f"ctp_{c['id']}_{di}_{pi}")
                     # ok_var may be 1 only if at least one card there is the homeroom
                     # teacher's; the deficit is what we charge.

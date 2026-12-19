@@ -39,20 +39,12 @@ self.onmessage = async (ev) => {
     return;
   }
   try {
-    // Multi-threaded portfolio needs SharedArrayBuffer (cross-origin
-    // isolation). The 2026-07-03 "deadlock" that forced numWorkers:1 was
-    // the missing COI right after the Vite migration: without SAB the
-    // pthread pool can't spawn and the runtime blocks forever. With COI
-    // active the committed pool build runs the full portfolio (verified:
-    // phase 1 OPTIMAL 946/946 in ~11s at 4 workers vs UNKNOWN/0 placed at
-    // 1 worker on the same school). Keep 1 worker as the non-isolated
-    // fallback — slow but functional — and rely on the parent-page
-    // watchdog in backend_client.runWasm() for any residual hang.
-    const cores = (typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 4;
-    const numWorkers = self.crossOriginIsolated ? Math.min(Math.max(2, cores - 1), 8) : 1;
-    if (!self.crossOriginIsolated) {
-      console.error("[wasm-cp-sat] page not cross-origin isolated — running single-threaded (slow)");
+    if (!self.crossOriginIsolated || typeof SharedArrayBuffer === "undefined") {
+      self.postMessage({ type:"error", message:"Shared memory unavailable. Use the browser draft solver." });
+      return;
     }
+    const cores = self.navigator?.hardwareConcurrency || 4;
+    const numWorkers = Math.min(Math.max(2, cores - 1), 8);
     const timeLimit = (m.options && m.options.timeLimitSec) || 90;
     // JS-level watchdog: if the solver exceeds the budget by 30%, force-abort.
     // The OR-Tools maxTimeInSeconds is our primary limiter, but the WASM

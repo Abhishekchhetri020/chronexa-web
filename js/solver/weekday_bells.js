@@ -24,10 +24,60 @@ export function weekdayTime(school, day, period) {
           clock(row.endtime, row.endMin ?? base?.endMin)].filter(Boolean).join("–");
 }
 
-// Legacy files may refer to the default bell by ID, omit period indices,
-// or supply only periodsPerDay. Resolve these before either solver builds
-// its domains. Preserve non-contiguous indices and explicit teaching flags.
+// Editors store divisions inside classes. Solvers and imported XML use flat groups.
+// Produce a detached view so editing/saving never rewrites the source relations.
+export function schedulingView(school) {
+  if (!school || school[prepared]) return school;
+  const nested = (school.lessons || []).some(l => l.classGroupMap);
+  // The editor labelled marked slots "must teach" before it stored a mode.
+  // Imported masks retain their original preference semantics.
+  const needsMode = c => c.teacherId && !c._teacherId && Array.isArray(c.constraints?.classTeacherPos)
+    && !c.constraints.teacherPositionMode;
+  const upgrade = school.classes?.some(needsMode);
+  const expand = (school.relations || []).some(r => r.typ === "n_12" && (r.perClass || r.importance === "strict"));
+  if (!nested && !expand && !upgrade) return school;
+  const groups = new Map((school.groups || []).map(g => [g.id, g]));
+  if (nested) for (const cls of school.classes || []) {
+    (cls.divisions || []).forEach((div, i) => {
+      for (const g of div.groups || []) {
+        if (g.id === "g_full" || g.entireClass || groups.has(g.id)) continue;
+        groups.set(g.id, { ...g, classId: cls.id, divisionTag: i + 1 });
+      }
+    });
+  }
+  const lessons = (school.lessons || []).map(l => {
+    if (!l.classGroupMap) return l;
+    const groupIds = (l.classIds || []).map(id => l.classGroupMap[id])
+      .filter(id => id && id !== "g_full" && groups.has(id));
+    return { ...l, groupIds };
+  });
+  const relations = (school.relations || []).flatMap(r => {
+    if (r.typ !== "n_12" || r.disabled || r.perClass === false ||
+        (!r.perClass && r.importance !== "strict") || !r.subjectids?.length ||
+        r.teacherids?.length || r.classroomids?.length) return [r];
+    const pairs = [];
+    for (const c of school.classes || []) {
+      if (r.classids?.length && !r.classids.includes(c.id)) continue;
+      const members = lessons.filter(l => l.classIds?.includes(c.id) && r.subjectids.includes(l.subjectId));
+      if (!members.length) continue;
+      if (!r.perClass && (members.length < 2 || members.some(l => !l.groupIds?.length))) return [r];
+      pairs.push({ ...r, id: r.id + ":" + c.id, typ: "n_18", perClass: true, classids: [c.id],
+        lessonids: members.map(l => l.id) });
+    }
+    return pairs.length ? pairs : [r];
+  });
+  const view = { ...school, lessons, groups: [...groups.values()], relations, [prepared]: true };
+  if (upgrade) view.classes = school.classes.map(c => needsMode(c)
+    ? { ...c, constraints:{ ...c.constraints, teacherPositionMode:"mandatory" } } : c);
+  if (school._idx) view._idx = { ...school._idx, lessonById: Object.fromEntries(lessons.map(l => [l.id, l])) };
+  if (upgrade && view._idx) view._idx.classById = Object.fromEntries(view.classes.map(c => [c.id,c]));
+  return view;
+}
+const prepared = Symbol("schedulingView");
+
+// Resolve legacy bell references and missing indices before building domains.
 export function resolveSolverBells(school) {
+  school = schedulingView(school);
   const indexed = bell => {
     if (!Array.isArray(bell?.periods) || !bell.periods.some(p => p && p.index == null)) return bell;
     return { ...bell, periods: bell.periods.map((p, i) => p && p.index == null

@@ -525,7 +525,7 @@ import { openBulkGroupRename } from "./bulk_group_rename.js";
         { id:"divisions",   label:"Divisions" },
         { id:"rename-groups", label:"Bulk rename groups", needRow:false },
         { id:"rename-divisions", label:"Bulk rename divisions", needRow:false },
-        { id:"subjects",    label:"Subjects" },
+        { id:"subjects",    label:"Class subjects" },
         { id:"copy",        label:"Copy" },
         { id:"batch",       label:"Batch edit", needRow:false },
         { id:"customfields", label:"Custom fields…", needRow:false },

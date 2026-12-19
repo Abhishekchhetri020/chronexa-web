@@ -234,6 +234,7 @@ import { ChrxIcons } from "../components/icons.js";
     const activeView = () => document.body.classList.contains("chrx-lesson-grid-inline") ? "lesson" : APP.editor?.perspective;
     function syncPicker() {
       const kind = activeView();
+      picker.setAttribute("aria-label", "View by " + (views[kind] || views.class));
       picker.textContent = (views[kind] || views.class) + " ▾";
     }
     syncPicker();

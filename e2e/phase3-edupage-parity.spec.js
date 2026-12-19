@@ -118,4 +118,22 @@ test.describe("Phase 3 EduPage Feature Parity (Gemini)", () => {
     expect(await summary(300)).toContain("Press Re-scan");
     expect(await summary(0)).toContain("violation(s) found");
   });
+
+  test("a finding without a card is listed and can be clicked safely", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await page.locator("#cta-landing-demo").click();
+    await page.locator("#editor-root .chrx-vkarta").first().waitFor();
+    await page.evaluate(() => {
+      const { school } = window.APP;
+      const { lessonId } = school.cards[0];
+      school.cards = school.cards.filter(card => card.lessonId !== lessonId);
+      window.VerificationPro.open(school);
+    });
+    const row = page.locator(".chrx-vpro-group-body .chrx-vpro-row", { hasText: "sessions scheduled" }).first();
+    await row.click();
+    await expect(row).not.toHaveClass(/is-clickable|is-selected/);
+    expect(errors).toEqual([]);
+  });
 });

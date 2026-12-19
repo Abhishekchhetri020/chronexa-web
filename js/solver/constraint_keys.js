@@ -122,6 +122,11 @@ export const CONSTRAINT_KEYS = Object.freeze([
 
   // ── Classes ─────────────────────────────────────────────────────────────
   {
+    entity: "class", key: "teacherPositionMode", label: "Class teacher requirement",
+    kind: "object", weight: "hard", dialog: "class",
+    solvers: { js: "teacherPositionMode", wasm: "teacherPositionMode", cloud: "teacherPositionMode" },
+  },
+  {
     entity: "class", key: "classTeacherPos", ascKey: "classteacherpos",
     label: "Class-teacher positions", kind: "mask", weight: "soft", dialog: "class",
     solvers: { js: "classTeacherPosMask", wasm: "classTeacherPosMask", cloud: "ctp" },

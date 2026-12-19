@@ -390,6 +390,24 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     }
   }
 
+  // Require an actual class-teacher assignment, including on an otherwise empty day.
+  for (const cls of school.classes || []) {
+    if (cls.constraints?.teacherPositionMode !== "mandatory") continue;
+    const teacher = cls._teacherId || cls.teacherId;
+    for (const [d, p] of slots) {
+      if (cls.constraints.classTeacherPos?.[0]?.[0]?.[d]?.[p - 1] !== "1") continue;
+      const eligible = [];
+      cards.forEach((card, i) => {
+        if (!card.classes.includes(cls.id) || !card.teachers.includes(teacher)) return;
+        for (const [key, v] of assign[i]) {
+          if (cover(card, key.split(",").map(Number)).some(([day, period]) => day === d && period === p)) eligible.push(v);
+        }
+      });
+      if (!eligible.length) throw new Error(cls.name + " needs its class teacher on day " + (d + 1) + ", P" + p + ". Check teaching load and time off.");
+      m.addLinearConstraint(sum(eligible), 1, eligible.length);
+    }
+  }
+
   for (const vs of tOcc.values()) if (vs.length > 1) atMost(m, sum(vs), 1);
   for (const [key, entries] of roomOcc) {
     const r = rIdxOf.get(key.split("|")[1]);
@@ -740,6 +758,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
         for (let k = 0; k < shape.count; k++) {
           const a = left[k], b = right[k];
           if (!slicesOverlap(a, b)) continue;
+          if (relation.perClass) m.addEquality(placed[a], placed[b]);
           // Each side has at most one start. Equality of their slot indices
           // is equivalent to equality of all one-hot start variables.
           m.addEquality(sumEq(timing(a).startSlot, m), sumEq(timing(b).startSlot, m))
@@ -801,7 +820,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
         }
     } else if (typ === 'n_1') {                  // cross-subject, not same day
       for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
-        if (A[a].subjectId === A[b].subjectId) continue;
+        if (rel.subjectids?.length !== 1 && A[a].subjectId === A[b].subjectId) continue;
         for (const d of days) { const bA = dayBool(A[a].id, d), bB = dayBool(A[b].id, d);
           if (bA && bB) { atMost(m, LinearExpr.sum([bA, bB]), 1); relCons++; } }
       }
