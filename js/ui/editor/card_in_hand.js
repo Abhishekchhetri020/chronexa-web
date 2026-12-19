@@ -20,7 +20,7 @@ import { entityShort } from "../../util/entity_label.js";
 
   let ghost = null, inHand = null, carryPanel = null, collisionMenu = null;
   let consequenceEl = null;
-  let dx = 0, dy = 0, px = 0, py = 0;
+  let dx = 0, dy = 0, px = 0, py = 0, ghostW = 0, ghostH = 0;
   let lastPaintX = 0;
   let activePointerId = null;
   let rafId = 0, lastValidate = 0, lastSlot = null;
@@ -99,6 +99,8 @@ import { entityShort } from "../../util/entity_label.js";
         <div class="chrx-vk-line1">${esc(subj ? (subj.name || subjShort) : subjShort)}</div>
         <div class="chrx-vk-line2">${esc([classShort, teacherShort].filter(Boolean).join(" · "))}</div></div>`;
       document.body.appendChild(ghost);
+      ghostW = gw; ghostH = gh;
+      ensureDragTooltip();
       document.body.style.setProperty("--chrx-hand-hue", String(hue));
       document.body.classList.add("chrx-card-in-hand");
 
@@ -109,8 +111,7 @@ import { entityShort } from "../../util/entity_label.js";
         px = d.sourceX;
         py = d.sourceY;
       } else if (srcRect && srcRect.width > 0 && srcRect.height > 0) {
-        px = srcRect.left + srcRect.width / 2;
-        py = srcRect.top + srcRect.height / 2;
+        parkBeside(srcRect);
       } else {
         px = Math.round(window.innerWidth / 2);
         py = Math.round(window.innerHeight / 2);
@@ -172,6 +173,7 @@ import { entityShort } from "../../util/entity_label.js";
       document.addEventListener("pointerdown", onCurtainPointerDown, true);
       document.addEventListener("keydown", onKey, true);
     }
+    document.addEventListener("focusin", onHandFocus, true);
     setUnplaceZoneState(!inHand.fromPending, false);
     if (window.AvailabilityShading && typeof window.AvailabilityShading.paint === "function") {
       window.AvailabilityShading.paint(inHand);
@@ -297,9 +299,18 @@ import { entityShort } from "../../util/entity_label.js";
     return S && Array.isArray(S.cards) ? S.cards.map(c => ({ ...c })) : [];
   }
 
+  // Why the slot under the card is refused. Built once per carry, together with
+  // the floating card; afterwards only its text and position change, and its
+  // size is never read. Adding nodes or reading sizes here makes the browser
+  // re-check page-wide :has() rules and lay out the whole grid on every slot.
+  const TOOLTIP_REASONS = 4;
+  const TOOLTIP_ROOM = { w: 302, h: 200 }; // at least its largest size plus margins
   let dragTooltipEl = null;
+  let viewW = 0, viewH = 0;
 
   function ensureDragTooltip() {
+    viewW = window.innerWidth;
+    viewH = window.innerHeight;
     if (dragTooltipEl && document.body.contains(dragTooltipEl)) return;
     dragTooltipEl = document.createElement("div");
     dragTooltipEl.className = "chrx-drag-tooltip";
@@ -307,11 +318,10 @@ import { entityShort } from "../../util/entity_label.js";
       "position:fixed",
       "z-index:10002",
       "pointer-events:none",
+      "contain:content",
       "max-width:280px",
       "min-width:180px",
-      "background:rgba(26, 23, 20, 0.88)",
-      "backdrop-filter:blur(16px) saturate(180%)",
-      "-webkit-backdrop-filter:blur(16px) saturate(180%)",
+      "background:rgba(26, 23, 20, 0.94)",
       "color:#f6f1e6",
       "border:1px solid rgba(255, 255, 255, 0.12)",
       "border-radius:10px",
@@ -320,61 +330,48 @@ import { entityShort } from "../../util/entity_label.js";
       "font-size:11.5px",
       "line-height:1.4",
       "padding:10px 12px",
-      "opacity:0",
-      "transition:opacity var(--chrx-duration-fast, 140ms) var(--chrx-ease, cubic-bezier(.2,.7,.2,1))",
       "display:none"
     ].join(";");
+    dragTooltipEl.innerHTML = `
+      <div style="margin-bottom:6px;font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.3px;color:var(--chrx-tip-color)">⚠️ <span data-title> </span></div>
+      <ul style="list-style:none;margin:0;padding:0">${`
+        <li style="margin:0;padding:2px 0 2px 14px;position:relative;text-align:left;"><span style="position:absolute;left:0;top:8px;width:5px;height:5px;border-radius:50%;background:var(--chrx-tip-color);"></span><span data-reason> </span></li>`.repeat(TOOLTIP_REASONS)}
+      </ul>`;
     document.body.appendChild(dragTooltipEl);
   }
 
   function showDragTooltip(reasons, validity, x, y) {
+    if (!reasons || !reasons.length) { hideDragTooltip(); return; }
     ensureDragTooltip();
-    if (!reasons || !reasons.length) {
-      hideDragTooltip();
-      return;
-    }
-    const color = validity === "red" ? "#ff453a" : "#ff9f0a";
-    const title = validity === "red" ? "Hard conflict" : "Soft warning";
-    
-    const bullets = reasons.map(r => `
-      <li style="margin:0;padding:2px 0 2px 14px;position:relative;text-align:left;">
-        <span style="position:absolute;left:0;top:6px;width:5px;height:5px;border-radius:50%;background:${color};"></span>
-        ${esc(r)}
-      </li>
-    `).join("");
-
-    dragTooltipEl.innerHTML = `
-      <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.3px;color:${color}">
-        <span>⚠️ ${title}</span>
-      </div>
-      <ul style="list-style:none;margin:0;padding:0">${bullets}</ul>
-    `;
-    
+    const red = validity === "red";
+    dragTooltipEl.style.setProperty("--chrx-tip-color", red ? "#ff6961" : "#ff9f0a");
+    dragTooltipEl.querySelector("[data-title]").firstChild.data = red ? "Hard conflict" : "Soft warning";
+    dragTooltipEl.querySelectorAll("[data-reason]").forEach((node, i) => {
+      node.firstChild.data = reasons[i] || " ";
+      node.parentNode.style.display = reasons[i] ? "" : "none";
+    });
     dragTooltipEl.style.display = "block";
     positionDragTooltip(x, y);
-    // Force reflow for fade-in transition
-    dragTooltipEl.offsetHeight;
-    dragTooltipEl.style.opacity = "1";
+    // It already names the card in this slot, so the hover details would only
+    // cover it or be covered by it.
+    const hoverTip = document.getElementById("chrx-hover-tip");
+    if (hoverTip) hoverTip.style.visibility = "hidden";
   }
 
+  // Beside the pointer, anchored to its far edges near the right and bottom.
   function positionDragTooltip(x, y) {
     if (!dragTooltipEl) return;
     const margin = 14;
-    const w = dragTooltipEl.offsetWidth || 240;
-    const h = dragTooltipEl.offsetHeight || 80;
-    let nx = x + margin;
-    let ny = y + margin;
-    if (nx + w + 8 > window.innerWidth) nx = Math.max(8, x - w - margin);
-    if (ny + h + 8 > window.innerHeight) ny = Math.max(8, y - h - margin);
-    dragTooltipEl.style.left = nx + "px";
-    dragTooltipEl.style.top  = ny + "px";
+    const { style } = dragTooltipEl;
+    const toLeft = x + TOOLTIP_ROOM.w > viewW, above = y + TOOLTIP_ROOM.h > viewH;
+    style.left = toLeft ? "auto" : x + margin + "px";
+    style.right = toLeft ? viewW - x + margin + "px" : "auto";
+    style.top = above ? "auto" : y + margin + "px";
+    style.bottom = above ? viewH - y + margin + "px" : "auto";
   }
 
   function hideDragTooltip() {
-    if (dragTooltipEl) {
-      dragTooltipEl.style.opacity = "0";
-      dragTooltipEl.style.display = "none";
-    }
+    if (dragTooltipEl) dragTooltipEl.style.display = "none";
   }
 
   // Pointer coords from either a mouse or a touch event (Plan C touch support).
@@ -408,6 +405,28 @@ import { entityShort } from "../../util/entity_label.js";
     }
   }
 
+  // Carried by keyboard there is no pointer to follow: rest the card just below
+  // the slot in question (above it near the bottom edge), inside the window.
+  function parkBeside(rect) {
+    const within = (value, size, limit) => Math.max(8, Math.min(value, limit - size - 8));
+    const left = within(rect.left + (rect.width - ghostW) / 2, ghostW, viewW);
+    const below = rect.bottom + 6;
+    const top = below + ghostH + 8 > viewH ? rect.top - ghostH - 6 : below;
+    px = left + dx;
+    py = within(top, ghostH, viewH) + dy;
+    lastPaintX = px;
+  }
+
+  function onHandFocus(e) {
+    const slot = e.target.closest?.(".chrx-editor .chrx-slot");
+    if (!ghost || !inHand || !slot || !e.target.matches(":focus-visible")) return;
+    const rect = slot.getBoundingClientRect();
+    parkBeside(rect);
+    apply();
+    paint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    positionDragTooltip(px - dx + ghostW, py - dy);
+  }
+
   function onClickMove(e) {
     if (!ghost || !inHand || inHand.mode !== "click") return;
     const xy = evXY(e);
@@ -421,7 +440,7 @@ import { entityShort } from "../../util/entity_label.js";
     const now = performance.now();
     if (now - lastValidate >= VALIDATE_MS) {
       lastValidate = now;
-      const overTray = !inHand.fromPending && overPending(px, py);
+      const overTray = !inHand.fromPending && overTrayDrop(px, py);
       setUnplaceZoneState(!inHand.fromPending, overTray);
       if (overTray) {
         if (lastSlot) {
@@ -435,19 +454,44 @@ import { entityShort } from "../../util/entity_label.js";
       } else {
         paint(px, py);
       }
-    } else if (dragTooltipEl && dragTooltipEl.style.display === "block") {
-      positionDragTooltip(px, py);
+    } else {
+      // Too soon to check again, but the pointer may stop here: check next frame.
+      rafId = requestAnimationFrame(flushClick);
+      if (dragTooltipEl && dragTooltipEl.style.display === "block") positionDragTooltip(px, py);
     }
     apply();
+  }
+
+  // A click on free tray space drops the held card there. The tray's own
+  // controls, the details pane and other waiting cards keep doing their job:
+  // the card stays in hand.
+  const TRAY_CONTROLS = "button, input, select, textarea, label, a, " +
+    "[role=button], [role=tab], .chrx-vkarta, .chrx-curtain__inspector";
+  function overTrayDrop(x, y) {
+    const el = document.elementFromPoint(x, y);
+    return !!el?.closest?.(PENDING_ZONE_SEL) && !el.closest(TRAY_CONTROLS);
   }
 
   function onCurtainPointerDown(e) {
     if (!inHand || inHand.mode !== "click" || inHand.fromPending) return;
     if (e.button != null && e.button !== 0) return;
     const xy = evXY(e);
-    if (!overPending(xy.x, xy.y)) return;
-    // Let the explicit collapse chevron still toggle if needed, otherwise drop into Unplaced.
-    if (e.target && e.target.closest && e.target.closest("#chrx-curtain-toggle")) return;
+    if (!overTrayDrop(xy.x, xy.y)) return;
+    if (e.target.closest?.("#chrx-curtain-handle")) {
+      // The resize handle spans half the header: a drag resizes the tray, only
+      // a click without movement drops the card.
+      const held = inHand;
+      const onRelease = (up) => {
+        document.removeEventListener("pointerup", onRelease, true);
+        document.removeEventListener("pointercancel", onRelease, true);
+        const end = evXY(up);
+        if (up.type === "pointerup" && inHand === held &&
+            Math.hypot(end.x - xy.x, end.y - xy.y) < 5) unplaceToPending();
+      };
+      document.addEventListener("pointerup", onRelease, true);
+      document.addEventListener("pointercancel", onRelease, true);
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
     unplaceToPending();
@@ -647,7 +691,7 @@ import { entityShort } from "../../util/entity_label.js";
     const why = summariseReasons(v.reasons);
     if (why) slot.title = why; else slot.removeAttribute("title");
     if ((v.validity === "red" || v.validity === "amber") && Array.isArray(v.reasons) && v.reasons.length) {
-      showDragTooltip(v.reasons.slice(0, 4), v.validity, x, y);
+      showDragTooltip(v.reasons.slice(0, TOOLTIP_REASONS), v.validity, x, y);
     } else {
       hideDragTooltip();
     }
@@ -1251,6 +1295,7 @@ import { entityShort } from "../../util/entity_label.js";
     document.removeEventListener("pointermove", onMove, true);
     document.removeEventListener("pointermove", onClickMove, true);
     document.removeEventListener("pointerdown", onCurtainPointerDown, true);
+    document.removeEventListener("focusin", onHandFocus, true);
     document.removeEventListener("pointerup", onUp, true);
     document.removeEventListener("pointercancel", onUp, true);
     document.removeEventListener("keydown", onKey, true);
