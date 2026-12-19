@@ -1,19 +1,14 @@
 import "../state.js";
 import "./verification_panel_pro.js";
 import "../../solver/improve_mode.js";
+import { cardPeriodReader } from "../../solver/card_patterns.js";
+import { computeFreeTeachers } from "../io/free_teachers.js";
 
-/* Docked Non-Overlapping AI Timetable Copilot (Phase 4 — Studio Polish).
+/* Docked timetable assistant.
  *
- * Opens via `app:open-copilot`, Ctrl/Cmd+Shift+A, or the "AI Copilot" pill
- * in the menubar. Docks cleanly to the right edge (`body.chrx-copilot-open`)
- * without covering the timetable grid.
- *
- * Grounded live timetable intelligence (zero network latency):
- *   - Teacher gaps & idle-window analysis (`analyzeTeacherGaps`)
- *   - Live hard/soft constraint & penalty audit
- *   - Safe swap / relocation suggestions with 1-click Apply (`APP.mutate`)
- *   - Free-teacher lookup by day & period (`findFreeTeachers`)
- *   - 1-click warm-start Quality Improve (`ImproveMode.run`)
+ * Opens via `app:open-copilot`, Ctrl/Cmd+Shift+A, or "Assistant" in the menubar.
+ * It answers a fixed set of questions from the open timetable by matching
+ * words in the request. No AI model is involved and nothing leaves the page.
  */
 (function (global) {
   "use strict";
@@ -62,6 +57,7 @@ import "../../solver/improve_mode.js";
     const teacherById = (school._idx && school._idx.teacherById) ||
       Object.fromEntries((school.teachers || []).map(t => [t.id, t]));
 
+    const periodsOf = cardPeriodReader(school.cards);
     // teacherId -> day -> Set<period>
     const busy = new Map();
     for (const c of school.cards) {
@@ -69,13 +65,12 @@ import "../../solver/improve_mode.js";
       const baseId = String(c.lessonId || "").replace(/#\d+$/, "");
       const lesson = lessonById[c.lessonId] || lessonById[baseId];
       if (!lesson) continue;
-      const span = Math.max(1, c.span || 1);
       for (const tid of (lesson.teacherIds || [])) {
         let dayMap = busy.get(tid);
         if (!dayMap) { dayMap = new Map(); busy.set(tid, dayMap); }
         let pset = dayMap.get(c.day);
         if (!pset) { pset = new Set(); dayMap.set(c.day, pset); }
-        for (let k = 0; k < span; k++) pset.add((c.period | 0) + k);
+        for (const p of periodsOf(lesson, c)) pset.add(p);
       }
     }
 
@@ -125,24 +120,11 @@ import "../../solver/improve_mode.js";
     return { day, period };
   }
 
-  /** Return all teachers who have no placed card at (day, period). */
+  /** Teachers not teaching, on duty or marked off then; null if no such period. */
   function findFreeTeachers(school, day, period) {
-    if (!school || !Array.isArray(school.teachers)) return [];
-    const lessonById = (school._idx && school._idx.lessonById) ||
-      Object.fromEntries((school.lessons || []).map(l => [l.id, l]));
-    const busy = new Set();
-    for (const c of (school.cards || [])) {
-      if (c.day !== day || c.period == null) continue;
-      const span = Math.max(1, c.span || 1);
-      if (period < c.period || period >= c.period + span) continue;
-      const baseId = String(c.lessonId || "").replace(/#\d+$/, "");
-      const lesson = lessonById[c.lessonId] || lessonById[baseId];
-      if (!lesson) continue;
-      for (const tid of (lesson.teacherIds || [])) busy.add(tid);
-    }
-    return school.teachers
-      .filter(t => !busy.has(t.id))
-      .map(t => ({ id: t.id, name: t.name || t.short || t.id }));
+    if (!school || !Array.isArray(school.teachers)) return null;
+    const slot = computeFreeTeachers(school).slots.find(s => s.day === day && s.period === period);
+    return slot ? slot.free : null;
   }
 
   function appendMsg(role, content, actions) {
@@ -235,7 +217,7 @@ import "../../solver/improve_mode.js";
           label: `Apply move → ${targetLabel}`,
           onClick: () => {
             const doMove = () => { v.card.day = fix.d; v.card.period = fix.p; };
-            if (typeof global.APP?.mutate === "function") global.APP.mutate("Copilot move", doMove);
+            if (typeof global.APP?.mutate === "function") global.APP.mutate("Assistant move", doMove);
             else doMove();
             global.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "cards" } }));
             appendMsg("assistant", `Applied: moved ${v.entity} to ${targetLabel}.`);
@@ -259,7 +241,7 @@ import "../../solver/improve_mode.js";
       : "";
     appendMsg("assistant", r.status === "IMPROVED"
       ? `Quality improved: penalty ${r.before} → ${r.after} (−${r.improved}) via ${r.swaps || 0} swap(s) & ${r.relocations || 0} relocation(s) in ${r.durationMs} ms${gapDelta}.`
-      : `Schedule is already at a local optimum (penalty ${r.after}${gapDelta}).`);
+      : `No better arrangement found (penalty ${r.after}${gapDelta}).`);
   }
 
   function handleQuery(raw) {
@@ -274,6 +256,7 @@ import "../../solver/improve_mode.js";
       if (dp && school) {
         const free = findFreeTeachers(school, dp.day, dp.period);
         const label = `${DAY_SHORT[dp.day]} P${dp.period}`;
+        if (!free) { appendMsg("assistant", `This timetable has no ${label}.`); return; }
         const names = free.slice(0, 12).map(t => t.name).join(", ");
         appendMsg("assistant", free.length
           ? `${free.length} teacher(s) free on ${label}: ${names}${free.length > 12 ? ` (+${free.length - 12} more)` : ""}.`
@@ -304,6 +287,8 @@ import "../../solver/improve_mode.js";
 
   function onKey(e) {
     if (e.key === "Escape") {
+      // An open dialog on top gets Escape first.
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       e.preventDefault();
       close();
     }
@@ -317,12 +302,12 @@ import "../../solver/improve_mode.js";
     const drawer = el("aside", {
       class: "chrx-copilot-drawer",
       role: "complementary",
-      "aria-label": "AI Timetable Copilot",
+      "aria-label": "Timetable assistant",
     });
 
     drawer.appendChild(el("div", { class: "chrx-copilot-hdr" },
-      el("h2", null, "AI Copilot", el("span", { class: "chrx-copilot-tag" }, "Studio")),
-      el("button", { type: "button", class: "chrx-copilot-close", "aria-label": "Close AI Copilot", onclick: close }, "×")
+      el("h2", null, "Timetable assistant"),
+      el("button", { type: "button", class: "chrx-copilot-close", "aria-label": "Close timetable assistant", onclick: close }, "×")
     ));
 
     drawer.appendChild(el("div", { class: "chrx-copilot-chips" },
@@ -339,7 +324,7 @@ import "../../solver/improve_mode.js";
       type: "text",
       class: "chrx-copilot-input",
       placeholder: 'Ask e.g. "free teachers Mon P3" or "gaps"…',
-      "aria-label": "Ask AI Copilot",
+      "aria-label": "Ask the timetable assistant",
     });
     const form = el("form", {
       class: "chrx-copilot-form",
@@ -357,7 +342,7 @@ import "../../solver/improve_mode.js";
     drawerEl = drawer;
     document.addEventListener("keydown", onKey, true);
 
-    appendMsg("assistant", "Docked AI Copilot ready. Ask about teacher gaps, free teachers for any slot, constraint violations, or 1-click quality improvements.");
+    appendMsg("assistant", "Ask about teacher gaps, free teachers for any slot, constraint violations, or 1-click quality improvements.");
     input.focus();
     return drawer;
   }
@@ -367,7 +352,7 @@ import "../../solver/improve_mode.js";
     else open();
   }
 
-  // Mount a clean "AI Copilot" trigger button inside .chrx-menubar without editing topbar.js
+  // Mount the "Assistant" trigger button inside .chrx-menubar without editing topbar.js
   function ensureMenubarButton() {
     if (typeof document === "undefined") return;
     const mb = document.querySelector(".chrx-menubar");
@@ -376,9 +361,9 @@ import "../../solver/improve_mode.js";
       type: "button",
       class: "chrx-copilot-trigger",
       "data-copilot-trigger": "1",
-      title: "Toggle docked AI Timetable Copilot (⌘⇧A)",
+      title: "Timetable assistant (⌘⇧A)",
       onclick: (e) => { e.stopPropagation(); toggle(); },
-    }, "AI Copilot");
+    }, "Assistant");
     mb.appendChild(btn);
   }
 

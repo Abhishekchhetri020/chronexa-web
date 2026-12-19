@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
-test.describe("Phase 4 Premium Studio Polish & AI Copilot (Gemini)", () => {
-  test("24px min row height, 4px left-bar multi-teacher cards, and non-overlapping docked AI Copilot", async ({ page }) => {
+test.describe("Studio polish and timetable assistant (Gemini)", () => {
+  test("docked assistant answers, improves and does not cover the grid or the tray", async ({ page }) => {
     await page.setViewportSize({ width: 1450, height: 659 });
     await page.goto("/", { waitUntil: "domcontentloaded" });
 
@@ -9,13 +9,6 @@ test.describe("Phase 4 Premium Studio Polish & AI Copilot (Gemini)", () => {
     await demoBtn.waitFor({ state: "visible", timeout: 15000 });
     await demoBtn.click();
     await page.locator("#editor-root .chrx-slot").first().waitFor({ state: "visible", timeout: 20000 });
-
-    // 1. Verify >= 24px row height on body rows
-    const minRowH = await page.evaluate(() => {
-      const rows = Array.from(document.querySelectorAll(".chrx-shell .chrx-overview-body .chrx-row:not(.chrx-row-head)"));
-      return rows.length ? Math.min(...rows.slice(0, 10).map(r => r.getBoundingClientRect().height)) : 0;
-    });
-    expect(minRowH).toBeGreaterThanOrEqual(23.5);
 
     // 2. Open docked AI Copilot via menubar button and verify non-overlapping layout shift
     const trigger = page.locator("[data-copilot-trigger]");
@@ -32,6 +25,12 @@ test.describe("Phase 4 Premium Studio Polish & AI Copilot (Gemini)", () => {
     });
     expect(shellPadRight).toBeGreaterThanOrEqual(330);
 
+    const overlap = await page.evaluate(() => {
+      const left = document.querySelector(".chrx-copilot-drawer").getBoundingClientRect().left;
+      return document.querySelector("#chrx-curtain").getBoundingClientRect().right - left;
+    });
+    expect(overlap).toBeLessThanOrEqual(0);
+
     // 3. Test 1-click "Explain gaps" chip
     await drawer.locator('[data-copilot-cmd="gaps"]').click();
     await expect(drawer.locator(".chrx-copilot-feed")).toContainText(/idle window|Zero teacher idle windows/i);
@@ -43,11 +42,30 @@ test.describe("Phase 4 Premium Studio Polish & AI Copilot (Gemini)", () => {
 
     // 5. Test 1-click "Improve quality" pass
     await drawer.locator('[data-copilot-cmd="improve"]').click();
-    await expect(drawer.locator(".chrx-copilot-feed")).toContainText(/Quality improved|local optimum/i, { timeout: 15000 });
+    await expect(drawer.locator(".chrx-copilot-feed")).toContainText(/Quality improved|No better arrangement/i, { timeout: 15000 });
 
     // 6. Close cleanly on Escape
     await page.keyboard.press("Escape");
     await expect(page.locator(".chrx-copilot-drawer")).toHaveCount(0);
     await expect(page.locator("body")).not.toHaveClass(/chrx-copilot-open/);
+  });
+
+  test("class rows still fit above the tray, and cards get no layer of their own", async ({ page }) => {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await page.locator("#cta-landing-demo").click();
+    await page.locator("#editor-root .chrx-vkarta").first().waitFor();
+    for (const [width, height] of [[1440, 900], [2000, 1050]]) {
+      await page.setViewportSize({ width, height });
+      for (const state of ["collapsed", "peek", "expanded"]) {
+        await page.evaluate(s => window.Curtain.setState(s, { user: true }), state);
+        await expect.poll(() => page.evaluate(() => {
+          const tray = document.querySelector("#chrx-curtain").getBoundingClientRect().top;
+          return [...document.querySelectorAll("#editor-root .chrx-row[data-row]:not(.chrx-row-head)")]
+            .filter(row => row.getBoundingClientRect().bottom > tray + 1).length;
+        }), { message: `${width}x${height}, tray ${state}` }).toBe(0);
+      }
+    }
+    // will-change on thousands of cards tripled the drag time.
+    await expect(page.locator("#editor-root .chrx-vkarta").first()).toHaveCSS("will-change", "auto");
   });
 });

@@ -54,4 +54,51 @@ describe("Phase 4 ImproveMode & AICopilot", () => {
     const freeMonP1 = window.AICopilot.findFreeTeachers(school, 0, 1);
     expect(freeMonP1.map(t => t.name)).toEqual(["Mr. Das"]);
   });
+
+  it("knows a generated double keeps its teacher busy for both periods", () => {
+    const school = makeSchoolWithGaps();
+    Object.assign(school.lessons[0], { periodsPerCard: 2, lessonLength: 2, isLabDouble: true });
+    const free = (period) => window.AICopilot.findFreeTeachers(school, 0, period).map(t => t.id);
+    expect(free(2)).toEqual(["T2"]);              // one row for the whole block
+    expect(window.ImproveMode.countTeacherGaps(school)).toBe(1);
+    expect(window.AICopilot.analyzeTeacherGaps(school).totalGaps).toBe(1);
+
+    school.cards.push({ lessonId: "L1", day: 0, period: 2 }); // one row per period
+    expect(free(2)).toEqual(["T2"]);
+    expect(free(3)).toEqual(["T1", "T2"]);
+    expect(window.ImproveMode.countTeacherGaps(school)).toBe(1);
+  });
+
+  it("does not offer teachers who are off or on duty, or periods that do not exist", () => {
+    const school = makeSchoolWithGaps();
+    school.teachers[0].timeOff = { "0_2": "unavailable" };
+    school.classroomsupervisions = [{ teacherid: "T2", day: 0, period: 2 }];
+    expect(window.AICopilot.findFreeTeachers(school, 0, 2)).toEqual([]);
+    expect(window.AICopilot.findFreeTeachers(school, 0, 9)).toBeNull();
+  });
+
+  it("closes gaps on a full week by swapping, without touching locked cards", () => {
+    // One class, every slot full: T1 teaches P1 (locked) and P4, so the only
+    // way to close the gap is to swap P4 with P2.
+    const order = ["T1", "T2", "T3", "T1"];
+    const school = {
+      daysPerWeek: 1, bell: { periods: [1, 2, 3, 4].map(index => ({ index })) },
+      classes: [{ id: "C1" }], teachers: [], subjects: [],
+      lessons: order.map((tid, i) => ({ id: `L${i}`, subjectId: `S${i}`, classIds: ["C1"], teacherIds: [tid], periodsPerWeek: 1 })),
+      cards: order.map((_, i) => ({ lessonId: `L${i}`, day: 0, period: i + 1, ...(i ? {} : { locked: true }) })),
+    };
+    const result = window.ImproveMode.run(school);
+    expect(result).toMatchObject({ status: "IMPROVED", gapsBefore: 2, gapsAfter: 0, swaps: 1, relocations: 0 });
+    expect(school.cards.map(c => c.period)).toEqual([1, 4, 3, 2]);
+  });
+
+  it("puts everything back when the timetable would end up worse", () => {
+    const school = makeSchoolWithGaps();
+    const before = structuredClone(school.cards);
+    // L3 breaks as soon as L1 or L2 moves, which no check on those two reveals.
+    window.RelationEnforcer = { check: (_s, id) =>
+      ({ hard: id === "L3" && (school.cards[0].period !== 1 || school.cards[1].period !== 4) ? ["broken"] : [], soft: [] }) };
+    expect(window.ImproveMode.run(school).status).toBe("NO_IMPROVEMENT");
+    expect(school.cards).toEqual(before);
+  });
 });

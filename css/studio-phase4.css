@@ -1,20 +1,10 @@
-/* === Phase 4 Premium Studio Polish (Gemini) ===
- * - 24px minimum row height so split-group cards never squish vertically
- * - Crisp 4px left color-bar cards for multi-teacher / striped lessons
- * - Smooth 120fps GPU-composited card hover/lift/drag
- * - Non-overlapping right-docked AI Timetable Copilot layout shift
+/* === Studio polish ===
+ * - Crisp 4px left colour bar for multi-teacher / striped lessons
+ * - Card hover lift
+ * - Right-docked timetable assistant
  */
 
-/* 1. Minimum 24px row height for readable split-group cards */
-.chrx-shell .chrx-overview-body .chrx-grid .chrx-row:not(.chrx-row-head),
-.chrx-shell .chrx-overview-body .chrx-row:not(.chrx-row-head) {
-  min-height: 24px !important;
-}
-html[data-grid-overflows-tray] .chrx-shell .chrx-overview-body .chrx-row:not(.chrx-row-head) {
-  contain-intrinsic-block-size: auto 26px;
-}
-
-/* 2. High-contrast 4px left color-bar for multi-teacher (striped) cards */
+/* 1. High-contrast 4px left color-bar for multi-teacher (striped) cards */
 .chrx-shell .chrx-vkarta.chrx-vkarta--striped {
   background: var(--chrx-bg-elev, #ffffff) !important;
   color: var(--chrx-fg, #111827) !important;
@@ -29,13 +19,9 @@ html[data-grid-overflows-tray] .chrx-shell .chrx-overview-body .chrx-row:not(.ch
   font-weight: 700;
 }
 
-/* 3. Smooth 120fps GPU-composited drag & hover elevation */
-.chrx-shell .chrx-vkarta {
-  will-change: transform;
-  transition: transform 90ms cubic-bezier(0.2, 0, 0, 1), box-shadow 120ms ease;
-}
-.chrx-shell .chrx-vkarta:hover,
-.chrx-shell .chrx-vkarta.chrx-vkarta--lift {
+/* 2. Hover lift. No will-change on the cards themselves: with thousands of
+ * them that gave each its own layer and tripled the drag time. */
+.chrx-shell .chrx-vkarta:hover {
   transform: translate3d(0, -1px, 0);
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
 }
@@ -45,20 +31,19 @@ html[data-grid-overflows-tray] .chrx-shell .chrx-overview-body .chrx-row:not(.ch
   box-shadow: 0 14px 32px rgba(15, 23, 42, 0.24) !important;
 }
 
-/* 4. Non-overlapping right-docked AI Timetable Copilot layout shift */
+/* 3. The docked assistant pushes the grid, tray and checking panel aside */
 body.chrx-copilot-open .chrx-shell {
   padding-right: 344px;
-  transition: padding-right 160ms cubic-bezier(0.2, 0, 0, 1);
 }
-body.chrx-copilot-open .chrx-vpro-root {
+body.chrx-copilot-open :is(.chrx-vpro-root, .chrx-curtain) {
   right: 344px;
 }
 @media (max-width: 960px) {
   body.chrx-copilot-open .chrx-shell { padding-right: 0; }
-  body.chrx-copilot-open .chrx-vpro-root { right: 0; }
+  body.chrx-copilot-open :is(.chrx-vpro-root, .chrx-curtain) { right: 0; }
 }
 
-/* Docked AI Copilot Drawer */
+/* Docked assistant drawer */
 .chrx-copilot-drawer {
   position: fixed;
   top: 0;
