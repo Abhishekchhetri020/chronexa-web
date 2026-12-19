@@ -2317,3 +2317,44 @@ html[data-grid-overflows-tray] .chrx-shell.is-fullscreen #chrx-main::after {
   background-color: var(--chrx-bg-canvas) !important;
   box-shadow: inset 0 0 0 1px #298255;
 }
+
+
+/* === Phase 1 UI Polish (Gemini): unclipped left rail, slim empty tray, unified Save split-button === */
+.chrx-shell .chrx-pers-rail {
+  max-height: 100%;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.chrx-shell .chrx-pers-rail::-webkit-scrollbar { display: none; }
+.chrx-shell .chrx-pers-tab {
+  padding: 8px 5px;
+  font-size: 11.5px;
+}
+.chrx-shell .chrx-pers-tab--grid { margin-top: 4px; }
+
+/* Collapse bottom tray to a sleek 36px status bar when 0 unplaced lessons and not carrying a card */
+body:not(.chrx-card-in-hand) .chrx-shell #pending-strip-root.is-empty-tray {
+  height: 36px !important;
+  min-height: 36px !important;
+}
+body:not(.chrx-card-in-hand) .chrx-shell #pending-strip-root.is-empty-tray .chrx-pending-toolbar,
+body:not(.chrx-card-in-hand) .chrx-shell #pending-strip-root.is-empty-tray .chrx-pending-resize {
+  display: none;
+}
+body:not(.chrx-card-in-hand) .chrx-shell #pending-strip-root.is-empty-tray .chrx-pending-scroll {
+  padding: 0 12px;
+  align-items: center;
+}
+
+/* Visually unify Save + dropdown chevron into a crisp split button */
+.chrx-command-strip .chrx-command:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  padding-right: 4px;
+}
+.chrx-command-strip .chrx-save-more {
+  margin-left: -1px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  padding: 5px 3px;
+}

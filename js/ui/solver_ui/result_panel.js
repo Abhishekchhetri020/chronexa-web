@@ -545,6 +545,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
 
   function applyImmediately() {
     if (!state) return;
+    try { if (global.CardInHand && global.CardInHand._cleanup) global.CardInHand._cleanup(); } catch (_) {}
     const targetSchool = global.APP?.school || state.school;
     const newCards = mergePreservedCards(targetSchool, assignmentToCards(state.result.assignment));
     if (state.school && !state.snapshot) {
@@ -707,6 +708,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
   }
 
   function open(opts) {
+    try { if (global.CardInHand && global.CardInHand._cleanup) global.CardInHand._cleanup(); } catch (_) {}
     if (!host) build();
     state = {
       result: opts.result || { stats: {}, assignment: [], violations: [] },

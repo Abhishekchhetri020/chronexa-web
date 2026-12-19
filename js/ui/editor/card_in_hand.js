@@ -1205,6 +1205,8 @@ import { entityShort } from "../../util/entity_label.js";
   }
 
   document.addEventListener("editor:pickup", e => { if (ghost) cleanup(); pickup(e.detail || {}); });
+  window.addEventListener("app:solve-applied", () => { if (inHand || ghost || document.body.classList.contains("chrx-card-in-hand")) cleanup(); });
+  window.addEventListener("school:loaded", () => { if (inHand || ghost || document.body.classList.contains("chrx-card-in-hand")) cleanup(); });
   window.CardInHand = {
     _cleanup: cleanup,
     refreshTargets() {
