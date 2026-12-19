@@ -2273,10 +2273,8 @@ html[data-grid-overflows-tray] .chrx-shell.is-fullscreen #chrx-main::after {
   }
 }
 
-/* Keep counts separate from class names, including during a drag. Reserve
-   the badge's room only while some class actually shows a count; otherwise
-   it was a blank 24px strip at the left of every row. */
-.chrx-shell .chrx-overview-body .chrx-grid[data-perspective="class"]:has(.chrx-rowlabel[data-unplaced-count]) .chrx-rowlabel:not(.chrx-corner) {
+/* The first unplaced badge must not shift every period horizontally. */
+.chrx-shell .chrx-overview-body .chrx-grid[data-perspective="class"] .chrx-rowlabel:not(.chrx-corner) {
   padding-left: 24px;
 }
 .chrx-rowlabel[data-unplaced-count]::before {
@@ -2444,7 +2442,16 @@ html[data-grid-overflows-tray] .chrx-shell .chrx-overview-body .chrx-row:not(.ch
   box-shadow: inset 0 2px 0 0 rgba(245, 158, 11, 0.55);
 }
 
-#chrx-curtain[data-unplace-ready="1"] .chrx-curtain__head::after {
+#chrx-curtain #chrx-held-tile {
+  max-width: none;
+  padding: 0 10px;
+  border: 1px solid var(--chrx-accent, #136c70);
+  background: var(--chrx-accent, #136c70);
+  color: white;
+  cursor: pointer;
+}
+#chrx-curtain #chrx-held-tile:hover { filter: brightness(.9); }
+#chrx-curtain[data-unplace-ready="1"] .chrx-curtain__head:not(:has(#chrx-held-tile))::after {
   content: "Drop here to unplace";
   margin-left: 10px;
   padding: 2px 9px;

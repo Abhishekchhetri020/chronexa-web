@@ -34,10 +34,13 @@ window.Editor = (function () {
   // LEVEL (what a cell shows at the working zoom); the legend decodes codes.
   const ZOOM_LABELS = { far: "Compact", mid: "Standard", near: "Detail" };
   let pendingCardClickTimer = null;
+  let pendingClickEvents = null;
 
   function cancelPendingCardClick() {
     if (pendingCardClickTimer !== null) {
       clearTimeout(pendingCardClickTimer);
+      pendingClickEvents.abort();
+      pendingClickEvents = null;
       pendingCardClickTimer = null;
     }
   }
@@ -3162,18 +3165,11 @@ window.Editor = (function () {
           return;
         }
         const targetVk = ev.target.closest(".chrx-vkarta");
-        const sameLesson = targetVk && targetVk.dataset.lessonId === window.APP.editor.cardInHand.lessonId;
-        if (!sameLesson && window.CardInHand.canDropOn(slot)) {
-          window.CardInHand.drop(d, p, slot, ev.clientX, ev.clientY);
-          return;
-        } else {
-          // If they click another card in a different row, cancel selection and select the clicked one instead!
-          window.CardInHand.cancel();
-          if (targetVk && targetVk.dataset.cardId !== window.APP.editor.cardInHand?.cardId) {
-            handleCardClick(targetVk);
-            return;
-          }
-        }
+        // A miss by one row must never silently pick up another lesson.
+        if (!window.CardInHand.canDropOn(slot)) return;
+        if (targetVk?.dataset.lessonId === window.APP.editor.cardInHand.lessonId) return;
+        window.CardInHand.drop(d, p, slot, ev.clientX, ev.clientY);
+        return;
       }
     }
 
@@ -3240,10 +3236,28 @@ window.Editor = (function () {
           // arrive. The first click otherwise rerenders its source slot before
           // card_double_click.js can resolve the second click's target.
           cancelPendingCardClick();
-          pendingCardClickTimer = setTimeout(() => {
-            pendingCardClickTimer = null;
-            handleCardClick(vk);
-          }, 250);
+          // Wait only while a double-click is still plausible. Arm before
+          // the next target receives pointerdown, even on a very fast move.
+          pendingClickEvents = new AbortController();
+          const options = { capture: true, signal: pendingClickEvents.signal };
+          const lift = () => {
+            cancelPendingCardClick();
+            if (vk.isConnected && !window.APP.editor.cardInHand) handleCardClick(vk);
+          };
+          pendingCardClickTimer = setTimeout(lift, 250);
+          window.addEventListener("pointermove", e => {
+            if (e.pointerId === pointerId && !e.buttons &&
+                Math.hypot(e.clientX - startX, e.clientY - startY) > 5) lift();
+          }, options);
+          window.addEventListener("pointerdown", e => {
+            if (e.button === 0 && !vk.contains(e.target) &&
+                e.target.closest?.(".chrx-slot, #chrx-curtain")) lift();
+            else cancelPendingCardClick();
+          }, options);
+          window.addEventListener("keydown", e => {
+            if (e.key === "Escape") cancelPendingCardClick();
+          }, options);
+          window.addEventListener("blur", cancelPendingCardClick, options);
         }
       }
 
