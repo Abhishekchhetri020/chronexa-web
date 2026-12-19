@@ -418,8 +418,26 @@ import { entityShort } from "../../util/entity_label.js";
   function flushClick() {
     rafId = 0;
     if (!ghost || !inHand || inHand.mode !== "click") return;
-    const overTray = !inHand.fromPending && overPending(px, py);
-    setUnplaceZoneState(!inHand.fromPending, overTray);
+    const now = performance.now();
+    if (now - lastValidate >= VALIDATE_MS) {
+      lastValidate = now;
+      const overTray = !inHand.fromPending && overPending(px, py);
+      setUnplaceZoneState(!inHand.fromPending, overTray);
+      if (overTray) {
+        if (lastSlot) {
+          lastSlot.removeAttribute("data-validity");
+          lastSlot.removeAttribute("title");
+          hideDragTooltip();
+          lastSlot = null;
+        }
+        for (const s of lastExtraSlots) s.removeAttribute("data-validity");
+        lastExtraSlots = [];
+      } else {
+        paint(px, py);
+      }
+    } else if (dragTooltipEl && dragTooltipEl.style.display === "block") {
+      positionDragTooltip(px, py);
+    }
     apply();
   }
 
@@ -592,7 +610,10 @@ import { entityShort } from "../../util/entity_label.js";
   
   function paint(x, y) {
     const slot = slotAt(x, y);
-    if (slot === lastSlot) return;
+    if (slot === lastSlot) {
+      if (dragTooltipEl && dragTooltipEl.style.display === "block") positionDragTooltip(x, y);
+      return;
+    }
     if (lastSlot) {
       lastSlot.removeAttribute("data-validity");
       lastSlot.removeAttribute("title");
@@ -625,6 +646,11 @@ import { entityShort } from "../../util/entity_label.js";
     // OS tooltip, which then covered the very cell being judged.
     const why = summariseReasons(v.reasons);
     if (why) slot.title = why; else slot.removeAttribute("title");
+    if ((v.validity === "red" || v.validity === "amber") && Array.isArray(v.reasons) && v.reasons.length) {
+      showDragTooltip(v.reasons.slice(0, 4), v.validity, x, y);
+    } else {
+      hideDragTooltip();
+    }
   }
 
   const PENDING_ZONE_SEL = [

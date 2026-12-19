@@ -2334,7 +2334,7 @@ html[data-grid-overflows-tray] .chrx-shell.is-fullscreen #chrx-main::after {
 .chrx-shell .chrx-pers-tab--grid { margin-top: 4px; }
 
 /* Collapse bottom tray to a sleek 36px status bar when 0 unplaced lessons and not carrying a card */
-body:not(.chrx-card-in-hand) .chrx-shell #pending-strip-root.is-empty-tray {
+body:not(.chrx-card-in-hand) .chrx-shell #chrx-curtain[data-state="collapsed"] #pending-strip-root.is-empty-tray {
   height: 36px !important;
   min-height: 36px !important;
 }

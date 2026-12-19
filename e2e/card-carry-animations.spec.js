@@ -122,4 +122,55 @@ test.describe("Tactile Floating Card Carry & Unplaced Tray Drop", () => {
     expect(afterCount).toBeLessThan(beforeCount);
     await expect(page.locator(".chrx-card-ghost")).toHaveCount(0);
   });
+
+  test("dragging the bottom tray handle reveals the tray body live and tap-carry shows live collision feedback", async ({ page }) => {
+    await loadDemoSchool(page, { view: null });
+    await page.waitForSelector(".chrx-editor .chrx-vkarta", { timeout: 10000 });
+    await page.waitForSelector("#chrx-curtain-handle", { timeout: 10000 });
+
+    // 1. Pull the bottom curtain handle up smoothly — body must reveal live mid-drag
+    const handleBox = await page.locator("#chrx-curtain-handle").boundingBox();
+    expect(handleBox).toBeTruthy();
+    await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y - 160, { steps: 8 });
+    await page.waitForTimeout(40);
+
+    const midDrag = await page.evaluate(() => {
+      const curtain = document.getElementById("chrx-curtain");
+      const body = document.getElementById("chrx-curtain-body");
+      return {
+        height: curtain ? Math.round(curtain.getBoundingClientRect().height) : 0,
+        bodyHidden: body ? body.hidden : true,
+      };
+    });
+    expect(midDrag.height).toBeGreaterThan(140);
+    expect(midDrag.bodyHidden).toBe(false);
+    await page.mouse.up();
+    await page.waitForTimeout(100);
+
+    // 2. Single-tap a card in row 0, then glide over a slot in a different class row → live collision tooltip appears
+    const rows = page.locator(".chrx-editor .chrx-row:not(.chrx-row-head)");
+    const cardInRow0 = rows.nth(0).locator(".chrx-vkarta").first();
+    const slotInRow2 = rows.nth(2).locator(".chrx-slot").nth(1);
+    const cBox = await cardInRow0.boundingBox();
+    const sBox = await slotInRow2.boundingBox();
+    expect(cBox).toBeTruthy();
+    expect(sBox).toBeTruthy();
+
+    await page.mouse.click(cBox.x + cBox.width / 2, cBox.y + cBox.height / 2);
+    await expect(page.locator(".chrx-card-ghost")).toBeVisible();
+
+    await page.mouse.move(sBox.x + sBox.width / 2, sBox.y + sBox.height / 2, { steps: 6 });
+    await page.waitForTimeout(60);
+
+    const tipVisible = await page.evaluate(() => {
+      const tip = document.querySelector(".chrx-drag-tooltip");
+      return !!(tip && tip.style.display === "block" && tip.textContent.trim().length > 0);
+    });
+    expect(tipVisible).toBe(true);
+
+    await page.keyboard.press("Escape");
+  });
+
 });
