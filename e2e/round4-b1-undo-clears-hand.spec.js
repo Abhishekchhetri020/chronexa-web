@@ -37,10 +37,14 @@ test("B1: undo and redo clear card in hand, CARRYING banner, shading, and held t
     .map(c => `${c.lessonId}|${c.day}|${c.period}|${c.classroomId || ""}`).sort().join("\n"));
   const cardsBefore = await placements();
 
+  // A click picks the card up only after the double-click window has passed,
+  // so wait for the state itself; a fixed delay raced it.
+  const inHand = () => page.waitForFunction(() => !!window.APP?.editor?.cardInHand);
   await page.mouse.click(pair.x1, pair.y1);
-  await page.waitForTimeout(200);
+  await inHand();
   await page.mouse.click(pair.x2, pair.y2);
-  await page.waitForTimeout(300);
+  await expect(page.locator("#editor-undo")).toBeEnabled();
+  await inHand();
 
   // Confirm a card is now in hand (CARRYING) before Undo
   const beforeUndo = await page.evaluate(() => ({
@@ -74,7 +78,7 @@ test("B1: undo and redo clear card in hand, CARRYING banner, shading, and held t
 
   // Pick up again and trigger Redo — must also clear card in hand cleanly
   await page.mouse.click(pair.x1, pair.y1);
-  await page.waitForTimeout(200);
+  await inHand();
   await page.click("#editor-redo");
   await page.waitForTimeout(300);
 

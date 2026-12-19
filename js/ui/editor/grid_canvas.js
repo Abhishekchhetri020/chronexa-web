@@ -71,7 +71,12 @@ window.Editor = (function () {
     window.APP.editor.gridZoom = scale;
     document.getElementById("editor-root")?.classList.toggle("chrx-picture-zoom", scale > 1);
     const grid = document.querySelector("#editor-root .chrx-grid");
-    if (grid) grid.style.setProperty("--chrx-grid-zoom", String(scale));
+    if (grid) {
+      grid.style.setProperty("--chrx-grid-zoom", String(scale));
+      const rootEl = document.getElementById("editor-root");
+      fitRowsToHeight(rootEl);
+      autoFitSubjectCodes(rootEl);
+    }
   });
 
   // The school decides how many weekdays to show (set in School settings at
@@ -2143,7 +2148,10 @@ window.Editor = (function () {
         window.APP.editor.gridZoom = z;
         rootEl.classList.toggle("chrx-picture-zoom", z > 1);
         const g = rootEl.querySelector(".chrx-grid");
-        if (g) g.style.setProperty("--chrx-grid-zoom", z.toFixed(3));
+        if (g) {
+          g.style.setProperty("--chrx-grid-zoom", z.toFixed(3));
+          fitRowsToHeight(rootEl);
+        }
       }, { passive: false });
       rootEl.addEventListener("touchend", (ev) => { if (!ev.touches || ev.touches.length < 2) pinch = null; }, { passive: true });
       rootEl._chrxWired = true;
@@ -3475,12 +3483,21 @@ window.Editor = (function () {
     // a visible blank band under the last class.
     const fit = Math.max(FIT_ROW_MIN, Math.min(FIT_ROW_MAX, Math.floor(avail / rows.length * 100) / 100));
     if (!Number.isFinite(fit)) return;
-    // Only when even the smallest rows overflow does the workspace need the
-    // extra scroll room under the grid (see #chrx-main::after); otherwise it
-    // showed as a large blank band below the last class.
-    if (fit * rows.length > avail) document.documentElement.setAttribute("data-grid-overflows-tray", "");
-    grid.style.setProperty("--chrx-fit-row-h", fit + "px");
-    grid.setAttribute("data-fit-rows", "");
+    // The fit is what 100% means; picture zoom scales it. A larger density,
+    // or a phone's touch-sized rows, is a size the user needs: those may grow
+    // to fill the window but never shrink, and scroll instead.
+    const current = rows[0].getBoundingClientRect().height;
+    const scaled = fit * (window.APP.editor.gridZoom || 1);
+    const mayShrink = currentZoom() === "far" && window.innerWidth > 767;
+    const rowH = mayShrink ? Math.max(FIT_ROW_MIN, scaled) : Math.max(current, scaled);
+    // Only when the rows overflow does the workspace need the extra scroll
+    // room under the grid (see #chrx-main::after); otherwise it showed as a
+    // large blank band below the last class.
+    if (rowH * rows.length > avail + 1) document.documentElement.setAttribute("data-grid-overflows-tray", "");
+    if (mayShrink || rowH > current) {
+      grid.style.setProperty("--chrx-fit-row-h", rowH.toFixed(2) + "px");
+      grid.setAttribute("data-fit-rows", "");
+    }
     // Row height decides whether labels may wrap, so refit their column.
     autoFitRowLabels(rootEl);
   }
