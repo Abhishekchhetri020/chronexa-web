@@ -35,6 +35,7 @@ Two/three-phase solve (so quality never un-places cards):
 """
 import math
 import re
+import threading
 import time
 import warnings
 from collections import defaultdict
@@ -1284,17 +1285,28 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
         avars = {}
         if card["rooms"]:
             for s in vs:
-                rs = []
-                for r in card["rooms"]:
-                    v = m.NewBoolVar(f"y_{ci}_{slot_index[s]}_{r}")
-                    if (((card["explicit_span"] or card["preserve_card"]) and card["fixed_room"] and r != card["fixed_room"])
-                            or any(time_off_state("classrooms", r, d, p) == 2 for d, p in cover(card, s))):
-                        m.Add(v == 0)
+                cov = cover(card, s)
+                valid_r = [
+                    r for r in card["rooms"]
+                    if not (((card["explicit_span"] or card["preserve_card"]) and card["fixed_room"] and r != card["fixed_room"])
+                            or any(time_off_state("classrooms", r, d, p) == 2 for d, p in cov))
+                ]
+                if not valid_r:
+                    continue
+                if len(valid_r) == 1:
+                    r = valid_r[0]
+                    v = m.NewBoolVar(f"a_{ci}_{slot_index[s]}")
                     yroom[(ci, s, r)] = v
-                    rs.append(v)
-                a = m.NewBoolVar(f"a_{ci}_{slot_index[s]}")
-                m.Add(a == sum(rs))
-                avars[s] = a
+                    avars[s] = v
+                else:
+                    rs = []
+                    for r in valid_r:
+                        v = m.NewBoolVar(f"y_{ci}_{slot_index[s]}_{r}")
+                        yroom[(ci, s, r)] = v
+                        rs.append(v)
+                    a = m.NewBoolVar(f"a_{ci}_{slot_index[s]}")
+                    m.Add(a == sum(rs))
+                    avars[s] = a
         else:
             for s in vs:
                 avars[s] = m.NewBoolVar(f"a_{ci}_{slot_index[s]}")
@@ -1326,7 +1338,9 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                         cls_at[(c, ps, sl)].append((dk, gk, avar))
             if card["rooms"]:
                 for r in card["rooms"]:
-                    yv = yroom[(ci, start, r)]
+                    yv = yroom.get((ci, start, r))
+                    if yv is None:
+                        continue
                     for sl in card.get("slices") or [(0, 0)]:
                         for ps in covered:
                             room_occ[(r, ps, sl)].append(yv)
@@ -1521,11 +1535,16 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
         lesson_cards[card["lesson_id"]].append(ci)
     NOSLOT = len(slots) + 1
     slotidx_var = {}
-    for ci, card in enumerate(cards):
-        sv = m.NewIntVar(0, NOSLOT, f"si_{ci}")
-        m.Add(sv == sum(slot_index[s] * v for s, v in assign[ci].items())
-              + NOSLOT * (1 - placed[ci]))
-        slotidx_var[ci] = sv
+
+    def _slotidx(ci):
+        sv = slotidx_var.get(ci)
+        if sv is None:
+            sv = m.NewIntVar(0, NOSLOT, f"si_{ci}")
+            m.Add(sv == sum(slot_index[s] * v for s, v in assign[ci].items())
+                  + NOSLOT * (1 - placed[ci]))
+            slotidx_var[ci] = sv
+        return sv
+
     for lid, cis in lesson_cards.items():
         for a, b in zip(cis, cis[1:]):
             # Non-strict on purpose: an unplaced card's index collapses to
@@ -1536,7 +1555,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
             if cards[a]["explicit_span"] and (cards[a]["length"] != cards[b]["length"]
                     or any(cards[i][key] is not None for i in (a, b) for key in ("fixed_day", "fixed_period"))):
                 continue
-            order = m.Add(slotidx_var[a] <= slotidx_var[b])
+            order = m.Add(_slotidx(a) <= _slotidx(b))
             if cards[a]["explicit_span"] or lid in parallel_members:
                 order.OnlyEnforceIf([placed[a], placed[b]])
 
@@ -1551,12 +1570,12 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                 if shape:
                     # A placed card's slot index is its unique one-hot start.
                     for a, b in zip(left_cards, right_cards):
-                        m.Add(slotidx_var[a] == slotidx_var[b]).OnlyEnforceIf([placed[a], placed[b]])
+                        m.Add(_slotidx(a) == _slotidx(b)).OnlyEnforceIf([placed[a], placed[b]])
                 else:
                     # Unequal shapes: still sync occurrence k starts pairwise
                     # for k < min(counts), then retain the same-day implication.
                     for a, b in zip(left_cards, right_cards):
-                        m.Add(slotidx_var[a] == slotidx_var[b]).OnlyEnforceIf([placed[a], placed[b]])
+                        m.Add(_slotidx(a) == _slotidx(b)).OnlyEnforceIf([placed[a], placed[b]])
                     for a in left_cards:
                         for b in right_cards:
                             for (da, pa), x in assign[a].items():
@@ -3290,9 +3309,37 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
         for c in raw_draft:
             if (isinstance(c, dict) and isinstance(c.get("lessonId"), str)
                     and isinstance(c.get("day"), int) and isinstance(c.get("period"), int)):
-                draft[c["lessonId"]].append(c)
+                dlid = c["lessonId"]
+                base_dlid = re.sub(r"#\d+$", "", dlid)
+                draft[dlid].append(c)
+                if base_dlid != dlid:
+                    draft[base_dlid].append(c)
         for rows in draft.values():
             rows.sort(key=lambda c: (c["day"], c["period"]))
+    hinted_var_ids = set()
+
+    def _add_hint(var, val):
+        vid = var.Index()
+        if vid not in hinted_var_ids:
+            m.AddHint(var, val)
+            hinted_var_ids.add(vid)
+
+    def _hint_card_assignment(ci, chosen_s, chosen_rm):
+        _add_hint(placed[ci], 1 if chosen_s is not None else 0)
+        for s_opt, avar in assign[ci].items():
+            is_chosen = (s_opt == chosen_s)
+            _add_hint(avar, 1 if is_chosen else 0)
+            if cards[ci]["rooms"]:
+                for r_opt in cards[ci]["rooms"]:
+                    yv = yroom.get((ci, s_opt, r_opt))
+                    if yv is None:
+                        continue
+                    if is_chosen:
+                        if isinstance(chosen_rm, str) and (ci, chosen_s, chosen_rm) in yroom:
+                            _add_hint(yv, 1 if r_opt == chosen_rm else 0)
+                    else:
+                        _add_hint(yv, 0)
+
     draft_hints = 0
     for lid, cis in lesson_cards.items():
         sc = sorted(saved.get(lid, []), key=lambda c: (c["day"], c["period"]))
@@ -3310,24 +3357,22 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                     if rm and (ci, s, rm) in yroom:
                         m.Add(yroom[(ci, s, rm)] == 1)
                 elif not draft:
-                    m.AddHint(assign[ci][s], 1)
-                    rm = sc_card.get("classroomId")
-                    if rm and (ci, s, rm) in yroom:
-                        m.AddHint(yroom[(ci, s, rm)], 1)
-        draft_rows = draft.get(lid, [])
-        draft_starts = (_match_card_spans([cards[ci]["length"] for ci in cis], draft_rows)
-                        if cards[cis[0]]["explicit_span"] else draft_rows)
-        for ci, c in zip(cis, draft_starts):
-            if c is None:
-                continue
-            s = (c["day"], c["period"])
-            if s not in assign[ci]:
-                continue
-            m.AddHint(assign[ci][s], 1)
-            draft_hints += 1
-            rm = c.get("classroomId")
-            if isinstance(rm, str) and (ci, s, rm) in yroom:
-                m.AddHint(yroom[(ci, s, rm)], 1)
+                    _hint_card_assignment(ci, s, sc_card.get("classroomId"))
+        if draft:
+            draft_rows = draft.get(lid, [])
+            draft_starts = (_match_card_spans([cards[ci]["length"] for ci in cis], draft_rows)
+                            if cards[cis[0]]["explicit_span"] else draft_rows)
+            for idx_c, ci in enumerate(cis):
+                c = draft_starts[idx_c] if idx_c < len(draft_starts) else None
+                if c is None:
+                    _hint_card_assignment(ci, None, None)
+                    continue
+                s = (c["day"], c["period"])
+                if s not in assign[ci]:
+                    _hint_card_assignment(ci, None, None)
+                    continue
+                _hint_card_assignment(ci, s, c.get("classroomId"))
+                draft_hints += 1
 
     # ---- soft objective --------------------------------------------------
     soft_terms = []   # list of (weight, IntVar/expr) to MINIMIZE
@@ -3345,9 +3390,12 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                     if penalty:
                         soft_terms.append((W_BAL * penalty, avar))
                     for room in card["rooms"]:
+                        yv = yroom.get((ci, start, room))
+                        if yv is None:
+                            continue
                         penalty = sum(time_off_state("classrooms", room, d, p) == 1 for d, p in covered)
                         if penalty:
-                            soft_terms.append((W_BAL * penalty, yroom[(ci, start, room)]))
+                            soft_terms.append((W_BAL * penalty, yv))
 
         # subject even-spread: penalize each session under the ideal per-day min.
         for u in under_vars:
@@ -3409,28 +3457,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                 m.Add(sum(vs) + under >= floor * active)
                 soft_terms.append((W_SPREAD, under))
 
-        # teacher isolated gaps (browser scores them; cheapest tiebreaker).
-        busy = defaultdict(list)           # (teacher, day, period) -> avars
-        for ci, card in enumerate(cards):
-            for start, avar in assign[ci].items():
-                for ps in cover(card, start):
-                    for t in card["teachers"]:
-                        busy[(t, ps[0], ps[1])].append(avar)
-        for t in sorted({k[0] for k in busy}):
-            for d in days:
-                for i in range(1, len(periods) - 1):
-                    before = busy.get((t, d, periods[i - 1]))
-                    here = busy.get((t, d, periods[i]))
-                    after = busy.get((t, d, periods[i + 1]))
-                    if not before or not after:
-                        continue
-                    gap = m.NewBoolVar(f"gap_{t}_{d}_{i}")
-                    # gap <=> before busy AND after busy AND this period free
-                    m.Add(gap <= sum(before))
-                    m.Add(gap <= sum(after))
-                    if here:
-                        m.Add(gap + sum(here) <= 1)
-                    soft_terms.append((W_GAP, gap))
+        # (Dead upper-bound-only teacher gap vars removed; always 0 under minimization.)
 
         # class windows (lunch / teaching / required block) — the browser scores
         # these per (class, day, period); the cloud run now does the same.
@@ -3724,47 +3751,139 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
         s.parameters.max_time_in_seconds = max(0.01, min(tlimit, remaining_time()))
         return s
 
-    def _cb(report):
+    early_stops = []
+
+    def _solve_with_plateau(s, report, *, plateau_sec=None, is_minimize=False, require_all_placed=False, phase_name=""):
+        done_ev = threading.Event()
+        state = {
+            "best_obj": None,
+            "last_improve": None,
+            "all_placed": not require_all_placed,
+            "stopped_reason": None,
+        }
+        state_lock = threading.Lock()
+
         class _CB(cp_model.CpSolverSolutionCallback):
             def __init__(self):
                 super().__init__()
+
             def on_solution_callback(self):
+                now = time.monotonic()
+                pn = None
+                if report is None:
+                    try:
+                        pn = sum(int(self.BooleanValue(p)) for p in placed)
+                    except Exception:
+                        pn = None
                 if progress_fn is not None:
                     try:
-                        pn = sum(int(self.BooleanValue(p)) for p in placed) if report is None else report
-                        progress_fn(pn, int((elapsed + self.WallTime()) * 1000))
+                        progress_fn(pn if report is None else report,
+                                    int((elapsed + self.WallTime()) * 1000))
                     except Exception:
                         pass
                 if cancelled():
+                    with state_lock:
+                        state["stopped_reason"] = "cancelled"
                     self.StopSearch()
-                elif report is None:
+                    return
+                try:
+                    obj = self.ObjectiveValue()
+                    with state_lock:
+                        improved = (
+                            state["best_obj"] is None
+                            or (obj < state["best_obj"] if is_minimize else obj > state["best_obj"])
+                        )
+                        if improved:
+                            state["best_obj"] = obj
+                            state["last_improve"] = now
+                except Exception:
+                    with state_lock:
+                        if state["last_improve"] is None:
+                            state["last_improve"] = now
+                if report is None:
                     try:
-                        all_placed = all(self.BooleanValue(p) for p in placed)
-                        all_spread = (all(self.Value(u) == 0 for u in under_vars)
-                                      and all(self.Value(o) == 0 for o in over_vars))
-                        if all_placed and all_spread:
-                            self.StopSearch()
+                        all_placed = (pn == total_cards) if pn is not None else all(self.BooleanValue(p) for p in placed)
+                        all_locks = all(self.BooleanValue(lk) for lk in pattern_locks) if pattern_locks else True
+                        if all_placed and all_locks:
+                            with state_lock:
+                                if not state["all_placed"]:
+                                    state["all_placed"] = True
+                                    state["last_improve"] = now
+                            all_spread = (all(self.Value(u) == 0 for u in under_vars)
+                                          and all(self.Value(o) == 0 for o in over_vars))
+                            if all_spread:
+                                with state_lock:
+                                    state["stopped_reason"] = f"{phase_name}:perfect"
+                                self.StopSearch()
                     except Exception:
                         pass
-        return _CB()
+
+        cb = _CB()
+        watcher = None
+        if plateau_sec is not None or cancel_check is not None:
+            def _watch():
+                while not done_ev.wait(0.2):
+                    if cancelled():
+                        with state_lock:
+                            state["stopped_reason"] = "cancelled"
+                        cb.StopSearch()
+                        return
+                    if plateau_sec is not None:
+                        with state_lock:
+                            li = state["last_improve"]
+                            ap_ok = state["all_placed"]
+                        if ap_ok and li is not None and (time.monotonic() - li) >= plateau_sec:
+                            with state_lock:
+                                state["stopped_reason"] = f"{phase_name}:plateau_{plateau_sec:.0f}s"
+                            cb.StopSearch()
+                            return
+            watcher = threading.Thread(target=_watch, daemon=True)
+            watcher.start()
+        try:
+            st = s.Solve(m, cb)
+        finally:
+            done_ev.set()
+            if watcher is not None:
+                watcher.join(timeout=1.0)
+        if state["stopped_reason"] and state["stopped_reason"] != "cancelled":
+            early_stops.append(state["stopped_reason"])
+        return st
 
     def _hint_from(prev):
         m.ClearHints()
-        for ci in range(len(cards)):
-            for s, v in assign[ci].items():
+        seen = set()
+
+        def _h(v):
+            vid = v.Index()
+            if vid not in seen:
                 m.AddHint(v, prev.Value(v))
-        for k, v in yroom.items():
-            m.AddHint(v, prev.Value(v))
+                seen.add(vid)
+
+        for ci in range(len(cards)):
+            _h(placed[ci])
+            for v in assign[ci].values():
+                _h(v)
+        for v in yroom.values():
+            _h(v)
+        for v in under_vars:
+            _h(v)
+        for v in over_vars:
+            _h(v)
+        for v in slotidx_var.values():
+            _h(v)
 
     # A full draft is only a candidate until CP-SAT accepts it against the
     # complete model. Pin hints for this short probe only. On failure, the
     # same hints are free to move in the ordinary placement search.
     status = cp_model.UNKNOWN
+    draft_accepted = False
     if draft_hints == total_cards > 0 and remaining_time() > 10 and not cancelled():
         solver = _new_solver(min(8, remaining_time() * 0.15))
         solver.parameters.fix_variables_to_their_hinted_value = True
-        status = solver.Solve(m, _cb(None))
+        status = _solve_with_plateau(solver, None, phase_name="probe")
         elapsed += solver.WallTime()
+        if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            draft_accepted = True
 
     # PHASE 1 — maximize placement while rewarding even spread.
     # (A lexicographic placed weight of spread_ub+1 was tried for the
@@ -3779,7 +3898,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         m.Maximize(sum(p1_terms))
         solver = _new_solver(remaining_time() * (0.6 if do_quality else 1.0))
-        status = solver.Solve(m, _cb(None))
+        status = _solve_with_plateau(solver, None, plateau_sec=12.0, require_all_placed=True, phase_name="p1")
         elapsed += solver.WallTime()
     pstar = sum(int(solver.Value(p)) for p in placed) if status in (cp_model.OPTIMAL, cp_model.FEASIBLE) else 0
 
@@ -3796,7 +3915,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
             _hint_from(solver)
             m.Add(sum(placed) >= pstar)
             solver1b = _new_solver(remaining1b * 0.45)
-            status1b = solver1b.Solve(m, _cb(None))
+            status1b = _solve_with_plateau(solver1b, None, plateau_sec=None, phase_name="p1b")
             elapsed += solver1b.WallTime()
             if status1b in (cp_model.OPTIMAL, cp_model.FEASIBLE):
                 pstar1b = sum(int(solver1b.Value(p)) for p in placed)
@@ -3804,7 +3923,18 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                     pstar, solver, status = pstar1b, solver1b, status1b
 
     # PHASE 2 — lock placement, minimize quality (spread/back-to-back/balance).
-    if do_quality and pstar > 0 and remaining_time() > 5 and not cancelled():
+    # Skip Phase 2 entirely when Phase 1 already reached 0 quality penalty.
+    p1_quality = None
+    if do_quality and pstar > 0 and status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        try:
+            p1_quality = int(round(sum(w * solver.Value(sv) for (w, sv) in quality_terms)))
+        except Exception:
+            p1_quality = None
+    if p1_quality == 0 and all(w >= 0 for w, _ in quality_terms):
+        early_stops.append("p2:skipped_zero_penalty")
+        if pstar == total_cards:
+            status = cp_model.OPTIMAL
+    elif do_quality and pstar > 0 and remaining_time() > 5 and not cancelled():
         _hint_from(solver)
         m.Add(sum(placed) >= pstar)
         for lock in pattern_locks:
@@ -3812,7 +3942,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                 m.Add(lock == 1)
         m.Minimize(sum(w * sv for (w, sv) in quality_terms))
         solver2 = _new_solver(remaining_time() * 0.6)
-        st2 = solver2.Solve(m, _cb(pstar))
+        st2 = _solve_with_plateau(solver2, pstar, plateau_sec=8.0, is_minimize=True, phase_name="p2")
         elapsed += solver2.WallTime()
         if st2 in (cp_model.OPTIMAL, cp_model.FEASIBLE):
             solver, status = solver2, st2
@@ -3849,7 +3979,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                 m.Add(sum(w * sv for (w, sv) in quality_terms) <= qstar)
                 m.Minimize(sum(gap_terms))
                 solver3 = _new_solver(t3)
-                st3 = solver3.Solve(m, _cb(pstar))
+                st3 = _solve_with_plateau(solver3, pstar, plateau_sec=8.0, is_minimize=True, phase_name="p3")
                 if st3 in (cp_model.OPTIMAL, cp_model.FEASIBLE):
                     solver, status = solver3, st3
                     elapsed += solver3.WallTime()
@@ -3857,6 +3987,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
             phase2_note = "Polish returned no solution. Keeping the CP-SAT placement."
 
     assignment = []
+    moved_locked_rooms = []
     n_placed = 0
     has_solution = status in (cp_model.OPTIMAL, cp_model.FEASIBLE)
     for ci, card in enumerate(cards):
@@ -3873,9 +4004,17 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
         room = None
         if card["rooms"]:
             for r in card["rooms"]:
-                if solver.Value(yroom[(ci, chosen, r)]) == 1:
+                yv = yroom.get((ci, chosen, r))
+                if yv is not None and solver.Value(yv) == 1:
                     room = r
                     break
+        # A locked card keeps its period, but its room may be closed then or
+        # not allowed for the lesson. Say so instead of moving it silently.
+        if card["is_locked"] and card["fixed_room"] and card["rooms"] and room != card["fixed_room"]:
+            moved_locked_rooms.append({
+                "lessonId": card["lesson_id"], "day": chosen[0], "period": chosen[1],
+                "lockedRoomId": card["fixed_room"], "classroomId": room,
+            })
         if card["explicit_span"]:
             row = {"lessonId": card["lesson_id"], "day": d, "period": p,
                    "classroomId": room, "span": card["length"]}
@@ -3913,7 +4052,10 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
             "cpStatus": solver.StatusName(status),
             "objective": n_placed,
             "wallSec": round(elapsed, 2),
+            **({"draftHints": draft_hints, "draftAccepted": draft_accepted} if draft_hints else {}),
+            **({"earlyStop": early_stops} if early_stops else {}),
             **({"phase2Note": phase2_note} if phase2_note else {}),
+            **({"movedLockedRooms": moved_locked_rooms} if moved_locked_rooms else {}),
             **({"supervisionAssigned": len(sup_rows), "supervisionUnfilled": len(sup_unfilled)}
                if sup_rows or sup_unfilled else {}),
             **({"unenforcedRelations": unenforced_relations,

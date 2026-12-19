@@ -118,6 +118,20 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     return null;
   }
 
+  // The cloud solver keeps a locked card's period but may have to change its
+  // room (closed at that time, or not allowed for the lesson).
+  function movedLockedRoomTexts(school, moved) {
+    if (!school || !Array.isArray(moved)) return [];
+    const name = (list, id) => (list || []).find(x => x.id === id)?.name || "";
+    return moved.map(m => {
+      const lesson = (school.lessons || []).find(l => l.id === m.lessonId) || {};
+      const who = [name(school.subjects, lesson.subjectId),
+        (lesson.classIds || []).map(id => name(school.classes, id)).filter(Boolean).join(", ")].filter(Boolean).join(" · ");
+      const to = name(school.classrooms, m.classroomId) || "no room";
+      return `${who || "A locked lesson"}: ${name(school.classrooms, m.lockedRoomId) || "its locked room"} is not available then, so it uses ${to}`;
+    });
+  }
+
   function collectTopSoftReasons(school, result) {
     const out = [];
     if (!school || !result || !Array.isArray(result.assignment) || !result.assignment.length) return out;
@@ -235,12 +249,19 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
       const topReasons = collectTopSoftReasons(state && state.school, result);
       refs.reasons.innerHTML = "";
       const unenforced = Array.isArray(s.unenforcedRelations) ? s.unenforcedRelations : [];
-      if (topReasons.length || unenforced.length) {
+      const movedRooms = movedLockedRoomTexts(state && state.school, s.movedLockedRooms);
+      if (topReasons.length || unenforced.length || movedRooms.length) {
         refs.reasons.hidden = false;
         if (topReasons.length) {
           refs.reasons.appendChild(el("strong", {}, "What could be improved:"));
           const ul = el("ul", {});
           for (const r of topReasons) ul.appendChild(el("li", {}, r));
+          refs.reasons.appendChild(ul);
+        }
+        if (movedRooms.length) {
+          refs.reasons.appendChild(el("strong", {}, "Locked lessons that had to change room:"));
+          const ul = el("ul", {});
+          for (const t of movedRooms) ul.appendChild(el("li", {}, t));
           refs.reasons.appendChild(ul);
         }
         if (unenforced.length) {
