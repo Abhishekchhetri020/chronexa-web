@@ -147,7 +147,10 @@ window.Curtain = (function () {
     const px = Math.round(h) + "px";
     // The workspace scroller reads this to add matching scroll room, so rows
     // under a raised tray (Class IX, X…) can still be scrolled above it.
-    document.documentElement.style.setProperty("--chrx-curtain-live-h", px);
+    // Not while dragging: a variable on <html> restyles every card on the
+    // page (~100ms for a large school) per pointer move, and nothing uses it
+    // until the drag ends and setState() publishes the final height.
+    if (!dragging) document.documentElement.style.setProperty("--chrx-curtain-live-h", px);
     if (!instant) {
       root.style.setProperty("--chrx-curtain-h", px);
       return;

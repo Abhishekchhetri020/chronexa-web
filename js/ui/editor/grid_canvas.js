@@ -169,13 +169,25 @@ window.Editor = (function () {
       // curtain publishes its height on <html>, so refit when that changes.
       if (typeof MutationObserver === "function") {
         let lastTray = "";
+        // Picking up a card opens the tray. Row heights must follow at once,
+        // so every row stays a visible target, but re-measuring the text of
+        // thousands of cards mid-drag froze the pickup; that waits until the
+        // hand is empty.
+        let textPending = false;
+        const holding = () => document.body.classList.contains("chrx-card-in-hand");
         const refit = () => {
           cancelAnimationFrame(raf);
           raf = requestAnimationFrame(() => {
             fitRowsToHeight(rootEl);
-            autoFitSubjectCodes(rootEl);
+            textPending = holding();
+            if (!textPending) autoFitSubjectCodes(rootEl);
           });
         };
+        new MutationObserver(() => {
+          if (holding()) return;
+          if (document.getElementById("chrx-hover-tip")?.style.visibility === "hidden") hideHoverTip();
+          if (textPending) refit();
+        }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
         new MutationObserver(() => {
           // Refitting ~1000 cards on every pointer move made dragging the
           // tray lag (~250 ms a move); the release below refits once.
@@ -2226,35 +2238,49 @@ window.Editor = (function () {
       ? `${DAY_LABELS_EN[opts.day] || ("D" + opts.day)} · P${opts.period}`
       : "";
     const hue = subjectHueForId(L.subjectId, subject);
+    // Built once, then only its text and position change. Adding or removing
+    // nodes makes the browser re-check page-wide :has() rules and lay out the
+    // whole grid again, which on a 2,800-card school froze every card the
+    // pointer crossed while dragging.
     let tip = document.getElementById("chrx-hover-tip");
     if (!tip) {
       tip = document.createElement("div");
       tip.id = "chrx-hover-tip";
       tip.className = "chrx-hover-tip";
+      tip.innerHTML = `
+        <div class="chrx-hover-tip__subject">
+          <span class="chrx-hover-tip__dot"></span>
+          <span class="chrx-hover-tip__subj-abbr" data-tip="abbr"> </span>
+          <span class="chrx-hover-tip__subj-full" data-tip="full"> </span>
+        </div>
+        <div class="chrx-hover-tip__rows">
+          ${["Class", "Teacher", "Room", "Slot"].map(k => `<div class="chrx-hover-tip__row"><span class="chrx-hover-tip__label">${k}</span><span class="chrx-hover-tip__value" data-tip="${k.toLowerCase()}"> </span></div>`).join("")}
+        </div>`;
     }
-    tip.classList.remove("chrx-hover-tip--floating");
-    tip.style.position = "";
-    tip.style.left = "";
-    tip.style.top = "";
-    tip.style.zIndex = "";
-    tip.style.pointerEvents = "";
-    tip.style.maxWidth = "";
-    tip.style.margin = "";
+    const setText = (key, text) => {
+      const node = tip.querySelector(`[data-tip="${key}"]`);
+      node.firstChild.data = text || " ";
+      (node.closest(".chrx-hover-tip__row") || node).style.display = text ? "" : "none";
+    };
+    setText("abbr", subjectAbbr);
+    setText("full", subjectAbbr !== subjectFull ? `· ${subjectFull}` : "");
+    setText("class", classNames);
+    setText("teacher", teacherNames);
+    setText("room", room ? room.name : "");
+    setText("slot", slotLabel);
     tip.style.setProperty("--chrx-tip-hue", hue);
-    tip.innerHTML = `
-      <div class="chrx-hover-tip__subject">
-        <span class="chrx-hover-tip__dot"></span>
-        <span class="chrx-hover-tip__subj-abbr">${esc(subjectAbbr)}</span>
-        ${subjectAbbr !== subjectFull ? `<span class="chrx-hover-tip__subj-full">· ${esc(subjectFull)}</span>` : ""}
-      </div>
-      <div class="chrx-hover-tip__rows">
-        ${classNames ? `<div class="chrx-hover-tip__row"><span class="chrx-hover-tip__label">Class</span><span class="chrx-hover-tip__value">${esc(classNames)}</span></div>` : ""}
-        ${teacherNames ? `<div class="chrx-hover-tip__row"><span class="chrx-hover-tip__label">Teacher</span><span class="chrx-hover-tip__value">${esc(teacherNames)}</span></div>` : ""}
-        ${room ? `<div class="chrx-hover-tip__row"><span class="chrx-hover-tip__label">Room</span><span class="chrx-hover-tip__value">${esc(room.name)}</span></div>` : ""}
-        ${slotLabel ? `<div class="chrx-hover-tip__row"><span class="chrx-hover-tip__label">Slot</span><span class="chrx-hover-tip__value">${esc(slotLabel)}</span></div>` : ""}
-      </div>
-    `;
-    if (host) {
+    tip.style.visibility = "";
+
+    // Already floating during this carry: it stays there.
+    const floating = tip.parentNode === document.body &&
+      document.body.classList.contains("chrx-card-in-hand");
+    if (!floating) {
+      tip.classList.remove("chrx-hover-tip--floating");
+      for (const k of ["position", "left", "top", "zIndex", "pointerEvents", "maxWidth", "margin"]) tip.style[k] = "";
+    }
+    if (floating) {
+      // keep it where it is
+    } else if (host) {
       if (tip.parentNode !== host) host.appendChild(tip);
     } else if (tip.parentNode !== document.body) {
       document.body.appendChild(tip);
@@ -2264,7 +2290,7 @@ window.Editor = (function () {
     const vw = window.innerWidth || document.documentElement.clientWidth || 1440;
     const vh = window.innerHeight || document.documentElement.clientHeight || 900;
     const tipRect = tip.getBoundingClientRect();
-    const hostRect = host ? host.getBoundingClientRect() : null;
+    const hostRect = host && !floating ? host.getBoundingClientRect() : null;
     const hostClipped = !hostRect || hostRect.height === 0 || hostRect.width === 0 ||
       hostRect.bottom > vh - pad || hostRect.top >= vh - pad;
     const tipOutOfView = tipRect.bottom > vh - pad || tipRect.top < pad ||
@@ -2294,7 +2320,12 @@ window.Editor = (function () {
 
   function hideHoverTip() {
     const tip = document.getElementById("chrx-hover-tip");
-    if (tip && tip.parentNode) tip.parentNode.removeChild(tip);
+    if (!tip) return;
+    // Mid-carry the pointer is only moving on to the next card: hide it, since
+    // removing and re-adding it restyles the whole page (see showHoverTip).
+    if (tip.parentNode === document.body && document.body.classList.contains("chrx-card-in-hand")) {
+      tip.style.visibility = "hidden";
+    } else tip.remove();
   }
 
   function subjectHueForId(subjectId, subject) {
