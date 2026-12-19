@@ -68,12 +68,15 @@ test.describe("Phase 3 EduPage Feature Parity (Gemini)", () => {
     await page.locator("#editor-root .chrx-vkarta").first().waitFor();
     for (const width of [1000, 1081, 1100, 1241, 1280, 1421, 1440, 2000]) {
       await page.setViewportSize({ width, height: 800 });
-      const cut = await page.evaluate(() => [...document.querySelectorAll(".chrx-quick-pill")].filter(pill => {
-        const box = pill.getBoundingClientRect();
-        if (!box.width) return false;
-        return document.elementFromPoint(box.left + 2, box.top + box.height / 2) !== pill ||
-          document.elementFromPoint(box.right - 3, box.top + box.height / 2) !== pill;
-      }).map(pill => pill.textContent));
+      const cut = await page.evaluate(() => {
+        const line = document.querySelector(".chrx-menubar__quick").getBoundingClientRect();
+        return [...document.querySelectorAll(".chrx-quick-pill")].filter(pill => {
+          const box = pill.getBoundingClientRect();
+          if (!box.width || box.top >= line.bottom) return false; // on the hidden line
+          return [box.left + 2, box.right - 3].some(x =>
+            document.elementFromPoint(x, box.top + box.height / 2) !== pill);
+        }).map(pill => pill.textContent);
+      });
       expect(cut, `at ${width}px`).toEqual([]);
     }
   });

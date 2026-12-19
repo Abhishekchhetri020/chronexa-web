@@ -2402,13 +2402,19 @@ html[data-grid-overflows-tray] .chrx-shell .chrx-overview-body .chrx-row:not(.ch
   box-shadow: inset 0 2px 0 #dc2626;
 }
 
+/* Every tool is also in a menu. One line that takes the room left over:
+ * buttons that do not fit whole wrap onto a hidden second line. */
 .chrx-menubar__quick {
-  margin-left: auto;
-  display: inline-flex;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 24px;
+  overflow: hidden;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 4px;
   padding-left: 12px;
-  flex-shrink: 0;
 }
 .chrx-quick-pill {
   font: 600 11px/1.2 var(--chrx-font-sans, system-ui, sans-serif);
@@ -2430,13 +2436,6 @@ html[data-grid-overflows-tray] .chrx-shell .chrx-overview-body .chrx-row:not(.ch
   background: var(--chrx-accent-bg, rgba(13,79,84,.1));
   border-color: var(--chrx-accent, #0d4f54);
   color: var(--chrx-accent, #0d4f54);
-}
-/* Every tool is also in a menu, so drop buttons that would not fit whole. */
-@media (max-width: 1420px) {
-  .chrx-quick-pill:is([data-quick-tool="improve"], [data-quick-tool="analyze"], [data-quick-tool="assign-rooms"]) { display: none; }
-}
-@media (max-width: 1240px) {
-  .chrx-quick-pill:is([data-quick-tool="lock-all"], [data-quick-tool="unlock-all"]) { display: none; }
 }
 @media (max-width: 1080px) {
   .chrx-menubar__quick { display: none; }
