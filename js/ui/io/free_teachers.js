@@ -8,11 +8,9 @@
  * teachers who teach that subject.
  */
 
-const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+import { cardPeriodReader } from "../../solver/card_patterns.js";
 
-function spanOf(lesson, card) {
-  return Math.max(1, (card && card.span) || lesson.lessonLength || lesson.periodsPerCard || (lesson.isLabDouble ? 2 : 1));
-}
+const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 function timeOffUnavailable(teacher, day, period) {
   const off = teacher && teacher.timeOff;
@@ -40,19 +38,12 @@ export function computeFreeTeachers(school, { subjectId = null } = {}) {
   const periodList = periods.length ? periods : [1, 2, 3, 4, 5, 6, 7, 8];
   const ndays = Math.max(1, parseInt(school.daysPerWeek, 10) || (school.days || []).length || 6);
 
-  const sameDayCount = new Map();
-  for (const c of school.cards || []) {
-    const k = `${c.lessonId}|${c.day}`;
-    sameDayCount.set(k, (sameDayCount.get(k) || 0) + 1);
-  }
+  const periodsOf = cardPeriodReader(school.cards);
   const busy = new Map(); // `${tid}|${day}|${period}` -> "teaching" (duty/off added later take precedence in reporting order)
   for (const c of school.cards || []) {
     const lesson = lessonById.get(c.lessonId);
     if (!lesson) continue;
-    const span = spanOf(lesson, c);
-    const rows = (span > 1 && sameDayCount.get(`${c.lessonId}|${c.day}`) === 1)
-      ? Array.from({ length: span }, (_, i) => c.period + i)
-      : [c.period];
+    const rows = periodsOf(lesson, c);
     for (const tid of lesson.teacherIds || []) {
       for (const p of rows) busy.set(`${tid}|${c.day}|${p}`, "teaching");
     }

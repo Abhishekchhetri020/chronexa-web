@@ -115,7 +115,7 @@ test("blank school through verification, print and file recovery", async ({ page
   await button(page, "Save Lesson Grid").click();
   await generate(page);
   await button(page, "Verification").click();
-  await expect(page.getByText(/No violations — your timetable is clean/)).toBeVisible();
+  await expect(page.getByText("No violations found for this selection.")).toBeVisible();
   await page.keyboard.press("Escape");
   await button(page, "Print preview").click();
   const preview = page.locator(".chrx-preview-doc .chrx-preview-page").first();

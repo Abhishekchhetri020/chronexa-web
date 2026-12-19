@@ -32,6 +32,21 @@ export function occurrenceSpan(lesson, card) {
   return Number(card?.span) || (lesson?.cardPatterns?.length ? 1 : legacyCardSpan(lesson));
 }
 
+/**
+ * Returns (lesson, card) => the periods that card fills, for these cards.
+ * Imported doubles have one row per period, so a row next to another row of
+ * its lesson fills only its own. Generated doubles have one row for the block.
+ */
+export function cardPeriodReader(cards) {
+  const key = (card, period) => `${card.lessonId}|${card.day}|${period}`;
+  const rows = new Set((cards || []).map(card => key(card, card.period)));
+  return (lesson, card) => {
+    const span = occurrenceSpan(lesson, card);
+    if (!card.span && (rows.has(key(card, card.period - 1)) || rows.has(key(card, card.period + 1)))) return [card.period];
+    return Array.from({ length: span }, (_, offset) => card.period + offset);
+  };
+}
+
 export function generatorCardModes(options) {
   const modes = [options.mode, options.generatorMode];
   return {

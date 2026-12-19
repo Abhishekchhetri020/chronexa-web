@@ -180,6 +180,8 @@ import "../ui/components/entity_field_gaps.js";
 import "../ui/components/advisor.js";
 import "../ui/components/inputted_constraints_dialog.js";
 import "../solver/improve_mode.js";
+import "../../css/studio-phase4.css";
+import "../ui/components/ai_copilot.js";
 import "../solver/score_expr.js";
 import "../ui/ribbon/bootstrap.js";
 import "../ui/substitution/main.js";
