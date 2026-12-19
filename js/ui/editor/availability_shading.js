@@ -162,8 +162,19 @@ import "./placement_validator.js";
         h.dataset.availability = stateFor(day + "|" + period);
       }
     });
+    const dayOk = new Set();
+    const daySoft = new Set();
     document.querySelectorAll("#editor-root .chrx-h-period").forEach(h => {
-      h.dataset.availability = stateFor(h.dataset.day + "|" + h.dataset.period);
+      const st = stateFor(h.dataset.day + "|" + h.dataset.period);
+      h.dataset.availability = st;
+      if (st === "ok") dayOk.add(h.dataset.day);
+      else if (st === "soft-conflict") daySoft.add(h.dataset.day);
+    });
+    document.querySelectorAll("#editor-root .chrx-day-head-group").forEach(g => {
+      const first = g.querySelector(".chrx-h-period[data-day]");
+      const day = g.dataset.day || (first && first.dataset.day);
+      if (day == null) return;
+      g.dataset.dayAvailability = dayOk.has(day) ? "ok" : daySoft.has(day) ? "soft-conflict" : "hard-conflict";
     });
   }
 
@@ -237,7 +248,7 @@ import "./placement_validator.js";
     const shadedSlots = document.querySelectorAll(
       ".chrx-avail-ok, .chrx-avail-soft-conflict, .chrx-avail-hard-conflict, .chrx-avail-forbidden, " +
       ".chrx-slot--avail-ok, .chrx-slot--avail-soft-conflict, .chrx-slot--avail-hard-conflict, .chrx-slot--avail-forbidden, " +
-      "[data-availability]"
+      "[data-availability], [data-day-availability]"
     );
 
     for (let i = 0; i < shadedSlots.length; i++) {
@@ -247,6 +258,7 @@ import "./placement_validator.js";
         "chrx-slot--avail-ok", "chrx-slot--avail-soft-conflict", "chrx-slot--avail-hard-conflict", "chrx-slot--avail-forbidden"
       );
       el.removeAttribute("data-availability");
+      el.removeAttribute("data-day-availability");
     }
 
     const legend = document.getElementById("chrx-availability-legend");

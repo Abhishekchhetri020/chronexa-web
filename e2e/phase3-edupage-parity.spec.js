@@ -1,0 +1,64 @@
+import { test, expect } from "@playwright/test";
+
+test.describe("Phase 3 EduPage Feature Parity (Gemini)", () => {
+  test("quick-tools ribbon, visual Admin Hub with SVG preview, docked Verification with penalty/filters, and green/red day+period headers", async ({ page }) => {
+    await page.setViewportSize({ width: 1450, height: 659 });
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+
+    // Load the demo school into the editor
+    const demoBtn = page.locator("#btn-demo, [data-action='demo'], button:has-text('Explore demo'), button:has-text('demo')").first();
+    await demoBtn.waitFor({ state: "visible", timeout: 15000 });
+    await demoBtn.click();
+    await page.locator("#editor-root .chrx-slot").first().waitFor({ state: "visible", timeout: 20000 });
+
+    // 1. Verify Phase 3 responsive quick-tools in menubar
+    for (const key of ["admin-hub", "buildings", "assign-rooms", "lock-all", "unlock-all", "improve", "analyze", "compare"]) {
+      const btn = page.locator(`.chrx-menubar__quick [data-quick-tool="${key}"]`);
+      await expect(btn).toBeVisible();
+    }
+
+    // 2. Verify Visual Multi-Timetable Admin Hub with miniature color-coded SVG preview
+    await page.locator('[data-quick-tool="admin-hub"]').click();
+    const hub = page.locator(".chrx-ahub-dlg");
+    await expect(hub).toBeVisible();
+    const miniRects = await hub.locator("svg.chrx-ahub-mini rect").count();
+    expect(miniRects).toBeGreaterThan(20);
+    await expect(hub.locator(".chrx-ahub-kpis")).toContainText(/Penalty:/);
+
+    // Pin current timetable to Hub and verify saved card thumbnail appears
+    await hub.getByRole("button", { name: "Pin to Hub" }).click();
+    await expect(page.locator(".chrx-ahub-card")).toHaveCount(1);
+    const savedMiniRects = await page.locator(".chrx-ahub-card svg.chrx-ahub-mini rect").count();
+    expect(savedMiniRects).toBeGreaterThan(20);
+
+    // Close Admin Hub via Escape
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".chrx-ahub-dlg")).toHaveCount(0);
+
+    // 3. Verify upgraded Non-Modal Docked Verification Panel (Penalty + Filters)
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:verify")));
+    const vpro = page.locator(".chrx-vpro-panel");
+    await expect(vpro).toBeVisible();
+    await expect(page.locator("body")).toHaveClass(/chrx-vpro-docked/);
+    await expect(vpro.locator(".chrx-vpro-summary")).toContainText(/Penalty \d+/);
+    await expect(vpro.locator('.chrx-vpro-filter-btn[data-filter="all"]')).toBeVisible();
+    await expect(vpro.locator('.chrx-vpro-filter-btn[data-filter="hard"]')).toBeVisible();
+    await expect(vpro.locator('.chrx-vpro-filter-btn[data-filter="soft"]')).toBeVisible();
+    await vpro.locator('.chrx-vpro-filter-btn[data-filter="hard"]').click();
+    await expect(vpro.locator('.chrx-vpro-filter-btn[data-filter="hard"]')).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".chrx-vpro-panel")).toHaveCount(0);
+
+    // 4. Verify instant green/red/amber column + day header availability on card pickup
+    const firstCard = page.locator("#editor-root .chrx-vkarta").first();
+    await firstCard.waitFor({ state: "visible", timeout: 10000 });
+    await firstCard.click();
+    await expect(page.locator("#editor-root .chrx-h-period[data-availability]").first()).toBeVisible({ timeout: 5000 });
+    const dayHeaderCount = await page.locator("#editor-root .chrx-day-head-group[data-day-availability]").count();
+    expect(dayHeaderCount).toBeGreaterThan(0);
+
+    // Cancel pickup via Escape and verify clean teardown
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#editor-root .chrx-day-head-group[data-day-availability]")).toHaveCount(0);
+  });
+});

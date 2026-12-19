@@ -167,6 +167,7 @@ import "../ui/io/snapshots.js";
 import "../ui/components/lessons_grid_matrix.js";
 import "../ui/components/approbation_matrix.js";
 import "../ui/components/verification_panel_pro.js";
+import "../ui/components/admin_hub.js";
 import "../ui/components/color_taxonomy.js";
 import "../ui/components/master_solver_wizard.js";
 import "../ui/components/dashboards.js";

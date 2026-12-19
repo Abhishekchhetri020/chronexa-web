@@ -2371,3 +2371,72 @@ html[data-grid-overflows-tray] .chrx-shell .chrx-overview-body .chrx-row:not(.ch
   content-visibility: auto;
   contain-intrinsic-block-size: auto 26px;
 }
+
+
+/* === Phase 3 EduPage Parity (Gemini): crisp green/amber/red headers + responsive quick-tools === */
+#editor-root :is(.chrx-h-period, .chrx-focus-period)[data-availability="ok"] {
+  background: #bbf7d0 !important;
+  color: #064e3b !important;
+  font-weight: 700;
+  box-shadow: inset 0 3px 0 #16a34a;
+}
+#editor-root :is(.chrx-h-period, .chrx-focus-period)[data-availability="soft-conflict"] {
+  background: #fde68a !important;
+  color: #78350f !important;
+  font-weight: 700;
+  box-shadow: inset 0 3px 0 #d97706;
+}
+#editor-root :is(.chrx-h-period, .chrx-focus-period)[data-availability="hard-conflict"] {
+  background: #fecaca !important;
+  color: #7f1d1d !important;
+  font-weight: 700;
+  box-shadow: inset 0 3px 0 #dc2626;
+}
+#editor-root .chrx-day-head-group[data-day-availability="ok"] .chrx-h-day {
+  box-shadow: inset 0 2px 0 #16a34a;
+}
+#editor-root .chrx-day-head-group[data-day-availability="soft-conflict"] .chrx-h-day {
+  box-shadow: inset 0 2px 0 #d97706;
+}
+#editor-root .chrx-day-head-group[data-day-availability="hard-conflict"] .chrx-h-day {
+  box-shadow: inset 0 2px 0 #dc2626;
+}
+
+.chrx-menubar {
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-wrap: nowrap;
+}
+.chrx-menubar::-webkit-scrollbar { display: none; }
+.chrx-menubar__quick {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 12px;
+  flex-shrink: 0;
+}
+.chrx-quick-pill {
+  font: 600 11px/1.2 var(--chrx-font-sans, system-ui, sans-serif);
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--chrx-line, rgba(0,0,0,.14));
+  background: var(--chrx-bg-elev, #fff);
+  color: var(--chrx-fg-secondary, #374151);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background .12s ease, border-color .12s ease, color .12s ease;
+}
+.chrx-quick-pill:hover {
+  background: var(--chrx-accent-bg, rgba(13,79,84,.1));
+  border-color: var(--chrx-accent, #0d4f54);
+  color: var(--chrx-accent, #0d4f54);
+}
+.chrx-quick-pill[data-quick-tool="admin-hub"] {
+  background: var(--chrx-accent-bg, rgba(13,79,84,.1));
+  border-color: var(--chrx-accent, #0d4f54);
+  color: var(--chrx-accent, #0d4f54);
+}
+@media (max-width: 960px) {
+  .chrx-menubar__quick { display: none; }
+}
