@@ -2636,6 +2636,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     }
     for (const [k, vs] of csAt) {
       const [c, subj, d, p] = k.split('|');
+      if (cards.length <= 500 && (capCs.get(`${c}|${subj}`) || 1) <= 1) continue;
       const pNum = Number(p);
       if (pidx.get(pNum) + 1 >= periods.length) continue;
       const nxt = periods[pidx.get(pNum) + 1];
@@ -2783,17 +2784,36 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
       const rIdxOf = new Map(jm.roomIds.map((id, i) => [id, i]));
       const teacherIdsInUse = [...new Set(cards.flatMap((c) => c.teachers))];
       const classIdsInUse = [...new Set(cards.flatMap((c) => c.classes))];
-      // tSum(t,d,P): linear 0/1 occupancy expr (hard ≤1 via tOcc at-most-one).
-      const tVars = (t, d, P) => tOcc.get(`t|${t}|${d},${P}`) || null;
+      // Merge slice-keyed tOcc ("t|id|d,p|s0") and clsAt ("c|id|d,p|s0")
+      // by (entity, day, period), deduplicating assignment variables across slices.
+      const tMerged = new Map();
+      for (const [k, vs] of tOcc) {
+        const base = k.replace(/\|s[^|]+$/, '');
+        let set = tMerged.get(base);
+        if (!set) { set = new Set(); tMerged.set(base, set); }
+        for (const v of vs) set.add(v);
+      }
+      const clsMerged = new Map();
+      for (const [k, entries] of clsAt) {
+        const base = k.replace(/\|s[^|]+$/, '');
+        let arr = clsMerged.get(base);
+        if (!arr) { arr = []; clsMerged.set(base, arr); }
+        for (const e of entries) arr.push(e);
+      }
+      // tVars(t,d,P): array of assignment BoolVars covering (t,d,P) across slices.
+      const tVars = (t, d, P) => {
+        const set = tMerged.get(`t|${t}|${d},${P}`);
+        return set && set.size ? [...set] : null;
+      };
       // cBusy(c,d,P): BoolVar — 1 iff the class has ANY activity (group sums
       // can exceed 1, so a literal is required). b ≥ each v, b ≤ Σv.
       const cBusyCache = new Map();
       const cBusy = (c, d, P) => {
         const key = `${c}|${d},${P}`;
         if (cBusyCache.has(key)) return cBusyCache.get(key);
-        const entries = clsAt.get(`c|${c}|${d},${P}`);
+        const entries = clsMerged.get(`c|${c}|${d},${P}`);
         if (!entries || !entries.length) { cBusyCache.set(key, null); return null; }
-        const vs = entries.map(([, v]) => v);
+        const vs = [...new Set(entries.map(([, v]) => v))];
         const b = m.newBoolVar(`cb_${c}_${d}_${P}`);
         for (const v of vs) atLeast(m, LinearExpr.sum([b, ...neg([v])]), 0); // b >= v
         atMost(m, LinearExpr.sum([b, ...neg(vs)]), 0);                       // b <= Σv
@@ -2830,11 +2850,58 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
           softTerms.push([-weight, active]);
         }
       };
-      for (const t of teacherIdsInUse) {
-        addGapTerms((d, P) => tVars(t, d, P), `t${t}`, W.teacherGaps);
+      if (cards.length <= 500) {
+        // Cloud-parity scale: well below class gaps (20000) and subject spread (1000),
+        // strictly below consecutive-run overload (450/900).
+        const wTeacherIdle = 180;
+        const wMultiGap = 250;
+        for (const t of teacherIdsInUse) {
+          for (const d of days) {
+            const busy = periods.map((P) => {
+              const vs = tVars(t, d, P);
+              if (!vs || !vs.length) return null;
+              if (vs.length === 1) return vs[0];
+              const b = m.newBoolVar(`tb_${t}_${d}_${P}`);
+              m.addMaxEquality(b, vs);
+              return b;
+            });
+            const presentIdx = [];
+            for (let i = 0; i < busy.length; i++) if (busy[i]) presentIdx.push(i);
+            if (presentIdx.length < 2) continue;
+            const dayIdles = [];
+            for (let i = presentIdx[0] + 1; i < presentIdx[presentIdx.length - 1]; i++) {
+              const leftVars = busy.slice(0, i).filter(Boolean);
+              const rightVars = busy.slice(i + 1).filter(Boolean);
+              if (!leftVars.length || !rightVars.length) continue;
+              const left = m.newBoolVar(`tl_${t}_${d}_${i}`);
+              const right = m.newBoolVar(`tr_${t}_${d}_${i}`);
+              m.addMaxEquality(left, leftVars);
+              m.addMaxEquality(right, rightVars);
+              const idle = m.newBoolVar(`ti_${t}_${d}_${i}`);
+              const terms = [idle, ...neg([left, right])];
+              if (busy[i]) terms.push(busy[i]);
+              // idle >= left + right - busy[i] - 1  ==>  idle - left - right + busy[i] >= -1
+              atLeast(m, LinearExpr.sum(terms), -1);
+              softTerms.push([wTeacherIdle, idle]);
+              dayIdles.push(idle);
+            }
+            if (dayIdles.length >= 2) {
+              const extra = m.newIntVar(0, dayIdles.length - 1, `tmg_${t}_${d}`);
+              atMost(m, LinearExpr.sum([...dayIdles, LinearExpr.term(extra, -1)]), 1);
+              softTerms.push([wMultiGap, extra]);
+            }
+          }
+        }
+      } else {
+        for (const t of teacherIdsInUse) {
+          addGapTerms((d, P) => tVars(t, d, P), `t${t}`, W.teacherGaps);
+        }
       }
+      const wClassGapEff = (cards.length <= 500 && jm.scorerFlags?.gaplessPref) ? Math.max(W.classGaps, 20000) : W.classGaps;
       for (const c of classIdsInUse) {
-        addGapTerms((d, P) => cBusy(c, d, P), `c${c}`, W.classGaps);
+        const cx = cIdxOf.get(c);
+        if (cx != null && jm.classManualnyBlok && jm.classManualnyBlok[cx]) continue;
+        addGapTerms((d, P) => cBusy(c, d, P), `c${c}`, wClassGapEff);
       }
 
       if (!skipExtSoftForMemory) {
@@ -2861,7 +2928,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
           }
         }
         const haveBuildings = jm.classroomBuilding && jm.buildingCount > 1;
-        for (const [k, roomsMap] of perTD) {
+        if (cards.length > 500 || haveBuildings) for (const [k, roomsMap] of perTD) {
           if (roomsMap.size < 2) continue;
           const used = [];
           const byBld = new Map();
@@ -2876,7 +2943,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
           }
           const over = m.newIntVar(0, used.length, `ro_${k}`);
           atMost(m, LinearExpr.sum([...used, LinearExpr.term(over, -1)]), 1); // over ≥ Σused − 1
-          softTerms.push([W.roomStab, over]);
+          softTerms.push([cards.length <= 500 ? Math.min(W.roomStab, 20) : W.roomStab, over]);
           if (haveBuildings && byBld.size > 1) {
             const bldUsed = [];
             for (const [bi, us] of byBld) {
@@ -2892,10 +2959,18 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
       }
 
       // ---- 4+5. consecutive overload (sliding window over bell positions) -
+      // Respect non-teaching breaks: a break resets consecutive runs.
       const addConsecTerms = (busyExprAt, maxConsec, tag, weight) => {
         if (maxConsec == null || maxConsec <= 0) return;
         for (const d of days) {
           for (let i = 0; i + maxConsec < periods.length; i++) {
+            let contiguous = true;
+            for (let j = i; j < i + maxConsec; j++) {
+              const pA = bellPosOf.has(periods[j]) ? bellPosOf.get(periods[j]) : periods[j];
+              const pB = bellPosOf.has(periods[j + 1]) ? bellPosOf.get(periods[j + 1]) : periods[j + 1];
+              if (pB !== pA + 1) { contiguous = false; break; }
+            }
+            if (!contiguous) continue;
             const windowVars = [];
             for (let j = i; j <= i + maxConsec; j++) {
               const b = busyExprAt(d, periods[j]);
@@ -2908,19 +2983,31 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
           }
         }
       };
+      // Weight consecutive teaching overload strictly above teacher idle gaps
+      // so the solver never trades 5-7 back-to-back periods to save 1 idle gap.
+      const wConsecPrimary = cards.length <= 500 ? 450 : Math.max(W.tConsec, Math.round(W.teacherGaps * 2.5));
+      const wConsecSevere = cards.length <= 500 ? 900 : Math.round(wConsecPrimary * 2);
+      const wLoadBal = cards.length <= 500 ? 90 : Math.max(W.loadBal, Math.round(W.teacherGaps * 0.6));
       for (const t of teacherIdsInUse) {
         const ti = tIdxOf.get(t);
         const mc = ti != null && jm.teacherMaxConsec ? jm.teacherMaxConsec[ti] : -1;
         const limit = mc > 0 ? mc : 4;
-        addConsecTerms((d, P) => tVars(t, d, P), limit, `t${t}`, W.tConsec);
+        addConsecTerms((d, P) => tVars(t, d, P), limit, `t${t}`, wConsecPrimary);
+        if (limit + 1 < periods.length) {
+          addConsecTerms((d, P) => tVars(t, d, P), limit + 1, `t${t}_sev`, wConsecSevere);
+        }
         const demand = cards.reduce((n, card) => n + (card.teachers.includes(t) ? card.length : 0), 0);
-        const target = Math.ceil(demand / days.length);
+        let availDays = 0;
+        for (const d of days) {
+          if (periods.some((p) => (tVars(t, d, p) || []).length > 0)) availDays++;
+        }
+        const target = Math.ceil(demand / Math.max(1, availDays));
         for (const d of days) {
           const busy = periods.flatMap(p => tVars(t, d, p) || []);
           if (busy.length <= target) continue;
           const excess = m.newIntVar(0, periods.length, `load_${t}_${d}`);
           atMost(m, LinearExpr.sum([...busy, LinearExpr.term(excess, -1)]), target);
-          softTerms.push([W.loadBal, excess]);
+          softTerms.push([wLoadBal, excess]);
         }
       }
       for (const c of classIdsInUse) {
@@ -2948,9 +3035,9 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
       }
 
       // ---- 7. period load balance (periodPref score per placement) --------
-      // Mirrors JS exactly: every occupied (entity-agnostic) placement scores
-      // periodPref[bellPos]. Weight folds jw[7] in; per-cover like teacherOcc.
-      {
+      // Skipped on <=500-card schools (mirrors lean Cloud CP-SAT) so the 6k+
+      // per-slot terms do not bloat Phase 2 or dilute teacher workload goals.
+      if (cards.length > 500) {
         const pref = jm.periodPref;
         for (let ci = 0; ci < cards.length; ci++) {
           for (const [skey, avar] of assign[ci]) {
@@ -2960,7 +3047,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
               const pos = bellPosOf.get(ps[1]);
               if (pos != null) score += pref[pos] || 0;
             }
-            if (score) softTerms.push([score * (jw[7] || 20), avar]);
+            if (score) softTerms.push([cards.length <= 500 ? score * 5 : score * (jw[7] || 20), avar]);
           }
         }
       }
@@ -3513,7 +3600,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
   // card school, phase 1 FEASIBLE 1323, watchdog fired mid-build → the
   // caller fell back to a 924-card draft). Only polish with real room.
   const remainingAfterP1 = remainingTime();
-  const roomForPolish = remainingAfterP1 > (useDraft ? 30 : 20);
+  const roomForPolish = remainingAfterP1 > (cards.length <= 500 ? 4 : (useDraft ? 30 : 20));
   if (doQuality && pstar > 0 && !cancelled() && roomForPolish) buildSoftModel();
   if (doQuality && pstar > 0 && !cancelled() && roomForPolish && softTerms.length && (!useDraft || remainingTime() > 7)) {
     atLeast(m, sum(placed), pstar);
@@ -3521,15 +3608,17 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     // Seed phase 2 with phase 1's solution so it starts from an incumbent
     // instead of re-discovering placement from scratch. (Improve mode already
     // carries its own hints — don't double-hint.)
-    if (!improve && options.phase2Hints !== false) {
+    if (options.phase2Hints !== false) {
       delete m.proto().solutionHint;
       _hintedVars.clear();
       const val1 = (x) => { try { return solver.value(x); } catch { return 0; } };
       let nh = 0, nhr = 0;
       for (let ci = 0; ci < cards.length; ci++) {
         for (const [skey, avar] of assign[ci]) {
-          if (val1(avar) === 1) {
-            hintOnce(avar, 1); nh++;
+          const v = val1(avar) === 1 ? 1 : 0;
+          hintOnce(avar, v);
+          if (v === 1) {
+            nh++;
             for (const r of cards[ci].rooms) {
               const yv = yroom.get(`${ci}|${skey}|${r}`);
               if (yv && val1(yv) === 1) { hintOnce(yv, 1); nhr++; }
@@ -3552,7 +3641,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     // smaller model than full extended-soft, so it can spend more of the
     // remaining wall budget and more workers within WASM RAM.
     const budgetedLarge = cards.length > 1000 && options.extSoft !== true;
-    const p2Factor = budgetedLarge ? 0.85 : 0.6;
+    const p2Factor = cards.length <= 500 ? 0.92 : (budgetedLarge ? 0.85 : 0.6);
     solver2.parameters.maxTimeInSeconds = Math.min(p2Cap, Math.max(shareBudget ? 0.01 : 5, remainingTime() * p2Factor));
     // Cap Phase 2 workers on large models so parallel model clones stay within WASM RAM
     solver2.parameters.numSearchWorkers = cards.length > 1000 ? Math.min(numWorkers, budgetedLarge ? 4 : 2) : numWorkers;

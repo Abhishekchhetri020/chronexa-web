@@ -7105,10 +7105,39 @@ function repairNeighborhood(m, s, target, deadline) {
 // Densely occupied classes rarely have a free destination. Exchange two
 // lessons in the same class, occasionally moving into a free slot instead.
 // Keep the best feasible snapshot while cooling through temporary setbacks.
+function dayTeachingGaps32(mask, teachMask) {
+  if (mask === 0) return 0;
+  const tz = 31 - Math.clz32(mask & -mask);
+  const hi = 31 - Math.clz32(mask);
+  if (hi <= tz) return 0;
+  const spanMask = ((hi >= 31 ? 0xffffffff : ((1 << (hi + 1)) - 1)) ^ ((1 << tz) - 1)) >>> 0;
+  return popcount32((spanMask & ~mask & teachMask) >>> 0);
+}
+
+function dayConsecCost32(mask, limit, ppd) {
+  if (limit <= 0 || mask === 0) return 0;
+  const dayMask = ppd >= 32 ? 0xffffffff : ((1 << ppd) - 1) >>> 0;
+  let m = (mask & dayMask) >>> 0;
+  let pen = 0;
+  while (m !== 0) {
+    const tz = 31 - Math.clz32(m & -m);
+    m >>>= tz;
+    let run = 0;
+    while ((m & 1) === 1) { run++; m >>>= 1; }
+    if (run > limit) {
+      const ex = run - limit;
+      pen += 1200 * ex * ex + 800 * ex;
+    }
+  }
+  return pen;
+}
+
 function balanceComplete(m, s, deadline, seed, score) {
   const groups = Array.from({ length: m.classCount }, () => []);
+  const groupsBySpan = Array.from({ length: m.classCount }, () => new Map());
   const eligible = [];
   const bundles = new Map();
+  const bundleTeachers = new Map();
   for (let i = 0; i < m.lessonCount; i++) {
     const members = [i, ...(m.lessonParallel[i] || [])];
     const c = m.lessonClassFlat[m.lessonClassStart[i]];
@@ -7133,53 +7162,148 @@ function balanceComplete(m, s, deadline, seed, score) {
       continue;
     bundles.set(i, members);
     groups[c].push(i);
+    const sp = m.lessonSpan[i];
+    if (!groupsBySpan[c].has(sp)) groupsBySpan[c].set(sp, []);
+    groupsBySpan[c].get(sp).push(i);
+    const tSet = [];
+    for (const k of members) {
+      const ts = m.lessonTeacherStart[k], te = ts + m.lessonTeacherCount[k];
+      for (let ti = ts; ti < te; ti++) {
+        const t = m.lessonTeacherFlat[ti];
+        if (!tSet.includes(t)) tSet.push(t);
+      }
+    }
+    bundleTeachers.set(i, tSet);
     eligible.push(i);
   }
   if (!eligible.length) return 0;
+
+  const ppd = m.periodsPerDay;
+  const fullDayMask = ppd >= 32 ? 0xffffffff : ((1 << ppd) - 1) >>> 0;
+  const dayTeachMasks = new Uint32Array(m.days);
+  for (let d = 0; d < m.days; d++) {
+    const wm = m.weekdayMasks ? m.weekdayMasks[d] : fullDayMask;
+    dayTeachMasks[d] = (wm & fullDayMask) >>> 0;
+  }
+
+  const tConsecLimit = new Int32Array(m.teacherCount);
+  const tIdealMax = new Int32Array(m.teacherCount);
+  const tAvailDayMask = new Uint8Array(m.teacherCount * m.days);
+  for (let t = 0; t < m.teacherCount; t++) {
+    tConsecLimit[t] = m.teacherMaxConsec && m.teacherMaxConsec[t] > 0 ? m.teacherMaxConsec[t] : 4;
+    let availDays = 0, weeklyLoad = 0;
+    const base = t * m.days;
+    for (let d = 0; d < m.days; d++) {
+      const td = base + d;
+      weeklyLoad += s.teacherDayLoad[td];
+      const av = m.teacherAvailabilityMask ? (m.teacherAvailabilityMask[td] & dayTeachMasks[d]) : dayTeachMasks[d];
+      if (av !== 0) { tAvailDayMask[td] = 1; availDays++; }
+    }
+    tIdealMax[t] = Math.ceil(weeklyLoad / Math.max(1, availDays));
+  }
+
   // canPlace rejects the wrong teacher but cannot require that an
   // otherwise empty slot is filled. Prefer filling those slots first.
   const required = new Uint32Array(s.classOcc.length);
   m.classTeacherPosMask.forEach((mode, index) => {
-    if (mode === 2) required[Math.floor(index / m.periodsPerDay)] |= 1 << (index % m.periodsPerDay);
+    if (mode === 2) required[Math.floor(index / ppd)] |= 1 << (index % ppd);
   });
+
   const cost = () => {
     let value = 900 * s.totalSiblingDeficit;
     for (let cd = 0; cd < s.classDayGap.length; cd++) {
       value += 1000000 * popcount32(required[cd] & ~s.classOcc[cd]);
       if (m.classManualnyBlok[Math.floor(cd / m.days)]) value += 20000 * s.classDayGap[cd];
+      const cl = s.classDayLoad[cd];
+      value += 20 * cl * cl;
     }
-    for (let td = 0; td < s.teacherDayLoad.length; td++) {
-      const gaps = s.teacherDayGap[td];
-      // Squared load rewards moving a lesson off a teacher's busiest day.
-      value +=
-        24 * s.teacherDayLoad[td] ** 2 +
-        100 * gaps +
-        180 * Math.max(0, gaps - 1) +
-        300 * overloadPenalty32(s.teacherOcc[td], 4, m.periodsPerDay);
+    for (let t = 0; t < m.teacherCount; t++) {
+      const limit = tConsecLimit[t];
+      const ideal = tIdealMax[t];
+      let tMin = 99, tMax = 0;
+      const base = t * m.days;
+      for (let d = 0; d < m.days; d++) {
+        const td = base + d;
+        const load = s.teacherDayLoad[td];
+        if (tAvailDayMask[td]) {
+          if (load < tMin) tMin = load;
+          if (load > tMax) tMax = load;
+        }
+        const occ = s.teacherOcc[td];
+        if (!occ) continue;
+        const gaps = dayTeachingGaps32(occ, dayTeachMasks[d]);
+        const ov = dayConsecCost32(occ, limit, ppd);
+        const excess = load > ideal ? load - ideal : 0;
+        value += ov + 600 * Math.max(0, gaps - 1) + 320 * gaps + 25 * excess * excess + 6 * load * load;
+      }
+      if (tMax > tMin) value += 15 * (tMax - tMin);
     }
     return value;
   };
+
+  const isWorkloadPerfect = () => {
+    for (let cd = 0; cd < s.classDayGap.length; cd++) {
+      if (required[cd] & ~s.classOcc[cd]) return false;
+      if (m.classManualnyBlok[Math.floor(cd / m.days)] && s.classDayGap[cd] > 0) return false;
+    }
+    for (let t = 0; t < m.teacherCount; t++) {
+      const limit = tConsecLimit[t], ideal = tIdealMax[t], base = t * m.days;
+      for (let d = 0; d < m.days; d++) {
+        const td = base + d;
+        if (s.teacherDayLoad[td] > ideal) return false;
+        const occ = s.teacherOcc[td];
+        if (!occ) continue;
+        if (dayTeachingGaps32(occ, dayTeachMasks[d]) > 0) return false;
+        if (dayConsecCost32(occ, limit, ppd) > 0) return false;
+      }
+    }
+    return true;
+  };
+
   // Front-load possible repairs. Random exchanges alone can spend the
   // entire short run without ever selecting the single empty period.
   const repairs = [];
   for (let cd = 0; cd < required.length; cd++) {
     const c = Math.floor(cd / m.days);
     const mask = s.classOcc[cd];
-    for (let p = 0; p < m.periodsPerDay; p++) {
+    for (let p = 0; p < ppd; p++) {
       if ((mask >>> p) & 1) continue;
       const inside = p > 0 && p < 31 && (mask & ((1 << p) - 1)) && (mask >>> (p + 1));
       if (!((required[cd] >>> p) & 1) && !(inside && m.classManualnyBlok[c])) continue;
-      const slot = (cd % m.days) * m.periodsPerDay + p;
+      const slot = (cd % m.days) * ppd + p;
       for (const i of groups[c]) repairs.push({ i, slot });
     }
   }
+
+  let hotEligible = [];
+  const refreshHot = () => {
+    const hotTeachers = new Uint8Array(m.teacherCount);
+    for (let t = 0; t < m.teacherCount; t++) {
+      const limit = tConsecLimit[t], ideal = tIdealMax[t], base = t * m.days;
+      for (let d = 0; d < m.days; d++) {
+        const td = base + d;
+        const occ = s.teacherOcc[td];
+        if (s.teacherDayLoad[td] > ideal || (occ && (dayTeachingGaps32(occ, dayTeachMasks[d]) > 0 || dayConsecCost32(occ, limit, ppd) > 0))) {
+          hotTeachers[t] = 1;
+          break;
+        }
+      }
+    }
+    hotEligible = [];
+    for (const i of eligible) {
+      const ts = bundleTeachers.get(i);
+      if (ts && ts.some((t) => hotTeachers[t])) hotEligible.push(i);
+    }
+  };
+  refreshHot();
+
   const start = performance.now(),
     width = deadline - start;
-  const iterations = Math.min(400000, eligible.length * 3000);
+  const iterations = Math.min(500000, eligible.length * 4000);
   let current = cost(),
     best = current,
-    gains = 0;
-  const maxPenalty = score();
+    gains = 0,
+    lastBestStep = 0;
   const relationCost = () => softRelationPenalty(m, s) + advancedRelationPenalty(m, s);
   const maxRelation = relationCost();
   const spread = s.totalSiblingDeficit;
@@ -7193,49 +7317,352 @@ function balanceComplete(m, s, deadline, seed, score) {
   };
   const put = (a) => applyPlacement(m, s, a.lessonIdx, a.slot, a.roomIdx, null);
   const fits = (a) => canPlace(m, s, a.lessonIdx, a.slot, a.roomIdx) === null;
-  for (let step = 0; step < iterations; step++) {
-    const elapsed = performance.now() - start;
-    if (elapsed >= width) break;
-    const repair = step < repairs.length ? repairs[step] : null;
-    const i = repair ? repair.i : eligible[pick(eligible.length)],
-      group = groups[m.lessonClassFlat[m.lessonClassStart[i]]];
-    const j = !repair && pick(4) ? group[pick(group.length)] : -1;
-    if (i === j) continue;
-    const from = s.lessonAssignedSlot[i];
-    const to = repair ? repair.slot :
-      j >= 0
-        ? s.lessonAssignedSlot[j]
-        : m.candidateSlot[m.lessonCandidateStart[i] + pick(m.lessonCandidateCount[i])];
-    if (from === to) continue;
-    const old = bundles.get(i).map(slotOf);
-    if (j >= 0) for (const k of bundles.get(j)) old.push(slotOf(k));
-    const moves = old.map((a) => ({ ...a, slot: a.slot === from ? to : from }));
-    if (!moves.every((a) => allowed(a.lessonIdx, a.slot, a.roomIdx))) continue;
-    for (const a of old) undoPlacement(m, s, a);
+
+  const findAdjSingle = (c, slot, excludeIdx) => {
+    const singles = groupsBySpan[c].get(1);
+    if (!singles) return -1;
+    for (const k of singles) {
+      if (k !== excludeIdx && s.lessonAssignedSlot[k] === slot) return k;
+    }
+    return -1;
+  };
+
+  // O(1) lookup tables for Kempe-chain construction, kept in sync with
+  // state `s` via `put` and `unput` inside balanceComplete.
+  const bundleOfLesson = new Int32Array(m.lessonCount).fill(-1);
+  for (const [lead, members] of bundles.entries()) {
+    for (const k of members) bundleOfLesson[k] = lead;
+  }
+  const slotTeacherLead = new Int32Array(m.teacherCount * m.totalSlots).fill(-2);
+  const slotClassLead = new Int32Array(m.classCount * m.totalSlots).fill(-2);
+  const slotRoomLead = m.roomCount > 0 ? new Int32Array(m.roomCount * m.totalSlots).fill(-2) : null;
+  const rebuildIndex = () => {
+    slotTeacherLead.fill(-2);
+    slotClassLead.fill(-2);
+    if (slotRoomLead) slotRoomLead.fill(-2);
+    for (let l = 0; l < m.lessonCount; l++) {
+      const sl = s.lessonAssignedSlot[l];
+      if (sl < 0) continue;
+      const lead = bundleOfLesson[l]; // -1 if locked/ineligible
+      const span = m.lessonSpan[l];
+      const cs = m.lessonClassStart[l], ce = cs + m.lessonClassCount[l];
+      const ts = m.lessonTeacherStart[l], te = ts + m.lessonTeacherCount[l];
+      const r = s.lessonAssignedRoom[l];
+      for (let off = 0; off < span; off++) {
+        const cur = sl + off;
+        for (let ci = cs; ci < ce; ci++) {
+          const idx = m.lessonClassFlat[ci] * m.totalSlots + cur;
+          if (slotClassLead[idx] === -2 || lead < 0) slotClassLead[idx] = lead;
+        }
+        for (let ti = ts; ti < te; ti++) {
+          const idx = m.lessonTeacherFlat[ti] * m.totalSlots + cur;
+          if (slotTeacherLead[idx] === -2 || lead < 0) slotTeacherLead[idx] = lead;
+        }
+        if (slotRoomLead && r >= 0 && (!m.roomMaxLessons || m.roomMaxLessons[r] <= 1)) {
+          const idx = r * m.totalSlots + cur;
+          if (slotRoomLead[idx] === -2 || lead < 0) slotRoomLead[idx] = lead;
+        }
+      }
+    }
+  };
+  const indexSet = (a, val) => {
+    const l = a.lessonIdx, sl = a.slot, span = m.lessonSpan[l];
+    const cs = m.lessonClassStart[l], ce = cs + m.lessonClassCount[l];
+    const ts = m.lessonTeacherStart[l], te = ts + m.lessonTeacherCount[l];
+    const r = a.roomIdx;
+    for (let off = 0; off < span; off++) {
+      const cur = sl + off;
+      for (let ci = cs; ci < ce; ci++) slotClassLead[m.lessonClassFlat[ci] * m.totalSlots + cur] = val;
+      for (let ti = ts; ti < te; ti++) slotTeacherLead[m.lessonTeacherFlat[ti] * m.totalSlots + cur] = val;
+      if (slotRoomLead && r >= 0 && (!m.roomMaxLessons || m.roomMaxLessons[r] <= 1)) {
+        slotRoomLead[r * m.totalSlots + cur] = val;
+      }
+    }
+  };
+  rebuildIndex();
+
+  const applyMove = (a) => {
+    put(a);
+    indexSet(a, bundleOfLesson[a.lessonIdx]);
+  };
+  const revertMove = (a) => {
+    undoPlacement(m, s, a);
+    indexSet(a, -2);
+  };
+
+  // Build a Kempe chain swapping two slots s1 <-> s2 in O(chain) via index tables.
+  const buildKempeChain = (startLead, s1, s2) => {
+    if (s1 === s2 || m.lessonSpan[startLead] !== 1) return null;
+    const seenLeads = new Set();
+    const seenClasses = new Set();
+    const queue = [startLead];
+    seenLeads.add(startLead);
+    const oldList = [];
+    const moveList = [];
+    const maxChainLeads = Math.min(24, Math.max(8, m.classCount * 2));
+
+    while (queue.length) {
+      if (seenLeads.size > maxChainLeads) return null;
+      const lead = queue.shift();
+      const curSlot = s.lessonAssignedSlot[lead];
+      const dstSlot = curSlot === s1 ? s2 : s1;
+      const members = bundles.get(lead);
+      if (!members) return null;
+      const c = m.lessonClassFlat[m.lessonClassStart[lead]];
+
+      for (const k of members) {
+        if (m.lessonSpan[k] !== 1) return null;
+        const r = s.lessonAssignedRoom[k];
+        if (!allowed(k, dstSlot, r)) return null;
+        oldList.push({ lessonIdx: k, slot: curSlot, roomIdx: r });
+        moveList.push({ lessonIdx: k, slot: dstSlot, roomIdx: r });
+      }
+
+      if (!seenClasses.has(c)) {
+        seenClasses.add(c);
+        for (const sl of [s1, s2]) {
+          const ol = slotClassLead[c * m.totalSlots + sl];
+          if (ol === -1) return null; // locked/ineligible lesson occupies sl
+          if (ol >= 0 && !seenLeads.has(ol)) {
+            if (m.lessonSpan[ol] !== 1) return null;
+            seenLeads.add(ol);
+            queue.push(ol);
+          }
+        }
+      }
+
+      const ts = bundleTeachers.get(lead) || [];
+      for (const t of ts) {
+        const ol = slotTeacherLead[t * m.totalSlots + dstSlot];
+        if (ol === -1) return null;
+        if (ol >= 0 && !seenLeads.has(ol)) {
+          if (m.lessonSpan[ol] !== 1) return null;
+          seenLeads.add(ol);
+          queue.push(ol);
+        }
+      }
+
+      if (slotRoomLead) {
+        for (const k of members) {
+          const r = s.lessonAssignedRoom[k];
+          if (r < 0 || (m.roomMaxLessons && m.roomMaxLessons[r] > 1)) continue;
+          const ol = slotRoomLead[r * m.totalSlots + dstSlot];
+          if (ol === -1) return null;
+          if (ol >= 0 && !seenLeads.has(ol)) {
+            if (m.lessonSpan[ol] !== 1) return null;
+            seenLeads.add(ol);
+            queue.push(ol);
+          }
+        }
+      }
+    }
+    return oldList.length ? { old: oldList, moves: moveList } : null;
+  };
+
+  const tryApply = (old, moves, acceptFn) => {
+    if (!moves || !moves.every((a) => allowed(a.lessonIdx, a.slot, a.roomIdx))) return false;
+    for (const a of old) revertMove(a);
     let placed = 0;
     for (const a of moves) {
       if (!fits(a)) break;
-      put(a);
+      applyMove(a);
       placed++;
     }
     if (placed === moves.length) {
       const next = cost();
-      const temperature = 1 + 310 * (1 - Math.max(step / iterations, elapsed / width)) ** 2;
-      if (
-        (next <= current || pick(1000000) < 1e6 * Math.exp((current - next) / temperature)) &&
-        relationCost() <= maxRelation
-      ) {
+      if (acceptFn(next) && relationCost() <= maxRelation) {
         current = next;
-        if (next < best && s.totalSiblingDeficit <= spread && score() <= maxPenalty) {
+        if (next < best && s.totalSiblingDeficit <= spread) {
           best = next;
           snapshotBest(s);
           gains++;
         }
-        continue;
+        return true;
       }
     }
-    while (placed) undoPlacement(m, s, moves[--placed]);
-    old.forEach(put);
+    while (placed) revertMove(moves[--placed]);
+    for (const a of old) applyMove(a);
+    return false;
+  };
+
+  // Multi-cycle simulated annealing (4 cooling cycles, each re-anchoring to
+  // best snapshot) + reserve 250ms at the end for deterministic greedy sweep.
+  const saWidth = Math.max(100, width - 250);
+  const cycles = 4;
+  const stepCap = Math.min(iterations, Math.max(4000, eligible.length * 55));
+  const cycleSteps = Math.max(1, stepCap / cycles);
+  let perfect = false;
+
+  for (let step = 0; step < stepCap; step++) {
+    if ((step & 255) === 0) {
+      const el = performance.now() - start;
+      if (el >= saWidth) break;
+      refreshHot();
+    }
+    const cycleIdx = Math.min(cycles - 1, Math.floor(step / cycleSteps));
+    const cycleProg = Math.min(1, (step - cycleIdx * cycleSteps) / cycleSteps);
+    if (step > 0 && cycleIdx > lastBestStep && current > best) {
+      materializeBestIntoState(m, s);
+      rebuildIndex();
+      current = cost();
+      lastBestStep = cycleIdx;
+      refreshHot();
+    }
+
+    const repair = step < repairs.length ? repairs[step] : null;
+    const i = repair
+      ? repair.i
+      : (hotEligible.length && pick(10) < 7 ? hotEligible[pick(hotEligible.length)] : eligible[pick(eligible.length)]);
+    const c = m.lessonClassFlat[m.lessonClassStart[i]];
+    const spanI = m.lessonSpan[i];
+    const from = s.lessonAssignedSlot[i];
+    let old = null;
+    let moves = null;
+
+    if (repair) {
+      const to = repair.slot;
+      if (from === to) continue;
+      old = bundles.get(i).map(slotOf);
+      moves = old.map((a) => ({ ...a, slot: to }));
+    } else if (spanI === 2 && pick(10) < 5) {
+      const singles = groupsBySpan[c].get(1);
+      if (!singles || singles.length < 2) continue;
+      const j1 = singles[pick(singles.length)];
+      const s1 = s.lessonAssignedSlot[j1];
+      if (m.slotPeriod[s1] + 1 >= ppd) continue;
+      const j2 = findAdjSingle(c, s1 + 1, j1);
+      if (j2 < 0) continue;
+      old = [...bundles.get(i).map(slotOf), ...bundles.get(j1).map(slotOf), ...bundles.get(j2).map(slotOf)];
+      moves = [
+        ...bundles.get(i).map((k) => ({ ...slotOf(k), slot: s1 })),
+        ...bundles.get(j1).map((k) => ({ ...slotOf(k), slot: from })),
+        ...bundles.get(j2).map((k) => ({ ...slotOf(k), slot: from + 1 })),
+      ];
+    } else if (spanI === 1 && groupsBySpan[c].get(2)?.length && pick(20) === 0) {
+      const doubles = groupsBySpan[c].get(2);
+      const j = doubles[pick(doubles.length)];
+      const sj = s.lessonAssignedSlot[j];
+      const i2 = m.slotPeriod[from] + 1 < ppd ? findAdjSingle(c, from + 1, i) : -1;
+      if (i2 < 0) continue;
+      old = [...bundles.get(i).map(slotOf), ...bundles.get(i2).map(slotOf), ...bundles.get(j).map(slotOf)];
+      moves = [
+        ...bundles.get(i).map((k) => ({ ...slotOf(k), slot: sj })),
+        ...bundles.get(i2).map((k) => ({ ...slotOf(k), slot: sj + 1 })),
+        ...bundles.get(j).map((k) => ({ ...slotOf(k), slot: from })),
+      ];
+    } else {
+      const sameSpan = groupsBySpan[c].get(spanI) || groups[c];
+      const dFrom = m.slotDay[from];
+      const moveType = pick(20);
+      if (spanI === 1 && moveType < 9) {
+        // Same-day Kempe-chain multi-class swap (preserves subject spread & class gaps).
+        const pTo = pick(ppd);
+        const to = dFrom * ppd + pTo;
+        if (from === to) continue;
+        const chain = buildKempeChain(i, from, to);
+        if (!chain) continue;
+        old = chain.old;
+        moves = chain.moves;
+      } else if (moveType < 14 && sameSpan.length >= 2) {
+        // Spread-preserving cross-day same-class 2-way swap: only pick j on
+        // another day d2 where swapping subjects adds 0 duplicate-subject days.
+        const subI = m.lessonSubject[i];
+        const cands = [];
+        for (const cand of sameSpan) {
+          if (cand === i) continue;
+          const d2 = m.slotDay[s.lessonAssignedSlot[cand]];
+          if (d2 === dFrom) continue;
+          const subJ = m.lessonSubject[cand];
+          if (subI === subJ) { cands.push(cand); continue; }
+          const kI2 = (c * m.subjectCount + subI) * m.days + d2;
+          const kJ1 = (c * m.subjectCount + subJ) * m.days + dFrom;
+          if (s.classSubjectDayCount[kI2] === 0 && s.classSubjectDayCount[kJ1] === 0) {
+            cands.push(cand);
+          }
+        }
+        const j = cands.length ? cands[pick(cands.length)] : sameSpan[pick(sameSpan.length)];
+        if (i === j) continue;
+        const to = s.lessonAssignedSlot[j];
+        if (from === to) continue;
+        old = [...bundles.get(i).map(slotOf), ...bundles.get(j).map(slotOf)];
+        moves = [
+          ...bundles.get(i).map((x) => ({ ...slotOf(x), slot: to })),
+          ...bundles.get(j).map((x) => ({ ...slotOf(x), slot: from })),
+        ];
+      } else if (moveType < 16 && sameSpan.length >= 3) {
+        // 3-way cyclic same-day or same-class swap.
+        const j = sameSpan[pick(sameSpan.length)];
+        const k = sameSpan[pick(sameSpan.length)];
+        if (i === j || j === k || i === k) continue;
+        const sj = s.lessonAssignedSlot[j], sk = s.lessonAssignedSlot[k];
+        if (from === sj || sj === sk || from === sk) continue;
+        old = [...bundles.get(i).map(slotOf), ...bundles.get(j).map(slotOf), ...bundles.get(k).map(slotOf)];
+        moves = [
+          ...bundles.get(i).map((x) => ({ ...slotOf(x), slot: sj })),
+          ...bundles.get(j).map((x) => ({ ...slotOf(x), slot: sk })),
+          ...bundles.get(k).map((x) => ({ ...slotOf(x), slot: from })),
+        ];
+      } else if (spanI === 1 && moveType < 18) {
+        // Cross-day Kempe chain to rebalance teacher daily loads across days.
+        const dTo = pick(m.days);
+        const pTo = pick(ppd);
+        const to = dTo * ppd + pTo;
+        if (from === to) continue;
+        const chain = buildKempeChain(i, from, to);
+        if (!chain) continue;
+        old = chain.old;
+        moves = chain.moves;
+      } else {
+        // Compact free-slot move: try moving a lesson (or swapping end-of-day
+        // lesson) into the first empty trailing slot of a lighter day for class c.
+        const subI = m.lessonSubject[i];
+        const dTo = pick(m.days);
+        const maskTo = s.classOcc[c * m.days + dTo];
+        const tailP = maskTo ? (32 - Math.clz32(maskTo)) : 0;
+        const to = (dTo !== dFrom && tailP < ppd && s.classSubjectDayCount[(c * m.subjectCount + subI) * m.days + dTo] === 0)
+          ? (dTo * ppd + tailP)
+          : m.candidateSlot[m.lessonCandidateStart[i] + pick(m.lessonCandidateCount[i])];
+        if (from === to) continue;
+        old = bundles.get(i).map(slotOf);
+        moves = old.map((a) => ({ ...a, slot: to }));
+      }
+    }
+
+    const tempScale = cycleIdx === 0 ? 360 : cycleIdx === 1 ? 240 : cycleIdx === 2 ? 150 : 80;
+    const temperature = 0.5 + tempScale * (1 - cycleProg) ** 2;
+    const prevBest = best;
+    tryApply(old, moves, (next) => next <= current || pick(1000000) < 1e6 * Math.exp((current - next) / temperature));
+    if (best < prevBest && isWorkloadPerfect()) { perfect = true; break; }
+  }
+
+  // Final deterministic greedy sweep from best snapshot: exhaustively test
+  // hot-teacher same-day Kempe chains and same-class 2-way swaps.
+  materializeBestIntoState(m, s);
+  rebuildIndex();
+  current = cost();
+  for (let pass = 0; !perfect && pass < 4 && performance.now() < deadline; pass++) {
+    refreshHot();
+    let improved = false;
+    for (const i of hotEligible) {
+      if (performance.now() >= deadline) break;
+      const from = s.lessonAssignedSlot[i];
+      if (m.lessonSpan[i] === 1) {
+        const dFrom = m.slotDay[from];
+        for (let p2 = 0; p2 < ppd; p2++) {
+          const to = dFrom * ppd + p2;
+          if (to === from) continue;
+          const chain = buildKempeChain(i, from, to);
+          if (!chain) continue;
+          const prevBest = best;
+          if (tryApply(chain.old, chain.moves, (next) => next < best && s.totalSiblingDeficit <= spread)) {
+            if (best < prevBest) { improved = true; break; }
+          }
+        }
+      }
+      if (improved) break;
+    }
+    if (!improved) break;
+    if (isWorkloadPerfect()) { perfect = true; break; }
   }
   materializeBestIntoState(m, s);
   s.bestSoftScore = -score();
@@ -7256,7 +7683,7 @@ function improveComplete(m, s, deadline, seed, stopOnPlateau = false) {
   };
   // A single-card pass can consume the whole budget, or re-open a
   // class gap after an exchange. Use the joint search for compact days.
-  if (m.lessonCount <= 500 && m.scorerFlags.gaplessPref) {
+  if (m.lessonCount <= 500) {
     return balanceComplete(m,s,deadline,seed,score);
   }
   let penalty = score(), moved = 0;
@@ -9026,8 +9453,11 @@ function solveFixedPatterns(school, options) {
     // so legacy schools keep their exact previous behaviour.
     if (model.scorerFlags && model.scorerFlags.gaplessPref && performance.now() < totalDeadlineMs) {
       const polishRemaining = Math.max(0, totalDeadlineMs - performance.now());
-      const reserve = options.optimizeQuality && model.lessonCount <= 500 &&
-        globalBest.assignedEntries === model.lessonCount ? Math.min(3000, polishRemaining * 0.9) : 0;
+      const wantBalance = model.lessonCount <= 500 && globalBest.assignedEntries === model.lessonCount &&
+        !isAddUnplaced && !options.preservePlaced && !options.deterministic && nodeCap < 0;
+      const reserve = wantBalance
+        ? Math.min(options.optimizeQuality ? 4000 : 1800, polishRemaining * 0.65)
+        : 0;
       const polishDeadline = performance.now() + Math.min(polishRemaining - reserve,
         polishRemaining * (options.useLNS === true ? 0.5 : 0.9));
       const polishCtx = { onProgress: null, nodesVisited: totalNodes, backtracks: totalBacktracks, t0, seed };
@@ -9090,9 +9520,12 @@ function solveFixedPatterns(school, options) {
 
   // Allow a productive repair branch up to 1% of the preset budget for
   // scoring moves. The plateau check ends this pass when the gains stop.
-  const polishMs = model.lessonCount <= 500 && model.scorerFlags.gaplessPref ? 3000 : repairOnPlateau ? Math.min(2000, Math.max(350, timeLimitSec * 10)) : 350;
+  const smallComplete = model.lessonCount <= 500 && globalBest.assignedEntries === model.lessonCount;
+  const polishMs = smallComplete
+    ? (options.optimizeQuality || options.mode === "best" || isImproveOnly ? Math.min(4500, Math.max(2000, timeLimitSec * 250)) : Math.min(1800, Math.max(900, timeLimitSec * 150)))
+    : repairOnPlateau ? Math.min(2000, Math.max(350, timeLimitSec * 10)) : 350;
   const qualityMoves = !isAddUnplaced && !options.preservePlaced && !options.deterministic &&
-    nodeCap < 0 && (options.optimizeQuality || options.mode === "best" || isImproveOnly)
+    nodeCap < 0 && ((smallComplete && options.mode === "generate") || options.optimizeQuality || options.mode === "best" || isImproveOnly)
     ? improveComplete(model, globalBest.state, Math.min(totalDeadlineMs, performance.now() + polishMs), seed, repairOnPlateau)
     : 0;
 
