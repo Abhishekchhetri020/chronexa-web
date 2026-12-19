@@ -6,7 +6,8 @@
  *   teacher idle windows (gaps) and same-day repeats of a subject, by moving
  *   single cards to free slots and swapping pairs. It never unplaces cards and
  *   never moves locked, fixed or multi-period ones. Special days stay special:
- *   Saturday-only lessons are not spread over the week.
+ *   Saturday-only lessons are not spread over the week. A gap is never closed
+ *   by giving a class the same subject more often in one day.
  *
  * Moves are ranked by the gaps and repeats they remove, which is cheap to
  * count; only the best few are then checked against every rule.
@@ -100,10 +101,10 @@ import { cardPeriodReader } from "./card_patterns.js";
           for (const t of lesson.teacherIds || []) keys.add(`t|${t}|${day}`);
           for (const c of lesson.classIds || []) pairs.add(`${c}|${lesson.subjectId}|${day}`);
         }
-        let cost = 0;
-        for (const key of keys) cost += gapsIn(key) * GAP_WEIGHT;
-        for (const pair of pairs) cost += Math.max(0, (subjects.get(pair) || 0) - 1) * REPEAT_WEIGHT;
-        return cost;
+        let gaps = 0, repeats = 0;
+        for (const key of keys) gaps += gapsIn(key);
+        for (const pair of pairs) repeats += Math.max(0, (subjects.get(pair) || 0) - 1);
+        return { repeats, total: gaps * GAP_WEIGHT + repeats * REPEAT_WEIGHT };
       },
       gaps: () => [...days.keys()].reduce((sum, key) => sum + (key[0] === "t" ? gapsIn(key) : 0), 0),
       repeats: () => [...subjects.values()].reduce((sum, n) => sum + Math.max(0, n - 1), 0),
@@ -210,9 +211,11 @@ import { cardPeriodReader } from "./card_patterns.js";
       const before = busy.costOf(lessons, onDays);
       const apply = (list) => list.forEach(([card, day, period]) => place(card, day, period));
       apply(moves);
-      const delta = busy.costOf(lessons, onDays) - before;
+      const after = busy.costOf(lessons, onDays);
+      const delta = after.total - before.total;
+      const stacks = after.repeats > before.repeats;
       const clash = moves.some(([card, day, period]) => busy.teacherClash(lessonOf.get(card), day, period));
-      return { delta, clash, undo: () => apply(back) };
+      return { delta, clash, stacks, undo: () => apply(back) };
     };
 
     const improveCard = (card) => {
@@ -220,10 +223,10 @@ import { cardPeriodReader } from "./card_patterns.js";
       const options = [];
       const consider = (moves) => {
         if (!moves.every(([c, day]) => mayMove(lessonOf.get(c), c.day, day))) return;
-        const { delta, clash, undo } = tryMoves(moves);
+        const { delta, clash, stacks, undo } = tryMoves(moves);
         undo();
         const trouble = moves.reduce((sum, [c]) => sum + issues.get(c).score, 0);
-        if (!clash && (delta < 0 || trouble > 0)) options.push({ moves, delta });
+        if (!clash && !stacks && (delta < 0 || trouble > 0)) options.push({ moves, delta });
       };
       for (let day = 0; day < days; day++) {
         for (const period of periods) if (busy.isFree(lesson, day, period)) consider([[card, day, period]]);

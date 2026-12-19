@@ -113,6 +113,23 @@ describe("Phase 4 ImproveMode & AICopilot", () => {
     expect(onSaturday()).toEqual(before);
   });
 
+  it("never closes a gap by repeating a subject on one day", () => {
+    // T1 has a gap on Monday. Swapping Monday's Science with Tuesday's Maths
+    // closes it, but C1 already has Maths on Monday.
+    const lesson = (id, subjectId, tid) => ({ id, subjectId, classIds: ["C1"], teacherIds: [tid], periodsPerWeek: 1 });
+    const school = {
+      daysPerWeek: 2, bell: { periods: [1, 2, 3].map(index => ({ index })) },
+      classes: [{ id: "C1" }], teachers: [], subjects: [],
+      lessons: [lesson("M1", "Maths", "T1"), lesson("E1", "English", "T2"), lesson("X1", "Science", "T1"),
+        lesson("M2", "Maths", "T4"), lesson("E2", "English", "T3"), lesson("X2", "Art", "T5")],
+      cards: [["M1", 0, 1, true], ["E1", 0, 2, true], ["X1", 0, 3], ["M2", 1, 1], ["E2", 1, 2, true], ["X2", 1, 3, true]]
+        .map(([lessonId, day, period, locked]) => ({ lessonId, day, period, ...(locked ? { locked } : {}) })),
+    };
+    expect(window.ImproveMode.countTeacherGaps(school)).toBe(1);
+    expect(window.ImproveMode.run(school).swaps).toBe(0);
+    expect(window.ImproveMode.countSubjectStacking(school)).toBe(0);
+  });
+
   it("puts everything back when the timetable would end up worse", () => {
     const school = makeSchoolWithGaps();
     const before = structuredClone(school.cards);
