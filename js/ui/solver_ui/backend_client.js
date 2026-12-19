@@ -239,12 +239,58 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
     return { ...school, cards: (school.cards || []).filter(card => card && card.locked) };
   }
 
+  // A short browser draft for CP-SAT to start from. One unlucky seed can leave
+  // a lesson out, and CP-SAT may then search for minutes to place it. So race
+  // a few seeds side by side: the first complete draft wins and stops the
+  // rest, otherwise the fullest one is used. A seed the caller chose runs alone.
+  const DRAFT_SEEDS = [7, 1, 2, 3];
   function startPlacementDraft(school, options) {
+    const input = lockedCardInput(school);
     const timeLimitSec = Math.min(8, (options.timeLimitSec || 60) * 0.12);
-    return runBrowserSingle(
-      lockedCardInput(school),
-      { ...options, seed: options.seed ?? 7, timeLimitSec, useIterativeRepair: true, optimizeQuality: true },
-    );
+    const cores = (typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 4;
+    const seeds = options.seed != null ? [options.seed] : DRAFT_SEEDS.slice(0, Math.max(1, cores - 1));
+    const sub = makeSubscribable();
+    const placedIn = (result) => result?.stats?.placed || 0;
+    const runs = seeds.map(seed => runBrowserSingle(
+      input, { ...options, seed, timeLimitSec, useIterativeRepair: true, optimizeQuality: true }));
+    let waiting = runs.length;
+    let best = null;       // fullest finished draft, as its "done" event
+    let shown = 0;         // highest count reported, so the number never drops
+    let finished = false;
+
+    function finish(ev) {
+      finished = true;
+      for (const run of runs) run.cancel();
+      sub.emit(ev);
+    }
+    for (const run of runs) run.subscribe(ev => {
+      if (finished) return;
+      if (ev.type === "progress") {
+        const placed = ev.snapshot?.placed ?? ev.placed ?? 0;
+        if (runs.length > 1 && placed < shown) return;
+        shown = placed;
+        sub.emit(ev);
+        return;
+      }
+      waiting--;
+      if (ev.type === "done") {
+        if (ev.result?.stats?.unplaced === 0 || ev.result?.capacityIssues?.length) { finish(ev); return; }
+        if (!best || placedIn(ev.result) > placedIn(best.result)) best = ev;
+      }
+      if (!waiting) finish(best || ev);
+    });
+
+    return {
+      mode: "browser",
+      subscribe: sub.subscribe,
+      getPartial() {
+        return runs.map(run => run.getPartial()).filter(Boolean)
+          .reduce((top, partial) => (placedIn(partial) > placedIn(top) ? partial : top), null);
+      },
+      cancel() { if (!finished) finish({ type: "cancelled" }); },
+      pause() { for (const run of runs) run.pause(); },
+      resume() { for (const run of runs) run.resume(); },
+    };
   }
 
   // -------- two-stage "Best" source (JS draft -> WASM-CP-SAT) -------------
