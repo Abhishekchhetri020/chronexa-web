@@ -454,7 +454,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
         row.onmouseenter = () => { if (!classSet.has(c.id)) row.style.background = "#f5f5f4"; };
         row.onmouseleave = () => { row.style.background = classSet.has(c.id) ? "#ecfdf5" : ""; };
 
-        const cb = D.el("input", { type: "checkbox", style: "accent-color:#16a34a;cursor:pointer" });
+        const cb = D.el("input", { type: "checkbox", "aria-label": D.formatOptionLabel(c), style: "accent-color:#16a34a;cursor:pointer" });
         cb.checked = isSel;
         cb.addEventListener("change", () => {
           if (cb.checked) classSet.add(c.id); else { classSet.delete(c.id); delete draft.classGroupMap[c.id]; }
@@ -715,7 +715,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       style:"display:flex;flex-direction:column;gap:8px" });
 
     function roomSelectEl(currentId, onChange) {
-      const sel = D.el("select", null, D.el("option", { value:"" }, "—"));
+      const sel = D.el("select", { "aria-label":"Classroom" }, D.el("option", { value:"" }, "—"));
       (s.classrooms || []).forEach(rm => {
         const opt = D.el("option", { value:rm.id },
           D.formatOptionLabel(rm));
