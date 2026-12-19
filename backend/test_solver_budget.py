@@ -92,9 +92,34 @@ def test_solver_draft_hints_applied():
     assert st["wallSec"] < 5.0, st
 
 
+def test_locked_card_in_closed_room_is_reported():
+    school = {
+        "daysPerWeek": 5,
+        "bell": {"periods": [{"index": i, "isTeaching": True} for i in range(1, 5)]},
+        "classes": [{"id": "c1", "name": "C1"}], "teachers": [{"id": "t1", "name": "T1"}],
+        "subjects": [{"id": "s1", "name": "S1"}],
+        "classrooms": [{"id": "r1", "name": "R1", "timeOff": {"0_1": "unavailable"}}, {"id": "r2", "name": "R2"}],
+        "lessons": [{"id": "l1", "subjectId": "s1", "classIds": ["c1"], "teacherIds": ["t1"],
+                     "periodsPerWeek": 3, "requiredRoomIds": ["r1", "r2"]}],
+        "cards": [{"lessonId": "l1", "day": 0, "period": 1, "classroomId": "r1", "locked": True}],
+        "relations": [],
+    }
+    out = solver_cpsat.build_and_solve(school, time_limit_sec=10, num_workers=1)
+    assert out["stats"]["placed"] == 3, out["stats"]
+    assert out["stats"]["movedLockedRooms"] == [
+        {"lessonId": "l1", "day": 0, "period": 1, "lockedRoomId": "r1", "classroomId": "r2"}], out["stats"]
+    # The same lock in an open room is kept, with nothing to report.
+    school["classrooms"][0].pop("timeOff")
+    out = solver_cpsat.build_and_solve(school, time_limit_sec=10, num_workers=1)
+    kept = [a for a in out["assignment"] if (a["day"], a["period"]) == (0, 1)]
+    assert kept and kept[0]["classroomId"] == "r1", out["assignment"]
+    assert "movedLockedRooms" not in out["stats"], out["stats"]
+
+
 if __name__ == "__main__":
     test_budget()
     test_ignores_min_seconds_env()
     test_early_stop_skips_phase2_on_zero_penalty()
     test_solver_draft_hints_applied()
+    test_locked_card_in_closed_room_is_reported()
     print("PASS test_solver_budget")

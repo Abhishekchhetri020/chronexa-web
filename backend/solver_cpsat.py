@@ -3987,6 +3987,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
             phase2_note = "Polish returned no solution. Keeping the CP-SAT placement."
 
     assignment = []
+    moved_locked_rooms = []
     n_placed = 0
     has_solution = status in (cp_model.OPTIMAL, cp_model.FEASIBLE)
     for ci, card in enumerate(cards):
@@ -4007,6 +4008,13 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                 if yv is not None and solver.Value(yv) == 1:
                     room = r
                     break
+        # A locked card keeps its period, but its room may be closed then or
+        # not allowed for the lesson. Say so instead of moving it silently.
+        if card["is_locked"] and card["fixed_room"] and card["rooms"] and room != card["fixed_room"]:
+            moved_locked_rooms.append({
+                "lessonId": card["lesson_id"], "day": chosen[0], "period": chosen[1],
+                "lockedRoomId": card["fixed_room"], "classroomId": room,
+            })
         if card["explicit_span"]:
             row = {"lessonId": card["lesson_id"], "day": d, "period": p,
                    "classroomId": room, "span": card["length"]}
@@ -4047,6 +4055,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
             **({"draftHints": draft_hints, "draftAccepted": draft_accepted} if draft_hints else {}),
             **({"earlyStop": early_stops} if early_stops else {}),
             **({"phase2Note": phase2_note} if phase2_note else {}),
+            **({"movedLockedRooms": moved_locked_rooms} if moved_locked_rooms else {}),
             **({"supervisionAssigned": len(sup_rows), "supervisionUnfilled": len(sup_unfilled)}
                if sup_rows or sup_unfilled else {}),
             **({"unenforcedRelations": unenforced_relations,
