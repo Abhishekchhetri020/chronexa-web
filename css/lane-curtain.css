@@ -479,6 +479,18 @@ body.chrx-landing-active .chrx-curtain { display: none; }
   .chrx-vk-pending { flex-shrink: 0; }
   .chrx-pending-why-text { display: block; }
 }
+/* Desktop tray: cards stay packed at any height, as in aSc. The full reason is
+   on hover and in Verification. */
+@media (min-width: 901px) {
+  #chrx-curtain[data-state="expanded"] {
+    .chrx-pending-item { flex-direction: column; gap: 2px; }
+    .chrx-pending-why-text, .chrx-pending-detail { display: none; }
+    .chrx-pending-availability { display: inline; }
+    .chrx-pending-why-link { text-decoration: none; line-height: 16px; }
+    .chrx-pending-why-link:hover { text-decoration: underline; }
+    .is-blocked .chrx-pending-why-link { color: var(--chrx-amber, #b53812); }
+  }
+}
 
 /* Keep save feedback clear of the last stack and the collapse control. */
 body:has(#chrx-curtain) #chrx-autosave-pill { top: 8px; bottom: auto !important; }

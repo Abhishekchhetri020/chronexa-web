@@ -250,11 +250,9 @@ window.ConstraintExplainer = (function () {
     const period = parseInt(vk.dataset.period, 10);
     const data = explainCell(cardId, day, period);
 
-    // This tooltip is now the ONLY hover surface for a card (the native
-    // title attribute was removed — it overlapped this one with the same
-    // text). So always show, with a card-info header; the violations
-    // section appears only when the cell is actually flagged.
-    data.info = cardInfoFor(vk.dataset.lessonId || lessonIdFromCardId(cardId));
+    // Only a flagged card has something to explain. Its subject, class, teacher
+    // and room are in the details panel; a box here would cover the timetable.
+    if (data.severity === "ok") { hideTooltip(); return; }
 
     tooltipEl.innerHTML = renderTooltipHtml(data);
 
@@ -303,47 +301,11 @@ window.ConstraintExplainer = (function () {
     tooltipEl.style.display = "none";
   }
 
-  /** Subject / class / teacher / room facts for the tooltip header. */
-  function cardInfoFor(lessonId) {
-    const S = window.APP && window.APP.school;
-    const L = S && S._idx ? S._idx.lessonById[lessonId] : null;
-    if (!L) return null;
-    const subj = S._idx.subjectById[L.subjectId];
-    return {
-      subject: subj ? (subj.name || subj.abbr) : "?",
-      classes: (L.classIds || []).map(id => S._idx.classById[id])
-        .filter(Boolean).map(c => c.name || c.id).join(", "),
-      teachers: (L.teacherIds || []).map(id => S._idx.teacherById[id])
-        .filter(Boolean).map(t => t.abbr || t.name).join(", "),
-      room: (() => {
-        const r = L.preferredRoomId ? S._idx.classroomById[L.preferredRoomId] : null;
-        return r ? r.name : "";
-      })(),
-    };
-  }
-
   function renderTooltipHtml(data) {
     const sev = data.severity;
     const badge = sev === "hard"
       ? { label: "Hard conflict", bg: "#dc2626" }
-      : sev === "soft"
-      ? { label: "Soft penalty",  bg: "#d97706" }
-      : null;
-
-    // Card-info header — always present (this is the only hover tooltip).
-    const info = data.info;
-    const infoHtml = info ? [
-      `<div class="chrx-explainer-tooltip__info${sev !== "ok" ? " has-more" : ""}">`,
-        `<div class="chrx-explainer-tooltip__subject">${escHtml(info.subject)}</div>`,
-        `<div class="chrx-explainer-tooltip__meta">`,
-          info.classes  ? `<span>${ic("class")}${escHtml(info.classes)}</span>`  : ``,
-          info.teachers ? `<span>${ic("teacher")}${escHtml(info.teachers)}</span>` : ``,
-          info.room     ? `<span>${ic("room")}${escHtml(info.room)}</span>`     : ``,
-        `</div>`,
-      `</div>`,
-    ].join("") : "";
-
-    if (sev === "ok") return infoHtml || `<div class="chrx-explainer-tooltip__info">—</div>`;
+      : { label: "Soft penalty",  bg: "#d97706" };
 
     const reasons = (data.reasons && data.reasons.length)
       ? data.reasons
@@ -352,7 +314,6 @@ window.ConstraintExplainer = (function () {
       `<li class="chrx-explainer-tooltip__reason" style="--chrx-sev:${badge.bg}">${escHtml(r)}</li>`
     ).join("");
     return [
-      infoHtml,
       `<div class="chrx-explainer-tooltip__head">`,
         `<span class="chrx-explainer-tooltip__badge" style="--chrx-sev:${badge.bg}">${escHtml(badge.label)}</span>`,
         `<span class="chrx-explainer-tooltip__count">${escHtml(reasons.length + " reason" + (reasons.length === 1 ? "" : "s"))}</span>`,

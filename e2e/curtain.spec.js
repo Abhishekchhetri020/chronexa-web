@@ -503,4 +503,59 @@ test.describe("bottom curtain", () => {
     });
     expect(offenders).toEqual([]);
   });
+
+  // ── aSc's tray: the divider rests where it is released ───────────────────
+  async function dragDividerTo(page, y) {
+    const box = await page.locator(HANDLE).boundingBox();
+    const x = box.x + box.width / 2, from = box.y + box.height / 2;
+    const top = (await page.locator(CURTAIN).boundingBox()).y;
+    await page.mouse.move(x, from);
+    await page.mouse.down();
+    await page.mouse.move(x, y + (from - top), { steps: 10 });
+    await page.mouse.up();
+    return page.locator(CURTAIN).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  }
+
+  test("the divider rests exactly where it is released, from the toolbar to the bottom", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loadDemoSchool(page, { view: null });
+    for (const y of [760, 640, 420, 200, 790]) {
+      expect(Math.abs((await dragDividerTo(page, y)) - y), `released at ${y}`).toBeLessThanOrEqual(2);
+    }
+    // Stays put when the tray is refreshed while empty, and after a reload.
+    await page.evaluate(() => window.Curtain.syncCount(0));
+    await expect.poll(() => curtainHeight(page)).toBe(110);
+    await page.reload();
+    await loadDemoSchool(page, { view: null });
+    await expect.poll(() => curtainHeight(page)).toBe(110);
+    // Pulled to the bottom it closes, and lessons arriving do not push it up.
+    await dragDividerTo(page, 895);
+    await expect(page.locator(CURTAIN)).toHaveAttribute("data-state", "collapsed");
+    await page.evaluate(() => window.Curtain.syncCount(3));
+    await expect(page.locator(CURTAIN)).toHaveAttribute("data-state", "collapsed");
+  });
+
+  test("cards dropped anywhere in the tray pack together, and the timetable never moves", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loadDemoSchool(page, { view: null });
+    await dragDividerTo(page, 640);
+    const gridTop = () => page.locator("#editor-root").evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    const before = await gridTop();
+    for (let i = 0; i < 3; i++) {
+      const box = await page.locator("#editor-root .chrx-row:not(.chrx-row-head) .chrx-vkarta").nth(60 + i * 45).boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      // Linger on the last rows: this used to scroll the grid on the way.
+      await page.mouse.move(700, 625, { steps: 8 });
+      await page.waitForTimeout(250);
+      await page.mouse.move(700 + i * 90, 820, { steps: 4 });
+      await expect(page.locator(".chrx-carry-panel__status")).toHaveText("Drop here to unplace");
+      await page.mouse.up();
+      await expect(page.locator("#pending-count")).toContainText(`${i + 1} unplaced`);
+      expect(await gridTop(), "the timetable slid").toBe(before);
+      expect(await page.locator(CURTAIN).evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(640);
+    }
+    const widths = await page.locator("#pending-strip-root .chrx-pending-item").evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
+    expect(Math.max(...widths)).toBeLessThan(130);
+  });
 });

@@ -5,7 +5,7 @@ test("B1: undo and redo clear card in hand, CARRYING banner, shading, and held t
   await loadDemoSchool(page);
   await page.waitForSelector("#editor-root .chrx-vkarta");
 
-  // Pick up first placed card (click mode), then click an occupied neighbor in the same row to displace it into hand.
+  // Pick up first placed card (click mode), drop it on an occupied neighbour in the same row, then pick it up again.
   const pair = await page.evaluate(() => {
     const cards = [...document.querySelectorAll("#editor-root .chrx-vkarta")].filter((el) => {
       const r = el.getBoundingClientRect();
@@ -32,7 +32,7 @@ test("B1: undo and redo clear card in hand, CARRYING banner, shading, and held t
   });
   expect(pair).not.toBeNull();
 
-  // The timetable as it was before the swap; Undo must restore exactly this.
+  // The timetable as it was before the move; Undo must restore exactly this.
   const placements = () => page.evaluate(() => window.APP.school.cards
     .map(c => `${c.lessonId}|${c.day}|${c.period}|${c.classroomId || ""}`).sort().join("\n"));
   const cardsBefore = await placements();
@@ -43,7 +43,10 @@ test("B1: undo and redo clear card in hand, CARRYING banner, shading, and held t
   await page.mouse.click(pair.x1, pair.y1);
   await inHand();
   await page.mouse.click(pair.x2, pair.y2);
+  await page.locator('.chrx-collision-popup__option[data-act="replace"]').click();
   await expect(page.locator("#editor-undo")).toBeEnabled();
+  await page.waitForFunction(() => !window.APP?.editor?.cardInHand);
+  await page.mouse.click(pair.x2, pair.y2);
   await inHand();
 
   // Confirm a card is now in hand (CARRYING) before Undo
@@ -74,7 +77,7 @@ test("B1: undo and redo clear card in hand, CARRYING banner, shading, and held t
     curtainHasCarrying: false,
     shadedCount: 0,
   });
-  expect(await placements(), "Undo restores the timetable as it was before the swap").toBe(cardsBefore);
+  expect(await placements(), "Undo restores the timetable as it was before the move").toBe(cardsBefore);
 
   // Pick up again and trigger Redo — must also clear card in hand cleanly
   await page.mouse.click(pair.x1, pair.y1);

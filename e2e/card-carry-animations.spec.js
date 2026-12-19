@@ -235,8 +235,7 @@ test.describe("Tactile Floating Card Carry & Unplaced Tray Drop", () => {
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.waitForTimeout(80);
       texts.add(await tip.innerText());
-      const hover = page.locator("#chrx-hover-tip");
-      if (await hover.count()) await expect(hover).toBeHidden();
+      await expect(page.locator(".chrx-explainer-tooltip")).toBeHidden();
     }
     expect(texts.size).toBeGreaterThan(1);
     expect(await page.evaluate(() => window.__changed)).toBe(0);
@@ -283,5 +282,47 @@ test.describe("Tactile Floating Card Carry & Unplaced Tray Drop", () => {
     await page.keyboard.press("Escape");
     await expect(ghost).toHaveCount(0);
     expect((await state(page)).placed).toBeGreaterThanOrEqual(before.placed);
+  });
+
+  test("moving inside one slot never brings back a second popup", async ({ page }) => {
+    await loadDemoSchool(page, { view: null });
+    await hold(page);
+    const slot = page.locator(".chrx-editor .chrx-row:not(.chrx-row-head)").nth(6).locator(".chrx-slot").nth(4);
+    const box = await slot.boundingBox();
+    const tip = page.locator(".chrx-drag-tooltip");
+    // Edge, text, padding and back: each step enters another element of the card.
+    for (const [fx, fy] of [[0.02, 0.05], [0.5, 0.5], [0.98, 0.95], [0.5, 0.3], [0.1, 0.5], [0.5, 0.7]]) {
+      await page.mouse.move(box.x + box.width * fx, box.y + box.height * fy);
+      await page.waitForTimeout(90);
+      await expect(tip).toBeVisible();
+      const popups = await page.evaluate(() => {
+        const shown = (el) => !!el && getComputedStyle(el).visibility !== "hidden" && el.getBoundingClientRect().width > 0;
+        return {
+          details: shown(document.getElementById("chrx-hover-tip")) || shown(document.querySelector(".chrx-explainer-tooltip")),
+          titles: [...document.querySelectorAll(".chrx-editor .chrx-slot[data-validity][title]")].length,
+        };
+      });
+      expect(popups, `at ${fx}, ${fy}`).toEqual({ details: false, titles: 0 });
+    }
+  });
+
+  test("hovering a card opens no box over the timetable; a flagged card gives only its reason", async ({ page }) => {
+    await loadDemoSchool(page, { view: null });
+    const box = page.locator(".chrx-explainer-tooltip");
+    const pick = (flagged) => page.evaluate((flagged) => [...document.querySelectorAll(".chrx-editor .chrx-vkarta")].find((el) => {
+      const r = window.ConstraintExplainer.explainCell(el.dataset.cardId, +el.dataset.day, +el.dataset.period);
+      return (r.severity !== "ok") === flagged;
+    })?.dataset.cardId, flagged);
+    const clean = page.locator(`.chrx-editor .chrx-vkarta[data-card-id="${await pick(false)}"]`).first();
+    const flaggedId = await pick(true);
+    expect(flaggedId, "the demo must contain a flagged card").toBeTruthy();
+    await page.locator(`.chrx-editor .chrx-vkarta[data-card-id="${flaggedId}"]`).first().hover();
+    await expect(box).toBeVisible();
+    await expect(box).toContainText(/conflict|penalty/i);
+    await clean.hover();
+    await page.waitForTimeout(400);
+    await expect(box).toBeHidden();
+    // The details are still in the panel at the bottom left.
+    await expect(page.locator("#chrx-compact-preview")).not.toBeEmpty();
   });
 });

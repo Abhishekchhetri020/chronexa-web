@@ -143,7 +143,7 @@ test.describe("W2-1 card transactions", () => {
     await expect.poll(() => page.evaluate(() => JSON.stringify(window.APP.school.cards.map(c => Object.fromEntries(Object.entries(c).sort()))))).toBe(afterMove.cards);
   });
 
-  test("swap is one undo step and restores the exact cards array", async ({ page }) => {
+  test("replacing a card is one undo step and restores the exact cards array", async ({ page }) => {
     await loadDemoSchool(page);
 
     const fixture = await page.evaluate(() => {
@@ -197,21 +197,22 @@ test.describe("W2-1 card transactions", () => {
     await page.mouse.click(fixture.source.x, fixture.source.y);
     await expect.poll(() => page.evaluate(() => window.APP.editor.cardInHand?.mode)).toBe("click");
     await page.mouse.click(fixture.target.x, fixture.target.y);
+    await page.locator('.chrx-collision-popup__option[data-act="replace"]').click();
 
-    const afterSwap = await page.evaluate(() => ({
+    const afterReplace = await page.evaluate(() => ({
       cards: JSON.stringify(window.APP.school.cards.map(c => Object.fromEntries(Object.entries(c).sort()))),
       canUndo: window.APP.history.canUndo,
       label: window.APP.history.peek()?.label || null,
     }));
-    expect(afterSwap.canUndo).toBe(true);
-    expect(afterSwap.label).toBe("Swap cards");
-    expect(afterSwap.cards).not.toBe(fixture.before);
+    expect(afterReplace.canUndo).toBe(true);
+    expect(afterReplace.label).toBe("Move card");
+    expect(afterReplace.cards).not.toBe(fixture.before);
 
     await page.keyboard.press("Meta+z");
     await expect.poll(() => page.evaluate(() => JSON.stringify(window.APP.school.cards.map(c => Object.fromEntries(Object.entries(c).sort()))))).toBe(fixture.before);
 
     await page.keyboard.press("Meta+Shift+z");
-    await expect.poll(() => page.evaluate(() => JSON.stringify(window.APP.school.cards.map(c => Object.fromEntries(Object.entries(c).sort()))))).toBe(afterSwap.cards);
+    await expect.poll(() => page.evaluate(() => JSON.stringify(window.APP.school.cards.map(c => Object.fromEntries(Object.entries(c).sort()))))).toBe(afterReplace.cards);
   });
 
   test("editing a subject name is one undo step", async ({ page }) => {
