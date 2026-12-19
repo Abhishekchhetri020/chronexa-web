@@ -136,3 +136,28 @@ test("non-isolated pages use the browser solver without starting a pthread worke
   expect(mode).toBe("browser");
   expect(workers.some(url=>url.includes("cp_sat_worker"))).toBe(false);
 });
+
+test("a new browser session can review and apply a saved draft exactly once", async ({page,browser,baseURL})=>{
+  await page.goto("/");
+  await page.evaluate(s=>{
+    window.APP.school=s;
+    window.CreateNew.refreshIndex();
+    window.AutoSave.save({autoRestore:true});
+    window.SolverUI.Result.open({school:s,result:{stats:{placed:1,unplaced:156},assignment:[{lessonId:"C0S0",day:0,period:1}]}});
+  },fixture());
+  await page.locator("#csu-result-close").click();
+  const storageState=await page.context().storageState();
+  await page.close();
+  const context=await browser.newContext({storageState,baseURL,serviceWorkers:"block"});
+  try {
+    const next=await context.newPage();
+    await next.goto("/");
+    await next.locator("#csu-resume-draft").click({timeout:8000});
+    expect(await next.evaluate(()=>window.APP.school.cards.length)).toBe(0);
+    await next.locator("#csu-result-apply").click();
+    expect(await next.evaluate(()=>window.APP.school.cards.length)).toBe(1);
+    await next.reload();
+    await next.waitForFunction(()=>window.APP?.school?.cards?.length===1);
+    await expect(next.locator("#csu-resume-draft")).toHaveCount(0);
+  } finally { await context.close(); }
+});
