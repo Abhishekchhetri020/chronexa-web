@@ -211,6 +211,19 @@ export function classGapCount(school, cards) {
     .reduce((n, issue) => n + (issue.typ === "education-block" ? issue.count : 0), 0);
 }
 
+/**
+ * Where the second solver starts: the quick draft, or the timetable on screen
+ * when that one places more. Either is only a hint; every rule is checked again.
+ */
+export function startingPoint(school, draft) {
+  const drafted = draft?.assignment || [];
+  const lessons = new Set((school.lessons || []).map(l => l.id));
+  const current = (blockSchool(school).cards || []).filter(c => c?.day != null && c.period != null && lessons.has(c.lessonId));
+  if (current.length <= drafted.length) return drafted;
+  return current.map(({ lessonId, day, period, classroomId, span }) =>
+    ({ lessonId, day, period, classroomId, ...(span ? { span } : {}) }));
+}
+
 // A missing rule, lock or card must never win by having a cheaper score.
 export function preferDraft(school, draft, polished, verifier) {
   if (!verifiedComplete(school, draft, verifier)) return false;
