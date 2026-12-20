@@ -810,9 +810,14 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     if (skipped.length) conflictNote += " · Rules not enforced: " + skipped.join(", ");
     refs.status.textContent = timePrefix + conflictNote;
     refs.status.style.color = (!state.needsReview && unplacedNm === 0) ? "var(--chrx-green)" : "var(--chrx-amber)";
-    state.strictBlocked = state.result.reviewPolicy === "strict" && verifiedHard !== 0;
+    // Compare with the timetable being replaced: conflicts that were already
+    // there must not lock the user out of a result that is no worse.
+    state.strictBlocked = state.result.reviewPolicy === "strict" &&
+      (verifiedHard == null || verifiedHard > Math.max(0, priorConflicts));
     refs.apply.disabled = state.mode === "test" || state.strictBlocked;
-    if (state.strictBlocked) refs.status.textContent += " · Strict review blocks Apply until hard conflicts can be ruled out.";
+    if (state.strictBlocked) refs.status.textContent += verifiedHard == null
+      ? " · Strict review blocks Apply because conflicts could not be checked."
+      : " · Strict review blocks Apply: more hard conflicts than your current timetable.";
     refs.disc.hidden = true;
     refs.disc.style.display = "none";
     refs.disc.disabled = true;

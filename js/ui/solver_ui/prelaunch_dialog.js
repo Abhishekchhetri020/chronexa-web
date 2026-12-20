@@ -179,7 +179,7 @@ import "./backend_client.js";
     const conditions = radioGroup("conditions", [
       { value: "draft",  label: "Draft",             hint: "Review partial drafts before applying." },
       { value: "relax",  label: "Allow relaxation",  hint: "Review the result and any relaxed rules. Soft limits are scored by the engine." },
-      { value: "strict", label: "Strict",            hint: "Block Apply if hard conflicts remain or verification is unavailable. Check coverage separately." },
+      { value: "strict", label: "Strict",            hint: "Block Apply if the result has more hard conflicts than your current timetable, or cannot be checked. Check coverage separately." },
     ], "relax");
     const cloudReady = !!(global.CHRONEXA_BACKEND_URL && global.CHRONEXA_BACKEND_URL.length > 0);
     const algorithm = radioGroup("algorithm", [

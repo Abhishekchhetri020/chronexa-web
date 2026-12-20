@@ -271,9 +271,14 @@ test("coverage opens the affected class and the verification toolbar toggles clo
 test("strict review prevents applying a conflicting result",async({page})=>{
   await page.evaluate(()=>{
     const school=APP.school;
-    SolverUI.Result.open({school,result:{reviewPolicy:"strict",status:"PARTIAL",assignment:[school.cards[0]],
-      violations:[],stats:{placed:1,unplaced:950,hardConflicts:1}}});
+    window.openStrict=priorConflicts=>SolverUI.Result.open({school,priorConflicts,result:{reviewPolicy:"strict",status:"PARTIAL",
+      assignment:school.cards.map(c=>({...c})),violations:[],stats:{placed:946,unplaced:0}}});
+    // The sample keeps four room clashes; a clean timetable would gain them.
+    openStrict(0);
   });
   await expect(page.locator("#csu-result-apply")).toBeDisabled();
-  await expect(page.getByText(/Strict review blocks Apply/)).toBeVisible();
+  await expect(page.getByText(/Strict review blocks Apply: more hard conflicts/)).toBeVisible();
+  await page.evaluate(()=>openStrict(4));
+  await expect(page.locator("#csu-result-apply")).toBeEnabled();
+  await expect(page.getByText(/Strict review blocks Apply/)).toHaveCount(0);
 });
