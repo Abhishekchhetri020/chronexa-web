@@ -22,7 +22,7 @@ import { groupBlocks } from "./bulk_ops.js";
   let ghost = null, inHand = null, carryPanel = null, collisionMenu = null;
   let consequenceEl = null;
   let dx = 0, dy = 0, px = 0, py = 0, ghostW = 0, ghostH = 0;
-  let lastPaintX = 0;
+
   let activePointerId = null;
   let rafId = 0, lastValidate = 0, lastSlot = null;
   let suppressClickUntil = 0;               // swallowed click after a real drag (drop ≠ click)
@@ -114,8 +114,7 @@ import { groupBlocks } from "./bulk_ops.js";
         px = Math.round(window.innerWidth / 2);
         py = Math.round(window.innerHeight / 2);
       }
-      lastPaintX = px;
-      apply();
+      apply(!Number.isFinite(d.sourceX));
     };
 
     if (mode === "drag") {
@@ -148,12 +147,17 @@ import { groupBlocks } from "./bulk_ops.js";
         cardEl.classList.add("chrx-vkarta--selected");
         if (inHand.sourceRetained) {
           // Keep the source in the model until a move commits.
-          const tile = document.createElement("span");
+          const tile = document.createElement("button");
+          tile.type = "button";
           tile.id = "chrx-held-tile";
           tile.className = "chrx-preview-tile";
           tile.style.setProperty("--tile", cardEl.style.getPropertyValue("--chrx-card-solid"));
-          tile.textContent = subjShort;
-          tile.setAttribute("aria-label", "Carrying " + subjShort);
+          tile.textContent = "Move to tray";
+          tile.setAttribute("aria-label", "Move to tray · " + subjShort + " " + classShort);
+          const held = inHand;
+          tile.addEventListener("click", () => {
+            if (inHand === held && !collisionMenu) unplaceToPending();
+          });
           document.querySelector(".chrx-curtain__head #chrx-curtain-toggle")?.before(tile);
         }
       }
@@ -173,9 +177,35 @@ import { groupBlocks } from "./bulk_ops.js";
     }
     document.addEventListener("focusin", onHandFocus, true);
     setUnplaceZoneState(!inHand.fromPending, false);
+    if (inHand.fromPending) revealDestination(inHand);
     if (window.AvailabilityShading && typeof window.AvailabilityShading.paint === "function") {
       window.AvailabilityShading.paint(inHand);
     }
+  }
+
+  // A lesson can belong to a row hidden under the fixed tray. Reveal
+  // only when all eligible rows are off screen, leaving visible rows still.
+  function revealDestination(hand) {
+    requestAnimationFrame(() => {
+      if (inHand !== hand || collisionMenu) return;
+      const rows = [...document.querySelectorAll("#editor-root .chrx-row[data-drop-target]")];
+      if (!rows.length) return;
+      const header = document.querySelector("#editor-root .chrx-row-head");
+      const bottom = document.getElementById("chrx-curtain")?.getBoundingClientRect().top || innerHeight;
+      const scroller = nearestScrollable(rows[0].parentElement);
+      if (!scroller) return;
+      const top = Math.max(scroller.getBoundingClientRect().top, header?.getBoundingClientRect().bottom || 0);
+      if (bottom <= top) return;
+      let delta = Infinity;
+      for (const row of rows) {
+        const r = row.getBoundingClientRect();
+        if (!r.height) continue;
+        if (r.top >= top && r.bottom <= bottom) return;
+        const distance = (r.top + r.bottom - top - bottom) / 2;
+        if (Math.abs(distance) < Math.abs(delta)) delta = distance;
+      }
+      if (Number.isFinite(delta)) scroller.scrollTop += delta;
+    });
   }
 
   // Pickup only marks the rows that can receive the card. Validity is
@@ -331,7 +361,7 @@ import { groupBlocks } from "./bulk_ops.js";
       "display:none"
     ].join(";");
     dragTooltipEl.innerHTML = `
-      <div style="margin-bottom:6px;font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.3px;color:var(--chrx-tip-color)">⚠️ <span data-title> </span></div>
+      <div style="margin-bottom:6px;font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.3px;color:var(--chrx-tip-color)"><span data-title> </span></div>
       <ul style="list-style:none;margin:0;padding:0">${`
         <li style="margin:0;padding:2px 0 2px 14px;position:relative;text-align:left;"><span style="position:absolute;left:0;top:8px;width:5px;height:5px;border-radius:50%;background:var(--chrx-tip-color);"></span><span data-reason> </span></li>`.repeat(TOOLTIP_REASONS)}
       </ul>`;
@@ -408,7 +438,6 @@ import { groupBlocks } from "./bulk_ops.js";
     const top = below + ghostH + 8 > viewH ? rect.top - ghostH - 6 : below;
     px = left + dx;
     py = within(top, ghostH, viewH) + dy;
-    lastPaintX = px;
   }
 
   function onHandFocus(e) {
@@ -416,7 +445,7 @@ import { groupBlocks } from "./bulk_ops.js";
     if (!ghost || !inHand || !slot || !e.target.matches(":focus-visible")) return;
     const rect = slot.getBoundingClientRect();
     parkBeside(rect);
-    apply();
+    apply(true);
     paint(rect.left + rect.width / 2, rect.top + rect.height / 2);
     positionDragTooltip(px - dx + ghostW, py - dy);
   }
@@ -475,14 +504,21 @@ import { groupBlocks } from "./bulk_ops.js";
     "[role=button], [role=tab], .chrx-vkarta, .chrx-curtain__inspector";
   function overTrayDrop(x, y) {
     const el = document.elementFromPoint(x, y);
-    return !!el?.closest?.(PENDING_ZONE_SEL) && !el.closest(TRAY_CONTROLS);
+    return !!el?.closest?.("#chrx-held-tile") ||
+      (!!el?.closest?.(PENDING_ZONE_SEL) && !el.closest(TRAY_CONTROLS));
   }
 
   function onCurtainPointerDown(e) {
-    if (!inHand || inHand.mode !== "click" || inHand.fromPending) return;
+    if (!inHand || inHand.mode !== "click" || collisionMenu) return;
     if (e.button != null && e.button !== 0) return;
     const xy = evXY(e);
-    if (!overTrayDrop(xy.x, xy.y)) return;
+    // The explicit button shares the hover treatment but commits on click,
+    // so pointer and keyboard activation both run the same handler.
+    if (e.target.closest?.("#chrx-held-tile") || !overTrayDrop(xy.x, xy.y)) return;
+    if (inHand.fromPending) {
+      if (!e.target.closest?.("#chrx-curtain-handle")) cancel();
+      return;
+    }
     if (e.target.closest?.("#chrx-curtain-handle")) {
       // The resize handle spans half the header: a drag resizes the tray, only
       // a click without movement drops the card.
@@ -548,7 +584,7 @@ import { groupBlocks } from "./bulk_ops.js";
 
   function nearestScrollable(el) {
     while (el && el !== document.body) {
-      if (el.scrollHeight > el.clientHeight + 2) return el;
+      if (el.scrollHeight > el.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el;
       el = el.parentElement;
     }
     return null;
@@ -596,12 +632,18 @@ import { groupBlocks } from "./bulk_ops.js";
     }
   }
 
-  function apply() {
-    // Track the pointer 1:1. A small velocity tilt provides physical feedback
-    // without making the card trail behind the user's hand.
-    const tilt = REDUCED_MOTION ? 0 : Math.max(-5, Math.min(5, (px - lastPaintX) * 0.16));
-    ghost.style.transform = `translate3d(${px - dx}px, ${py - dy}px, 0) rotate(${tilt}deg)`;
-    lastPaintX = px;
+  function apply(parked = false) {
+    if (parked) {
+      ghost.style.transform = `translate3d(${px - dx}px, ${py - dy}px, 0)`;
+      return;
+    }
+    // Leave the pointer and landing cell uncovered. The conflict
+    // explanation uses the opposite vertical side of the pointer.
+    const left = Math.max(4, Math.min(viewW - ghostW - 4, px - dx));
+    const gap = 11;
+    const above = (py + TOOLTIP_ROOM.h <= viewH || py + ghostH + gap + 4 > viewH) && py >= ghostH + gap + 4;
+    const top = above ? py - ghostH - gap : Math.min(viewH - ghostH - 4, py + gap);
+    ghost.style.transform = `translate3d(${left}px, ${top}px, 0)`;
   }
 
   // The drag ghost is pointer-events:none (drag_ux.css), so elementFromPoint
@@ -628,7 +670,9 @@ import { groupBlocks } from "./bulk_ops.js";
     const slots = document.querySelectorAll(".chrx-editor .chrx-slot:not(.out-of-bell)");
     let best = null, bestD2 = SNAP_RADIUS * SNAP_RADIUS;
     for (const slot of slots) {
+      if (!canDropOn(slot)) continue;
       const r = slot.getBoundingClientRect();
+      if (!r.width || !r.height || r.top >= trayTop) continue;
       // Distance to the rect (0 when the point is inside it).
       const dx = Math.max(r.left - x, 0, x - r.right);
       const dy = Math.max(r.top - y, 0, y - r.bottom);
@@ -675,6 +719,18 @@ import { groupBlocks } from "./bulk_ops.js";
     lastExtraSlots = [];
     lastSlot = slot || null;
     if (!slot) return;
+    // An ineligible row isn't a resource clash. Indicate the destination
+    // without listing unrelated occupants as conflicts.
+    if (slot.closest("[data-drop-dim]") && !canDropOn(slot)) {
+      const label = document.querySelector("#editor-root [data-drop-target] .chrx-rowlabel-main");
+      if (label) {
+        const period = dayLabel(Number(slot.dataset.day)) + " P" + slot.dataset.period;
+        showDragTooltip(["Use the highlighted row for " + label.textContent.trim()], "amber", x, y);
+        dragTooltipEl.querySelector("[data-title]").firstChild.data = period;
+        updateCarryPanel(slot, { validity: "red", reasons: ["Use the highlighted row"] });
+        return;
+      }
+    }
     const v = classifySlot(slot);
     slot.setAttribute("data-validity", v.validity);
     // Block footprint: a multi-period block covers the following cells too —
@@ -783,13 +839,14 @@ import { groupBlocks } from "./bulk_ops.js";
   function onUp(e) {
     if (!ghost || collisionMenu) return;
     if (activePointerId != null && e.pointerId !== activePointerId) return;
+    if (e.type === "pointercancel") return cancel();
     const up = evXY(e);   // touch end reports via changedTouches
     // The mouseup synthesizes a click on the drop target — swallow it so the
     // drop doesn't re-arm click mode on the cell the card just landed on.
     suppressClickUntil = performance.now() + 350;
     if (overPending(up.x, up.y)) return unplaceToPending();
     const { slot, snapped } = resolveDropSlot(up.x, up.y);
-    if (!slot) return cancel();
+    if (!slot || !canDropOn(slot)) return cancel();
     // A magnetic landing commits to the cell the magnet chose, so say which one
     // it was — otherwise the card appears to move somewhere the user never
     // pointed at, which reads as a misfire rather than as forgiveness.
@@ -806,12 +863,10 @@ import { groupBlocks } from "./bulk_ops.js";
     drop(d, p, slot, up.x, up.y);
   }
   function onKey(e) {
-    // Escape is the universal way out of a held card, so it keys off inHand
-    // rather than ghost. Click mode has no ghost (it is a two-click gesture),
-    // and gating on ghost left Escape silently dead there — same gesture, no
-    // exit, even though cancel() already knows how to restore the card.
+    // Escape cancels both drag and click pickup, even inside the search field.
     if (!inHand) return;
     if (e.key === "Escape") { e.preventDefault(); return cancel(); }
+    if (e.target.closest?.("input, textarea, select, [contenteditable=true]")) return;
     if (collisionMenu) return;   // Tab and Enter belong to its buttons
     if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
@@ -1306,6 +1361,7 @@ import { groupBlocks } from "./bulk_ops.js";
     if (handChip && handChip.parentNode) handChip.parentNode.removeChild(handChip);
     
     document.getElementById("chrx-held-tile")?.remove();
+    document.querySelectorAll(".chrx-vk-taken").forEach(el => el.classList.remove("chrx-vk-taken"));
     document.querySelectorAll(".chrx-lifted").forEach(el => el.classList.remove("chrx-lifted"));
     document.querySelectorAll("[data-validity-highlight]").forEach(el => el.removeAttribute("data-validity-highlight"));
     // Clear click mode highlights
@@ -1339,7 +1395,7 @@ import { groupBlocks } from "./bulk_ops.js";
     });
     lastExtraSlots = [];
     pickupSnap = null;
-    scrollEl = null; scrollRect = null; scrollVX = 0; scrollVY = 0;
+    scrollEl = null; scrollRect = null; trayTop = Infinity; scrollVX = 0; scrollVY = 0;
     if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
     activePointerId = null;
     if (ghost && ghost.parentNode) ghost.parentNode.removeChild(ghost);

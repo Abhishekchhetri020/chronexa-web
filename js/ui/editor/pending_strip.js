@@ -531,17 +531,14 @@ window.PendingStrip = (function () {
     
     document.dispatchEvent(new CustomEvent("editor:pickup", { detail: { cardId, lessonId, blockLen: Number(vk.dataset.blockLen), fromPending: true, mode: "click" } }));
     
-    render(vk.closest(".chrx-pending-strip"));
+    // Keep this stack in place until a drop commits. A second tap cancels.
+    vk.classList.add("chrx-vkarta--selected");
   }
 
   function countPlaced(S) {
     const out = Object.create(null);
     for (const c of (S.cards || [])) out[c.lessonId] = (out[c.lessonId] || 0) + 1;
     
-    const held = window.APP && window.APP.editor && window.APP.editor.cardInHand;
-    if (held && held.lessonId) {
-      out[held.lessonId] = (out[held.lessonId] || 0) + 1;
-    }
     return out;
   }
 
