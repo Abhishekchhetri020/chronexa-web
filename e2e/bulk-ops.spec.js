@@ -146,3 +146,32 @@ test("Lock on an imported double locks and unlocks both of its periods", async (
   await page.locator('[role="menuitem"], button').filter({ hasText: /Unlock/ }).filter({ visible: true }).last().click();
   await expect.poll(locks).toEqual([false, false]);
 });
+
+test("a generated double blocks its second period, and a room change covers a whole imported double", async ({ page }) => {
+  await loadDemoSchool(page);
+  const set = await page.evaluate(() => {
+    const S = window.APP.school, classId = document.querySelector("#editor-root .chrx-vkarta").closest(".chrx-slot").dataset.row;
+    const [double, single] = S.lessons.filter(l => l.classIds.length === 1 && l.classIds[0] === classId);
+    const [roomA, roomB] = S.classrooms;
+    window.APP.mutate("Set up", s => {
+      Object.assign(s.lessons.find(l => l.id === double.id), { lessonLength: 2, periodsPerCard: 2, periodsPerWeek: 4, isLabDouble: true,
+        cardPatterns: undefined, requiredRoomIds: undefined, _lessonRoomIds: undefined, preferredRoomId: undefined, classroomIdsExpanded: [roomA.id, roomB.id] });
+      s.cards = [{ lessonId: double.id, day: 1, period: 3 }, { lessonId: single.id, day: 0, period: 4 },
+        { lessonId: double.id, day: 3, period: 1, classroomId: roomA.id }, { lessonId: double.id, day: 3, period: 2, classroomId: roomA.id }];
+    });
+    window.Editor.render(document.getElementById("editor-root"));
+    return { double: double.id, single: single.id, roomB: roomB.id, roomName: roomB.name };
+  });
+  const cards = (id) => page.evaluate(id => window.APP.school.cards.filter(c => c.lessonId === id).map(c => [c.day, c.period, c.classroomId || null]), id);
+
+  // Tuesday period 4 is the second half of the generated double.
+  await selectCards(page, [{ lessonId: set.single, day: 0, period: 4 }]);
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent("editor:bulk-action", { detail: { action: "move-day", delta: 1 } })));
+  await expect(page.locator(".chrx-toast__msg").filter({ hasText: /skipped|conflict|could not/i }).first()).toBeVisible();
+  expect(await cards(set.single)).toEqual([[0, 4, null]]);
+
+  await page.locator(`#editor-root .chrx-vkarta[data-lesson-id="${set.double}"][data-day="3"]`).first().click({ button: "right" });
+  await page.getByRole("button", { name: /Classroom ›/ }).or(page.getByRole("menuitem", { name: /Classroom ›/ })).first().click();
+  await page.getByRole("menuitem", { name: set.roomName, exact: true }).click();
+  await expect.poll(() => cards(set.double)).toEqual([[1, 3, null], [3, 1, set.roomB], [3, 2, set.roomB]]);
+});
