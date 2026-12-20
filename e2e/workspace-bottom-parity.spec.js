@@ -369,3 +369,72 @@ test("Test outcome evidence links navigate directly to Verification and grid ent
   await expect(page.locator(".chrx-vpro-panel")).toBeVisible({ timeout: 5000 });
   await expect(page.locator(".chrx-vpro-panel")).toContainText("Verification");
 });
+
+test("Scoped moves enforces staggered bell closures and supports Term scope selector", async ({ page }) => {
+  const clsName = await page.evaluate(() => {
+    let name = "";
+    APP.mutate("Setup staggered bell E2E", (s) => {
+      const c = s.classes[0], t1 = s.teachers[0], t2 = s.teachers[1] || s.teachers[0], subj = s.subjects[0];
+      name = c.name;
+      s.bells = [{
+        id: "B_STAG_E2E",
+        name: "Senior Staggered",
+        periods: [
+          { index: 1, starttime: "08:00", endtime: "08:45", isTeaching: true },
+          { index: 2, starttime: "09:00", endtime: "09:45", isTeaching: true },
+          { index: 3, starttime: "09:45", endtime: "10:15", isTeaching: false, label: "Break" },
+          { index: 4, starttime: "10:15", endtime: "11:00", isTeaching: true },
+        ],
+      }];
+      c.bellId = "B_STAG_E2E";
+      s.termsDefs = [
+        { id: "YR", name: "Whole year", short: "YR", bits: "11" },
+        { id: "T1", name: "Term 1", short: "T1", bits: "10" },
+        { id: "T2", name: "Term 2", short: "T2", bits: "01" },
+      ];
+      s.lessons = [
+        { id: "L_E2E_T1", subjectId: subj.id, classIds: [c.id], teacherIds: [t1.id], periodsPerWeek: 1, periodsPerCard: 1, termsDefId: "T1" },
+        { id: "L_E2E_T2", subjectId: subj.id, classIds: [c.id], teacherIds: [t2.id], periodsPerWeek: 1, periodsPerCard: 1, termsDefId: "T2" },
+      ];
+      s.cards = [
+        { id: "K_E2E_T1", lessonId: "L_E2E_T1", day: 0, period: 1 },
+        { id: "K_E2E_T2", lessonId: "L_E2E_T2", day: 0, period: 2 },
+      ];
+      s.relations = [];
+      s.classroomsupervisions = [];
+    });
+    return name;
+  });
+
+  await page.locator('#chrx-ribbon .chrx-menubar__item[data-menu="options"]').click();
+  await page.locator(".chrx-menu-item__label").filter({ hasText: /^Tools$/ }).first().hover();
+  await page.locator(".chrx-menu-item__label").filter({ hasText: /^Move lessons by class/ }).first().click();
+
+  const sheet = page.locator(".chrx-ent-sheet, [role='dialog']").last();
+  await expect(sheet).toBeVisible();
+
+  // Term scope dropdown appears with All terms / Term 1 / Term 2
+  const termSel = sheet.getByLabel("Term scope");
+  await expect(termSel).toBeVisible();
+  await termSel.selectOption("T2");
+
+  // Select the class and attempt to shift Term 2 card (at P2) +1 into staggered Break P3 -> blocked
+  await sheet.locator("label", { hasText: clsName }).first().locator("input[type='checkbox']").check();
+  await sheet.getByLabel("Start period").selectOption("2");
+  await sheet.getByRole("button", { name: "Preview moves" }).click();
+  await expect(sheet).toContainText("closed or break period");
+  await expect(sheet.getByRole("button", { name: "Apply moves" })).toBeDisabled();
+
+  // Switch to Term 1 and shift P1 -> P2 (disjoint from Term 2 card at P2) -> succeeds and moves only Term 1
+  await termSel.selectOption("T1");
+  await sheet.getByLabel("Start period").selectOption("1");
+  await sheet.getByRole("button", { name: "Preview moves" }).click();
+  await expect(sheet).toContainText("1 blocks · 0 blockers");
+  await sheet.getByRole("button", { name: "Apply moves" }).click();
+
+  const periodsAfter = await page.evaluate(() => ({
+    t1: APP.school.cards.find(c => c.id === "K_E2E_T1")?.period,
+    t2: APP.school.cards.find(c => c.id === "K_E2E_T2")?.period,
+  }));
+  expect(periodsAfter).toEqual({ t1: 2, t2: 2 });
+});

@@ -1,6 +1,6 @@
 import {teacherLimits} from "./teacher_limits.js";
 import { clockTable } from "./resource_clock.js";
-import { weekdayBell, resolveSolverBells } from "./weekday_bells.js";
+import { weekdayBell, resolveSolverBells, parseClassTeacherGrid, classTeacherIdOf } from "./weekday_bells.js";
 // SmartCspSolver — JS v1 port of the Kotlin solver.
 //
 // Algorithm (mirrors Kotlin):
@@ -971,8 +971,8 @@ function buildModel(school, { relationTest = false } = {}) {
   // teacher and a complete draft can still have an empty first period.
   const requiredStarts = new Map();
   if (!multiSlice) for (const cls of school.classes || []) {
-    const teacher = cls._teacherId || cls.teacherId;
-    const grid = cls.constraints?.classTeacherPos?.[0]?.[0];
+    const teacher = classTeacherIdOf(cls);
+    const grid = parseClassTeacherGrid(cls.constraints?.classTeacherPos);
     if (!teacher || cls.constraints?.teacherPositionMode !== "mandatory" || !Array.isArray(grid)) continue;
     const mornings = new Set();
     for (let d = 0; d < days; d++) if (grid[d]?.[0] === "1") mornings.add(d);
@@ -1457,15 +1457,14 @@ function buildModel(school, { relationTest = false } = {}) {
   for (const c of (school.classes || [])) {
     const cIdx = classIdx.get(c.id);
     if (cIdx == null) continue;
-    const hrTid = c._teacherId || c.teacherId;
+    const hrTid = classTeacherIdOf(c);
     if (hrTid) {
       const ti = teacherIdx.get(hrTid);
       if (ti != null) classHomeroomTeacher[cIdx] = ti;
     }
     if (c.constraints?.teacherPositionMode === "disabled") continue;
-    const wire = c.constraints && c.constraints.classTeacherPos;
-    if (!Array.isArray(wire) || !wire[0] || !Array.isArray(wire[0][0])) continue;
-    const grid = wire[0][0]; // [day][period-char]
+    const grid = parseClassTeacherGrid(c.constraints && c.constraints.classTeacherPos);
+    if (!Array.isArray(grid)) continue; // [day][period-char]
     for (let d = 0; d < grid.length && d < days; d++) {
       const row = grid[d];
       if (typeof row !== "string") continue;

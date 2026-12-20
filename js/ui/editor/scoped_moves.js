@@ -3,7 +3,8 @@ import {checkPlacement} from "../../solver/constraints.js";
 import {check as checkRelations} from "../../solver/relation_enforcer.js";
 import {cardPeriodReader,occurrenceSpan} from "../../solver/card_patterns.js";
 import {holidayBlockedCells, lessonSliceIndexes} from "../../solver/time_off.js";
-import {schedulingView} from "../../solver/weekday_bells.js";
+import {classPeriodClosed, periodClockInterval, schedulingView} from "../../solver/weekday_bells.js";
+import {scopeByTerms, selectableTerms} from "./term_scope.js";
 
 const dayNames=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
 const locationName=(day,p)=>dayNames[day]+" P"+p;
@@ -17,7 +18,7 @@ function inferTermCount(school) {
   return Math.max(1, n);
 }
 
-export function scopedMove(school, {mode, a, b, start, end, length, delta, ids, lockPolicy = "block"}) {
+export function scopedMove(school, {mode, a, b, start, end, length, delta, ids, lockPolicy = "block", termId = "all"}) {
   const s=schedulingView(school);
   const lessons=new Map(s.lessons.map(l=>[l.id,l]));
   const blocks=groupBlocks(s.cards.filter(c=>c.day!=null && c.period!=null),lessons);
@@ -28,6 +29,23 @@ export function scopedMove(school, {mode, a, b, start, end, length, delta, ids, 
   const max=Math.max(0,...bellPeriods.map(p=>p.index)) || s.periodsPerDay || 8;
   const holidayCells=holidayBlockedCells(s);
   const termCount=inferTermCount(s);
+  const activeTermLessonIds = termId && termId !== "all"
+    ? scopeByTerms(s, { termFilter: termId }).lessonIds
+    : null;
+  function cardSlices(card, lesson) {
+    const base = lesson || {};
+    const effective = (card?.weeks || card?.terms)
+      ? {
+          ...base,
+          ...(card.weeks ? { weeksDefId: undefined, weekMask: undefined, weeks: card.weeks } : {}),
+          ...(card.terms ? { termsDefId: undefined, termMask: undefined, terms: card.terms } : {}),
+        }
+      : base;
+    return lessonSliceIndexes(s, effective);
+  }
+  function intervalsOverlap(ivA, ivB) {
+    return ivA && ivB ? (ivA[0] < ivB[1] && ivB[0] < ivA[1]) : false;
+  }
   const shift=mode==="shift", swapDay=mode==="days";
   if (!ids.size) errors.add("Select at least one class.");
   if (a<0 || a>=days || (!shift && (b<0 || b>=days))) errors.add("Choose a valid day.");
@@ -44,6 +62,7 @@ export function scopedMove(school, {mode, a, b, start, end, length, delta, ids, 
   for (const block of blocks) {
     const l=block.lesson;
     if (!l?.classIds?.some(id=>ids.has(id))) continue;
+    if (activeTermLessonIds && !activeTermLessonIds.has(l.id)) continue;
     const n=Math.max(block.span,occurrenceSpan(l,block.rows[0]));
     const points=Array.from({length:n},(_,i)=>target(block.day,block.start+i));
     if (points.every(([d,p],i)=>d===block.day && p===block.start+i)) continue;
@@ -60,16 +79,45 @@ export function scopedMove(school, {mode, a, b, start, end, length, delta, ids, 
     if (l.classIds.some(id=>!ids.has(id))) errors.add(label+" is joined. Include every listed class.");
     if (points.some(([day,period],i)=>day!==d || period!==p+i)) errors.add(label+" would split a block. Select the full length.");
     if (p<1 || p+n-1>max) errors.add(label+" would leave the timetable.");
-    if (teachingPeriods.size && Array.from({length:n},(_,i)=>p+i).some(per=>!teachingPeriods.has(per))) {
+    const destPeriods = Array.from({length:n},(_,i)=>p+i);
+    const hasCustomClassBell = (l.classIds || []).some(cid => {
+      const cls = s._idx?.classById?.[cid] || s.classes?.find(c => c.id === cid);
+      return !!(cls && cls.bellId);
+    });
+    if (!hasCustomClassBell && teachingPeriods.size && destPeriods.some(per=>!teachingPeriods.has(per))) {
       errors.add(label+" would land on a non-teaching break period.");
     }
+    for (const cid of l.classIds || []) {
+      if (destPeriods.some(per => classPeriodClosed(s, cid, d, per))) {
+        const cname = s._idx?.classById?.[cid]?.name || s.classes?.find(c => c.id === cid)?.name || cid;
+        errors.add(label+" would land on a closed or break period for "+cname+".");
+      }
+    }
     if (holidayCells.size && l) {
-      const blockedDay = lessonSliceIndexes(s, l).some(sl =>
+      const blockedDay = cardSlices(block.rows[0], l).some(sl =>
         holidayCells.has(`${Math.floor(sl / termCount)}|${sl % termCount}|${d}`));
       if (blockedDay) errors.add(label+" would land on a holiday.");
     }
-    for (const duty of s.classroomsupervisions||[]) if (duty.day===d && duty.period>=p && duty.period<p+n && l.teacherIds?.includes(duty.teacherId??duty.teacherid))
-      errors.add(label+" conflicts with supervision.");
+    const lessonSlices = new Set(cardSlices(block.rows[0], l));
+    for (const duty of s.classroomsupervisions||[]) {
+      if (duty.day !== d || !l.teacherIds?.includes(duty.teacherId ?? duty.teacherid)) continue;
+      if (duty.termsDefId || duty.terms || duty.weeksDefId || duty.weeks) {
+        const dutySlices = lessonSliceIndexes(s, {
+          termsDefId: duty.termsDefId, terms: duty.terms,
+          weeksDefId: duty.weeksDefId, weeks: duty.weeks,
+        });
+        if (!dutySlices.some(sl => lessonSlices.has(sl))) continue;
+      }
+      const dutyIv = periodClockInterval(s, null, d, duty.period);
+      const hitsDuty = destPeriods.some(per => {
+        if (dutyIv && (l.classIds || []).length) {
+          const anyTimed = (l.classIds || []).some(cid => periodClockInterval(s, cid, d, per));
+          if (anyTimed) return (l.classIds || []).some(cid => intervalsOverlap(periodClockInterval(s, cid, d, per), dutyIv));
+        }
+        return duty.period === per;
+      });
+      if (hitsDuty) errors.add(label+" conflicts with supervision.");
+    }
     moves.push(label+" → "+locationName(d,p)+(n>1?" × "+n:""));
     for (const c of block.rows) changed.set(c,{...c,day:d,period:p+c.period-block.start});
   }
@@ -90,12 +138,18 @@ export function scopedMove(school, {mode, a, b, start, end, length, delta, ids, 
   const moved=new Set(changed.values());
   for (const c of cards) {
     if (c.day==null || c.period==null) continue;
-    for (const p of periodsOf(lessons.get(c.lessonId),c)) {
-      const key=[c.lessonId,c.day,p,c.weeks||"",c.terms||""].join("|");
-      const other=taken.get(key);
-      if (other && (moved.has(c) || moved.has(other))) errors.add(locationName(c.day,p)+" · "+
-        (s._idx?.subjectById[lessons.get(c.lessonId)?.subjectId]?.name || "This lesson")+" already has a card there that stays in place.");
-      taken.set(key,c);
+    const lesson = lessons.get(c.lessonId);
+    const slices = cardSlices(c, lesson);
+    for (const p of periodsOf(lesson,c)) {
+      for (const sl of slices) {
+        const key=[c.lessonId,c.day,p,sl].join("|");
+        const other=taken.get(key);
+        if (other && other !== c && (moved.has(c) || moved.has(other))) {
+          errors.add(locationName(c.day,p)+" · "+
+            (s._idx?.subjectById[lesson?.subjectId]?.name || "This lesson")+" already has a card there that stays in place.");
+        }
+        taken.set(key,c);
+      }
     }
   }
   if (!errors.size) {
@@ -125,8 +179,12 @@ export function openScopedMoves() {
   const length=choice("Range length",periods.map((_,i)=>[i+1,(i+1)+" periods"]));
   const delta=choice("Direction",[[1,"Later by one period"],[-1,"Earlier by one period"]]);
   const lockPolicy=choice("Locked cards",[["block","Block if any card is locked"],["skip","Keep locked cards in place"]]);
+  const terms=selectableTerms(school);
+  const termSelect=terms.length
+    ? choice("Term scope",[["all","All terms"],...terms.map(t=>[t.id,t.name])])
+    : null;
   const search=el("input",{type:"search",placeholder:"Filter classes","aria-label":"Filter classes"});
-  const controls=el("div",{class:"cx-tile-actions"},modes,a,start,b,end,length,delta,lockPolicy);
+  const controls=el("div",{class:"cx-tile-actions"},modes,a,start,b,end,length,delta,lockPolicy,termSelect);
   const list=el("div",{class:"cx-move-list"});
   const summary=el("p",{role:"status"});
   const report=el("div",{"aria-live":"polite"});
@@ -154,7 +212,7 @@ export function openScopedMoves() {
   function preview(){
     reset();
     stamp=snapshot();
-    plan=scopedMove(school,{mode:modes.value,a:+a.value,b:+b.value,start:+start.value,end:+end.value,length:+length.value,delta:+delta.value,ids,lockPolicy:lockPolicy.value});
+    plan=scopedMove(school,{mode:modes.value,a:+a.value,b:+b.value,start:+start.value,end:+end.value,length:+length.value,delta:+delta.value,ids,lockPolicy:lockPolicy.value,termId:termSelect?termSelect.value:"all"});
     if (!plan.errors.length && plan.moves.length) {
       // Compare whole-school checks as well as the changed destinations.
       const scan=window.VerificationPro.collectViolations;

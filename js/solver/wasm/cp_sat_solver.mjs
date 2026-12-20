@@ -1,4 +1,5 @@
 import { resourceClock, resourceSlots } from "../resource_clock.js";
+import { parseClassTeacherGrid, classTeacherIdOf } from "../weekday_bells.js";
 // Chronexa OR-Tools CP-SAT solver — TypeScript port of backend/solver_cpsat.py
 // for use via the or-tools-wasm WASM build (Axelwickm/or-tools-wasm@0.9.1).
 //
@@ -402,9 +403,11 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
   // Require an actual class-teacher assignment, including on an otherwise empty day.
   for (const cls of school.classes || []) {
     if (cls.constraints?.teacherPositionMode !== "mandatory") continue;
-    const teacher = cls._teacherId || cls.teacherId;
+    const teacher = classTeacherIdOf(cls);
+    const grid = parseClassTeacherGrid(cls.constraints?.classTeacherPos);
+    if (!teacher || !Array.isArray(grid)) continue;
     for (const [d, p] of slots) {
-      if (cls.constraints.classTeacherPos?.[0]?.[0]?.[d]?.[p - 1] !== "1") continue;
+      if (grid[d]?.[p - 1] !== "1") continue;
       const eligible = [];
       cards.forEach((card, i) => {
         if (!card.classes.includes(cls.id) || !card.teachers.includes(teacher)) return;
