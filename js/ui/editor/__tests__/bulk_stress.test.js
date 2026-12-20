@@ -39,7 +39,7 @@ test("three hundred random swaps and shifts never add a clash, lose a card or to
     // Make room for shifts now and then: an empty last period lets them apply.
     if (mode === "shift") s.cards = s.cards.filter(c => c.period < 7);
     const given = JSON.stringify(s.cards), start = clashes(s, s.cards), amount = perLesson(s.cards);
-    const plan = scopedMove(s, { mode, a: pick(6), b: pick(6), start: 1 + pick(7), end: 1 + pick(7), length: 1 + pick(2), delta: next() < 0.8 ? 1 : -1, ids: chosen });
+    const plan = scopedMove(s, { mode, a: pick(6), b: pick(6), start: 1 + pick(7), end: 1 + pick(7), length: 1 + pick(2), delta: next() < 0.8 ? 1 : -1, ids: chosen, lockPolicy: next() < 0.5 ? "skip" : "block" });
     expect(JSON.stringify(s.cards), "previewing must not change the timetable").toBe(given);
     if (plan.errors.length || !plan.moves.length) { refused++; continue; }
     accepted++;

@@ -95,7 +95,18 @@ import "../topbar.js";
         { icon: tick(p==="lesson"),  label: "Lesson grid", run: () => APP.ribbon.setPerspective("lesson") },
         { sep: true },
         { section: "Zoom" },
-        ...[50,75,100,125,150].map(v => ({
+        { icon: "plus", label: "Zoom in", run: () => {
+          const steps = [25, 50, 75, 100, 125, 150, 200];
+          const next = steps.find(v => v > z) || 200;
+          APP.ribbon.setZoom(next);
+        } },
+        { icon: "minus", label: "Zoom out", run: () => {
+          const steps = [25, 50, 75, 100, 125, 150, 200];
+          const prev = [...steps].reverse().find(v => v < z) || 25;
+          APP.ribbon.setZoom(prev);
+        } },
+        { icon: "maximize", label: "Fit rows (100%)", run: () => APP.ribbon.setZoom(100) },
+        ...[25,50,75,100,125,150,200].map(v => ({
           icon: tick(v===z), label: v + "%", run: () => APP.ribbon.setZoom(v),
         })),
         { sep: true },

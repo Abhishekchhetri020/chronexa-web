@@ -4,11 +4,11 @@
 // Files without such data are written exactly as before.
 const RECORD_FIELDS = {
   lessons: ["classGroupMap", "divisionGroupIds", "classroomIdsByCard", "classroomIdsExpansion", "classroomIdsExpanded",
-    "conditional", "tags", "wildcardTeacher", "wildcardRoom", "maxstudents", "preferredRoomId", "requiredRoomIds", "customValues"],
+    "conditional", "allowNoTeacher", "tags", "wildcardTeacher", "wildcardRoom", "maxstudents", "preferredRoomId", "requiredRoomIds", "customValues"],
   classes: ["bellId", "color", "divisions", "constraints", "customValues"],
   teachers: ["color", "constraints", "maxGapsPerDay", "maxConsecutivePeriods", "customValues"],
   classrooms: ["color", "constraints", "maxConcurrentLessons", "needsSupervision", "roomType", "customValues"],
-  subjects: ["color", "constraints", "contractWeight", "customValues"],
+  subjects: ["color", "constraints", "contractWeight", "allowNoTeacher", "customValues"],
 };
 const SCHOOL_FIELDS = ["bells", "classroomsupervisions", "globals", "students", "seminars", "studentsubjects", "coursegroups",
   "optionBlocks", "holidays", "tags", "grades", "customFields", "savedViews", "settings"];

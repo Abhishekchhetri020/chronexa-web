@@ -128,6 +128,21 @@ import "../state.js";
       });
     }
 
+    // School-wide teacher targets apply wherever a teacher has no own value.
+    const defaultNames = { teacherMaxGapsPerDay: "max gaps per day", teacherMaxGapsPerWeek: "max gaps per week", teacherMaxConsecutive: "max consecutive periods" };
+    for (const [key, name] of Object.entries(defaultNames)) {
+      const value = school.globals?.constraints?.[key];
+      if (value == null || value === "" || value === "*" || value === "i") continue;
+      items.push({
+        kind: "Default",
+        type: `school-default-${key}`,
+        target: `School default · ${name}: ${value}`,
+        details: "Used for every teacher without their own value",
+        badge: "Default",
+        action: () => window.dispatchEvent(new CustomEvent("app:solver-params")),
+      });
+    }
+
     const entitySets = [
       { list: teachers, label: "Teacher", route: "teachers", axis: "teacher" },
       { list: classes, label: "Class", route: "classes", axis: "class" },

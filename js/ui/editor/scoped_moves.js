@@ -1,18 +1,33 @@
 import {groupBlocks} from "./bulk_ops.js";
 import {checkPlacement} from "../../solver/constraints.js";
-import {occurrenceSpan} from "../../solver/card_patterns.js";
+import {check as checkRelations} from "../../solver/relation_enforcer.js";
+import {cardPeriodReader,occurrenceSpan} from "../../solver/card_patterns.js";
+import {holidayBlockedCells, lessonSliceIndexes} from "../../solver/time_off.js";
 import {schedulingView} from "../../solver/weekday_bells.js";
 
 const dayNames=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
 const locationName=(day,p)=>dayNames[day]+" P"+p;
 
-export function scopedMove(school, {mode, a, b, start, end, length, delta, ids}) {
+function inferTermCount(school) {
+  let n = Array.isArray(school.terms) ? school.terms.length : 0;
+  for (const d of school.termsDefs || []) {
+    const raw = String(d?.bits ?? d?.terms ?? (Array.isArray(d?.vals) ? d.vals.join(",") : ""));
+    for (const g of raw.split(",")) n = Math.max(n, g.trim().length);
+  }
+  return Math.max(1, n);
+}
+
+export function scopedMove(school, {mode, a, b, start, end, length, delta, ids, lockPolicy = "block"}) {
   const s=schedulingView(school);
   const lessons=new Map(s.lessons.map(l=>[l.id,l]));
   const blocks=groupBlocks(s.cards.filter(c=>c.day!=null && c.period!=null),lessons);
-  const errors=new Set(), warnings=new Set(), moves=[], changed=new Map();
+  const errors=new Set(), warnings=new Set(), moves=[], skippedLocked=[], changed=new Map();
   const days=s.daysPerWeek || 6;
-  const max=Math.max(0,...(s.bell?.periods||[]).map(p=>p.index)) || s.periodsPerDay || 8;
+  const bellPeriods=s.bell?.periods || [];
+  const teachingPeriods=new Set(bellPeriods.filter(p=>p && p.isTeaching!==false).map(p=>Number(p.index)));
+  const max=Math.max(0,...bellPeriods.map(p=>p.index)) || s.periodsPerDay || 8;
+  const holidayCells=holidayBlockedCells(s);
+  const termCount=inferTermCount(s);
   const shift=mode==="shift", swapDay=mode==="days";
   if (!ids.size) errors.add("Select at least one class.");
   if (a<0 || a>=days || (!shift && (b<0 || b>=days))) errors.add("Choose a valid day.");
@@ -35,10 +50,24 @@ export function scopedMove(school, {mode, a, b, start, end, length, delta, ids})
     const [d,p]=points[0];
     const name=[s._idx?.subjectById[l.subjectId]?.name || l.subjectId,...l.classIds.map(id=>s._idx?.classById[id]?.name || id)].join(" · ");
     const label=name+" · "+locationName(block.day,block.start);
+    if (block.locked || l.fixedDay!=null || l.fixedPeriod!=null) {
+      if (lockPolicy === "skip") {
+        skippedLocked.push(label+" (kept in place)");
+        continue;
+      }
+      errors.add(label+" is locked or fixed.");
+    }
     if (l.classIds.some(id=>!ids.has(id))) errors.add(label+" is joined. Include every listed class.");
-    if (block.locked || l.fixedDay!=null || l.fixedPeriod!=null) errors.add(label+" is locked or fixed.");
     if (points.some(([day,period],i)=>day!==d || period!==p+i)) errors.add(label+" would split a block. Select the full length.");
     if (p<1 || p+n-1>max) errors.add(label+" would leave the timetable.");
+    if (teachingPeriods.size && Array.from({length:n},(_,i)=>p+i).some(per=>!teachingPeriods.has(per))) {
+      errors.add(label+" would land on a non-teaching break period.");
+    }
+    if (holidayCells.size && l) {
+      const blockedDay = lessonSliceIndexes(s, l).some(sl =>
+        holidayCells.has(`${Math.floor(sl / termCount)}|${sl % termCount}|${d}`));
+      if (blockedDay) errors.add(label+" would land on a holiday.");
+    }
     for (const duty of s.classroomsupervisions||[]) if (duty.day===d && duty.period>=p && duty.period<p+n && l.teacherIds?.includes(duty.teacherId??duty.teacherid))
       errors.add(label+" conflicts with supervision.");
     moves.push(label+" → "+locationName(d,p)+(n>1?" × "+n:""));
@@ -55,12 +84,32 @@ export function scopedMove(school, {mode, a, b, start, end, length, delta, ids})
     }
   }
   const cards=s.cards.map(c=>changed.get(c)||c);
-  if (!errors.size) for (const c of changed.values()) {
-    const issues=checkPlacement({...s,cards},c.lessonId,c.day,c.period,c.classroomId,c);
-    for (const text of issues.hard) errors.add(locationName(c.day,c.period)+" · "+text);
-    for (const text of issues.soft) warnings.add(locationName(c.day,c.period)+" · "+text);
+  // Two periods of one lesson must never share a slot. The placement check
+  // skips a lesson's own cards, so a kept (locked) one would go unnoticed.
+  const periodsOf=cardPeriodReader(cards), taken=new Map();
+  const moved=new Set(changed.values());
+  for (const c of cards) {
+    if (c.day==null || c.period==null) continue;
+    for (const p of periodsOf(lessons.get(c.lessonId),c)) {
+      const key=[c.lessonId,c.day,p,c.weeks||"",c.terms||""].join("|");
+      const other=taken.get(key);
+      if (other && (moved.has(c) || moved.has(other))) errors.add(locationName(c.day,p)+" · "+
+        (s._idx?.subjectById[lessons.get(c.lessonId)?.subjectId]?.name || "This lesson")+" already has a card there that stays in place.");
+      taken.set(key,c);
+    }
   }
-  return {moves,cards,errors:[...errors],warnings:[...warnings]};
+  if (!errors.size) {
+    const after={...s,cards};
+    for (const c of changed.values()) {
+      const issues=checkPlacement(after,c.lessonId,c.day,c.period,c.classroomId,c);
+      for (const text of issues.hard) errors.add(locationName(c.day,c.period)+" · "+text);
+      for (const text of issues.soft) warnings.add(locationName(c.day,c.period)+" · "+text);
+      const rel=checkRelations(after,c.lessonId,c.day,c.period,c);
+      for (const text of rel.hard) errors.add(locationName(c.day,c.period)+" · "+text);
+      for (const text of rel.soft) warnings.add(locationName(c.day,c.period)+" · "+text);
+    }
+  }
+  return {moves,skippedLocked,cards,errors:[...errors],warnings:[...warnings]};
 }
 
 export function openScopedMoves() {
@@ -75,8 +124,9 @@ export function openScopedMoves() {
   const start=choice("Start period",periods),end=choice("Second period",periods);
   const length=choice("Range length",periods.map((_,i)=>[i+1,(i+1)+" periods"]));
   const delta=choice("Direction",[[1,"Later by one period"],[-1,"Earlier by one period"]]);
+  const lockPolicy=choice("Locked cards",[["block","Block if any card is locked"],["skip","Keep locked cards in place"]]);
   const search=el("input",{type:"search",placeholder:"Filter classes","aria-label":"Filter classes"});
-  const controls=el("div",{class:"cx-tile-actions"},modes,a,start,b,end,length,delta);
+  const controls=el("div",{class:"cx-tile-actions"},modes,a,start,b,end,length,delta,lockPolicy);
   const list=el("div",{class:"cx-move-list"});
   const summary=el("p",{role:"status"});
   const report=el("div",{"aria-live":"polite"});
@@ -104,7 +154,7 @@ export function openScopedMoves() {
   function preview(){
     reset();
     stamp=snapshot();
-    plan=scopedMove(school,{mode:modes.value,a:+a.value,b:+b.value,start:+start.value,end:+end.value,length:+length.value,delta:+delta.value,ids});
+    plan=scopedMove(school,{mode:modes.value,a:+a.value,b:+b.value,start:+start.value,end:+end.value,length:+length.value,delta:+delta.value,ids,lockPolicy:lockPolicy.value});
     if (!plan.errors.length && plan.moves.length) {
       // Compare whole-school checks as well as the changed destinations.
       const scan=window.VerificationPro.collectViolations;
@@ -117,8 +167,10 @@ export function openScopedMoves() {
         else (v.severity==="hard"?plan.errors:plan.warnings).push(v.entity+" · "+v.message);
       }
     }
-    report.replaceChildren(el("strong",null,plan.moves.length+" blocks · "+plan.errors.length+" blockers · "+plan.warnings.length+" warnings"),
+    const skippedNote = plan.skippedLocked?.length ? " · "+plan.skippedLocked.length+" locked kept" : "";
+    report.replaceChildren(el("strong",null,plan.moves.length+" blocks · "+plan.errors.length+" blockers · "+plan.warnings.length+" warnings"+skippedNote),
       ...plan.errors.map(x=>el("p",null,"Blocked · "+x)),...plan.warnings.map(x=>el("p",null,"Review · "+x)),
+      ...(plan.skippedLocked||[]).map(x=>el("p",null,"Kept · "+x)),
       el("ol",null,...plan.moves.map(x=>el("li",null,x))));
     apply.disabled=!plan.moves.length || !!plan.errors.length;
   }
@@ -133,7 +185,7 @@ export function openScopedMoves() {
   controls.onchange=()=>reset();
   search.oninput=render;
   render();reset();
-  openSheet(el("div",null,controls,el("p",null,"Include the starting period. Locked and fixed cards block the entire change. Joined classes and parallel groups must move together."),
+  openSheet(el("div",null,controls,el("p",null,"Include the starting period. Choose whether locked/fixed cards block the batch or stay in place. Joined classes and parallel groups must move together."),
     el("div",{class:"cx-tile-actions"},search,button("Select filtered",()=>{matching().forEach(c=>ids.add(c.id));render();reset()}),
     button("Clear all",()=>{ids.clear();render();reset()}),summary),list,
     el("div",{class:"chrx-ent-form__foot"},button("Cancel",closeSheet),button("Preview moves",preview),apply),report),

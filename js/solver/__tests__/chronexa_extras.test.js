@@ -9,7 +9,7 @@ test("everything set in Chronexa survives export and import, twice", () => {
   const [l1, l2, l3] = s.lessons.filter(plain), joint = s.lessons.find(l => l.classIds.length > 1);
   const R = s.classrooms.map(r => r.id), S = s.subjects.map(x => x.id), T = s.teachers.map(x => x.id), C = s.classes.map(x => x.id);
   const set = [
-    ["lesson per-card rooms", l1, "classroomIdsByCard", [[R[0]], [R[1]]]], ["lesson question-marked", l1, "conditional", true],
+    ["lesson per-card rooms", l1, "classroomIdsByCard", [[R[0]], [R[1]]]], ["lesson question-marked", l1, "conditional", true], ["lesson without teacher", l3, "allowNoTeacher", true],
     ["lesson max students", l1, "maxstudents", 33], ["lesson fixed day", l2, "fixedDay", 2], ["lesson fixed period", l2, "fixedPeriod", 3],
     ["lesson tags", l2, "tags", ["lab"]], ["lesson wildcard teacher", l2, "wildcardTeacher", true], ["lesson wildcard room", l2, "wildcardRoom", true],
     ["lesson class groups", joint, "classGroupMap", { [joint.classIds[0]]: "g" }], ["joint lesson room", joint, "requiredRoomIds", [R[0]]],
