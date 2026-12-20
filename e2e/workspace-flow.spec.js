@@ -113,7 +113,7 @@ test("cloud is separate and manual policy stays selected",async({page})=>{
   await expect(page.locator("#csu-algorithm-browser")).toBeHidden();
 });
 
-test("manager drag, resize, imported divisions and mixed class teacher slots",async({page})=>{
+test("manager drag, resize, imported divisions and mixed class teacher slots",async({page,browserName})=>{
   await page.evaluate(()=>EntityClasses.open({selectId:APP.school.classes[0].id}));
   const panel=page.locator(".chrx-ent-panel");
   const head=panel.locator(".chrx-ent-head");
@@ -129,7 +129,11 @@ test("manager drag, resize, imported divisions and mixed class teacher slots",as
   await drag(start.x+76,start.y+18,58,0);
   await expect.poll(async()=>(await panel.boundingBox()).x).toBeGreaterThan(start.x+25);
   const moved=await panel.boundingBox();
-  await drag(moved.x+moved.width-5,moved.y+moved.height-5,-95,-80);
+  // Safari's engine on Linux cannot resize any box by its corner, so use the keys there.
+  if (browserName==="webkit" && process.platform==="linux") {
+    await head.locator(".cx-window-control").focus();
+    for (let i=0;i<5;i++) await page.keyboard.press("Shift+ArrowLeft");
+  } else await drag(moved.x+moved.width-5,moved.y+moved.height-5,-95,-80);
   await expect.poll(async()=>(await panel.boundingBox()).width).toBeLessThan(moved.width-45);
   await head.locator(".cx-window-control").click();
   await panel.locator('[data-act="divisions"]').click();
