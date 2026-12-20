@@ -1,3 +1,4 @@
+import { cardPeriodReader } from "../../solver/card_patterns.js";
 import "../state.js";
 import "../multi_doc_tabs.js";
 import "./verification_panel_pro.js";
@@ -135,7 +136,7 @@ import "./version_history.js";
     }
 
     // Placed cards
-    const drawn = new Set();
+    const drawn = new Set(), periodsOf = cardPeriodReader(school.cards);
     for (const c of (school.cards || [])) {
       if (c.day == null || c.period == null) continue;
       const d = c.day | 0;
@@ -146,7 +147,7 @@ import "./version_history.js";
       if (!lesson) continue;
       const subj = subjectById[lesson.subjectId];
       const color = safeColor(subj && subj.color) || hashColor(lesson.subjectId || lesson.id);
-      const span = Math.max(1, Math.min(periods - pIdx, c.span || 1));
+      const span = Math.max(1, Math.min(periods - pIdx, periodsOf(lesson, c).length));
 
       for (const cid of (lesson.classIds || [])) {
         const r = classIndex.get(cid);

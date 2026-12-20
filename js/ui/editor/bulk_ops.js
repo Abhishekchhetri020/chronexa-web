@@ -1,3 +1,4 @@
+import { cardPeriodReader } from "../../solver/card_patterns.js";
 // Bulk grid operations (gaps #6/#7) — pure transforms over school.cards.
 //
 // A "block" is one occurrence of a lesson: a double stored as one card per
@@ -118,11 +119,12 @@ function planMoves(school, cards, blocks, targetOf) {
   const moving = new Set(blocks.flatMap((b) => b.rows));
   // Occupancy of non-moving cards per (day, period).
   const occ = new Map();
+  const periodsOf = cardPeriodReader(cards);
   for (const c of cards || []) {
     if (moving.has(c)) continue;
     const lesson = lessonsById.get(c.lessonId);
-    for (let i = 0; i < (c.span || 1); i++) {
-      const k = `${c.day}|${c.period + i}`;
+    for (const period of periodsOf(lesson, c)) {
+      const k = `${c.day}|${period}`;
       if (!occ.has(k)) occ.set(k, []);
       occ.get(k).push({ card: c, lesson, slices: slicesOf(lesson) });
     }

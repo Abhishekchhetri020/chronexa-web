@@ -1,3 +1,4 @@
+import { cardFills, cardPeriodReader } from "../../solver/card_patterns.js";
 /**
  * PlacementSuggestions — "Best slot" recommender for unplaced cards (Lane D).
  *
@@ -35,15 +36,17 @@
 
   /** Periods a teacher already teaches on a day (integer period indices). */
   function teacherDayPeriods(cards, lessonsById, teacherId, day) {
-    var out = new Set();
+    var out = new Set(), mine = [];
     for (var i = 0; i < cards.length; i++) {
       var c = cards[i];
       if (c.day !== day) continue;
       var lesson = lessonsById[c.lessonId];
       if (!lesson) continue;
       if ((lesson.teacherIds || []).indexOf(teacherId) === -1) continue;
-      for (var k = 0; k < (c.span || 1); k++) out.add((c.period | 0) + k);
+      mine.push(c);
     }
+    var periodsOf = cardPeriodReader(mine);
+    mine.forEach(function (c) { periodsOf(lessonsById[c.lessonId], c).forEach(function (p) { out.add(p | 0); }); });
     return out;
   }
 
@@ -208,14 +211,14 @@
     var lessonsById = S._idx.lessonById;
 
     // Row-mapped occupancy from S.cards (source of truth, mirrors the grid).
-    var rowTaken = new Set();
+    var rowTaken = new Set(), periodsOf = cardPeriodReader(S.cards);
     for (var i = 0; i < (S.cards || []).length; i++) {
       (function (c) {
         var L = lessonsById[c.lessonId];
         if (!L) return;
         var keys = rowKeysForLesson(L, persp, c);
         for (var k = 0; k < keys.length; k++) {
-          for (var n = 0; n < (c.span || 1); n++) rowTaken.add(keys[k] + "|" + c.day + "|" + (c.period + n));
+          periodsOf(L, c).forEach(function (p) { rowTaken.add(keys[k] + "|" + c.day + "|" + p); });
         }
       })(S.cards[i]);
     }
@@ -252,7 +255,7 @@
       if (!fits) continue;
 
       var rid = (persp === "room" && rowKey) ? rowKey : lesson.preferredRoomId;
-      var sameSlot = (S.cards || []).filter(function (c) { return c.day === d && c.period <= p && p < c.period + (c.span || 1); });
+      var sameSlot = (S.cards || []).filter(function (c) { return cardFills(S.cards, lessonsById, c, d, p); });
       var v;
       try {
         v = window.Placement.classify(hand.lessonId, d, p, rid, sameSlot);

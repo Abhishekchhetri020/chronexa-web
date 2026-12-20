@@ -127,3 +127,22 @@ test("context menu selection section bulk-locks and undo restores", async ({ pag
     return !(S.cards.find(c => c.lessonId === a.lessonId && c.day === a.day && c.period === a.period) || {}).locked;
   }, { a: picked[0] })).toBe(true);
 });
+
+test("Lock on an imported double locks and unlocks both of its periods", async ({ page }) => {
+  await loadDemoSchool(page);
+  const double = await page.evaluate(() => {
+    const S = window.APP.school;
+    const c = S.cards.find(c => S._idx.lessonById[c.lessonId].lessonLength === 2
+      && S.cards.some(n => n.lessonId === c.lessonId && n.day === c.day && n.period === c.period + 1)
+      && document.querySelector(`#editor-root .chrx-vkarta[data-lesson-id="${c.lessonId}"][data-day="${c.day}"][data-period="${c.period}"]`));
+    return { lessonId: c.lessonId, day: c.day, period: c.period };
+  });
+  const card = page.locator(`#editor-root .chrx-vkarta[data-lesson-id="${double.lessonId}"][data-day="${double.day}"][data-period="${double.period}"]`).first();
+  const locks = () => page.evaluate(d => window.APP.school.cards.filter(c => c.lessonId === d.lessonId && c.day === d.day).map(c => !!c.locked), double);
+  await card.click({ button: "right" });
+  await page.locator('[role="menuitem"], button').filter({ hasText: /Lock/ }).filter({ hasNotText: /Unlock|selected/ }).filter({ visible: true }).last().click();
+  await expect.poll(locks).toEqual([true, true]);
+  await card.click({ button: "right" });
+  await page.locator('[role="menuitem"], button').filter({ hasText: /Unlock/ }).filter({ visible: true }).last().click();
+  await expect.poll(locks).toEqual([false, false]);
+});

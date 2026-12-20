@@ -3,7 +3,7 @@ import { revealEntity } from "./reveal_entity.js";
 import "../state.js";
 import "./grid_canvas.js";
 import "./card_in_hand.js";
-import { occurrenceSpan } from "../../solver/card_patterns.js";
+import { cardBlocks, occurrenceSpan } from "../../solver/card_patterns.js";
 import { lessonSliceIndexes } from "../../solver/time_off.js";
 import { allowedRooms, mergeSinglesToDouble } from "./grid_actions.js";
 
@@ -97,12 +97,18 @@ import { allowedRooms, mergeSinglesToDouble } from "./grid_actions.js";
     }
   }
 
+  /** Every row of this card: an imported double has one per period. */
+  function blockOf(S, card) {
+    for (const rows of cardBlocks(S.cards, S._idx?.lessonById || {}).values()) if (rows.includes(card)) return rows;
+    return [card];
+  }
+
   function lockCard(lessonId, day, period) {
     const S = window.APP && window.APP.school;
     if (!S || !S.cards) return;
     const card = S.cards.find(c => c.lessonId === lessonId && c.day === day && c.period === period);
     if (!card) return;
-    window.APP.mutate("Lock card", () => { card.locked = true; });
+    window.APP.mutate("Lock card", () => { for (const row of blockOf(S, card)) row.locked = true; });
     rerender();
     const lesson = S._idx && S._idx.lessonById && S._idx.lessonById[lessonId];
     notify("Locked: " + (lesson ? (lesson.subjectId || lessonId) : lessonId));
@@ -113,7 +119,7 @@ import { allowedRooms, mergeSinglesToDouble } from "./grid_actions.js";
     if (!S || !S.cards) return;
     const card = S.cards.find(c => c.lessonId === lessonId && c.day === day && c.period === period);
     if (!card) return;
-    window.APP.mutate("Unlock card", () => { delete card.locked; });
+    window.APP.mutate("Unlock card", () => { for (const row of blockOf(S, card)) delete row.locked; });
     rerender();
     const lesson = S._idx && S._idx.lessonById && S._idx.lessonById[lessonId];
     notify("Unlocked: " + (lesson ? (lesson.subjectId || lessonId) : lessonId));

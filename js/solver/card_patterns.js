@@ -47,6 +47,15 @@ export function cardPeriodReader(cards) {
   };
 }
 
+/** Does this card fill that period? The same answer as cardPeriodReader, for a single card. */
+export function cardFills(cards, lessonById, card, day, period) {
+  if (card.day !== day || card.period > period) return false;
+  if (card.period === period) return true;
+  if (period >= card.period + occurrenceSpan(lessonById[card.lessonId], card)) return false;
+  return !!card.span || !cards.some((c) => c !== card && c.lessonId === card.lessonId && c.day === day
+    && Math.abs(c.period - card.period) === 1);
+}
+
 /**
  * One entry for every period a card fills. An imported double already has a row
  * per period; a generated one is a single row with a span, and reading only its
@@ -108,6 +117,36 @@ export function continuationRows(cards, lessonById) {
     if (inside) tail.add(card); else starts.add(key(card, card.period));
   }
   return tail;
+}
+
+/** The rows of each placed block, keyed by its first row. */
+export function cardBlocks(cards, lessonById) {
+  const tails = continuationRows(cards, lessonById);
+  const key = (card, period) => `${card.lessonId}|${card.day}|${period}`;
+  const blocks = new Map(), starts = new Map();
+  for (const card of cards || []) if (card && !tails.has(card)) {
+    blocks.set(card, [card]);
+    starts.set(key(card, card.period), card);
+  }
+  for (const card of tails) {
+    let period = card.period - 1;
+    while (!starts.has(key(card, period))) period--;
+    blocks.get(starts.get(key(card, period))).push(card);
+  }
+  return blocks;
+}
+
+/**
+ * The timetable as the generators read it: one card per placed block, locked
+ * when any of its rows is. They pair cards with a lesson's weekly blocks in
+ * order, so the second row of an imported double took the next block's place.
+ */
+export function blockSchool(school) {
+  if (!school?.cards?.length) return school;
+  const blocks = cardBlocks(school.cards, Object.fromEntries((school.lessons || []).map((l) => [l.id, l])));
+  if (blocks.size === school.cards.length) return school;
+  return { ...school, cards: [...blocks].map(([card, rows]) =>
+    (!card.locked && rows.some((row) => row.locked) ? { ...card, locked: true } : card)) };
 }
 
 export function generatorCardModes(options) {

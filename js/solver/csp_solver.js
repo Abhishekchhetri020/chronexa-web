@@ -78,7 +78,7 @@ import { assignSupervisions } from "./supervision_assign.js";
 import { crossesParallelBreak, mixedParallelMismatch, parallelBreakBoundaries, parallelMembers, validParallelShape } from "./parallel_subgroups.js";
 
 
-import { betterPatternResult, cardPatternSearch, incompatiblePatternResult, generatorCardModes, lessonSpans, matchCardSpans } from "./card_patterns.js";
+import { betterPatternResult, cardPatternSearch, incompatiblePatternResult, generatorCardModes, lessonSpans, matchCardSpans, blockSchool } from "./card_patterns.js";
 
 export const VERSION = "js-csp-1.0.0";
 
@@ -6259,7 +6259,7 @@ function prioritizeParallelSlots(model, state, lessonIdx, candidates, count) {
 // For a relationship test, share its model and placement checks, but exhaust
 // every branch (or return null when the candidate-check budget runs out).
 export function searchRelationPlacements(school, budget) {
-  const model = buildModel(school, { relationTest: true });
+  const model = buildModel(blockSchool(school), { relationTest: true });
   if (model.weekCount > 1 || model.termCount > 1) {
     return { ok: null, reason: "Relationship testing for multiple weeks or terms is not supported yet." };
   }
@@ -8945,7 +8945,7 @@ function attachMppStatsAndWarnings(result, school, mppContext) {
 export { resolveSolverBells };
 
 export function solve(school, options = {}) {
-  school = resolveSolverBells(school);
+  school = blockSchool(resolveSolverBells(school));
   if (!(school.lessons || []).some(lesson => lesson.cardPatterns?.length)) return solveFixedPatterns(school, options);
   const { addUnplaced, improveOnly } = generatorCardModes(options);
   const preserveLengths = addUnplaced || improveOnly;
