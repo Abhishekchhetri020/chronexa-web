@@ -1198,13 +1198,16 @@ window.Editor = (function () {
     const bucket = cardLookup[focusRow.key] || null;
     const periodsOf = cardPeriodReader(S.cards);
     const covered = new Set();
-    // How many rows a long lesson's card takes: its later periods, while they are free to cover.
+    // How many rows a long lesson's card takes: its later periods, while they are
+    // empty (Generate) or hold its own later rows (an imported file).
     const rowsTaken = (card, day, at) => {
-      const want = periodsOf(S._idx.lessonById[card.lessonId], card).length;
+      const lesson = S._idx.lessonById[card.lessonId];
+      const want = card.span || (lesson?.cardPatterns?.length ? 1 : legacyCardSpan(lesson));
       let n = 1;
       while (n < want) {
-        const later = periods[at + n];
-        if (!later || later.synthetic || later.index !== periods[at].index + n || bucket[day + "_" + later.index]?.length
+        const later = periods[at + n], there = later && bucket[day + "_" + later.index];
+        if (!later || later.synthetic || later.index !== periods[at].index + n
+          || (there?.length && (card.span || there.length > 1 || there[0].lessonId !== card.lessonId))
           || weekdayClosed(S, day, later.index) || (bellPeriodSet && !bellPeriodSet.has(later.index | 0))) break;
         n++;
       }
@@ -1230,7 +1233,7 @@ window.Editor = (function () {
         else if (!cards || !cards.length) classes.push("empty");
         if (outOfBell) classes.push("out-of-bell");
         if (cards && cards.length > 1) classes.push(cards.length === 2 ? "chrx-slot--split2" : "chrx-slot--split");
-        const contents = cards ? cards.map(card => vkartaHtml(S, card, day, period.index, focusRow.key, periodsOf(S._idx.lessonById[card.lessonId], card).length)).join("") : "";
+        const contents = cards ? cards.map(card => vkartaHtml(S, card, day, period.index, focusRow.key, cards.length === 1 ? taken : periodsOf(S._idx.lessonById[card.lessonId], card).length)).join("") : "";
         const label = outOfBell ? ' aria-hidden="true"' : (cards && cards.length ? '' : ` aria-label="${supGap ? "No supervisor" : "Empty"}, ${esc(DAY_LABELS_EN[day])} ${esc(period.label || ("period " + period.index))}"`);
         const slotTabindex = outOfBell ? "" : (!cards || !cards.length ? ' tabindex="-1"' : "");
         rowCells.push(`<div class="${classes.join(" ")}" role="gridcell" data-day="${day}" data-period="${period.index}" data-row="${esc(focusRow.key)}"${taken > 1 ? ` style="grid-row:span ${taken}"` : ""}${slotTabindex}${label} title="${esc(classBellTime(S,perspective==="class"?focusRow.key:null,day,period.index))}">${contents}</div>`);
