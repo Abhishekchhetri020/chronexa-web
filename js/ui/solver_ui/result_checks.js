@@ -1,6 +1,6 @@
 import { classEducationViolations } from "../../solver/constraints.js";
 import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
-import { cardsByLesson, legacyCardSpan, lessonSpans, remainingCardSpans } from "../../solver/card_patterns.js";
+import { cardsByLesson, legacyCardSpan, lessonSpans, remainingCardSpans, blockSchool } from "../../solver/card_patterns.js";
 
 // Cloud CP-SAT emits consecutive rows for every occupied period of a
 // legacy lesson. The editor stores just its start. Pattern rows already
@@ -197,7 +197,7 @@ export function verifiedComplete(school, result, verifier) {
       result.stats.hardConflicts || result.stats.unenforcedRelations?.length ||
       result.stats.scrubbedConflicts || result.stats.placed !== result.assignment?.length ||
       !coversAllLessons(school, result.assignment) || !verifier?.collectViolations) return false;
-  const locks = (school.cards || []).filter(c => c.locked && c.day != null && c.period != null);
+  const locks = (blockSchool(school).cards || []).filter(c => c.locked && c.day != null && c.period != null);
   if (locks.some(c => !result.assignment.some(a => a.lessonId === c.lessonId &&
     a.day === c.day && a.period === c.period && (!c.span || a.span === c.span) &&
     (!c.classroomId || a.classroomId === c.classroomId)))) return false;

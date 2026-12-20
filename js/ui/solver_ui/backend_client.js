@@ -34,7 +34,7 @@ import { cloudSessionResult, preferDraft, verifiedComplete, scheduleCost, worklo
  */
 import { applyRunConditions } from "../../solver/run_conditions.js";
 
-import { betterPatternResult, expectedCardCount, generatorCardModes } from "../../solver/card_patterns.js";
+import { betterPatternResult, expectedCardCount, generatorCardModes, blockSchool } from "../../solver/card_patterns.js";
 
 (function (global) {
   "use strict";
@@ -242,7 +242,7 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
   }
 
   function lockedCardInput(school) {
-    return { ...school, cards: (school.cards || []).filter(card => card && card.locked) };
+    return { ...school, cards: (blockSchool(school).cards || []).filter(card => card && card.locked) };
   }
 
   // A short browser draft for CP-SAT to start from. One unlucky seed can leave
@@ -489,7 +489,7 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
     const finished = fetch(baseUrl + "/solve", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ school: schedulingView(school), options }),
+      body: JSON.stringify({ school: blockSchool(schedulingView(school)), options }),
       signal: ctl.signal,
     })
       .then(r => r.ok ? r.json() : r.json().then(b => Promise.reject(new Error(b.error || ("HTTP " + r.status)))))
@@ -620,7 +620,7 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
       _started: fetch(baseUrl + "/solve/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ school: schedulingView(school), options }),
+        body: JSON.stringify({ school: blockSchool(schedulingView(school)), options }),
         // Without a timeout a sleeping/overloaded backend hangs the start
         // forever with zero UI feedback; on abort the caller falls back to
         // the in-browser solver via onFallback.

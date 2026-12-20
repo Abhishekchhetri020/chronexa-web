@@ -4,6 +4,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 
 import "../js/xml/parse_timetable_xml.js";
 import { solve } from "../js/solver/csp_solver.js";
+import { blockSchool, periodCards } from "../js/solver/card_patterns.js";
 import "../js/solver/improve_mode.js";
 
 function getDemoSchool() {
@@ -44,9 +45,11 @@ describe("W3b-2 Generator Modes", () => {
     expect(result).toBeDefined();
     expect(result.assignment).toBeDefined();
 
-    // Guarantee 1: Every single previously placed card must NOT have moved
+    // Guarantee 1: Every single previously placed card must NOT have moved.
+    // An imported double has a row per period; the result has one per block.
+    const filled = periodCards({ lessons: school.lessons, cards: result.assignment });
     for (const prev of remainingPlaced) {
-      const match = result.assignment.find(
+      const match = filled.find(
         (a) =>
           (a.lessonId === prev.lessonId || String(a.lessonId).replace(/#\d+$/, "") === String(prev.lessonId).replace(/#\d+$/, "")) &&
           a.day === prev.day &&
@@ -80,7 +83,7 @@ describe("W3b-2 Generator Modes", () => {
 
   it('"Improve only": baseline = score of demo initial placement; assert result is not worse and no card unplaced', () => {
     const school = getDemoSchool();
-    const initialPlacedCount = school.cards.length;
+    const initialPlacedCount = blockSchool(school).cards.length;
 
     const result = solve(school, {
       generatorMode: "improve_only",
@@ -106,8 +109,8 @@ describe("W3b-2 Generator Modes", () => {
 
   it('"Improve only": forced worse result triggers rollback and restores initial assignment', () => {
     const school = getDemoSchool();
-    const initialPlacedCount = school.cards.length;
-    const initialSnapshot = school.cards.map((c) => ({
+    const initialPlacedCount = blockSchool(school).cards.length;
+    const initialSnapshot = blockSchool(school).cards.map((c) => ({
       lessonId: c.lessonId,
       day: c.day,
       period: c.period,

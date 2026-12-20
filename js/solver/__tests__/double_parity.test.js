@@ -13,8 +13,8 @@ import "../../ui/editor/placement_validator.js";
 import { diffSchools } from "../../ui/components/version_history.js";
 import "../../ui/io/compare_files.js";
 
-/** One timetable in both forms: a row per period (aSc files) or one row with a span (Generate). */
-function make(asGenerated) {
+/** One timetable in every form: a row per period (aSc files), or one row (Generate), with or without a span. */
+function make(asGenerated, span) {
   const s = parseTimetableXml.parseText(readFileSync("docs/demo_sample-school.xml", "utf8"), "t.xml");
   // A few classes are enough, and keep the printed reports quick to draw.
   const keep = new Set(s.classes.slice(0, 3).map((c) => c.id));
@@ -28,7 +28,7 @@ function make(asGenerated) {
     const next = at.get(`${c.lessonId}|${c.day}|${c.period + 1}`);
     if (gone.has(c) || !(s._idx.lessonById[c.lessonId].lessonLength > 1) || !next || gone.has(next)) continue;
     gone.add(next);
-    c.span = 2;
+    if (span) c.span = span;
   }
   s.cards = s.cards.filter((c) => !gone.has(c));
   s.students = s.classes.slice(0, 2).map((c, i) => ({ id: "st" + i, firstName: "A" + i, lastName: "B", classId: c.id }));
@@ -42,11 +42,11 @@ function use(s) {
 }
 const sorted = (text) => text.split(/\r?\n/).sort();
 
-describe("a double looks the same however it is stored", () => {
+describe.each([["with a span", 2], ["without a span", undefined]])("a double stored as one row %s looks like an imported one", (_name, span) => {
   let imported, made, doubles;
   beforeAll(() => {
     imported = make(false).s;
-    ({ s: made, doubles } = make(true));
+    ({ s: made, doubles } = make(true, span));
   });
   const same = (fn, label) => {
     const a = fn(use(imported)), b = fn(use(made));
@@ -70,7 +70,8 @@ describe("a double looks the same however it is stored", () => {
     expect(diffSchools(imported, made).total).toBe(0);
     expect(window.APP.io.compareSchools(made).cards).toEqual({ added: [], removed: [], moved: [] });
     document.querySelector(".chrx-diff-root")?.remove();
-    const moved = { ...made, cards: made.cards.map((c) => (c.span === 2 ? { ...c, day: c.day === 0 ? 1 : 0 } : c)) };
+    const gone = (c) => made._idx.lessonById[c.lessonId].lessonLength > 1;
+    const moved = { ...made, cards: made.cards.map((c) => (gone(c) ? { ...c, day: c.day === 0 ? 1 : 0 } : c)) };
     expect(diffSchools(made, moved).counts).toEqual({ moved: 2 * doubles, added: 0, removed: 0 });
   });
 

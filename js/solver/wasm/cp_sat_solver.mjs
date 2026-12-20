@@ -26,7 +26,7 @@ import { lessonRoomDomain, roomsPerCard, statedSubjectDailyCap } from '../constr
 import { crossesParallelBreak, mixedParallelMismatch, parallelMembers, subgroupDivision, validParallelShape } from '../parallel_subgroups.js';
 import { assignSupervisions } from '../supervision_assign.js';
 import { studentIndexesForLesson } from '../student_blocks.js';
-import { betterPatternResult, cardPatternSearch, incompatiblePatternResult, generatorCardModes, lessonSpans, matchCardSpans } from '../card_patterns.js';
+import { betterPatternResult, cardPatternSearch, incompatiblePatternResult, generatorCardModes, lessonSpans, matchCardSpans, blockSchool } from '../card_patterns.js';
 const jsBuildModel = __jsInternals.buildModel;
 
 function teachingPeriods(school) {
@@ -71,7 +71,7 @@ const atLeast = (m, expr, lb) => m.addLinearConstraint(expr.minus(lb), 0, 1e18);
 const lt = (m, a, b) => m.addLinearConstraint(a.minus(b), -1e18, -1);
 
 export async function buildAndSolve(school, options = {}) {
-  school = resolveSolverBells(school);
+  school = blockSchool(resolveSolverBells(school));
   if (!(school.lessons || []).some(lesson => lesson.cardPatterns?.length)) return solveFixedPatterns(school, options);
   const { addUnplaced, improveOnly } = generatorCardModes(options);
   const preserve = addUnplaced || improveOnly || (options.mode !== "generate" && (options.improve || options.mode === "improve"));
@@ -2543,10 +2543,9 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
   let hintedCards = 0, lockedCards = 0;
   for (const [lid, cis] of lessonCards) {
     const sc = (saved.get(lid) || []).sort((a, b) => a.day - b.day || a.period - b.period);
-    const length = cards[cis[0]].length;
     const starts = cards[cis[0]].explicitSpan
       ? matchCardSpans(cis.map(ci => cards[ci].length), sc)
-      : sc.filter((_, i) => i % length === 0);
+      : sc;
     const lock = relationLockedLessons.has(lid);
     if (improveOnly && cards[cis[0]].explicitSpan) {
       const required = new Map();

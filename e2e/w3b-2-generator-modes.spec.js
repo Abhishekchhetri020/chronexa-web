@@ -78,6 +78,19 @@ test.describe("W3b-2 Generator Modes E2E", () => {
 test("Add unplaced only: applying never leaks the temporary locks; user locks are kept", async ({ page }) => {
   await loadDemoSchool(page);
   const countLocked = () => page.evaluate(() => window.APP.school.cards.filter((c) => c.locked || c._mppHardLock).length);
+  // Count periods, not rows: an imported double has two rows, a generated one a single row.
+  const filledPeriods = () => page.evaluate(() => {
+    const S = window.APP.school, at = new Set();
+    const rows = new Set(S.cards.map((c) => `${c.lessonId}|${c.day}|${c.period}`));
+    for (const c of S.cards) {
+      const key = (p) => `${c.lessonId}|${c.day}|${p}`;
+      const paired = rows.has(key(c.period - 1)) || rows.has(key(c.period + 1));
+      const length = c.span || (paired ? 1 : S._idx.lessonById[c.lessonId].lessonLength || 1);
+      for (let i = 0; i < length; i++) at.add(key(c.period + i));
+    }
+    return at.size;
+  });
+  const full = await filledPeriods();
   await page.evaluate(() => window.APP.mutate("test prep", (s) => { s.cards.splice(0, 3); s.cards[10].locked = true; s.cards[20].locked = true; }));
   expect(await countLocked()).toBe(2);
 
@@ -94,6 +107,6 @@ test("Add unplaced only: applying never leaks the temporary locks; user locks ar
     const confirmBtn = page.locator("#chrx-apply-confirm [data-confirm]");
     if (await confirmBtn.isVisible()) await confirmBtn.click();
   }
-  await expect.poll(() => page.evaluate(() => window.APP.school.cards.length), { timeout: 10_000 }).toBeGreaterThan(948);
+  await expect.poll(filledPeriods, { timeout: 10_000 }).toBe(full);
   expect(await countLocked()).toBe(2);
 });

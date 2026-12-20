@@ -1,3 +1,4 @@
+import { cardFills } from "../solver/card_patterns.js";
 // aSc's file format has no place for some Chronexa data (class bells, rooms per
 // card, supervision duties, students…). The exporter writes what the standard
 // tables would lose into one <cx:extras> element, and the importer restores it.
@@ -79,7 +80,7 @@ export function applyExtras(result, text) {
     for (const card of result.cards || []) {
       if (!card.classroomId || card._cardRoomIds?.length || !keys.has(cardKey(card))) continue;
       const inRoom = result._idx?.cardsByRoom?.[card.classroomId];
-      const own = e => e.lessonId === card.lessonId && e.day === card.day && e.period >= card.period && e.period < card.period + (card.span || 1);
+      const own = e => e.lessonId === card.lessonId && cardFills(result.cards, result._idx.lessonById, card, e.day, e.period);
       for (let i = (inRoom?.length || 0) - 1; i >= 0; i--) if (own(inRoom[i])) inRoom.splice(i, 1);
       card.classroomId = undefined;
     }
