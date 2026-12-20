@@ -141,7 +141,10 @@ test("compare-last opens an actual timetable diff", async ({ page }) => {
   const name = page.locator(".chrx-dlg input");
   await name.fill("Regression baseline");
   await page.locator(".chrx-dlg").getByRole("button", { name: "Save" }).click();
-  const savedCount = await page.evaluate(() => APP.school.cards.length);
+  // Counted as the tray counts them: a double is one card, not two rows.
+  const placed = async () => Number((await page.locator("#chrx-tray-stats").innerText()).match(/(\d+)\s*placed/)[1]);
+  const savedCount = await placed();
+  expect(savedCount).toBe(946);
   await page.evaluate(() => APP.school.cards.pop());
 
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:compare-last")));
