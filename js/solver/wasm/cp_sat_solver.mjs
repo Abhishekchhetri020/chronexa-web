@@ -22,7 +22,7 @@ import { CpModel, CpSolver, CpSolverSolutionCallback, LinearExpr } from './dist/
 import { resolveSolverBells, fitsTeachingPeriods, __test_internals as __jsInternals, lessonConditionalPeriods, nonTeacherTimeOffFailure } from '../csp_solver.js';
 import { conditionalPeriods, unavailableInBlock, holidayBlockedCells } from '../time_off.js';
 import { followSideMatchers, relationLessonMatcher, orderedSubjects, relationSideMatchers, compileTimeMap, normalizeApplyTo } from '../relation_enforcer.js';
-import { lessonRoomDomain, statedSubjectDailyCap } from '../constraints.js';
+import { lessonRoomDomain, roomsPerCard, statedSubjectDailyCap } from '../constraints.js';
 import { crossesParallelBreak, mixedParallelMismatch, parallelMembers, subgroupDivision, validParallelShape } from '../parallel_subgroups.js';
 import { assignSupervisions } from '../supervision_assign.js';
 import { studentIndexesForLesson } from '../student_blocks.js';
@@ -172,6 +172,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     const terms = jmLesson && jmLesson.termsBits ? jmLesson.termsBits : null;
     const locks = lockedCardsByLesson[L.id] || [];
     const lockedList = explicitSpan ? matchCardSpans(spans, locks) : locks;
+    const ownRooms = roomsPerCard(L, spans.length, lockedList);
     for (let k = 0; k < spans.length; k++) {
       const length = spans[k];
       let fixed_day = (k === 0 && L.fixedDay != null) ? (L.fixedDay | 0) : null;
@@ -190,7 +191,9 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
       } else if (is_locked && !fixed_room && needsRoom && !listed.length) {
         cardRooms = []; mustHaveRoom = false;     // locked without a room: keep it so
       }
+      if (ownRooms) { cardRooms = ownRooms[k]; mustHaveRoom = false; }
       cards.push({
+        ownRooms: !!ownRooms,
         lesson_id: L.id, lesson_idx: explicitSpan ? lIdx + k : lIdx, subject, length, explicitSpan,
         teachers, classes, clsOcc,
         rooms: cardRooms, needsRoom: mustHaveRoom,
@@ -653,6 +656,8 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     for (const cis of lessonCards.values()) {
       for (let i = 0; i < cis.length - 1; i++) {
         const a = cis[i], b = cis[i + 1];
+        // Cards with rooms of their own are not interchangeable.
+        if (cards[a].ownRooms && cards[a].rooms.join() !== cards[b].rooms.join()) continue;
         if (cards[a].explicitSpan && (cards[a].length !== cards[b].length
           || cards[a].fixed_day != null || cards[b].fixed_day != null
           || cards[a].fixed_period != null || cards[b].fixed_period != null)) continue;

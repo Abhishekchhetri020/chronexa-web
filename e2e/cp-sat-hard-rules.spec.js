@@ -153,6 +153,10 @@ test("in-browser CP-SAT applies limits, rooms, buildings, bells and neighbour ru
         sch([L(1, 1, 1, { ...shared, fixedDay: 0, fixedPeriod: 1 }), L(2, 1, 1, { ...shared, fixedDay: 0, fixedPeriod: b2 })],
           { relations: [{ typ, subjectids: ["S1"], teacherids: ["T1"], subject2ids: ["S1"], teacher2ids: ["T2"] }] }));
     }
+    const own = sch([L(1, 2, 1, { classroomIdsByCard: [["R1"], ["R2"]] }), L(2, 1, 1, { requiredRoomIds: ["R1"], fixedDay: 0, fixedPeriod: 1 })],
+      { classrooms: ["R1", "R2"].map((id) => ({ id, name: id })) }, 2);
+    const placed = await run(own);
+    out.push(["rooms per card", "1:R2 2:R1", placed.a.filter((c) => c.lessonId === "L1").map((c) => `${c.period}:${c.classroomId}`).sort().join(" ")]);
     return out;
   });
   expect(results.length).toBeGreaterThan(25);

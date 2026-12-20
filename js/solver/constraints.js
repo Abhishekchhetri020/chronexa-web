@@ -602,6 +602,23 @@ export function lessonRoomDomain(school, lesson) {
   return { rooms: ids, listed, required: !!type };
 }
 
+/**
+ * "Per-card classrooms": the rooms of each session, or null when the lesson has
+ * none. A locked card keeps the entry that names its room; the others follow in order.
+ */
+export function roomsPerCard(lesson, sessions, lockedCards = []) {
+  const lists = lesson.classroomIdsByCard;
+  if (!Array.isArray(lists) || !lists.some(list => list?.length)) return null;
+  const left = lists.map(list => (list || []).filter(Boolean));
+  const out = new Array(sessions).fill(null);
+  lockedCards.slice(0, sessions).forEach((card, i) => {
+    if (!card?.classroomId) return;
+    const at = left.findIndex(list => list.includes(card.classroomId));
+    out[i] = at >= 0 ? left.splice(at, 1)[0] : [card.classroomId];
+  });
+  return out.map(list => list || left.shift() || []);
+}
+
 /** Positive whole-number limit, or null when blank, "*", "i" or invalid. */
 function _limit(...values) {
   for (const value of values) {

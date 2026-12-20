@@ -1088,6 +1088,8 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
               l.groupIds = nextGroups;
               l.classGroupMap = Object.keys(cleanGroupMap).length ? cleanGroupMap : undefined;
             }
+            const chosen = x => JSON.stringify([x.preferredRoomId || null, x.classroomIdsByCard || null, x.classroomIdsExpansion || null]);
+            if (chosen(roomFields) !== chosen(l)) clearImportedRooms(l);
             l.preferredRoomId = roomFields.preferredRoomId;
             l.classroomIdsByCard = roomFields.classroomIdsByCard;
             l.classroomIdsExpansion = roomFields.classroomIdsExpansion;
@@ -1149,10 +1151,17 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
     });
   }
 
+  /** Rooms pinned by the imported file outrank every choice made here. */
+  function clearImportedRooms(l) {
+    l.requiredRoomIds = undefined;
+    l._lessonRoomIds = undefined;
+    l.classroomIds = undefined;
+  }
+
   function lessonUsesRoom(l, roomId) {
     if (!l || !roomId) return true;
     if (l.preferredRoomId === roomId || l.requiredRoomIds?.includes(roomId)) return true;
-    if (window.APP.school.cards?.some(c => c.lessonId === l.id && c.classroomId === roomId)) return true;
+    if (window.APP.school.cards?.some(c => c.lessonId === l.id && (c.classroomId === roomId || c._cardRoomIds?.includes(roomId)))) return true;
     if (Array.isArray(l._lessonRoomIds) && l._lessonRoomIds.includes(roomId)) return true;
     if (Array.isArray(l.classroomIds) && l.classroomIds.includes(roomId)) return true;
     if (Array.isArray(l.classroomIdsExpanded) && l.classroomIdsExpanded.includes(roomId)) return true;
@@ -1234,6 +1243,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
                 window.APP.audit.append({ entity:"lessons", op:"remove", before:{...removed} });
               }
             }
+            s.cards = (s.cards || []).filter(c => !idsToRemove.has(c.lessonId));
           });
           D.refresh(rows());
           window.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "lessons" } }));
@@ -1705,7 +1715,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:none;border-radius:5px;background:var(--chrx-accent,#0d4f54);color:var(--chrx-accent-on,#fff);cursor:pointer;font-weight:600",
         onclick: () => {
           const v = sel.value;
-          applyChange(l => { l.preferredRoomId = v || undefined; l.classroomIdsByCard = undefined; l.classroomIdsExpansion = undefined; });
+          applyChange(l => { clearImportedRooms(l); l.preferredRoomId = v || undefined; l.classroomIdsByCard = undefined; l.classroomIdsExpansion = undefined; l.classroomIdsExpanded = undefined; });
         }
       }, "OK"));
       body.appendChild(foot);
