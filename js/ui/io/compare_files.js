@@ -3,26 +3,17 @@ import "../state.js";
 import "../../xml/parse_timetable_xml.js";
 import "../ribbon/topbar.js";
 
-/* Compare-with-file — diff two Timetable XML timetables side-by-side.
+/* Compare-with-file — diff two Timetable XML or JSON timetables side-by-side.
  *
- * Users often need to compare last year's timetable to this year's, or
- * compare two solver runs. This module loads a SECOND XML, parses it
- * with the existing parseTimetableXml pipeline, and computes a diff against
- * the currently-loaded school.
- *
- * Triggered by `app:compare-with-file`. Files menu wires an entry.
- *
- * Diff produced:
- *   - entities added/removed/renamed (teachers, classes, subjects, rooms)
- *   - lessons added/removed/changed (count, duration, classroom)
- *   - cards added/removed/moved (lesson, day, period)
- *
- * Render: tabbed dialog with summary + per-entity table + per-card grid.
+ * Triggered by `app:compare-with-file` or `APP.io.compareSchools(other, names)`.
+ * Supports grouped before/after differences, exact entity navigation on the
+ * grid, no-change states, corrupt-file recovery, and click-through protection.
  */
 (function () {
   "use strict";
   const APP = window.APP;
   const notify = window._chrxNotify || console.log;
+  const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   let activeDiffRoot = null;
 
   function indexBy(arr, key) {
@@ -31,6 +22,24 @@ import "../ribbon/topbar.js";
       if (r && r[key] != null) m.set(r[key], r);
     }
     return m;
+  }
+
+  function slotLabel(day, period) {
+    const d = DAYS[day] || ("D" + (Number(day) + 1));
+    return `${d} P${Number(period)}`;
+  }
+
+  function lessonLabel(school, lessonId) {
+    const lessons = indexBy(school?.lessons, "id");
+    const l = lessons.get(lessonId);
+    if (!l) return `Lesson ${String(lessonId || "").slice(0, 10)}`;
+    const subjects = indexBy(school?.subjects, "id");
+    const classes = indexBy(school?.classes, "id");
+    const teachers = indexBy(school?.teachers, "id");
+    const subj = subjects.get(l.subjectId)?.name || subjects.get(l.subjectId)?.abbr || l.subjectId || "Lesson";
+    const cls = (l.classIds || []).map(id => classes.get(id)?.name || id).join(", ");
+    const tch = (l.teacherIds || []).map(id => teachers.get(id)?.name || id).join(", ");
+    return [subj, cls, tch].filter(Boolean).join(" · ");
   }
 
   function diffEntities(aArr, bArr, fields) {
@@ -53,42 +62,72 @@ import "../ribbon/topbar.js";
     return { added, removed, changed };
   }
 
-  function diffSchools(a, b) {
-    return {
-      teachers:   diffEntities(a.teachers,   b.teachers,   ["name", "abbr", "color"]),
-      classes:    diffEntities(a.classes,    b.classes,    ["name", "color"]),
-      subjects:   diffEntities(a.subjects,   b.subjects,   ["name", "abbr", "color"]),
-      classrooms: diffEntities(a.classrooms, b.classrooms, ["name", "abbr", "capacity"]),
-      lessons:    diffEntities(a.lessons,    b.lessons,    ["subjectId", "teacherIds", "classIds", "periodsPerWeek"]),
-      cards:      diffCards(a, b),
-      summary: {
-        a_name: a.schoolName || "(current)", b_name: b.schoolName || "(loaded)",
-        a_cards: (a.cards || []).length, b_cards: (b.cards || []).length,
-      },
-    };
-  }
-
   function diffCards(a, b) {
-    // Cards are keyed by (lessonId, day, period). Movement = same lesson, different (day,period).
     const aKey = c => `${c.lessonId}|${c.day}|${c.period}`;
     const aMap = new Map((a.cards || []).map(c => [aKey(c), c]));
     const bMap = new Map((b.cards || []).map(c => [aKey(c), c]));
     const added = [], removed = [], moved = [];
-    // Lessons in B but not in A at same slot → either added or moved
+    const matchedA = new Set();
+    const lessonsA = indexBy(a.lessons, "id");
+    const lessonsB = indexBy(b.lessons, "id");
+
     for (const [k, c] of bMap) {
       if (aMap.has(k)) continue;
-      // Check if same lesson moved
-      const aCardForLesson = (a.cards || []).find(x => x.lessonId === c.lessonId);
+      const aCardForLesson = (a.cards || []).find(x =>
+        x.lessonId === c.lessonId && !bMap.has(aKey(x)) && !matchedA.has(aKey(x)));
+      const l = lessonsA.get(c.lessonId) || lessonsB.get(c.lessonId);
+      const label = lessonLabel(a, c.lessonId) || lessonLabel(b, c.lessonId);
+      const classId = l?.classIds?.[0] || null;
+      const teacherId = l?.teacherIds?.[0] || null;
       if (aCardForLesson && (aCardForLesson.day !== c.day || aCardForLesson.period !== c.period)) {
-        moved.push({ lessonId: c.lessonId,
+        matchedA.add(aKey(aCardForLesson));
+        moved.push({
+          lessonId: c.lessonId,
+          label,
+          classId,
+          teacherId,
           from: { day: aCardForLesson.day, period: aCardForLesson.period },
-          to:   { day: c.day, period: c.period } });
+          to:   { day: c.day, period: c.period },
+        });
       } else {
-        added.push(c);
+        added.push({ ...c, label, classId, teacherId });
       }
     }
-    for (const [k, c] of aMap) if (!bMap.has(k)) removed.push(c);
+    for (const [k, c] of aMap) {
+      if (bMap.has(k) || matchedA.has(k)) continue;
+      const l = lessonsA.get(c.lessonId);
+      removed.push({
+        ...c,
+        label: lessonLabel(a, c.lessonId),
+        classId: l?.classIds?.[0] || null,
+        teacherId: l?.teacherIds?.[0] || null,
+      });
+    }
     return { added, removed, moved };
+  }
+
+  function diffSchools(a, b) {
+    const teachers   = diffEntities(a.teachers,   b.teachers,   ["name", "abbr", "color"]);
+    const classes    = diffEntities(a.classes,    b.classes,    ["name", "color"]);
+    const subjects   = diffEntities(a.subjects,   b.subjects,   ["name", "abbr", "color"]);
+    const classrooms = diffEntities(a.classrooms, b.classrooms, ["name", "abbr", "capacity"]);
+    const lessons    = diffEntities(a.lessons,    b.lessons,    ["subjectId", "teacherIds", "classIds", "periodsPerWeek"]);
+    const cards      = diffCards(a, b);
+    const totalChanges =
+      teachers.added.length + teachers.removed.length + teachers.changed.length +
+      classes.added.length + classes.removed.length + classes.changed.length +
+      subjects.added.length + subjects.removed.length + subjects.changed.length +
+      classrooms.added.length + classrooms.removed.length + classrooms.changed.length +
+      lessons.added.length + lessons.removed.length + lessons.changed.length +
+      cards.added.length + cards.removed.length + cards.moved.length;
+    return {
+      teachers, classes, subjects, classrooms, lessons, cards,
+      summary: {
+        a_name: a.schoolName || "(current)", b_name: b.schoolName || "(loaded)",
+        a_cards: (a.cards || []).length, b_cards: (b.cards || []).length,
+        totalChanges,
+      },
+    };
   }
 
   function el(tag, attrs, ...kids) {
@@ -106,21 +145,44 @@ import "../ribbon/topbar.js";
 
   function esc(s) { return String(s == null ? "" : s); }
 
+  function navigateToTarget(target, onClose) {
+    if (!target || !APP?.editor) return;
+    if (typeof onClose === "function") onClose();
+    if (target.kind === "class" && target.id) {
+      APP.editor.perspective = "class";
+      window.dispatchEvent(new CustomEvent("editor:focus-entity", { detail: { perspective: "class", id: target.id, day: target.day, period: target.period } }));
+      if (typeof APP.editor.selectRow === "function") APP.editor.selectRow(target.id);
+    } else if (target.kind === "teacher" && target.id) {
+      APP.editor.perspective = "teacher";
+      window.dispatchEvent(new CustomEvent("editor:focus-entity", { detail: { perspective: "teacher", id: target.id, day: target.day, period: target.period } }));
+      if (typeof APP.editor.selectRow === "function") APP.editor.selectRow(target.id);
+    }
+    if (typeof APP.editor.render === "function") APP.editor.render();
+  }
+
   function showDiff(d) {
     if (activeDiffRoot && activeDiffRoot.isConnected) {
       activeDiffRoot.querySelector(".chrx-diff-panel")?.focus();
       return activeDiffRoot;
     }
     const previousFocus = document.activeElement;
-    const root = el("div", { class: "chrx-diff-root",
-      onclick: e => { if (e.target === root) close(); } });
-    const panel = el("div", { class: "chrx-diff-panel", role: "dialog", "aria-modal": "true",
-      "aria-labelledby": "chrx-diff-title", tabindex: "-1" });
+    const stopProp = e => e.stopPropagation();
+    const root = el("div", {
+      class: "chrx-diff-root",
+      onpointerdown: e => { e.stopPropagation(); if (e.target === root) close(); },
+      onmousedown: stopProp,
+      onclick: e => { e.stopPropagation(); if (e.target === root) close(); },
+    });
+    const panel = el("div", {
+      class: "chrx-diff-panel", role: "dialog", "aria-modal": "true",
+      "aria-labelledby": "chrx-diff-title", tabindex: "-1",
+      onpointerdown: stopProp, onmousedown: stopProp, onclick: stopProp,
+    });
     panel.appendChild(el("header", null,
       el("h2", { id: "chrx-diff-title" }, `Compare ${esc(d.summary.a_name)} with ${esc(d.summary.b_name)}`),
-      el("button", { class: "chrx-diff-close", "aria-label": "Close", onclick: close }, "×"),
+      el("button", { class: "chrx-diff-close", type: "button", "aria-label": "Close", onclick: close }, "×"),
     ));
-    panel.appendChild(el("div", { class: "chrx-diff-summary" },
+    panel.appendChild(el("div", { class: "chrx-diff-summary", role: "status" },
       `${d.summary.a_cards} cards → ${d.summary.b_cards} cards. ` +
       `Teachers: +${d.teachers.added.length} -${d.teachers.removed.length} ~${d.teachers.changed.length}. ` +
       `Classes: +${d.classes.added.length} -${d.classes.removed.length}. ` +
@@ -128,28 +190,59 @@ import "../ribbon/topbar.js";
       `Cards: +${d.cards.added.length} -${d.cards.removed.length} moved=${d.cards.moved.length}.`
     ));
 
-    function section(title, lines) {
-      if (!lines.length) return null;
+    function section(title, items) {
+      if (!items.length) return null;
       const wrap = el("section");
-      wrap.appendChild(el("h3", null, `${title} (${lines.length})`));
+      wrap.appendChild(el("h3", null, `${title} (${items.length})`));
       const list = el("ul", { class: "chrx-diff-list" });
-      lines.slice(0, 50).forEach(l => list.appendChild(el("li", null, l)));
-      if (lines.length > 50) list.appendChild(el("li", { class: "chrx-diff-more" }, `… ${lines.length - 50} more`));
+      items.slice(0, 50).forEach(entry => {
+        if (typeof entry === "string") {
+          list.appendChild(el("li", null, entry));
+        } else {
+          const row = el("li", null, el("span", null, entry.text));
+          if (entry.nav) {
+            row.appendChild(el("button", {
+              type: "button",
+              class: "chrx-diff-jump",
+              onclick: () => navigateToTarget(entry.nav, close),
+            }, "Show on grid"));
+          }
+          list.appendChild(row);
+        }
+      });
+      if (items.length > 50) list.appendChild(el("li", { class: "chrx-diff-more" }, `… ${items.length - 50} more`));
       wrap.appendChild(list);
       return wrap;
     }
 
-    [
-      section("Teachers added", d.teachers.added.map(t => `+ ${esc(t.name)}`)),
+    const sections = [
+      section("Teachers added", d.teachers.added.map(t => ({ text: `+ ${esc(t.name)}`, nav: { kind: "teacher", id: t.id } }))),
       section("Teachers removed", d.teachers.removed.map(t => `- ${esc(t.name)}`)),
-      section("Classes added", d.classes.added.map(c => `+ ${esc(c.name)}`)),
+      section("Teachers changed", d.teachers.changed.map(c => ({ text: `~ ${esc(c.before.name)} → ${esc(c.after.name)}`, nav: { kind: "teacher", id: c.id } }))),
+      section("Classes added", d.classes.added.map(c => ({ text: `+ ${esc(c.name)}`, nav: { kind: "class", id: c.id } }))),
       section("Classes removed", d.classes.removed.map(c => `- ${esc(c.name)}`)),
       section("Subjects changed", d.subjects.changed.map(c => `~ ${esc(c.before.name)} → ${esc(c.after.name)}`)),
-      section("Lessons added", d.lessons.added.map(l => `+ ${esc(l.subjectId)} × ${l.periodsPerWeek || 0}`)),
-      section("Lessons removed", d.lessons.removed.map(l => `- ${esc(l.subjectId)} × ${l.periodsPerWeek || 0}`)),
-      section("Cards moved", d.cards.moved.slice(0, 50).map(m =>
-        `Lesson ${esc(m.lessonId.slice(0, 10))}: D${m.from.day + 1}P${m.from.period + 1} → D${m.to.day + 1}P${m.to.period + 1}`)),
-    ].filter(Boolean).forEach(node => panel.appendChild(node));
+      section("Lessons added", d.lessons.added.map(l => `+ ${esc(lessonLabel(APP.school, l.id))} × ${l.periodsPerWeek || 0}`)),
+      section("Lessons removed", d.lessons.removed.map(l => `- ${esc(lessonLabel(APP.school, l.id))} × ${l.periodsPerWeek || 0}`)),
+      section("Cards moved", d.cards.moved.map(m => ({
+        text: `${esc(m.label || m.lessonId)}: ${slotLabel(m.from.day, m.from.period)} → ${slotLabel(m.to.day, m.to.period)}`,
+        nav: m.classId ? { kind: "class", id: m.classId, day: m.from.day, period: m.from.period } : (m.teacherId ? { kind: "teacher", id: m.teacherId } : null),
+      }))),
+      section("Cards added", d.cards.added.map(c => ({
+        text: `+ ${esc(c.label || c.lessonId)} at ${slotLabel(c.day, c.period)}`,
+        nav: c.classId ? { kind: "class", id: c.classId, day: c.day, period: c.period } : null,
+      }))),
+      section("Cards removed", d.cards.removed.map(c => ({
+        text: `- ${esc(c.label || c.lessonId)} at ${slotLabel(c.day, c.period)}`,
+        nav: c.classId ? { kind: "class", id: c.classId, day: c.day, period: c.period } : null,
+      }))),
+    ].filter(Boolean);
+
+    if (!sections.length) {
+      panel.appendChild(el("p", { class: "chrx-diff-empty" }, "No differences found between these two timetables."));
+    } else {
+      sections.forEach(node => panel.appendChild(node));
+    }
 
     root.appendChild(panel);
     document.body.appendChild(root);
@@ -163,14 +256,18 @@ import "../ribbon/topbar.js";
       document.removeEventListener("keydown", onKey, true);
       if (previousFocus && previousFocus.isConnected && typeof previousFocus.focus === "function") previousFocus.focus();
     }
-    function onKey(e) { if (e.key === "Escape") { e.preventDefault(); close(); } }
+    function onKey(e) { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } }
     document.addEventListener("keydown", onKey, true);
     return root;
   }
 
   function compareSchools(other, names) {
     if (!APP || !APP.school) { notify("Open a timetable first.", "error"); return null; }
-    const d = diffSchools(APP.school, other || {});
+    if (!other || typeof other !== "object" || !Array.isArray(other.lessons)) {
+      notify("The comparison file is not a valid timetable. Your current timetable is unchanged.", "error");
+      return null;
+    }
+    const d = diffSchools(APP.school, other);
     if (names) {
       if (names.current) d.summary.a_name = names.current;
       if (names.other) d.summary.b_name = names.other;
@@ -191,9 +288,12 @@ import "../ribbon/topbar.js";
 .chrx-diff-close{background:none;border:0;border-radius:var(--chrx-radius-sm);font-size:22px;cursor:pointer;color:var(--chrx-fg-tertiary)}
 .chrx-diff-close:hover{background:var(--chrx-bg-tile);color:var(--chrx-fg)}
 .chrx-diff-summary{background:var(--chrx-bg-tile);padding:10px 14px;border-radius:var(--chrx-radius-sm);font-size:var(--chrx-font-section);line-height:1.5;color:var(--chrx-fg-secondary);margin-bottom:14px}
+.chrx-diff-empty{padding:14px;border-radius:var(--chrx-radius-sm);background:var(--chrx-bg-tile);color:var(--chrx-fg-secondary);margin:8px 0}
 .chrx-diff-panel h3{margin:12px 0 4px;font-size:var(--chrx-font-section);color:var(--chrx-fg-secondary);text-transform:uppercase;letter-spacing:.04em}
 .chrx-diff-list{margin:4px 0 12px 16px;font-size:var(--chrx-font-section);color:var(--chrx-fg);list-style:square}
-.chrx-diff-list li{padding:2px 0}
+.chrx-diff-list li{padding:3px 0;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.chrx-diff-jump{background:var(--chrx-bg-tile);border:1px solid var(--chrx-line);border-radius:var(--chrx-radius-sm);padding:2px 8px;font-size:12px;color:var(--chrx-accent);cursor:pointer;flex-shrink:0}
+.chrx-diff-jump:hover{border-color:var(--chrx-accent)}
 .chrx-diff-more{color:var(--chrx-fg-tertiary);font-style:italic;list-style:none;margin-left:-16px}
 .chrx-diff-panel :focus-visible{outline:2px solid var(--chrx-accent);outline-offset:2px}
     `;
@@ -202,21 +302,26 @@ import "../ribbon/topbar.js";
 
   async function trigger() {
     if (!APP || !APP.school) { notify("Open a timetable first.", "error"); return; }
-    if (!window.parseTimetableXml) { notify("XML parser not loaded.", "error"); return; }
 
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = ".xml";
+    input.accept = ".xml,.json";
     input.style.display = "none";
     input.onchange = async (e) => {
       const f = e.target.files && e.target.files[0];
       input.remove();
       if (!f) return;
       try {
-        const other = await window.parseTimetableXml.parseFile(f);
+        let other;
+        if (/\.json$/i.test(f.name)) {
+          other = JSON.parse(await f.text());
+        } else {
+          if (!window.parseTimetableXml) { notify("XML parser not loaded.", "error"); return; }
+          other = await window.parseTimetableXml.parseFile(f);
+        }
         compareSchools(other, { current: APP.school.schoolName || "Current timetable", other: f.name });
       } catch (err) {
-        notify("Compare failed: " + err.message, "error");
+        notify("Could not read comparison file: " + err.message + ". Your current timetable is unchanged.", "error");
       }
     };
     document.body.appendChild(input);

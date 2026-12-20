@@ -126,11 +126,24 @@ import "../state.js";
       });
     }
 
+    const defaults = school.teacherDefaults || school.solverParams?.teacherDefaults || {};
+    for (const [key, value] of Object.entries(defaults)) {
+      if (!hasConstraintValue(value)) continue;
+      items.push({
+        kind: "Default",
+        type: `school-default-${key}`,
+        target: `School default · ${humanize(key)}`,
+        details: `Inherited by teachers without an individual override · ${describeValue(value)}`,
+        badge: "Default",
+        action: () => window.dispatchEvent(new CustomEvent("app:solver-params")),
+      });
+    }
+
     const entitySets = [
-      { list: teachers, label: "Teacher", route: "teachers" },
-      { list: classes, label: "Class", route: "classes" },
-      { list: rooms, label: "Room", route: "classrooms" },
-      { list: subjects, label: "Subject", route: "subjects" },
+      { list: teachers, label: "Teacher", route: "teachers", perspective: "teacher" },
+      { list: classes, label: "Class", route: "classes", perspective: "class" },
+      { list: rooms, label: "Room", route: "classrooms", perspective: "classroom" },
+      { list: subjects, label: "Subject", route: "subjects", perspective: "subject" },
     ];
     for (const set of entitySets) {
       for (const entity of set.list) {
@@ -143,6 +156,7 @@ import "../state.js";
             details: `${set.label} availability restrictions applied`,
             badge: set.label,
             action: openEntity(set.route, { focusTimeoff: entity.id }),
+            gridNav: { perspective: set.perspective, id: entity.id },
           });
         }
         for (const [key, value] of Object.entries(entity.constraints || {})) {
@@ -154,6 +168,7 @@ import "../state.js";
             details: describeValue(value),
             badge: set.label,
             action: openEntity(set.route, { focusConstraintId: entity.id }),
+            gridNav: { perspective: set.perspective, id: entity.id },
           });
         }
       }
@@ -175,6 +190,9 @@ import "../state.js";
       const subject = subjectById[lesson.subjectId];
       const classNames = (lesson.classIds || []).map(id => classById[id]?.name || id).join(", ");
       const lessonName = [subject?.name || lesson.subjectId || lesson.id, classNames].filter(Boolean).join(" · ");
+      const gridNav = lesson.classIds?.[0]
+        ? { perspective: "class", id: lesson.classIds[0] }
+        : (lesson.teacherIds?.[0] ? { perspective: "teacher", id: lesson.teacherIds[0] } : null);
       const action = resume => {
         if(!window.EntityLessons?.editDirect?.(lesson.id,resume)) openEntity("lessons", {focusLessonId:lesson.id})();
       };
@@ -182,7 +200,7 @@ import "../state.js";
         const slot = [lesson.fixedDay != null ? `day ${Number(lesson.fixedDay) + 1}` : "",
           lesson.fixedPeriod != null ? `period ${lesson.fixedPeriod}` : ""].filter(Boolean).join(", ");
         items.push({ kind: "Lock", type: "fixed-lesson", target: lessonName,
-          details: `Fixed to ${slot}`, badge: "Fixed", action });
+          details: `Fixed to ${slot}`, badge: "Fixed", action, gridNav });
       }
       const roomRules = [];
       if (lesson.isLabDouble) roomRules.push("double-period lab");
@@ -190,17 +208,17 @@ import "../state.js";
       if (lesson.preferredRoomId) roomRules.push(`preferred room: ${roomById[lesson.preferredRoomId]?.name || lesson.preferredRoomId}`);
       if (roomRules.length) {
         items.push({ kind: "Room", type: "lesson-room", target: lessonName,
-          details: roomRules.join(" · "), badge: "Room", action });
+          details: roomRules.join(" · "), badge: "Room", action, gridNav });
       }
       if (lesson.weeksDefId && !isDefaultWeek(lesson.weeksDefId)) {
         const wName = weekById[lesson.weeksDefId]?.name || weekById[lesson.weeksDefId]?.short || lesson.weeksDefId;
         items.push({ kind: "Calendar", type: "lesson-weeks", target: lessonName,
-          details: `Week: ${wName}`, badge: "Weeks", action });
+          details: `Week: ${wName}`, badge: "Weeks", action, gridNav });
       }
       if (lesson.termsDefId && !isDefaultTerm(lesson.termsDefId)) {
         const tName = termById[lesson.termsDefId]?.name || termById[lesson.termsDefId]?.short || lesson.termsDefId;
         items.push({ kind: "Calendar", type: "lesson-terms", target: lessonName,
-          details: `Term: ${tName}`, badge: "Terms", action });
+          details: `Term: ${tName}`, badge: "Terms", action, gridNav });
       }
     }
 
@@ -232,7 +250,7 @@ import "../state.js";
 
     const count = el("span", { class: "chrx-cst-count", "aria-live": "polite" });
     const summary = el("div", { class: "chrx-cst-summary" }, count,
-      el("span", { class: "chrx-cst-hint" }, "Configured rules only. Select a row to edit. Use Verification for violations."),
+      el("span", { class: "chrx-cst-hint" }, "Configured rules and school defaults (not violations). Open Grid to inspect or Edit to modify."),
     );
     panel.appendChild(summary);
 
@@ -278,20 +296,40 @@ import "../state.js";
         return;
       }
       visible.forEach(c => {
-        const row = el("button", { type: "button", class: "chrx-cst-row", onclick: () => {
+        const openEdit = () => {
           const state={query:search.value,kind:filter.value,rule:rules.value,top:list.scrollTop};
           const resume=()=>{if(window.APP.school===school) open(school,state);};
           close();
           c.action(resume);
           document.querySelector(".chrx-ent-dialog[data-entity]")?.addEventListener("managerclosed",resume,{once:true});
-        } });
-        row.appendChild(el("span", { class: `chrx-cst-badge chrx-cst-badge--${c.kind.toLowerCase()}` }, c.badge));
-        const body = el("div", { class: "chrx-cst-body" },
-          el("div", { class: "chrx-cst-title" }, c.target),
-          el("div", { class: "chrx-cst-desc" }, c.details)
+        };
+        const row = el("div", { class: "chrx-cst-row" });
+        const main = el("button", { type: "button", class: "chrx-cst-main", onclick: openEdit },
+          el("span", { class: `chrx-cst-badge chrx-cst-badge--${c.kind.toLowerCase()}` }, c.badge),
+          el("div", { class: "chrx-cst-body" },
+            el("div", { class: "chrx-cst-title" }, c.target),
+            el("div", { class: "chrx-cst-desc" }, c.details),
+          ),
         );
-        row.appendChild(body);
-        row.appendChild(el("span", { class: "chrx-cst-edit", "aria-hidden": "true" }, "Edit"));
+        row.appendChild(main);
+        if (c.gridNav) {
+          row.appendChild(el("button", {
+            type: "button",
+            class: "chrx-cst-grid",
+            "aria-label": `Inspect ${c.target} on timetable`,
+            onclick: e => {
+              e.stopPropagation();
+              close();
+              if (window.APP?.editor) {
+                window.APP.editor.perspective = c.gridNav.perspective;
+                window.dispatchEvent(new CustomEvent("editor:focus-entity", { detail: c.gridNav }));
+                if (typeof window.APP.editor.selectRow === "function") window.APP.editor.selectRow(c.gridNav.id);
+                if (typeof window.APP.editor.render === "function") window.APP.editor.render();
+              }
+            },
+          }, "Grid"));
+        }
+        row.appendChild(el("button", { type: "button", class: "chrx-cst-edit", onclick: openEdit }, "Edit"));
         list.appendChild(row);
       });
     }
@@ -349,7 +387,10 @@ import "../state.js";
 .chrx-cst-badge{font-size:var(--chrx-font-cell-s);font-weight:700;text-transform:uppercase;padding:3px 7px;border-radius:var(--chrx-radius-xs);letter-spacing:.04em;color:var(--chrx-accent-on);flex-shrink:0;background:var(--chrx-accent)}
 .chrx-cst-badge--time-off{background:var(--chrx-amber)}.chrx-cst-badge--lock{background:var(--chrx-red)}.chrx-cst-badge--room,.chrx-cst-badge--calendar{background:var(--chrx-accent)}
 .chrx-cst-body{flex:1;min-width:0}.chrx-cst-title{font-weight:600;font-size:var(--chrx-font-section);color:var(--chrx-fg);overflow-wrap:anywhere}.chrx-cst-desc{font-size:var(--chrx-font-cell-m);color:var(--chrx-fg-secondary);margin-top:2px;overflow-wrap:anywhere}
-.chrx-cst-edit{border:1px solid var(--chrx-line);color:var(--chrx-accent);padding:4px 10px;border-radius:var(--chrx-radius-sm);font-size:var(--chrx-font-cell-m);font-weight:600;flex-shrink:0}
+.chrx-cst-main{display:flex;flex:1;min-width:0;align-items:center;gap:12px;border:0;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer;padding:0}
+.chrx-cst-grid,.chrx-cst-edit{border:1px solid var(--chrx-line);background:var(--chrx-bg-elev);color:var(--chrx-accent);padding:4px 10px;border-radius:var(--chrx-radius-sm);font-size:var(--chrx-font-cell-m);font-weight:600;flex-shrink:0;cursor:pointer}
+.chrx-cst-grid{color:var(--chrx-fg-secondary)}
+.chrx-cst-badge--default{background:var(--chrx-fg-secondary)}
 @media(max-width:600px){.chrx-cst-root{padding:8px}.chrx-cst-panel{width:100%;max-height:94vh}.chrx-cst-summary{align-items:flex-start;flex-direction:column;gap:2px}.chrx-cst-tools{grid-template-columns:1fr}.chrx-cst-list{padding-inline:10px}.chrx-cst-edit{display:none}}
     `;
     document.head.appendChild(s);

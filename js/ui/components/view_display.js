@@ -20,6 +20,17 @@ export function cardDisplay(school, lesson, card, display) {
   function field(key) {
     if (key==="building") return records("room").map(r=>school.buildings?.find(b=>b.id===r.buildingId)?.name || r.building).filter(Boolean).join(", ");
     if (key==="periods") return lesson.periodsPerWeek ? lesson.periodsPerWeek+" / wk" : "";
+    if (key==="section") {
+      const sec = lesson.seminarSection ?? lesson.sectionNumber ?? lesson.section;
+      return sec != null && sec !== "" ? "Sec " + sec : "";
+    }
+    if (key==="students") {
+      const grpCount = records("group").reduce((sum, g) => sum + (Number(g.studentCount || g.count) || 0), 0);
+      const n = Array.isArray(lesson.studentIds) && lesson.studentIds.length
+        ? lesson.studentIds.length
+        : (Number(lesson.studentCount || lesson.studentsCount) || grpCount || Number(lesson.capacity) || 0);
+      return n > 0 ? n + " students" : "";
+    }
     return records(key).map(x=>x.abbr || x.name).filter(Boolean).join(", ");
   }
   const fields = Array.isArray(display.fields) ? display.fields.slice(0,3) : [];
@@ -59,7 +70,7 @@ export function displayEditor(school, initial) {
       return sel;
     });
   }
-  const fields=controls("fields",3,"Text",{...choices,building:"Building",periods:"Weekly periods"});
+  const fields=controls("fields",3,"Text",{...choices,building:"Building",section:"Section number",students:"Student count",periods:"Weekly periods"});
   const colors=controls("colors",2,"Color",choices);
   function read(){
     const rows=Object.fromEntries(Object.entries(selected).filter(([,set])=>set.size).map(([key,set])=>[key,[...set]]));
