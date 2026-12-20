@@ -941,7 +941,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       const abbr = subj?.abbr || subj?.name?.substring(0, 4) || "—";
       for (let i = 0; i < count; i++) {
         const card = D.el("div", {
-          style: `display:inline-flex;align-items:center;justify-content:center;min-width:48px;height:28px;padding:0 8px;border-radius:5px;background:${color};color:#fff;font-size:12px;font-weight:600;letter-spacing:0.3px;box-shadow:0 1px 3px rgba(0,0,0,.15)`
+          style: `display:inline-flex;align-items:center;justify-content:center;min-width:48px;height:28px;padding:0 8px;border-radius:5px;background:color-mix(in srgb,${color} 46%,white);border-left:3px solid ${color};color:#142538;font-size:12px;font-weight:600`
         }, abbr);
         cardPreview.appendChild(card);
       }

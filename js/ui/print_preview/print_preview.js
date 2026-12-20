@@ -615,7 +615,11 @@ import { supportsSupervisionSection } from "./supervision_section.js";
   }
 
   function onKey(e) {
-    if (e.defaultPrevented || document.querySelector(".chrx-ent-standalone,.cx-window") || e.target.closest?.("input,select,textarea")) return;
+    const printKey = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "p";
+    // The shell marks ⌘P as handled so the browser does not print the app
+    // itself, then leaves it to this preview.
+    if ((e.defaultPrevented && !printKey) || document.querySelector(".chrx-ent-standalone,.cx-window") ||
+        (!printKey && e.target.closest?.("input,select,textarea"))) return;
     if (e.key === "+" || e.key === "-") { e.preventDefault(); setZoom(zoom + (e.key === "+" ? .1 : -.1)); return; }
     if (!overlay || !overlay.classList.contains("is-open")) return;
     if (e.key === "Escape")     { e.preventDefault(); closePreview(); }
