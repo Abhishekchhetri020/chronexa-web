@@ -143,6 +143,31 @@ window.Curtain = (function () {
     document.dispatchEvent(new CustomEvent(name, { detail: detail || {} }));
   }
 
+  // A shorter scroll range would clamp scrollTop and move the grid on
+  // release. Keep just the space in use until the user scrolls back up.
+  let releaseSpace = null;
+  function updateScrollRoom(height) {
+    const main = document.getElementById("chrx-main");
+    if (!main) return;
+    releaseSpace?.();
+    const wanted = Math.max(0, Math.ceil(height) - collapsedHeight());
+    const old = parseFloat(main.style.getPropertyValue("--chrx-tray-space")) || 0;
+    const set = px => main.style.setProperty("--chrx-tray-space", px + "px");
+    if (wanted >= old || !main.scrollTop) return set(wanted);
+    const natural = main.scrollHeight - main.clientHeight - old;
+    const adjust = () => {
+      const keep = Math.min(old, Math.max(wanted, Math.ceil(main.scrollTop - natural)));
+      set(keep);
+      if (keep === wanted || !main.scrollTop) releaseSpace();
+    };
+    releaseSpace = () => {
+      main.removeEventListener("scroll", adjust);
+      releaseSpace = null;
+    };
+    main.addEventListener("scroll", adjust, { passive: true });
+    adjust();
+  }
+
   /**
    * Write the curtain's height.
    *
@@ -156,12 +181,7 @@ window.Curtain = (function () {
   function applyHeight(h, instant) {
     if (!root) return;
     const px = Math.round(h) + "px";
-    // The workspace scroller reads this to add matching scroll room, so rows
-    // under a raised tray (Class IX, X…) can still be scrolled above it.
-    // Not while dragging: a variable on <html> restyles every card on the
-    // page (~100ms for a large school) per pointer move, and nothing uses it
-    // until the drag ends and setState() publishes the final height.
-    if (!dragging) document.documentElement.style.setProperty("--chrx-curtain-live-h", px);
+    if (!dragging) updateScrollRoom(h);
     if (!instant) {
       root.style.setProperty("--chrx-curtain-h", px);
       return;
@@ -657,6 +677,7 @@ window.Curtain = (function () {
     toggle: toggle,
     setState: setState,
     getState: getState,
+    collapsedHeight,
     syncCount: syncCount,
     refresh: refresh,
     // Hand an in-progress pointer gesture to the curtain drag. Used by

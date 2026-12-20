@@ -89,3 +89,36 @@ test("Escape during pickup and editing a search do not unplace lessons", async (
   await expect(page.locator("#chrx-held-tile")).toHaveCount(0);
   expect(await count(page)).toBe(before);
 });
+
+test("inspector tracks the same occurrence through dragging, placement, Undo and Redo", async ({ page }) => {
+  await loadDemoSchool(page, { view: null });
+  const card = page.locator("#editor-root .chrx-row[data-row]").nth(3).locator(".chrx-vkarta").first();
+  await card.hover();
+  const panel = page.locator("#chrx-card-panel");
+  const foot = panel.locator(".chrx-card-panel__foot");
+  const slot = panel.locator("dd").last();
+  const placement = await slot.innerText();
+  const title = await panel.locator(".chrx-card-panel__title").textContent();
+  const total = Number((await foot.innerText()).match(/(\d+) of/)[1]);
+  const target = await center(card);
+  const stationary = await rowCard(page, 15).boundingBox();
+  const verify = async placed => {
+    await expect(slot).toHaveText(placed ? placement : "Unplaced");
+    await expect(foot).toContainText(placed ? "On the timetable" : "ready to place");
+    await expect(foot).toContainText(`${total - (placed ? 0 : 1)} of ${total} placed`);
+    expect(await panel.locator(".chrx-card-panel__title").textContent()).toBe(title);
+    expect(await rowCard(page, 15).boundingBox()).toEqual(stationary);
+  };
+  await page.mouse.down();
+  await page.mouse.move(750, 646, { steps: 8 });
+  await page.mouse.up();
+  await verify(false);
+  const pending = page.locator(".chrx-vk-pending").first();
+  await pending.click();
+  await page.mouse.click(...target);
+  await verify(true);
+  await page.locator("#editor-undo").click();
+  await verify(false);
+  await page.locator("#editor-redo").click();
+  await verify(true);
+});
