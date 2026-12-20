@@ -78,3 +78,10 @@ The following updates supersede the corresponding first-pass limits. Tests ran a
 The production build and whitespace check passed. The full unit rerun passed 1,007 tests with seven skipped. A concurrent run had reported seven consecutive periods against a five-period target on a time-limited workload benchmark, and loaded an older constraint registry during an update. The full rerun with two workers and no competing browser tests passed with the original workload assertion. The timed result can vary under load.
 
 Across successive production builds, 35 distinct tests passed in workspace-flow, workspace-next and staggered-bells, plus eleven student, seminar, Advisor and Statistics cases. Additional targeted saved-view, week-filter, inventory and relation checks also passed. These counts overlap the first pass. No single final-build run of the entire browser suite was performed.
+
+## Third pass
+
+- Grid labels no longer break inside a word. The first fit ran before the editor's final label size applied, and doubles were used as the sample for narrower single cards.
+- The full set of 63 untimed browser specs ran serially on one snapshot: 222 passed and 5 failed. Four failures were a moving tray handle introduced in this pass and one was a changed preview label. All were fixed and their specs pass on the later build.
+- Relation pictures are data in `relation_examples.js`. `relation_examples.test.js` runs every allowed and forbidden picture through the rule engine.
+- The complete suite, including timed and solver specs, is gated by the pull request check.

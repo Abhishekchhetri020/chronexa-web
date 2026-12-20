@@ -490,9 +490,7 @@ th.chrx-ent-selection { z-index: 2; }
   white-space: nowrap;
 }
 .chrx-ent-ioe__sent.is-on {
-  background: var(--chrx-blue);
-  color: #fff;
-  border-color: var(--chrx-blue-border);
+  background: var(--chrx-accent-bg); color: var(--chrx-accent); border-color: var(--chrx-accent);
 }
 
 /* ---------- Class teacher position grid (6 × 9 toggles) ---------- */
