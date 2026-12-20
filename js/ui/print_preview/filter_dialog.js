@@ -46,7 +46,7 @@ import "../state.js";
   function entitiesFor(kind) {
     const Pivot = APP.PrintPivot;
     if (!Pivot || !APP.school) return [];
-    return Pivot.entitiesFor(kind, APP.school, 8);
+    return Pivot.entitiesFor(kind, APP.school, (APP.school.bell && APP.school.bell.periods && APP.school.bell.periods.length) ? APP.school.bell.periods : 8);
   }
 
   // ────────────────────────────────────────────────────────────────────
@@ -57,7 +57,8 @@ import "../state.js";
 
   function openTransferList(title, allEntities, selectedIds, onSave) {
     // Internal mutable copy of selected set
-    const chosen = new Set((selectedIds || []).filter(id => allEntities.some(e => e.id === id)));
+    const byStr = new Map(allEntities.map(e => [String(e.id), e.id]));
+    const chosen = new Set((selectedIds || []).map(id => byStr.get(String(id))).filter(id => id !== undefined));
 
     const scrim = el("div", {
       style: "position:fixed;inset:0;background:rgba(26,23,20,.42);backdrop-filter:blur(6px);z-index:9400;display:flex;align-items:flex-start;justify-content:center;padding-top:8vh",

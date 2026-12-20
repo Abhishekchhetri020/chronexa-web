@@ -102,7 +102,9 @@ describe("bulk_ops", () => {
     const res = swapPeriods(s, cards, cards.map(key), 2, 5);
     const l2 = res.cards.filter(c => c.lessonId === "L2").map(c => c.period).sort();
     expect(l2).toEqual([2, 3]); // spanning block unchanged
-    expect(res.cards.find(c => c.lessonId === "L1").period).toBe(2);
+    // It still holds period 2, so the same class's L1 cannot move there.
+    expect(res.cards.find(c => c.lessonId === "L1").period).toBe(5);
+    expect(res.moved).toBe(0);
   });
 
   it("n_18 parallel siblings expand with the selection", () => {

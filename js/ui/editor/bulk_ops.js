@@ -11,7 +11,7 @@ import { cardPeriodReader, occurrenceSpan } from "../../solver/card_patterns.js"
 // holiday-blocked (week,term,weekday) cells are never targeted, and targets
 // occupied by non-moving cards (teacher/class/room, slice-aware) are
 // reported as conflicts instead of applied.
-import { holidayBlockedCells, lessonSliceIndexes } from "../../solver/time_off.js";
+import { holidayBlockedCells, lessonSliceIndexes, timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
 
 export function cardKey(card) {
   return `${card.lessonId}|${card.day}|${card.period}`;
@@ -93,7 +93,23 @@ function slicesOverlap(a, b) {
   return a.some((s) => setB.has(s));
 }
 
+/**
+ * Plan again without every block that has to stay, until none does: a selected
+ * card that is locked or does not fit still holds its slot.
+ */
 function planMoves(school, cards, blocks, targetOf) {
+  const skipped = [];
+  let active = blocks;
+  for (;;) {
+    const plan = planOnce(school, cards, active, targetOf);
+    skipped.push(...plan.skipped);
+    if (!plan.skipped.length) return { ...plan, skipped };
+    const stay = new Set(plan.skipped.map((x) => x.key));
+    active = active.filter((b) => !stay.has(b.key));
+  }
+}
+
+function planOnce(school, cards, blocks, targetOf) {
   const lessonsById = new Map((school.lessons || []).map((l) => [l.id, l]));
   const days = Math.max(1, parseInt(school.daysPerWeek, 10)
     || (school.days || []).length || 6);
@@ -157,6 +173,12 @@ function planMoves(school, cards, blocks, targetOf) {
       const blockedDay = slicesOf(lesson).some((sl) =>
         holidayCells.has(`${Math.floor(sl / termCount)}|${sl % termCount}|${day}`));
       if (blockedDay) { skipped.push({ key: block.key, reason: "holiday" }); continue; }
+    }
+    const off = [...(school.teachers || []).filter((t) => lesson?.teacherIds?.includes(t.id)),
+      ...(school.classes || []).filter((c) => lesson?.classIds?.includes(c.id))];
+    if (off.some((e) => e.timeOff && targetPeriods.some((p) => timeOffState(e.timeOff, day, p) === UNAVAILABLE))) {
+      skipped.push({ key: block.key, reason: "unavailable" });
+      continue;
     }
     const mySlices = slicesOf(lesson);
     let conflict = false;

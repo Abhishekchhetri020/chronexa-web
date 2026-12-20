@@ -175,3 +175,18 @@ test("a generated double blocks its second period, and a room change covers a wh
   await page.getByRole("menuitem", { name: set.roomName, exact: true }).click();
   await expect.poll(() => cards(set.double)).toEqual([[1, 3, null], [3, 1, set.roomB], [3, 2, set.roomB]]);
 });
+
+test("moving a selection by a day never lands on a selected card that stays", async ({ page }) => {
+  await loadDemoSchool(page);
+  const ids = await page.evaluate(() => {
+    const S = window.APP.school, classId = document.querySelector("#editor-root .chrx-vkarta").closest(".chrx-slot").dataset.row;
+    const [a, b] = S.lessons.filter(l => l.classIds.length === 1 && l.classIds[0] === classId && (l.lessonLength || 1) === 1);
+    window.APP.mutate("Set up", s => { s.cards = [{ lessonId: a.id, day: 0, period: 1 }, { lessonId: b.id, day: 1, period: 1, locked: true }]; });
+    window.Editor.render(document.getElementById("editor-root"));
+    return [a.id, b.id];
+  });
+  await selectCards(page, [{ lessonId: ids[0], day: 0, period: 1 }, { lessonId: ids[1], day: 1, period: 1 }]);
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent("editor:bulk-action", { detail: { action: "move-day", delta: 1 } })));
+  await expect(page.locator(".chrx-toast__msg").first()).toBeVisible();
+  expect(await page.evaluate(() => window.APP.school.cards.map(c => [c.lessonId, c.day]))).toEqual([[ids[0], 0], [ids[1], 1]]);
+});

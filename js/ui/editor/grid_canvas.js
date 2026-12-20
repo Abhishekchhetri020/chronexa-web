@@ -469,7 +469,6 @@ window.Editor = (function () {
     });
     const selectedSet = new Set(selected);
     const days = dayCount(S);
-    const existing = (S.cards || []).filter(card => !selectedSet.has(card));
     const planned = [];
     const claimed = new Set();
     const skipped = [];
@@ -478,64 +477,77 @@ window.Editor = (function () {
       .map(period => Number(period?.index)).filter(Number.isFinite));
     const hasPeriodList = periods.size > 0;
 
-    for (const card of selectedRoots) {
-      const day = Number(card.day) + Number(delta);
-      const period = Number(card.period);
-      const lesson = S._idx?.lessonById?.[card.lessonId] ||
-        (S.lessons || []).find(item => item.id === card.lessonId);
-      const length = CardSelection.cardLength(S, card);
-      if (card.locked || lesson?.fixedDay != null || lesson?.fixedPeriod != null) {
-        skipped.push({ card, reason: "locked" });
-        continue;
-      }
-      if (day < 0 || day >= days) {
-        skipped.push({ card, reason: "outside-grid" });
-        continue;
-      }
-      const targetSlots = Array.from({ length }, (_, offset) => slotKey(day, period + offset));
-      if (hasPeriodList && targetSlots.some(key => !periods.has(Number(key.split("|")[1])))) {
-        skipped.push({ card, reason: "outside-grid" });
-        continue;
-      }
-      if (targetSlots.some(key => claimed.has(`${card.lessonId}|${key}`) || existing.some(item =>
-        item.lessonId === card.lessonId && slotKey(Number(item.day), Number(item.period)) === key))) {
-        skipped.push({ card, reason: "occupied" });
-        continue;
-      }
-      let validity = "green";
-      if (window.Placement?.classify && lesson) {
-        for (let offset = 0; offset < length; offset++) {
-          const targetPeriod = period + offset;
-          const plannedCards = planned.flatMap(move => Array.from(
-            { length: CardSelection.cardLength(S, move.card) },
-            (_, plannedOffset) => ({
-              lessonId: move.card.lessonId,
-              day: move.day,
-              period: Number(move.period) + plannedOffset,
-              classroomId: move.card.classroomId,
-            }),
-          ));
-          const prefiltered = existing.filter(item =>
-            cardFills(existing, S._idx.lessonById, item, day, targetPeriod))
-            .concat(plannedCards.filter(item =>
-              Number(item.day) === day && Number(item.period) === targetPeriod));
-          const result = window.Placement.classify(
-            card.lessonId, day, targetPeriod,
-            card.classroomId || lesson.preferredRoomId,
-            prefiltered,
-          );
-          if (result && result.validity === "red") {
-            validity = "red";
-            break;
+    // Plan again without every card that has to stay, until none does: a selected
+    // card that is locked or does not fit still holds its slot.
+    for (let roots = selectedRoots, before = -1; before !== skipped.length;) {
+      before = skipped.length;
+      planned.length = 0;
+      claimed.clear();
+      const leaving = new Set(selected.filter(item => roots.some(card => item.lessonId === card.lessonId &&
+        Number(item.day) === Number(card.day) && Number(item.period) >= Number(card.period) &&
+        Number(item.period) < Number(card.period) + CardSelection.cardLength(S, card))));
+      const existing = (S.cards || []).filter(card => !leaving.has(card));
+      for (const card of roots) {
+        const day = Number(card.day) + Number(delta);
+        const period = Number(card.period);
+        const lesson = S._idx?.lessonById?.[card.lessonId] ||
+          (S.lessons || []).find(item => item.id === card.lessonId);
+        const length = CardSelection.cardLength(S, card);
+        if (card.locked || lesson?.fixedDay != null || lesson?.fixedPeriod != null) {
+          skipped.push({ card, reason: "locked" });
+          continue;
+        }
+        if (day < 0 || day >= days) {
+          skipped.push({ card, reason: "outside-grid" });
+          continue;
+        }
+        const targetSlots = Array.from({ length }, (_, offset) => slotKey(day, period + offset));
+        if (hasPeriodList && targetSlots.some(key => !periods.has(Number(key.split("|")[1])))) {
+          skipped.push({ card, reason: "outside-grid" });
+          continue;
+        }
+        if (targetSlots.some(key => claimed.has(`${card.lessonId}|${key}`) || existing.some(item =>
+          item.lessonId === card.lessonId && slotKey(Number(item.day), Number(item.period)) === key))) {
+          skipped.push({ card, reason: "occupied" });
+          continue;
+        }
+        let validity = "green";
+        if (window.Placement?.classify && lesson) {
+          for (let offset = 0; offset < length; offset++) {
+            const targetPeriod = period + offset;
+            const plannedCards = planned.flatMap(move => Array.from(
+              { length: CardSelection.cardLength(S, move.card) },
+              (_, plannedOffset) => ({
+                lessonId: move.card.lessonId,
+                day: move.day,
+                period: Number(move.period) + plannedOffset,
+                classroomId: move.card.classroomId,
+              }),
+            ));
+            const prefiltered = existing.filter(item =>
+              cardFills(existing, S._idx.lessonById, item, day, targetPeriod))
+              .concat(plannedCards.filter(item =>
+                Number(item.day) === day && Number(item.period) === targetPeriod));
+            const result = window.Placement.classify(
+              card.lessonId, day, targetPeriod,
+              card.classroomId || lesson.preferredRoomId,
+              prefiltered,
+            );
+            if (result && result.validity === "red") {
+              validity = "red";
+              break;
+            }
           }
         }
+        if (validity === "red") {
+          skipped.push({ card, reason: "conflict" });
+          continue;
+        }
+        targetSlots.forEach(key => claimed.add(`${card.lessonId}|${key}`));
+        planned.push({ card, day, period });
       }
-      if (validity === "red") {
-        skipped.push({ card, reason: "conflict" });
-        continue;
-      }
-      targetSlots.forEach(key => claimed.add(`${card.lessonId}|${key}`));
-      planned.push({ card, day, period });
+      const stay = new Set(skipped.map(x => x.card));
+      roots = roots.filter(card => !stay.has(card));
     }
 
     if (planned.length) {

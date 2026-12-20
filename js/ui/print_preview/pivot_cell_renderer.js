@@ -269,6 +269,14 @@ import { entityLabel } from "./entity_label.js";
     });
     if (!cards.length) return cell;
 
+    const bg = getCardBgColor(cards, report, school);
+    if (bg) {
+      cell.style.background = bg;
+      cell.style.printColorAdjust = "exact";
+      cell.style.webkitPrintColorAdjust = "exact";
+      cell._bgColor = bg;
+    }
+
     const kind = report?.cells || "draw-lessons";
     const count = cards.length;
     const lessons = uniqueLabels(cards, "subject", school);
@@ -320,7 +328,7 @@ import { entityLabel } from "./entity_label.js";
     const card = cards[0];
     if (!card) return null;
     const colors = report.colors;
-    const room = card.roomId || card.roomIds?.[0];
+    const room = card.roomId || card.classroomId || card.roomIds?.[0] || card._cardRoomIds?.[0];
     const ids = {subject:card.subjectId,teacher:card.teacherIds?.[0],class:card.classIds?.[0],
       group:card.groupIds?.[0],classroom:room,
       building:school.classrooms?.find(r=>r.id===room)?.buildingId};
@@ -470,6 +478,8 @@ import { entityLabel } from "./entity_label.js";
     const bg = getCardBgColor(cards, report, school);
     if (bg) {
       cell.style.background = bg;
+      cell.style.printColorAdjust = "exact";
+      cell.style.webkitPrintColorAdjust = "exact";
       cell._bgColor = bg;
     }
 
@@ -533,6 +543,8 @@ import { entityLabel } from "./entity_label.js";
     const bg = getCardBgColor(cards, report, school);
     if (bg) {
       cell.style.background = bg;
+      cell.style.printColorAdjust = "exact";
+      cell.style.webkitPrintColorAdjust = "exact";
       cell._bgColor = bg;
     }
 
@@ -726,6 +738,8 @@ import { entityLabel } from "./entity_label.js";
     const bg = getCardBgColor(cards, report, school);
     if (bg) {
       cell.style.background = bg;
+      cell.style.printColorAdjust = "exact";
+      cell.style.webkitPrintColorAdjust = "exact";
       cell._bgColor = bg;
     }
 
@@ -832,6 +846,7 @@ import { entityLabel } from "./entity_label.js";
     renderSummaryClassDayCell,
     renderSummaryClassDayPeriodCell,
     joinElementLabels,
+    getCardBgColor,
   };
   APP.PrintCellRenderer.renderAggregateCell = renderAggregateCell;
 })();

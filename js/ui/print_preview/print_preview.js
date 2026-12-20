@@ -207,20 +207,9 @@ import { supportsSupervisionSection } from "./supervision_section.js";
         const FilterDlg = window.APP && window.APP.PrintFilterDialog;
         const Schema = window.APP && window.APP.PrintReportSchema;
         const Presets = window.APP && window.APP.PrintPresets;
-        if (FilterDlg && Schema && Presets) {
-          if (!APP.activePrintReport || APP.activePrintReport._presetId !== currentTemplate) {
-            const preset = Presets.get(currentTemplate);
-            if (preset) {
-              const r = Schema.create({ context: preset.context });
-              Schema.applyPreset(r, preset);
-              r._presetId = preset.id;
-              APP.activePrintReport = r;
-            }
-          }
-          if (APP.activePrintReport) {
-            FilterDlg.open(APP.activePrintReport, () => render(currentTemplate));
-            return;
-          }
+        if (FilterDlg && ensureActiveReport()) {
+          FilterDlg.open(APP.activePrintReport, () => render(currentTemplate));
+          return;
         }
         // Fallback: legacy prompt
         const q = prompt("Filter rows (subject / teacher / class — leave empty to clear):", APP.printFilter || "");
@@ -235,16 +224,15 @@ import { supportsSupervisionSection } from "./supervision_section.js";
       if (!Schema || !Presets) return false;
       if (!APP.activePrintReport || APP.activePrintReport._presetId !== currentTemplate) {
         const preset = Presets.get(currentTemplate);
-        if (preset) {
-          const r = Schema.create({ context: preset.context });
-          Schema.applyPreset(r, preset);
-          r._presetId = preset.id;
-          if (APP.printColorOn != null) {
-            r.colors = r.colors || {};
-            r.colors.cardOn = !!APP.printColorOn;
-          }
-          APP.activePrintReport = r;
+        const r = Schema.create({ context: preset ? preset.context : "class" });
+        if (preset) Schema.applyPreset(r, preset);
+        else r.name = (APP.printTemplates && APP.printTemplates.get && APP.printTemplates.get(currentTemplate)?.name) || currentTemplate;
+        r._presetId = currentTemplate;
+        if (APP.printColorOn != null) {
+          r.colors = r.colors || {};
+          r.colors.cardOn = !!APP.printColorOn;
         }
+        APP.activePrintReport = r;
       }
       return !!APP.activePrintReport;
     }

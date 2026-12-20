@@ -47,6 +47,16 @@ export function cardPeriodReader(cards) {
   };
 }
 
+/**
+ * The rooms a placed card is in. The imported list counts only while it still
+ * starts with the card's own room: after a room change it names the old ones.
+ */
+export function cardRooms(card) {
+  const rooms = card?._cardRoomIds;
+  if (card?.classroomId && card.classroomId === rooms?.[0]) return [...new Set(rooms)];
+  return card?.classroomId ? [card.classroomId] : [];
+}
+
 /** Does this card fill that period? The same answer as cardPeriodReader, for a single card. */
 export function cardFills(cards, lessonById, card, day, period) {
   if (card.day !== day || card.period > period) return false;

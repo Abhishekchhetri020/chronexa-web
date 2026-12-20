@@ -40,13 +40,17 @@ import { timetableEntry } from "../../../util/timetable_entry.js";
   function header(title, subtitle) {
     // aSc "print prefix": a line above the report title, typically the school.
     const s = (typeof window !== "undefined" && window.APP && window.APP.printSettings) || {};
-    const prefix = s.headerPrefix ? String(s.headerPrefix) : "";
+    const rep = (typeof window !== "undefined" && window.APP && window.APP.activePrintReport) || null;
+    const prefix = (rep?.design?.headerText && String(rep.design.headerText).trim()) || (s.headerPrefix ? String(s.headerPrefix) : "");
+    const logoUrl = rep?.design?.logoEnabled === false ? "" : (rep?.design?.logoDataUrl || "");
     return el("div", {
       style: "display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid #333;padding-bottom:4px;margin-bottom:8px",
     },
-      el("div", null,
-        prefix ? el("div", { style: "font-size:8.5px;letter-spacing:.06em;text-transform:uppercase;color:#666;margin-bottom:2px" }, prefix) : null,
-        el("h2", { style: "margin:0;font-size:14px" }, title || "")),
+      el("div", { style: "display:flex;align-items:center;gap:8px" },
+        logoUrl ? el("img", { src: logoUrl, alt: "", style: "max-height:12mm;max-width:24mm;object-fit:contain" }) : null,
+        el("div", null,
+          prefix ? el("div", { style: "font-size:8.5px;letter-spacing:.06em;text-transform:uppercase;color:#666;margin-bottom:2px" }, prefix) : null,
+          el("h2", { style: "margin:0;font-size:14px" }, title || ""))),
       el("div", { style: "font-size:9.5px;color:#555" }, subtitle || ""));
   }
 
@@ -69,9 +73,12 @@ import { timetableEntry } from "../../../util/timetable_entry.js";
   }
 
   function footer() {
+    const rep = (typeof window !== "undefined" && window.APP && window.APP.activePrintReport) || null;
+    const custom = rep?.design?.footerText && String(rep.design.footerText).trim();
     const d = dateLine(window.APP && window.APP.school);
+    const left = custom || d;
     return el("div", { style: "font-size:9px;color:#999;text-align:right;margin-top:8px" },
-      d ? ("Chronexa · " + d) : "Chronexa");
+      left ? (left + " · Chronexa") : "Chronexa");
   }
 
   function emptyPage(msg) {

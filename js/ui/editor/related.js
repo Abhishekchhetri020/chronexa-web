@@ -1,4 +1,4 @@
-import { cardPeriodReader } from "../../solver/card_patterns.js";
+import { cardPeriodReader, cardRooms } from "../../solver/card_patterns.js";
 
 let selectedId;
 let relatedMode = "weekly"; // "weekly" | "aligned-day" | "aligned-week"
@@ -6,8 +6,8 @@ let relatedFilter = "all";  // "all" | "teacher" | "class" | "room"
 const DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
 const dock = () => document.getElementById("related-timetables");
 const roomsOf = (card, lesson) => {
-  const first = card?.classroomId || lesson?.preferredRoomId;
-  return [...new Set([first, ...(card?._cardRoomIds || [])].filter(Boolean))];
+  const rooms = cardRooms(card);
+  return rooms.length ? rooms : [lesson?.preferredRoomId].filter(Boolean);
 };
 const classesOf = l => l.classIds?.length ? l.classIds : (l.classId ? [l.classId] : []);
 
