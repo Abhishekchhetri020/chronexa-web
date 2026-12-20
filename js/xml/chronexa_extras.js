@@ -79,8 +79,8 @@ export function applyExtras(result, text) {
     for (const card of result.cards || []) {
       if (!card.classroomId || card._cardRoomIds?.length || !keys.has(cardKey(card))) continue;
       const inRoom = result._idx?.cardsByRoom?.[card.classroomId];
-      const at = inRoom ? inRoom.findIndex(e => e.lessonId === card.lessonId && e.day === card.day && e.period === card.period) : -1;
-      if (at >= 0) inRoom.splice(at, 1);
+      const own = e => e.lessonId === card.lessonId && e.day === card.day && e.period >= card.period && e.period < card.period + (card.span || 1);
+      for (let i = (inRoom?.length || 0) - 1; i >= 0; i--) if (own(inRoom[i])) inRoom.splice(i, 1);
       card.classroomId = undefined;
     }
   }

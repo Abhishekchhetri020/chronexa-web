@@ -21,7 +21,7 @@
  *
  */
 import { applyExtras } from "./chronexa_extras.js";
-import { parseCardPatterns } from "../solver/card_patterns.js";
+import { parseCardPatterns, indexCards } from "../solver/card_patterns.js";
 import { inferParallelSubgroups } from "./infer_parallel_subgroups.js";
 
 const _global = typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : global);
@@ -544,39 +544,8 @@ _global.parseTimetableXml = (function () {
     const hasSettings = Object.keys(settings).length > 0;
 
     // --- Viewer indexes (denormalised for grid rendering) --------------------
-    const cardsByClass   = Object.create(null);
-    const cardsByTeacher = Object.create(null);
-    const cardsByRoom    = Object.create(null);
-
-    for (const c of cards) {
-      const lesson = lessonById[c.lessonId];
-      if (!lesson) continue;
-      const subject = subjectById[lesson.subjectId];
-      const room    = c.classroomId ? classroomById[c.classroomId] : null;
-      const subjAbbr = subject ? (subject.abbr || subject.name) : "";
-      const subjName = subject ? subject.name : "";
-      const teacherNames = lesson.teacherIds.map(tid => teacherById[tid]?.name).filter(Boolean);
-      const classNames   = lesson.classIds.map(cid => classById[cid]?.name).filter(Boolean);
-      const entry = {
-        day: c.day, period: c.period,
-        lessonId: c.lessonId,
-        subjectId: lesson.subjectId, subject: subjName, subjectAbbr: subjAbbr,
-        teacherIds: lesson.teacherIds.slice(), teachers: teacherNames,
-        classIds: lesson.classIds.slice(),     classes: classNames,
-        classroomId: c.classroomId || null,
-        classroom: room ? room.name : "",
-      };
-
-      for (const cid of lesson.classIds) {
-        (cardsByClass[cid] = cardsByClass[cid] || []).push(entry);
-      }
-      for (const tid of lesson.teacherIds) {
-        (cardsByTeacher[tid] = cardsByTeacher[tid] || []).push(entry);
-      }
-      if (c.classroomId) {
-        (cardsByRoom[c.classroomId] = cardsByRoom[c.classroomId] || []).push(entry);
-      }
-    }
+    const { cardsByClass, cardsByTeacher, cardsByRoom } =
+      indexCards(cards, { lessonById, subjectById, teacherById, classById, classroomById });
 
     // Strip viewer-only fields from the canonical contract output
     const cleanLessons = lessons.map(l => ({
