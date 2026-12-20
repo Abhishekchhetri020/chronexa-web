@@ -380,15 +380,27 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
     }
 
     // 5. Lessons with no teacher / room (grouped into single high-level rows to avoid noise)
+    const ACTIVITY_RE = /\b(leisure|activity|activities|assembly|recess|lunch|break|study\s*hall|self[\s-]*study|library|club|cca|house\s*meeting|zero\s*period|free\s*period|homeroom|mentoring)\b/i;
+    const isIntentionalActivity = (l, subj) => {
+      const label = [subj?.name, subj?.short, subj?.abbr, l?.note, l?.tag].filter(Boolean).join(" ");
+      return ACTIVITY_RE.test(label);
+    };
     const unassignedTeacherLessons = [];
+    const teacherlessActivityLessons = [];
     const missingSpecialRoomLessons = [];
 
     for (const l of lessons) {
       const subj = subjectById[l.subjectId];
 
-      // Missing teacher
+      // Missing teacher (respect explicit teacher-optional flag; separate likely activity rows)
       if (!l.teacherIds || l.teacherIds.length === 0) {
-        unassignedTeacherLessons.push(l);
+        if (l.allowNoTeacher || subj?.allowNoTeacher) {
+          // Explicitly marked teacher-optional — do not flag.
+        } else if (isIntentionalActivity(l, subj)) {
+          teacherlessActivityLessons.push(l);
+        } else {
+          unassignedTeacherLessons.push(l);
+        }
       }
 
       // Missing classroom: only flag when the lesson or subject requires a special room type (lab, etc.)
@@ -422,6 +434,23 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
         lessonIds: unassignedTeacherLessons.map(l => l.id),
         text,
         details: { count: unassignedTeacherLessons.length },
+      });
+    }
+
+    if (teacherlessActivityLessons.length > 0) {
+      const sampleNames = [...new Set(teacherlessActivityLessons.map(l => displayName(subjectById[l.subjectId], "Activity")))].slice(0, 3).join(", ");
+      const text = teacherlessActivityLessons.length === 1
+        ? `1 activity lesson (${describeLesson(teacherlessActivityLessons[0], school)}) has no teacher — mark teacher-optional if intentional`
+        : `${teacherlessActivityLessons.length} activity lessons (${sampleNames}) have no teacher — mark teacher-optional if intentional`;
+      modelFindings.push({
+        id: "teacherless-activity-group",
+        section: "model",
+        severity: "low",
+        kind: "teacherless-activity",
+        lessonIds: teacherlessActivityLessons.map(l => l.id),
+        text,
+        fix: "Mark these activities as teacher-optional (undoable) or assign a supervising teacher.",
+        details: { count: teacherlessActivityLessons.length, sampleNames },
       });
     }
 
@@ -797,12 +826,36 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
       }
     };
 
-    if (window.APP && typeof window.APP.mutate === "function") {
+    if (window.APP && window.APP.school === school && typeof window.APP.mutate === "function") {
       window.APP.mutate(idx >= 0 ? "Unignore advisor finding" : "Ignore advisor finding", perform);
     } else {
       perform();
     }
     return nowIgnored;
+  }
+
+  function markTeacherOptional(school, lessonIds) {
+    school = school || (window.APP && window.APP.school);
+    if (!school || !Array.isArray(lessonIds) || !lessonIds.length) return 0;
+    const wanted = new Set(lessonIds);
+    let updated = 0;
+    const perform = s => {
+      for (const l of (s.lessons || [])) {
+        if (wanted.has(l.id) && !l.allowNoTeacher) {
+          l.allowNoTeacher = true;
+          updated++;
+        }
+      }
+    };
+    if (window.APP && window.APP.school === school && typeof window.APP.mutate === "function") {
+      window.APP.mutate("Mark lessons teacher-optional", perform);
+    } else {
+      perform(school);
+    }
+    if (updated) {
+      window.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "lessons", source: "advisor" } }));
+    }
+    return updated;
   }
 
   function open(school) {
@@ -814,7 +867,22 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
     ensureStyles();
 
     let showIgnored = false;
+    let isStale = false;
+    let checkedAt = new Date();
     const expandedLessons = new Set();
+    const onSchoolMutated = () => {
+      if (!root.isConnected) return;
+      isStale = true;
+      const badge = panel.querySelector(".chrx-adv-freshness");
+      if (badge) {
+        badge.textContent = "Timetable changed since this check — click Refresh for current results.";
+        badge.classList.add("is-stale");
+      }
+      const refBtn = panel.querySelector(".chrx-adv-refresh");
+      if (refBtn) refBtn.hidden = false;
+    };
+    window.addEventListener("app:school-changed", onSchoolMutated);
+    window.addEventListener("entity:changed", onSchoolMutated);
 
     const previousFocus = document.activeElement;
     const ic = (name, size = 16) => (window.ChrxIcons ? window.ChrxIcons.node(name, size) : null);
@@ -828,6 +896,8 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
 
     function close() {
       root.remove();
+      window.removeEventListener("app:school-changed", onSchoolMutated);
+      window.removeEventListener("entity:changed", onSchoolMutated);
       document.removeEventListener("keydown", onKey, true);
       if (previousFocus && previousFocus.isConnected && typeof previousFocus.focus === "function") {
         try { previousFocus.focus(); } catch (_) {}
@@ -842,13 +912,23 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
       panel.innerHTML = "";
 
       // Header
+      const timeStr = checkedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      const refreshBtn = el("button", {
+        type: "button",
+        class: "chrx-adv-btn chrx-adv-btn--primary chrx-adv-refresh",
+        hidden: isStale ? null : "hidden",
+        onclick: () => { isStale = false; checkedAt = new Date(); renderContent(); },
+      }, "Refresh");
       panel.appendChild(el("header", { class: "chrx-adv-head" },
         el("div", null,
           el("h2", null, ic("bulb", 18), "Timetable Advisor"),
-          el("small", { style: "color:var(--chrx-fg-secondary, #64748b);font-size:12px" },
-            "Model validation & 1-click improvement suggestions"),
+          el("small", { class: "chrx-adv-freshness", style: "color:var(--chrx-fg-secondary, #64748b);font-size:12px;display:block" },
+            `Checked ${timeStr} · ${(school.lessons || []).length} lessons · ${(school.cards || []).length} placed cards · Pre-generation model checks & placement summary`),
         ),
-        el("button", { class: "chrx-adv-close", "aria-label": "Close", onclick: close }, "×"),
+        el("div", { style: "display:flex;align-items:center;gap:8px" },
+          refreshBtn,
+          el("button", { class: "chrx-adv-close", "aria-label": "Close", onclick: close }, "×"),
+        ),
       ));
 
       const allItems = collectSuggestions(school, { includeIgnored: true });
@@ -929,6 +1009,19 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
             }, isExp ? "Hide lessons" : `Show lessons (${f.lessonIds.length})`));
           }
 
+          if ((f.kind === "teacherless-activity" || f.kind === "missing-teacher") && f.lessonIds?.length) {
+            actions.appendChild(el("button", {
+              type: "button",
+              class: "chrx-adv-btn chrx-adv-btn--subtle",
+              onclick: () => {
+                markTeacherOptional(school, f.lessonIds);
+                isStale = false;
+                checkedAt = new Date();
+                renderContent();
+              },
+            }, "Mark teacher-optional"));
+          }
+
           actions.appendChild(el("button", {
             class: `chrx-adv-btn ${f.ignored ? "chrx-adv-btn--primary" : "chrx-adv-btn--ghost"}`,
             onclick: () => {
@@ -973,7 +1066,10 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
               const pCount = lessonPeriods(l);
               const edit = () => {
                 close();
-                window.EntityLessons.open({focusLessonId:lid,filterLessonIds:f.lessonIds,fromAdvisor:true});
+                const returnToAdvisor = () => { if (window.APP?.school === school) open(school); };
+                if (!window.EntityLessons?.editDirect?.(lid, returnToAdvisor)) {
+                  window.EntityLessons.open({focusLessonId:lid,filterLessonIds:f.lessonIds,fromAdvisor:true});
+                }
               };
               const tr = el("tr",{onclick:edit,style:"cursor:pointer"});
               tr.append(el("td",null,el("button",{type:"button",class:"chrx-adv-btn"},`Edit · ${sName} · ${cNames}`)),
@@ -1103,7 +1199,7 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
   }
 
   window.addEventListener("app:advisor", () => open());
-  window.Advisor = { open, collectSuggestions, toggleIgnore };
+  window.Advisor = { open, collectSuggestions, toggleIgnore, markTeacherOptional };
 })();
 
 // Chronexa Web

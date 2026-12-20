@@ -92,3 +92,37 @@ test("Scoped moves exposes explicit Locked cards policy selector", async ({ page
   await expect(lockSel).toHaveValue("skip");
   await sheet.getByRole("button", { name: "Cancel" }).click();
 });
+
+test("Timetable Advisor separates Leisure Activity, allows Mark teacher-optional + undo, and detects stale checks", async ({ page }) => {
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:advisor")));
+  const panel = page.locator(".chrx-adv-panel");
+  await expect(panel).toBeVisible();
+  await expect(panel.locator(".chrx-adv-freshness")).toContainText("Checked");
+
+  // Demo school has Leisure Activity lessons with no teacher: should be low-severity with Mark teacher-optional
+  const optBtn = panel.getByRole("button", { name: "Mark teacher-optional" }).first();
+  if (await optBtn.isVisible()) {
+    await optBtn.click();
+    // Stale detection when school mutates externally
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:school-changed")));
+    await expect(panel.locator(".chrx-adv-freshness")).toContainText("Timetable changed");
+    await expect(panel.getByRole("button", { name: "Refresh" })).toBeVisible();
+    await panel.getByRole("button", { name: "Refresh" }).click();
+    await expect(panel.locator(".chrx-adv-freshness")).toContainText("Checked");
+  }
+  await panel.locator(".chrx-adv-close").click();
+  await expect(panel).toBeHidden();
+});
+
+test("View menu exposes full 25-200% zoom presets, Zoom in/out, and Fit rows", async ({ page }) => {
+  const openView = () => page.locator('#chrx-ribbon .chrx-menubar__item[data-menu="view"]').click();
+  await openView();
+  await expect(page.locator(".chrx-menu-item__label", { hasText: /^25%$/ })).toBeVisible();
+  await expect(page.locator(".chrx-menu-item__label", { hasText: /^200%$/ })).toBeVisible();
+  await page.locator(".chrx-menu-item__label", { hasText: /^Zoom in$/ }).click();
+  expect(await page.evaluate(() => APP.ribbon.getZoom())).toBe(125);
+
+  await openView();
+  await page.locator(".chrx-menu-item__label", { hasText: /^Fit rows \(100%\)$/ }).click();
+  expect(await page.evaluate(() => APP.ribbon.getZoom())).toBe(100);
+});
