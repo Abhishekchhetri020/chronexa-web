@@ -24,6 +24,11 @@ test("Related timetables supports Aligned day and Aligned week stacked views", a
   await expect(aligned).toBeVisible();
   const weekCols = await aligned.locator("thead th").count();
   expect(weekCols).toBeGreaterThan(10);
+  // Every heading and lesson stays on one line; the table scrolls instead.
+  expect(await aligned.locator("th,td").evaluateAll(cells => cells.filter(c => {
+    const r = document.createRange(); r.selectNodeContents(c);
+    return new Set([...r.getClientRects()].map(b => Math.round(b.top))).size > 1;
+  }).length)).toBe(0);
 });
 
 test("Compare versions shows 1-indexed periods, readable names, Show on grid, and no-change state", async ({ page }) => {
@@ -32,6 +37,7 @@ test("Compare versions shows 1-indexed periods, readable names, Show on grid, an
     APP.io.compareSchools(clone, { current: "Now", other: "Same" });
   });
   await expect(page.locator(".chrx-diff-empty")).toContainText("No differences found");
+  await expect(page.locator(".chrx-diff-summary")).toContainText("946 cards → 946 cards");
   await page.locator(".chrx-diff-close").click();
 
   await page.evaluate(() => {
@@ -102,7 +108,7 @@ test("Timetable Advisor separates Leisure Activity, allows Mark teacher-optional
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:advisor")));
   const panel = page.locator(".chrx-adv-panel");
   await expect(panel).toBeVisible();
-  await expect(panel.locator(".chrx-adv-freshness")).toContainText("Checked");
+  await expect(panel.locator(".chrx-adv-freshness")).toContainText("946 placed cards");
 
   // Demo school has Leisure Activity lessons with no teacher: should be low-severity with Mark teacher-optional
   const optBtn = panel.getByRole("button", { name: "Mark teacher-optional" }).first();

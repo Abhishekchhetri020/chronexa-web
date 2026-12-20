@@ -84,3 +84,9 @@
 .chrx-cst-show {flex:none;padding:6px 10px;border:1px solid var(--chrx-line);border-radius:var(--chrx-radius-sm);background:var(--chrx-bg-sheet);color:var(--chrx-fg);font:500 12px/1.2 var(--chrx-font-sans);cursor:pointer}
 .chrx-cst-show:hover,.chrx-cst-show:focus-visible {border-color:var(--chrx-accent);color:var(--chrx-accent)}
 .chrx-cst-back {position:fixed;left:50%;bottom:74px;transform:translateX(-50%);z-index:70;box-shadow:var(--chrx-shadow-sheet)}
+
+/* Aligned schedules scroll sideways instead of breaking words. */
+#related-timetables .cx-related-aligned {width:max-content;table-layout:auto}
+#related-timetables .cx-related-aligned :is(td,th) {white-space:nowrap;overflow-wrap:normal;padding:4px 7px}
+#related-timetables .cx-related-aligned tr > th:first-child {position:sticky;left:0;z-index:1;background:var(--chrx-bg-sheet);text-align:left}
+.chrx-btn:disabled {opacity:.45;cursor:not-allowed;box-shadow:none}

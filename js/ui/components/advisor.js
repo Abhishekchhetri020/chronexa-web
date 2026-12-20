@@ -923,7 +923,7 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
         el("div", null,
           el("h2", null, ic("bulb", 18), "Timetable Advisor"),
           el("small", { class: "chrx-adv-freshness", style: "color:var(--chrx-fg-secondary, #64748b);font-size:12px;display:block" },
-            `Checked ${timeStr} · ${(school.lessons || []).length} lessons · ${(school.cards || []).length} placed cards · Pre-generation model checks & placement summary`),
+            `Checked ${timeStr} · ${(school.lessons || []).length} lessons · ${placementSummary(school).placed} placed cards · Pre-generation model checks & placement summary`),
         ),
         el("div", { style: "display:flex;align-items:center;gap:8px" },
           refreshBtn,
