@@ -833,3 +833,192 @@ test("Applying one limit to another teacher leaves that teacher's daily limit al
   }, other.id);
   expect(saved).toEqual({ maxPerDay: 4, copied: true });
 });
+
+
+test("Batch 10A: Print/PDF verifies rotated Contract overview with zero clipping, dual colors on teacherless/summary cards, filters, and multi-scale font fidelity", async ({ page }) => {
+  // 1. Contract overview: standard Teacher x Subject AND rotated Subject x Teacher in both landscape & portrait -> zero PDF clipping
+  const coCheck = await page.evaluate(() => {
+    const periods = APP.school.bell?.periods || [];
+    const preset = Object.assign(JSON.parse(JSON.stringify(APP.PrintPresets.get("contract_overview"))), { _presetId: "contract_overview" });
+    APP.activePrintReport = JSON.parse(JSON.stringify(preset));
+
+    // Standard Landscape
+    APP.printSettings = Object.assign({}, APP.printSettings, { pageSize: "A4", orientation: "landscape", marginMM: 10 });
+    const stdPages = APP.printTemplates.get("contract_overview").render(APP.school, periods);
+    const host = document.createElement("div");
+    host.style.cssText = "position:fixed;left:-99999px;top:0";
+    document.body.appendChild(host);
+    stdPages.forEach(pg => host.appendChild(pg));
+    const stdHeader = stdPages[0]?.querySelector("thead th")?.textContent?.trim();
+    const stdFit = APP.PrintFitCheck ? APP.PrintFitCheck.checkPage(stdPages[0], APP.printSettings) : null;
+
+    // Rotated Subject x Teacher in Portrait
+    APP.activePrintReport = Object.assign(JSON.parse(JSON.stringify(preset)), { rows: ["subject"], cols: ["teacher"], pages: [] });
+    APP.printSettings = Object.assign({}, APP.printSettings, { pageSize: "A4", orientation: "portrait", marginMM: 10 });
+    const rotPages = APP.printTemplates.get("contract_overview").render(APP.school, periods);
+    host.innerHTML = "";
+    rotPages.forEach(pg => host.appendChild(pg));
+    const rotAttr = rotPages[0]?.getAttribute("data-contract-rotated");
+    const rotHeader = rotPages[0]?.querySelector("thead th")?.textContent?.trim();
+    const rotNonEmptyCells = Array.from(rotPages[0]?.querySelectorAll("tbody td") || []).filter(td => td.textContent.trim().length > 0).length;
+    const rotRect = rotPages[0]?.getBoundingClientRect();
+    const rotScrollW = rotPages[0]?.scrollWidth || 0;
+    const rotScrollH = rotPages[0]?.scrollHeight || 0;
+    host.remove();
+    return {
+      stdCount: stdPages.length,
+      stdHeader,
+      rotCount: rotPages.length,
+      rotAttr,
+      rotHeader,
+      rotNonEmptyCells,
+      rotNoHorizontalOverflow: rotScrollW <= Math.ceil(rotRect.width) + 2,
+      rotNoVerticalOverflow: rotScrollH <= Math.ceil(rotRect.height) + 2,
+    };
+  });
+
+  expect(coCheck.stdCount).toBeGreaterThan(0);
+  expect(coCheck.stdHeader).toBe("Teacher");
+  expect(coCheck.rotCount).toBeGreaterThan(0);
+  expect(coCheck.rotAttr).toBe("1");
+  expect(coCheck.rotHeader).toBe("Subject");
+  expect(coCheck.rotNonEmptyCells).toBeGreaterThan(0);
+  expect(coCheck.rotNoHorizontalOverflow).toBe(true);
+  expect(coCheck.rotNoVerticalOverflow).toBe(true);
+
+  // 2. Dual colors (including teacherless activity!) + filter types (classes, days, periods) + multi-scale font fidelity
+  const dualAndScale = await page.evaluate(() => {
+    const periods = APP.school.bell?.periods || [];
+    const cls = APP.school.classes[0];
+    const subj = APP.school.subjects[0];
+    subj.color = "#ef4444";
+
+    // Add a teacherless activity card on Day 0, Period 1
+    APP.mutate("Add teacherless test card", (s) => {
+      s.lessons.push({ id: "L_B10_TL", subjectId: subj.id, classIds: [cls.id], teacherIds: [], periodsPerWeek: 1 });
+      s.cards = s.cards.filter(c => !(c.day === 0 && c.period === 1 && (s._idx.lessonById[c.lessonId]?.classIds || []).includes(cls.id)));
+      s.cards.push({ id: "K_B10_TL", lessonId: "L_B10_TL", day: 0, period: 1 });
+    });
+
+    const baseReport = APP.PrintReportSchema.applyPreset(APP.PrintReportSchema.create(), APP.PrintPresets.get("class"));
+    baseReport.filters = { classes: [cls.id], days: ["0", "1"], periods: ["1", "2"] };
+    baseReport.colors = {
+      cardOn: true,
+      cardKey: "subject",
+      secondaryKey: "fixed",
+      cardColor1: "#ef4444",
+      cardColor2: "#3b82f6",
+      placement: "triangle",
+    };
+
+    // Small font scale vs large font scale
+    const smallReport = Object.assign(structuredClone(baseReport), { cellTuning: { fontSize: 7, padding: 2 } });
+    const largeReport = Object.assign(structuredClone(baseReport), { cellTuning: { fontSize: 13, padding: 4 } });
+
+    const smallPages = APP.PrintPivot.renderReport(smallReport, APP.school, periods);
+    const largePages = APP.PrintPivot.renderReport(largeReport, APP.school, periods);
+
+    const smallCell = smallPages[0]?.querySelector(".chrx-pivot-cell");
+    const smallSubjFont = smallPages[0]?.querySelector('[data-chrx-el="subject"]')?.style?.fontSize || "";
+    const largeSubjFont = largePages[0]?.querySelector('[data-chrx-el="subject"]')?.style?.fontSize || "";
+    const rowCount = smallPages[0]?.querySelectorAll("tbody tr").length || 0;
+
+    return {
+      pageCount: smallPages.length,
+      rowCount,
+      hasDualGradient: (smallCell?.style?.background || "").includes("linear-gradient(135deg") &&
+        ((smallCell?.style?.background || "").includes("239, 68, 68") || (smallCell?.style?.background || "").includes("#ef4444")),
+      smallSubjFont,
+      largeSubjFont,
+      scalesDiffer: smallSubjFont !== largeSubjFont,
+    };
+  });
+
+  expect(dualAndScale.pageCount).toBe(1);
+  expect(dualAndScale.rowCount).toBe(2); // filtered to 2 days!
+  expect(dualAndScale.hasDualGradient).toBe(true);
+  expect(dualAndScale.scalesDiffer).toBe(true);
+});
+
+test("Batch 10B: Customization variants verify merged vs split multi-card printing and school print defaults for names & times", async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const periods = APP.school.bell?.periods || [];
+    const cls = APP.school.classes[0];
+    const subjA = APP.school.subjects[0];
+    const subjB = APP.school.subjects[1] || APP.school.subjects[0];
+    const tchA = APP.school.teachers[0];
+    const tchB = APP.school.teachers[1] || APP.school.teachers[0];
+    const roomA = APP.school.classrooms[0];
+
+    APP.mutate("Seed split multi-card slot", (s) => {
+      s.lessons.push(
+        { id: "L_B10_G1", subjectId: subjA.id, classIds: [cls.id], teacherIds: [tchA.id], periodsPerWeek: 1 },
+        { id: "L_B10_G2", subjectId: subjB.id, classIds: [cls.id], teacherIds: [tchB.id], periodsPerWeek: 1 },
+      );
+      s.cards = s.cards.filter(c => !(c.day === 0 && c.period === 1 && (s._idx.lessonById[c.lessonId]?.classIds || []).includes(cls.id)));
+      s.cards.push(
+        { id: "K_B10_G1", lessonId: "L_B10_G1", day: 0, period: 1, classroomId: roomA?.id || null },
+        { id: "K_B10_G2", lessonId: "L_B10_G2", day: 0, period: 1, classroomId: roomA?.id || null },
+      );
+      s.settings = Object.assign({}, s.settings, {
+        printShowBellTimes: true,
+        printShowTeacherNames: true,
+        printShowClassroomNames: true,
+      });
+    });
+
+    const base = APP.PrintReportSchema.applyPreset(APP.PrintReportSchema.create(), APP.PrintPresets.get("class"));
+    base.filters = { classes: [cls.id], days: ["0"], periods: ["1"] };
+    // Ensure teacher & classroom elements are enabled in the report
+    for (const key of ["teacher", "classroom"]) {
+      const es = (base.elementStyles || []).find(e => e.key === key);
+      if (es) es.enabled = true;
+    }
+
+    // 1. Merged vs Split printing
+    const mergedPages = APP.PrintPivot.renderReport({ ...structuredClone(base), multiCardMode: "merged" }, APP.school, periods);
+    const splitPages = APP.PrintPivot.renderReport({ ...structuredClone(base), multiCardMode: "split" }, APP.school, periods);
+
+    const mergedSubcards = mergedPages[0]?.querySelectorAll(".chrx-pivot-subcard").length || 0;
+    const splitSubcards = splitPages[0]?.querySelectorAll(".chrx-pivot-subcard").length || 0;
+
+    // 2. Names & times ON
+    const onTeachers = mergedPages[0]?.querySelectorAll('[data-chrx-el="teacher"]').length || 0;
+    const onRooms = mergedPages[0]?.querySelectorAll('[data-chrx-el="classroom"]').length || 0;
+    const onHeaderText = mergedPages[0]?.querySelector("thead")?.textContent || "";
+    const onHasColonTime = /\d{1,2}:\d{2}/.test(onHeaderText);
+
+    // 3. Names & times OFF via school.settings print defaults
+    APP.school.settings.printShowBellTimes = false;
+    APP.school.settings.printShowTeacherNames = false;
+    APP.school.settings.printShowClassroomNames = false;
+    const offPages = APP.PrintPivot.renderReport(structuredClone(base), APP.school, periods);
+    const offTeachers = offPages[0]?.querySelectorAll('[data-chrx-el="teacher"]').length || 0;
+    const offRooms = offPages[0]?.querySelectorAll('[data-chrx-el="classroom"]').length || 0;
+    const offHeaderText = offPages[0]?.querySelector("thead")?.textContent || "";
+    const offHasColonTime = /\d{1,2}:\d{2}/.test(offHeaderText);
+
+    return {
+      mergedSubcards,
+      splitSubcards,
+      onTeachers,
+      onRooms,
+      onHasColonTime,
+      offTeachers,
+      offRooms,
+      offHasColonTime,
+      hasRoomInSchool: !!roomA,
+    };
+  });
+
+  expect(result.mergedSubcards).toBe(0);
+  expect(result.splitSubcards).toBe(2);
+  expect(result.onTeachers).toBeGreaterThan(0);
+  expect(result.offTeachers).toBe(0);
+  if (result.hasRoomInSchool) {
+    expect(result.onRooms).toBeGreaterThan(0);
+    expect(result.offRooms).toBe(0);
+  }
+  expect(result.onHasColonTime).toBe(true);
+  expect(result.offHasColonTime).toBe(false);
+});

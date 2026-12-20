@@ -908,16 +908,20 @@ import { entityLabel } from "../../util/entity_label.js";
 
   function renderContractOverview(school, periods) {
     const report = APP.activePrintReport?._presetId === "contract_overview" ? APP.activePrintReport : null;
-    if (report && (report.rows.filter(d=>d!=="-").join() !== "teacher" ||
-        report.cols.filter(d=>d!=="-").join() !== "subject" || report.pages.some(d=>d && d!=="-"))) {
+    const rowDims = (report?.rows || ["teacher"]).filter(d => d && d !== "-").join();
+    const colDims = (report?.cols || ["subject"]).filter(d => d && d !== "-").join();
+    const hasPageDims = (report?.pages || []).some(d => d && d !== "-");
+    const isStandard = rowDims === "teacher" && colDims === "subject" && !hasPageDims;
+    const isRotated = rowDims === "subject" && colDims === "teacher" && !hasPageDims;
+    if (report && !isStandard && !isRotated) {
       return APP.PrintPivot.renderReport({...report,cells:report.cells==="contract-classes"?"draw-lessons":report.cells},school,periods);
     }
     const mode = report?.cells || "contract-classes";
     const filters = report?.filters || {};
     const ordered = (items, ids) => {
       if (!ids?.length) return items;
-      const map = new Map(items.map(item=>[item.id,item]));
-      return ids.map(id=>map.get(id)).filter(Boolean);
+      const map = new Map(items.map(item=>[String(item.id),item]));
+      return ids.map(id=>map.get(String(id))).filter(Boolean);
     };
     const classes = new Map((school.classes || []).map(c=>[c.id,c]));
     const placed = new Map();
@@ -943,71 +947,100 @@ import { entityLabel } from "../../util/entity_label.js";
       entityLabel(a,"abbreviation").localeCompare(entityLabel(b,"abbreviation"))),filters.teachers);
     let subjects = ordered(school.subjects || [], filters.subjects);
     const has = (t,s) => matrix.get(t.id)?.get(s.id)?.[mode==="count-placed"?"placed":"lessons"];
-    if (report?.hideEmptyRows) teachers = teachers.filter(t=>subjects.some(s=>has(t,s)));
-    if (report?.hideEmptyCols) subjects = subjects.filter(s=>teachers.some(t=>has(t,s)));
-    const fit = !!APP.printSettings?.fitToPage;
-    const perPage = (report?.fitHeight ?? fit) ? Math.max(teachers.length,1) : 9;
-    const subjPerPage = (report?.fitWidth ?? fit) ? Math.max(subjects.length,1) : 12;
-    const cellHeight = Math.min(12,140/perPage);
-    const subjChunks = [];
-    for (let si = 0; si < Math.max(subjects.length, 1); si += subjPerPage) {
-      subjChunks.push(subjects.slice(si, si + subjPerPage));
+    const rowItemsAll = isRotated ? subjects : teachers;
+    const colItemsAll = isRotated ? teachers : subjects;
+    let rowItems = rowItemsAll;
+    let colItems = colItemsAll;
+    if (report?.hideEmptyRows) {
+      rowItems = rowItems.filter(r => colItems.some(c => isRotated ? has(c, r) : has(r, c)));
+    }
+    if (report?.hideEmptyCols) {
+      colItems = colItems.filter(c => rowItems.some(r => isRotated ? has(c, r) : has(r, c)));
+    }
+
+    // Respect APP.printSettings paper size, orientation, and margins so PDF output never clips.
+    const ps = APP.printSettings || {};
+    const PAPER = { A4: [210, 297], A3: [297, 420], A5: [148, 210],
+      Letter: [215.9, 279.4], Legal: [215.9, 355.6], Tabloid: [279.4, 431.8] };
+    const base = PAPER[ps.pageSize] || PAPER.A4;
+    const isLandscape = ps.orientation ? ps.orientation === "landscape" : true;
+    const margin = Math.max(0, Math.min(40, parseInt(ps.marginMM, 10) || 0));
+    const areaW = Math.max(60, (isLandscape ? base[1] : base[0]) - margin * 2);
+    const areaH = Math.max(80, (isLandscape ? base[0] : base[1]) - margin * 2);
+
+    const fit = !!ps.fitToPage;
+    const defaultRowsPerPage = isLandscape ? 9 : 14;
+    const defaultColsPerPage = isLandscape ? 12 : 8;
+    const perPage = (report?.fitHeight ?? fit) ? Math.max(rowItems.length, 1) : defaultRowsPerPage;
+    const colsPerPage = (report?.fitWidth ?? fit) ? Math.max(colItems.length, 1) : defaultColsPerPage;
+    const bodyBudgetMm = Math.max(50, areaH - 52);
+    const cellHeight = Math.max(5.5, Math.min(12, Number((bodyBudgetMm / Math.max(perPage, 1)).toFixed(2))));
+
+    const colChunks = [];
+    for (let ci = 0; ci < Math.max(colItems.length, 1); ci += colsPerPage) {
+      colChunks.push(colItems.slice(ci, ci + colsPerPage));
     }
     const pages = [];
-    const teacherChunks = [];
-    for (let start = 0; start < Math.max(teachers.length, 1); start += perPage) {
-      teacherChunks.push(teachers.slice(start, start + perPage));
+    const rowChunks = [];
+    for (let start = 0; start < Math.max(rowItems.length, 1); start += perPage) {
+      rowChunks.push(rowItems.slice(start, start + perPage));
     }
-    const totalParts = teacherChunks.length * subjChunks.length;
+    const totalParts = rowChunks.length * colChunks.length;
+    const rowHeaderTitle = isRotated ? "Subject" : "Teacher";
+    const emptyMsg = isRotated ? "No subjects" : "No teachers";
+    const scopeBase = isRotated ? "Contract overview (Subject × Teacher)" : "Contract overview";
     let partNum = 0;
-    for (const chunk of teacherChunks) {
-      for (let scIdx = 0; scIdx < subjChunks.length; scIdx++) {
+    for (const chunk of rowChunks) {
+      for (let scIdx = 0; scIdx < colChunks.length; scIdx++) {
         partNum++;
-        const subjChunk = subjChunks[scIdx];
+        const colChunk = colChunks[scIdx];
         const p = el("div", {
           class: "chrx-preview-page chrx-print-page chrx-pivot-page",
-          style: "background:#fff;color:#111;width:297mm;min-height:210mm;padding:10mm 12mm;box-sizing:border-box;font-family:system-ui;display:flex;flex-direction:column;gap:5px",
+          "data-contract-rotated": isRotated ? "1" : "0",
+          style: `background:#fff;color:#111;width:${areaW}mm;height:${areaH}mm;max-height:${areaH}mm;padding:8mm 10mm;box-sizing:border-box;font-family:system-ui;display:flex;flex-direction:column;gap:4px;overflow:hidden`,
         });
         const schoolName = safeSchoolTitle(school);
         if (schoolName) p.appendChild(el("div", {
           style: "text-align:center;font-weight:600;font-size:12px",
         }, schoolName));
         p.appendChild(el("div", {
-          "data-chrx-scope": "Contract overview" + (totalParts > 1 ? " (" + partNum + "/" + totalParts + ")" : ""),
+          "data-chrx-scope": scopeBase + (totalParts > 1 ? " (" + partNum + "/" + totalParts + ")" : ""),
           style: "text-align:center;font-weight:700;font-size:16px;font-family:'Fraunces',serif;font-style:italic",
-        }, "Contract overview" + (totalParts > 1 ? " (" + partNum + "/" + totalParts + ")" : "")));
+        }, scopeBase + (totalParts > 1 ? " (" + partNum + "/" + totalParts + ")" : "")));
         p.appendChild(el("div", {
           style: "font-size:10px;color:#555;border-bottom:1px solid #bbb;padding-bottom:3px",
         }, schoolName));
 
         const tbl = el("table", {
           class: "chrx-pivot-grid",
-          style: "width:100%;border-collapse:collapse;table-layout:fixed;font-size:9.5px",
+          style: "width:100%;border-collapse:collapse;table-layout:fixed;font-size:9px",
         });
         const head = el("tr");
         head.appendChild(el("th", {
-          style: "border:1px solid #999;background:#fafafa;width:110px;padding:3px 4px;text-align:left",
-        }, "Teacher"));
-        for (const subj of subjChunk) {
+          style: "border:1px solid #999;background:#fafafa;width:96px;padding:3px 4px;text-align:left",
+        }, rowHeaderTitle));
+        for (const colEnt of colChunk) {
           head.appendChild(el("th", {
             style: "border:1px solid #999;background:#fafafa;padding:3px 2px;text-align:center;font-weight:600;overflow-wrap:anywhere;font-size:8.5px",
-          }, entityLabel(subj, "abbreviation") || ""));
+          }, entityLabel(colEnt, "abbreviation") || colEnt.name || ""));
         }
         tbl.appendChild(el("thead", null, head));
 
         const body = el("tbody");
         if (!chunk.length) {
           const tr = el("tr");
-          tr.appendChild(el("td", { colspan: String(subjChunk.length + 1), style: "border:1px solid #ccc;padding:8px;color:#777;text-align:center" }, "No teachers"));
+          tr.appendChild(el("td", { colspan: String(colChunk.length + 1), style: "border:1px solid #ccc;padding:8px;color:#777;text-align:center" }, emptyMsg));
           body.appendChild(tr);
         }
-        for (const teacher of chunk) {
+        for (const rowEnt of chunk) {
           const tr = el("tr");
           tr.appendChild(el("th", {
-            style: "border:1px solid #999;background:#fafafa;padding:3px 5px;text-align:left;font-size:10px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis",
-          }, teacher.name || entityLabel(teacher, "abbreviation") || teacher.id || ""));
-          for (const subj of subjChunk) {
-            const cell = matrix.get(teacher.id)?.get(subj.id);
+            style: "border:1px solid #999;background:#fafafa;padding:2px 4px;text-align:left;font-size:9.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis",
+          }, rowEnt.name || entityLabel(rowEnt, "abbreviation") || rowEnt.id || ""));
+          for (const colEnt of colChunk) {
+            const cell = isRotated
+              ? matrix.get(colEnt.id)?.get(rowEnt.id)
+              : matrix.get(rowEnt.id)?.get(colEnt.id);
             const labels = !cell ? [] : mode==="count-lessons" ? [cell.lessons] :
               mode==="count-placed" ? [cell.placed] :
               [...cell.classes].map(id=>entityLabel(classes.get(id),"abbreviation") || id);

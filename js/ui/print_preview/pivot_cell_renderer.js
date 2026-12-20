@@ -326,7 +326,7 @@ import { entityLabel } from "./entity_label.js";
       building:school.classrooms?.find(r=>r.id===room)?.buildingId};
     function resolve(key,fixed) {
       if (key === "fixed") return fixed || "#ffffff";
-      if (!ids.teacher) return "#ffffff";
+      if (key === "teacher" && !ids.teacher) return fixed || "#ffffff";
       return (ids[key] && entityColor(school,key,ids[key])) || fixed || null;
     }
     const first = resolve(colors.cardKey || "subject",colors.cardColor1);
@@ -467,6 +467,12 @@ import { entityLabel } from "./entity_label.js";
     });
     if (!cards.length) return cell;
 
+    const bg = getCardBgColor(cards, report, school);
+    if (bg) {
+      cell.style.background = bg;
+      cell._bgColor = bg;
+    }
+
     cards.sort((a, b) => {
       const pa = periodEntityForCard(a, school);
       const pb = periodEntityForCard(b, school);
@@ -481,7 +487,7 @@ import { entityLabel } from "./entity_label.js";
       const period = periodEntityForCard(card, school);
       const label = period?.abbr || period?.label || String(card.period || "");
       const subject = entityName(school, "subject", card.subjectId, "abbreviation") || "·";
-      const meta = showMeta && !periodMode ? [teacherLabel(card, school), roomLabel(card, school)].filter(Boolean).join(" · ") : "";
+      const meta = showMeta && !periodMode ? [school?.settings?.printShowTeacherNames === false ? "" : teacherLabel(card, school), school?.settings?.printShowClassroomNames === false ? "" : roomLabel(card, school)].filter(Boolean).join(" · ") : "";
       const lines = periodMode
         ? ascSubjectLines(subject, layout.summaryDayPeriodColWidthPx || 18, fontPx, maxLines)
         : [label + " " + subject + (meta ? " · " + meta : "")];
@@ -696,6 +702,27 @@ import { entityLabel } from "./entity_label.js";
     });
     if (cards.length === 0) return cell;
 
+    // Merged vs Split printing for multi-card cells (e.g., divided groups in the same slot):
+    // when split mode is requested and 2+ cards share a slot, render each card in its own
+    // sub-pane with independent colors and labels instead of merging them into one string.
+    const splitMulti = (report?.multiCardMode === "split" || APP.printSettings?.multiCardMode === "split") && cards.length > 1;
+    if (splitMulti) {
+      cell.dataset.multiCardMode = "split";
+      cell.style.display = "flex";
+      cell.style.flexDirection = "column";
+      cell.style.gap = "1px";
+      const subMinH = Math.max(12, Math.floor(minHeight / cards.length));
+      const subReport = { ...report, multiCardMode: "merged", _layout: { ...(report?._layout || {}), cellMinHeightPx: subMinH } };
+      for (const singleCard of cards) {
+        const sub = renderCell([singleCard], subReport, school);
+        sub.classList.add("chrx-pivot-subcard");
+        sub.style.flex = "1 1 0";
+        cell.appendChild(sub);
+      }
+      return cell;
+    }
+    if (cards.length > 1) cell.dataset.multiCardMode = "merged";
+
     const bg = getCardBgColor(cards, report, school);
     if (bg) {
       cell.style.background = bg;
@@ -710,6 +737,8 @@ import { entityLabel } from "./entity_label.js";
     for (const key of ELEMENT_KEYS) {
       const style = elementStyleFor(report, key);
       if (!style.enabled) continue;
+      if (key === "teacher" && school?.settings?.printShowTeacherNames === false && !style._explicitEnabled) continue;
+      if (key === "classroom" && school?.settings?.printShowClassroomNames === false && !style._explicitEnabled) continue;
       const text = joinElementLabels(cards, key, school, style);
       if (!text) continue;
       const anchorKey = style.anchor || "middle-center";
