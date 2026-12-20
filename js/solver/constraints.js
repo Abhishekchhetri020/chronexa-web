@@ -1,5 +1,5 @@
 import { resourceClock } from "./resource_clock.js";
-import { weekdayClosed, resolveSolverBells } from "./weekday_bells.js";
+import { weekdayClosed, resolveSolverBells, parseClassTeacherGrid, classTeacherIdOf } from "./weekday_bells.js";
 // Constraint catalog — mirrors the SmartCspSolver weights and failure
 // reason names. Lives separately so other modules (UI, violations list,
 // XML writer) can import the same identifiers.
@@ -1089,10 +1089,12 @@ export function checkPlacement(school, lessonId, day, period, roomId, candidate)
   for (const id of myClasses) {
     const cls = idx.classById?.[id];
     if (cls?.constraints?.teacherPositionMode !== "mandatory") continue;
-    const row = cls.constraints.classTeacherPos?.[0]?.[0]?.[day];
+    const grid = parseClassTeacherGrid(cls.constraints.classTeacherPos);
+    const row = grid?.[day];
+    const ctId = classTeacherIdOf(cls);
     const span = candidate?.span || lesson.lessonLength || lesson.periodsPerCard || 1;
-    if (row?.slice(period - 1, period - 1 + span).includes("1") &&
-        !lesson.teacherIds?.includes(cls._teacherId || cls.teacherId)) {
+    if (ctId && row?.slice(period - 1, period - 1 + span).includes("1") &&
+        !lesson.teacherIds?.includes(ctId)) {
       result.hard.push((cls.name || id) + " requires its class teacher in this period.");
     }
   }

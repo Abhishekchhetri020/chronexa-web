@@ -107,3 +107,16 @@ test("removing an unused split removes its stored groups and leaves the others a
   expect(s.divisions.map(d=>d.id)).toEqual(["d2"]);
   expect(classDivisions(s,s.classes[0])).toHaveLength(1);
 });
+
+test("an unfinished ordered follow rule restricts nothing, a finished one does",()=>{
+  const s=school("disabled","a");
+  s.subjects.push({id:"s2"});
+  s.lessons[1].subjectId="s2";
+  const follows=rel=>{
+    const m=engine.buildModel(JSON.parse(JSON.stringify({...s,relations:[{typ:"n_6",importance:"strict",classids:[],...rel}]})));
+    return [m.lessonMustFollowBefore,m.lessonMustFollowAfter].map(list=>list.filter(Boolean).length);
+  };
+  expect(follows({subjectids:["s"],subject2ids:[]})).toEqual([0,0]);
+  expect(follows({subjectids:[],subject2ids:["s2"]})).toEqual([0,0]);
+  for(const n of follows({subjectids:["s"],subject2ids:["s2"]})) expect(n).toBeGreaterThan(0);
+});

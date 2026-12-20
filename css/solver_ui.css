@@ -562,6 +562,7 @@
   z-index: 2500;
 }
 .csu-toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+.csu-toast.is-on.has-actions { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; }
 
 /* ---------- responsive ---------- */
 @media (max-width: 640px) {

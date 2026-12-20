@@ -1,6 +1,6 @@
 import {teacherLimits} from "./teacher_limits.js";
 import { clockTable } from "./resource_clock.js";
-import { weekdayBell, resolveSolverBells } from "./weekday_bells.js";
+import { weekdayBell, resolveSolverBells, parseClassTeacherGrid, classTeacherIdOf } from "./weekday_bells.js";
 // SmartCspSolver — JS v1 port of the Kotlin solver.
 //
 // Algorithm (mirrors Kotlin):
@@ -70,7 +70,7 @@ import { conditionalPeriods, timeOffMasks, unavailableInBlock, holidayBlockedCel
 import { studentIndexesForLesson } from "./student_blocks.js";
 import { createLearningForSchool, SolverLearning } from "./solver_learning.js";
 import {
-  orderedSubjects, positionStartMask, relationLessonMatcher,
+  followSideMatchers, orderedSubjects, positionStartMask, relationLessonMatcher,
   normalizeApplyTo, compileTimeMap, relationSideMatchers,
 } from "./relation_enforcer.js";
 import { assignSupervisions } from "./supervision_assign.js";
@@ -971,8 +971,8 @@ function buildModel(school, { relationTest = false } = {}) {
   // teacher and a complete draft can still have an empty first period.
   const requiredStarts = new Map();
   if (!multiSlice) for (const cls of school.classes || []) {
-    const teacher = cls._teacherId || cls.teacherId;
-    const grid = cls.constraints?.classTeacherPos?.[0]?.[0];
+    const teacher = classTeacherIdOf(cls);
+    const grid = parseClassTeacherGrid(cls.constraints?.classTeacherPos);
     if (!teacher || cls.constraints?.teacherPositionMode !== "mandatory" || !Array.isArray(grid)) continue;
     const mornings = new Set();
     for (let d = 0; d < days; d++) if (grid[d]?.[0] === "1") mornings.add(d);
@@ -1457,15 +1457,14 @@ function buildModel(school, { relationTest = false } = {}) {
   for (const c of (school.classes || [])) {
     const cIdx = classIdx.get(c.id);
     if (cIdx == null) continue;
-    const hrTid = c._teacherId || c.teacherId;
+    const hrTid = classTeacherIdOf(c);
     if (hrTid) {
       const ti = teacherIdx.get(hrTid);
       if (ti != null) classHomeroomTeacher[cIdx] = ti;
     }
     if (c.constraints?.teacherPositionMode === "disabled") continue;
-    const wire = c.constraints && c.constraints.classTeacherPos;
-    if (!Array.isArray(wire) || !wire[0] || !Array.isArray(wire[0][0])) continue;
-    const grid = wire[0][0]; // [day][period-char]
+    const grid = parseClassTeacherGrid(c.constraints && c.constraints.classTeacherPos);
+    if (!Array.isArray(grid)) continue; // [day][period-char]
     for (let d = 0; d < grid.length && d < days; d++) {
       const row = grid[d];
       if (typeof row !== "string") continue;
@@ -1605,29 +1604,33 @@ function buildModel(school, { relationTest = false } = {}) {
       case "n_10":
         pairMatched(matched, lessonSamedayPart, !relationTest);
         break;
-      case "n_5":
-        pairMatched(matched, lessonMustFollowAny, true);
-        break;
-      case "n_6": {
-        // Ordered must-follow: every lesson of subjectA must be followed
-        // by a lesson of subjectB in the next period of the same day.
-        // The UI stores A-side in rel.subjectids and B-side in
-        // rel.subject2ids (NEEDS_SUBJECT2 set in relations.js:74). Older
-        // saved relations may have both subjects in rel.subjectids[0..1]
-        // — accept either shape.
-        const firstSubj  = (rel.subjectids  || [])[0];
-        const secondSubj = (rel.subject2ids || [])[0] || (rel.subjectids || [])[1];
-        if (!firstSubj || !secondSubj) break;
-        for (const i of matched) {
-          const l = expanded[i];
-          if (l.subjectId === firstSubj) {
-            // any lesson of secondSubj in the same scope is the partner
+      case "n_5": {
+        const { isA, isB, hasBFilters } = followSideMatchers(rel, school);
+        if (hasBFilters || (rel.subject2ids || []).length) {
+          for (const i of matched) {
+            if (!isA(expanded[i])) continue;
             for (const j of matched) {
-              if (j === i) continue;
-              if (expanded[j].subjectId !== secondSubj) continue;
-              (lessonMustFollowBefore[i] = lessonMustFollowBefore[i] || new Set()).add(j);
-              (lessonMustFollowAfter[j]  = lessonMustFollowAfter[j]  || new Set()).add(i);
+              if (j === i || !isB(expanded[j])) continue;
+              (lessonMustFollowAny[i] = lessonMustFollowAny[i] || new Set()).add(j);
+              (lessonMustFollowAny[j] = lessonMustFollowAny[j] || new Set()).add(i);
             }
+          }
+        } else {
+          pairMatched(matched, lessonMustFollowAny, true);
+        }
+        break;
+      }
+      case "n_6": {
+        // Without both subjects the rule is unfinished. A blank side would mean
+        // "every lesson", and then nothing could be placed on that day.
+        if (!(rel.subjectids || []).length || !((rel.subject2ids || []).length || (rel.subjectids || []).length > 1)) break;
+        const { isA, isB } = followSideMatchers(rel, school);
+        for (const i of matched) {
+          if (!isA(expanded[i])) continue;
+          for (const j of matched) {
+            if (j === i || !isB(expanded[j])) continue;
+            (lessonMustFollowBefore[i] = lessonMustFollowBefore[i] || new Set()).add(j);
+            (lessonMustFollowAfter[j]  = lessonMustFollowAfter[j]  || new Set()).add(i);
           }
         }
         break;

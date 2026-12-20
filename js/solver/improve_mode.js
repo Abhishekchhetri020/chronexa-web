@@ -16,6 +16,8 @@
  * Exposed as window.ImproveMode.run(school, opts).
  */
 import { cardPeriodReader } from "./card_patterns.js";
+import { classPeriodClosed, classTeacherIdOf, parseClassTeacherGrid, schedulingView } from "./weekday_bells.js";
+import { lessonSliceIndexes } from "./time_off.js";
 
 (function (global) {
   "use strict";
@@ -154,20 +156,45 @@ import { cardPeriodReader } from "./card_patterns.js";
    * single lesson sees it: a move may not take the class teacher out of one.
    */
   function classTeacherSlots(school) {
-    const slots = new Map(); // class -> { teacher, isSlot(day, period) }
-    for (const cls of school.classes || []) {
-      const teacher = cls._teacherId || cls.teacherId;
-      const grid = cls.constraints?.classTeacherPos?.[0]?.[0];
-      if (!teacher || !Array.isArray(grid) || cls.constraints.teacherPositionMode === "disabled") continue;
-      slots.set(cls.id, { teacher, isSlot: (day, period) => grid[day]?.[period - 1] === "1" });
+    const view = schedulingView(school);
+    const slots = new Map(); // class -> { teacher, mandatory, isSlot(day, period) }
+    for (const cls of view.classes || []) {
+      const teacher = classTeacherIdOf(cls);
+      const grid = parseClassTeacherGrid(cls.constraints?.classTeacherPos);
+      if (!teacher || !Array.isArray(grid) || cls.constraints?.teacherPositionMode === "disabled") continue;
+      const mandatory = cls.constraints?.teacherPositionMode === "mandatory";
+      slots.set(cls.id, { teacher, mandatory, isSlot: (day, period) => grid[day]?.[period - 1] === "1" });
     }
-    return (moves, lessonOf) => moves.every(([card]) => {
+    const slicesOf = (card, lesson) => {
+      const effective = (card?.weeks || card?.terms)
+        ? {
+            ...lesson,
+            ...(card.weeks ? { weeksDefId: undefined, weekMask: undefined, weeks: card.weeks } : {}),
+            ...(card.terms ? { termsDefId: undefined, termMask: undefined, terms: card.terms } : {}),
+          }
+        : lesson;
+      return lessonSliceIndexes(view, effective);
+    };
+    return (moves, lessonOf) => moves.every(([card, toDay, toPeriod]) => {
       const lesson = lessonOf.get(card);
       return (lesson.classIds || []).every(id => {
         const own = slots.get(id);
-        if (!own || !own.isSlot(card.day, card.period) || !(lesson.teacherIds || []).includes(own.teacher)) return true;
-        return moves.some(([other, day, period]) => other !== card && day === card.day && period === card.period &&
-          (lessonOf.get(other).classIds || []).includes(id) && (lessonOf.get(other).teacherIds || []).includes(own.teacher));
+        if (!own) return true;
+        const hasOwnTeacher = (lesson.teacherIds || []).includes(own.teacher);
+        // 1. Mandatory mode: never place a non-class-teacher into a marked slot.
+        if (own.mandatory && own.isSlot(toDay, toPeriod) && !hasOwnTeacher) return false;
+        // 2. Never pull the class teacher out of a marked slot unless another
+        //    class-teacher card covering all the same week/term slices moves in.
+        if (!own.isSlot(card.day, card.period) || !hasOwnTeacher) return true;
+        const needed = slicesOf(card, lesson);
+        const covered = new Set();
+        for (const [other, day, period] of moves) {
+          if (other === card || day !== card.day || period !== card.period) continue;
+          const ol = lessonOf.get(other);
+          if (!(ol?.classIds || []).includes(id) || !(ol?.teacherIds || []).includes(own.teacher)) continue;
+          for (const sl of slicesOf(other, ol)) covered.add(sl);
+        }
+        return needed.every(sl => covered.has(sl));
       });
     });
   }
@@ -252,7 +279,9 @@ import { cardPeriodReader } from "./card_patterns.js";
       const lesson = lessonOf.get(card);
       const options = [];
       const consider = (moves) => {
-        if (!moves.every(([c, day]) => mayMove(lessonOf.get(c), c.day, day))) return;
+        if (!moves.every(([c, day, period]) =>
+          mayMove(lessonOf.get(c), c.day, day) &&
+          (lessonOf.get(c)?.classIds || []).every(cid => !classPeriodClosed(school, cid, day, period)))) return;
         if (!keepsClassTeacher(moves, lessonOf)) return;
         const { delta, clash, worse, undo } = tryMoves(moves);
         undo();

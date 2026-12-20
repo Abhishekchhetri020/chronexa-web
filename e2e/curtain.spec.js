@@ -220,7 +220,8 @@ test.describe("bottom curtain", () => {
     await page.mouse.down();
     await page.mouse.move(cx, cy - 240, { steps: 14 });
     // Mid-drag the curtain must already be following the pointer.
-    expect(await curtainHeight(page)).toBeGreaterThan(startH + 120);
+    // Polled because Safari's engine returns from a mouse move before the page handles it.
+    await expect.poll(() => curtainHeight(page), { timeout: 5_000 }).toBeGreaterThan(startH + 120);
     await page.mouse.up();
 
     await expect(page.locator(CURTAIN)).toHaveAttribute("data-state", "expanded");
@@ -529,14 +530,16 @@ test.describe("bottom curtain", () => {
     await page.mouse.down();
     await page.mouse.move(x, y + (from - top), { steps: 10 });
     await page.mouse.up();
-    return page.locator(CURTAIN).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    await expect(page.locator(CURTAIN)).not.toHaveClass(/is-dragging/);
   }
 
   test("the divider rests exactly where it is released, from the toolbar to the bottom", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await loadDemoSchool(page, { view: null });
     for (const y of [760, 640, 420, 200, 790]) {
-      expect(Math.abs((await dragDividerTo(page, y)) - y), `released at ${y}`).toBeLessThanOrEqual(2);
+      await dragDividerTo(page, y);
+      await expect.poll(() => page.locator(CURTAIN).evaluate((el, to) =>
+        Math.abs(Math.round(el.getBoundingClientRect().top) - to), y), { message: `released at ${y}`, timeout: 5_000 }).toBeLessThanOrEqual(2);
     }
     // Stays put when the tray is refreshed while empty, and after a reload.
     await page.evaluate(() => window.Curtain.syncCount(0));

@@ -90,18 +90,47 @@ export function relationKey(relation, index) {
 }
 
 /** The CSP scope used for classic relationships. */
+export function followSideMatchers(rel, school) {
+  const whole = rel.dividedOnly && ["n_5", "n_6"].includes(rel.typ)
+    ? new Set((school?.groups || []).filter(g => g.entireClass || g.entireclass).map(g => g.id)) : null;
+  const dividedOk = l => !whole || (l.groupIds || []).some(id => !whole.has(id));
+  const hasBFilters = Boolean(
+    (rel.class2ids && rel.class2ids.length) ||
+    (rel.teacher2ids && rel.teacher2ids.length) ||
+    (rel.classroom2ids && rel.classroom2ids.length) ||
+    (rel.optionsB && Object.keys(rel.optionsB).length)
+  );
+  const s1 = rel.subjectids || [];
+  const s2 = rel.subject2ids || [];
+  const { isA, isB } = relationSideMatchers(school, {
+    ...rel,
+    subjectids: s2.length ? s1 : s1.slice(0, 1),
+    subject2ids: s2.length ? s2 : s1.slice(1, 2),
+    class2ids: (rel.class2ids && rel.class2ids.length) ? rel.class2ids : rel.classids,
+    teacher2ids: hasBFilters ? rel.teacher2ids : rel.teacherids,
+    classroom2ids: hasBFilters ? rel.classroom2ids : rel.classroomids,
+  });
+  return {
+    isA: l => Boolean(l) && dividedOk(l) && isA(l),
+    isB: l => Boolean(l) && dividedOk(l) && isB(l),
+    hasBFilters,
+  };
+}
+
 export function relationLessonMatcher(relation, school) {
   if (relation.typ === "n_18") {
     const ids = new Set(relation.lessonids || []);
     return lesson => ids.has(lesson.srcId ?? lesson.id);
   }
+  if (["n_5", "n_6"].includes(relation.typ)) {
+    const { isA, isB } = followSideMatchers(relation, school);
+    return lesson => isA(lesson) || isB(lesson);
+  }
   const subjects = new Set([...(relation.subjectids || []), ...(relation.subject2ids || [])]);
   const classes = new Set(relation.classids || []);
   const teachers = new Set(relation.teacherids || []);
   const classrooms = new Set(relation.classroomids || []);
-  const whole = relation.dividedOnly && ["n_5","n_6"].includes(relation.typ)
-    ? new Set((school?.groups || []).filter(g=>g.entireClass || g.entireclass).map(g=>g.id)) : null;
-  return lesson => (!whole || lesson.groupIds?.some(id=>!whole.has(id))) &&
+  return lesson =>
     (!subjects.size || subjects.has(lesson.subjectId)) &&
     (!classes.size || (lesson.classIds || []).some(id => classes.has(id))) &&
     (!teachers.size || (lesson.teacherIds || []).some(id => teachers.has(id))) &&
@@ -430,9 +459,9 @@ export function relationSideMatchers(school, rel) {
       const meta = TYPS[rel.typ];
       if (!meta) continue;
       const bin = meta.binary;
-      const follow = ["n_5","n_6"].includes(rel.typ) ? relationLessonMatcher(rel,school) : null;
-      const sideA = follow ? l=>follow(l) && lessonMatches(l,rel) : lessonMatches;
-      const sideB = follow ? l=>follow(l) && lessonMatchesSecond(l,rel) : lessonMatchesSecond;
+      const follow = ["n_5", "n_6"].includes(rel.typ) ? followSideMatchers(rel, school) : null;
+      const sideA = follow ? l => follow.isA(l) : lessonMatches;
+      const sideB = follow ? l => follow.isB(l) : lessonMatchesSecond;
       const primaryMatch = sideA(lesson, rel);
       const secondaryMatch = bin && sideB(lesson, rel);
       // Reserve-space (n_19) is evaluated for NON-matching lessons: the

@@ -81,20 +81,16 @@ test.describe("Tactile Floating Card Carry & Unplaced Tray Drop", () => {
     const dropX = trayBox.x + Math.min(260, trayBox.width / 2);
     const dropY = trayBox.y + Math.min(18, Math.max(8, trayBox.height / 2));
     await page.mouse.move(dropX, dropY, { steps: 8 });
-    await page.waitForTimeout(60);
 
     // Tray hover state should activate while hovering over it
-    const hoverState = await page.evaluate(() => {
+    await expect.poll(() => page.evaluate(() => {
       const t = document.getElementById("chrx-curtain") || document.getElementById("pending-strip-root");
       return t?.getAttribute("data-unplace-hover");
-    });
-    expect(hoverState).toBe("1");
+    })).toBe("1");
 
     await page.mouse.up();
-    await page.waitForTimeout(150);
 
-    const afterCount = await page.evaluate(() => window.APP.school.cards.length);
-    expect(afterCount).toBeLessThan(beforeCount);
+    await expect.poll(() => page.evaluate(() => window.APP.school.cards.length)).toBeLessThan(beforeCount);
     await expect(page.locator(".chrx-card-ghost")).toHaveCount(0);
   });
 

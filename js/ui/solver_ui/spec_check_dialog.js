@@ -8,6 +8,8 @@
  *
  * Public API: SolverUI.SpecCheck.open({ school? })
  */
+import { revealEntity } from "../editor/reveal_entity.js";
+
 (function (global) {
   "use strict";
   const PART_LABEL = { classes: "Classes", teachers: "Teachers", classrooms: "Rooms" };
@@ -35,6 +37,16 @@
     const log = el("ul", { class: "chrx-spec__log", "aria-live": "polite" });
     const ask = el("div", { class: "chrx-spec__ask", hidden: "" });
     const close = el("button", { type: "button", class: "chrx-btn", onclick: end }, "Close");
+    const advisorBtn = el("button", { type: "button", class: "chrx-btn", hidden: "", onclick: () => {
+      const sc = state?.school;
+      hide();
+      global.Advisor?.open?.(sc);
+    } }, "Open Advisor");
+    const verifyBtn = el("button", { type: "button", class: "chrx-btn", hidden: "", onclick: () => {
+      const sc = state?.school;
+      hide();
+      global.VerificationPro?.open?.(sc);
+    } }, "Open Verification");
     const gen = el("button", { type: "button", class: "chrx-btn chrx-btn--primary", hidden: "", onclick: () => {
       hide(); const g = document.getElementById("cta-generate"); if (g) g.click();
     } }, "Generate");
@@ -43,11 +55,11 @@
       el("p", { class: "csu-dialog__sub" },
         "Each class, teacher and room is solved on its own. If one cannot be completed even alone, no full timetable exists — fix that one first. Your timetable is not changed."),
       stages, bar, now, ask, log,
-      el("div", { class: "csu-dialog__actions" }, close, gen));
+      el("div", { class: "csu-dialog__actions" }, close, advisorBtn, verifyBtn, gen));
     host.appendChild(dlg);
     document.body.appendChild(host);
     host.addEventListener("keydown", (e) => { if (e.key === "Escape") end(); });
-    refs = { stages, bar: bar.firstChild, now, log, ask, gen, close };
+    refs = { stages, bar: bar.firstChild, now, log, ask, gen, advisorBtn, verifyBtn, close };
   }
 
   function nameOf(school, table, id) {
@@ -73,7 +85,13 @@
       : r.status === "skipped" ? "skipped" : "ok";
     refs.log.appendChild(el("li", { class: "is-" + r.status },
       el("span", { class: "chrx-spec__ic" }, ICON[r.status]),
-      `${PART_LABEL[r.part].slice(0, -1).replace(/^Classe$/, "Class")} ${r.name} — ${lbl}`));
+      `${PART_LABEL[r.part].slice(0, -1).replace(/^Classe$/, "Class")} ${r.name} — ${lbl}`,
+      r.status !== "passed" ? el("button", {
+        type: "button",
+        class: "chrx-btn",
+        style: "margin-left:8px;padding:1px 7px;font-size:11.5px",
+        onclick: () => { focusObject(r); hide(); },
+      }, "Show on grid") : null));
     refs.log.scrollTop = 1e6;
   }
 
@@ -95,7 +113,17 @@
     refs.ask.innerHTML = "";
     const lessons = (r.diagnostics || []).map((d) => {
       const subj = nameOf(school, "subjects", d.subjectId);
-      return el("li", null, `${subj}${d.reason ? " — " + humanize(d.reason) : ""}`);
+      return el("li", null, `${subj}${d.reason ? " — " + humanize(d.reason) : ""}`,
+        d.lessonId ? el("button", {
+          type: "button",
+          class: "chrx-btn",
+          style: "margin-left:6px;padding:1px 7px;font-size:11.5px",
+          onclick: () => {
+            if (worker) worker.postMessage({ type: "answer", action: "end" });
+            hide();
+            global.EntityLessons?.open?.({ focusLessonId: d.lessonId });
+          },
+        }, "Open lesson") : null);
     });
     const btn = (label, action, cls) => el("button", { type: "button", class: "chrx-btn" + (cls ? " " + cls : ""),
       "data-action": action, onclick: () => answer(action, r) }, label);
@@ -123,18 +151,11 @@
     worker.postMessage({ type: "answer", action });
   }
 
-  // Open the object in the Focus board so the user lands on the problem.
+  // Reveal the object on the grid (clearing hidden-row filters if needed).
   function focusObject(r) {
-    const perspective = { classes: "class", teachers: "teacher", classrooms: "classroom" }[r.part];
-    const A = global.APP;
-    if (!A || !global.Editor) return;
-    A.editor = A.editor || {};
-    A.editor.perspective = perspective;
-    A.editor.viewMode = "focus";
-    A.editor.focusRowByPerspective = A.editor.focusRowByPerspective || {};
-    A.editor.focusRowByPerspective[perspective] = r.id;
-    const root = document.getElementById("editor-root");
-    if (root) global.Editor.render(root);
+    const axis = { classes: "class", teachers: "teacher", classrooms: "room" }[r.part];
+    if (!axis || !r.id) return;
+    revealEntity(axis, r.id);
   }
 
   function onMessage(ev) {
@@ -156,6 +177,8 @@
         : bad.length ? `Done — ${bad.length} object(s) need attention (skipped or only pass relaxed).`
         : "Every class, teacher and room can be generated on its own. Generate the timetable.";
       refs.gen.hidden = !!(m.ended || bad.length);
+      refs.advisorBtn.hidden = !(bad.length > 0);
+      refs.verifyBtn.hidden = !!(m.ended || bad.length);
       renderStages();
     } else if (m.type === "error") {
       stop();
@@ -181,7 +204,7 @@
         classrooms: { total: count("classrooms", (l, id) => { const r = l._lessonRoomIds || l.roomIds || []; return r.length === 1 && r[0] === id; }), done: 0, failed: false },
       },
     };
-    refs.log.innerHTML = ""; refs.ask.hidden = true; refs.gen.hidden = true;
+    refs.log.innerHTML = ""; refs.ask.hidden = true; refs.gen.hidden = true; refs.advisorBtn.hidden = true; refs.verifyBtn.hidden = true;
     refs.bar.style.width = "0%"; refs.now.textContent = "Starting…";
     renderStages();
     host.classList.add("is-open"); host.setAttribute("aria-hidden", "false");

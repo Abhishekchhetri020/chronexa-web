@@ -372,6 +372,8 @@ window.Curtain = (function () {
 
     function onUp(e) {
       if (pid != null && e.pointerId !== pid) return;
+      // The last move can be skipped or merged: rest where it was let go.
+      if (e.type === "pointerup") latest = clamp(startH + (startY - e.clientY), collapsedHeight(), ceiling);
       cleanup();
       // A click on the handle, or a tremor, is not a resize.
       if (Math.abs(latest - startH) < 3) return void applyHeight(heightFor(state));
