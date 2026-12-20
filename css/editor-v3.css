@@ -1947,6 +1947,11 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
   .chrx-shell #editor-quick-tools > #editor-tools-more { display: none !important; }
 }
 
+/* The step entrance translates the first measurement by 8px until Undo. */
+.chrx-shell #step-6.step-panel { animation: none; }
+/* A rebuilt row must not animate from its unfitted height on Undo. */
+.chrx-shell .chrx-overview-body .chrx-row { transition: none; }
+
 /* aSc-style full-height overview: fitRowsToHeight() sets --chrx-fit-row-h when
    the rows can grow to fill the window. Card text keeps its size; autoFitSubjectCodes still fits it. */
 .chrx-shell .chrx-grid[data-fit-rows] .chrx-row:not(.chrx-row-head) {
