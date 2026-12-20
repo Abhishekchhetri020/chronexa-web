@@ -20,6 +20,7 @@
  * Period indexing is 1-based to mirror <card period="N">.
  *
  */
+import { applyExtras } from "./chronexa_extras.js";
 import { parseCardPatterns } from "../solver/card_patterns.js";
 import { inferParallelSubgroups } from "./infer_parallel_subgroups.js";
 
@@ -445,7 +446,14 @@ _global.parseTimetableXml = (function () {
       if (typ !== "n_18" || r.hasAttribute("subject2ids")) rel.subject2ids = attr(r, "subject2ids").split(",").filter(Boolean);
       if (r.getAttribute("disabled") === "1" || r.getAttribute("disabled") === "true") rel.disabled = true;
       if (r.getAttribute("importance")) rel.importance = r.getAttribute("importance");
-      if (r.getAttribute("positions")) rel.positions = r.getAttribute("positions");
+      const positions = r.getAttribute("positions");
+      if (positions) {
+        rel.positions = positions;
+        // A period range is an object; "first", "last" and bitstrings are text.
+        if (positions.startsWith("{")) try { rel.positions = JSON.parse(positions); } catch { /* keep the text */ }
+      }
+      if (r.hasAttribute("perClass")) rel.perClass = r.getAttribute("perClass") !== "false";
+      if (r.getAttribute("dividedOnly") === "true") rel.dividedOnly = true;
       if (r.hasAttribute("lessonids")) rel.lessonids = attr(r, "lessonids").split(",").filter(Boolean);
       const p1raw = r.getAttribute("param1");
       if (p1raw != null && p1raw !== "") { const pn = parseInt(p1raw, 10); if (Number.isFinite(pn)) rel.param1 = pn; }
@@ -574,7 +582,7 @@ _global.parseTimetableXml = (function () {
       studentCount: c.studentCount,
     }));
 
-    return {
+    const result = {
       schemaVersion: 1,
       // Provenance for solver-side defaults: an aSc import states only
       // what the file states, so genesis defaults (e.g. an invented
@@ -623,6 +631,9 @@ _global.parseTimetableXml = (function () {
         days: dayNames,
       },
     };
+    const extras = Array.from(root?.children || []).find(node => node.localName === "extras" && node.namespaceURI === "urn:chronexa");
+    if (extras) applyExtras(result, extras.textContent);
+    return result;
   }
 
   // --- Helpers -------------------------------------------------------------

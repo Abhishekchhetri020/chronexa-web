@@ -9,7 +9,8 @@ import { assignClassrooms } from "./grid_actions.js";
  *   "add"       rooms only where one is missing
  *   "optimize"  may also re-pick rooms that are already assigned
  *   "move"      like optimize, then moves a lesson that still has no free room
- *               to an empty slot where one is free, if that breaks no rule
+ *               to an empty slot where one is free, or swaps it with another
+ *               lesson of the same classes, if that breaks no rule
  * Returns { cards, changes: [index], failed }.
  */
 export function planRooms(school, mode) {
@@ -28,6 +29,36 @@ export function planRooms(school, mode) {
     accepts: (c, id) => !issues(c, id).hard.length,
   });
   let left = failed;
+  // Exchange the times of two single lessons of exactly the same classes, so
+  // neither class gains or loses a period.
+  function swapForRoom(c, l) {
+    const same = [...l.classIds || []].sort().join();
+    const at = ({ day, period, classroomId }) => ({ day, period, classroomId });
+    const mine = at(c);
+    let best = null;
+    for (const other of same ? copy.cards : []) {
+      const o = lessons.get(other.lessonId);
+      if (other === c || other.locked || !o || o.id === l.id || occurrenceSpan(o, other) > 1 ||
+          o.fixedDay != null || o.fixedPeriod != null || [...o.classIds || []].sort().join() !== same) continue;
+      const theirs = at(other);
+      if (theirs.day == null || (theirs.day === mine.day && theirs.period === mine.period)) continue;
+      const options = roomsFor(o);
+      for (const room of roomsFor(l)) for (const otherRoom of options.length ? options : [theirs.classroomId]) {
+        Object.assign(c, theirs, { classroomId: room });
+        Object.assign(other, mine, { classroomId: otherRoom });
+        const found = [issues(c, room), issues(other, otherRoom),
+          checkRelations(copy, c.lessonId, c.day, c.period, c), checkRelations(copy, other.lessonId, other.day, other.period, other)];
+        const cost = found.reduce((n, r) => n + r.soft.length, 0);
+        if (!found.some(r => r.hard.length) && (!best || cost < best.cost)) best = { other, room, otherRoom, theirs, cost };
+        Object.assign(c, mine);
+        Object.assign(other, theirs);
+      }
+    }
+    if (!best) return false;
+    Object.assign(c, best.theirs, { classroomId: best.room });
+    Object.assign(best.other, mine, { classroomId: best.otherRoom });
+    return true;
+  }
   if (mode === "move") {
     const days = school.daysPerWeek || 6;
     const periods = (school.bell?.periods || []).filter(p => p.isTeaching !== false).map(p => p.index);
@@ -55,7 +86,10 @@ export function planRooms(school, mode) {
           if (!found.hard.length && (!best || cost < best.cost)) best = { day, period, room, cost };
         }
       }
-      if (!best) { Object.assign(c, from); return true; }
+      if (!best) {
+        Object.assign(c, from);
+        return !swapForRoom(c, l);
+      }
       Object.assign(c, { day: best.day, period: best.period, classroomId: best.room });
       return false;
     });
@@ -94,10 +128,10 @@ export function openRoomPlan(app, initial = "add") {
       const lesson = idx.lessonById[c.lessonId];
       const label = [idx.subjectById[lesson.subjectId]?.name,...lesson.classIds.map(id => idx.classById[id]?.name)].join(" · ");
       const moved = c.day !== old.day || c.period !== old.period;
-      return el("li",null,label+" · "+(moved ? slot(old)+" → " : "")+slot(c)+" · "+(rooms.get(old.classroomId)||old.classroomId||"Empty")+" → "+rooms.get(c.classroomId));
+      return el("li",null,label+" · "+(moved ? slot(old)+" → " : "")+slot(c)+" · "+(rooms.get(old.classroomId)||old.classroomId||"No room")+" → "+(rooms.get(c.classroomId)||"No room"));
     }));
     note.textContent = (mode.value === "move"
-      ? "A lesson moves only to an empty slot that breaks no rule, and only when no room is free at its present time."
+      ? "A lesson moves, or swaps with another lesson of the same class, only when no room is free at its present time and only if no rule is broken."
       : "Lesson times stay fixed.")
       + " Locked cards, per-card room plans and lessons without room choices stay unchanged. Undo reverses the batch.";
     const missing = cards.filter(c => !c.classroomId).length;

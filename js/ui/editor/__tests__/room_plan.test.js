@@ -51,3 +51,38 @@ test("a lesson stays put when it is locked, fixed, or its teacher has no free sl
   expect(plan.failed).toHaveLength(2);
   expect(plan.cards.map(c => c.period)).toEqual([1, 1, 2, 3]);
 });
+
+// Class 2 is full, so its lab lesson can only change places with another of its own.
+function fullClass() {
+  const s = school();
+  s.teachers.push({ id: "t3" });
+  s.subjects.push({ id: "m", name: "Maths" });
+  s.cards[0].locked = true;
+  for (const period of [2, 3]) {
+    s.lessons.push({ id: "m" + period, subjectId: "m", classIds: ["c2"], teacherIds: ["t3"], periodsPerWeek: 1, periodsPerCard: 1 });
+    s.cards.push({ lessonId: "m" + period, day: 0, period });
+  }
+  return s;
+}
+
+test("a full class swaps two of its own lessons to reach a free room", () => {
+  const s = fullClass(), before = JSON.stringify(s);
+  const plan = planRooms(s, "move");
+  expect(plan.failed.map(c => c.lessonId)).not.toContain("b");
+  expect(plan.changes).toHaveLength(2);
+  expect(plan.cards[0]).toMatchObject({ lessonId: "a", period: 1 });
+  expect(plan.cards[1]).toMatchObject({ lessonId: "b", classroomId: "lab" });
+  // The class still has one lesson in each period.
+  expect(plan.cards.slice(1).map(c => c.period).sort()).toEqual([1, 2, 3]);
+  expect(JSON.stringify(s)).toBe(before);
+});
+
+test("a swap never uses a locked lesson or one whose teacher is busy at the other time", () => {
+  const locked = fullClass();
+  locked.cards[2].locked = locked.cards[3].locked = true;
+  expect(planRooms(locked, "move").changes).toHaveLength(0);
+  const busy = fullClass();
+  busy.lessons.push({ id: "x", subjectId: "m", classIds: ["c1"], teacherIds: ["t3"], periodsPerWeek: 1, periodsPerCard: 1 });
+  busy.cards.push({ lessonId: "x", day: 0, period: 1, locked: true });
+  expect(planRooms(busy, "move").changes).toHaveLength(0);
+});
