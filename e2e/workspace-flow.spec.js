@@ -127,10 +127,10 @@ test("manager drag, resize, imported divisions and mixed class teacher slots",as
     await page.mouse.up();
   };
   await drag(start.x+76,start.y+18,58,0);
+  await expect.poll(async()=>(await panel.boundingBox()).x).toBeGreaterThan(start.x+25);
   const moved=await panel.boundingBox();
-  expect(moved.x).toBeGreaterThan(start.x+25);
   await drag(moved.x+moved.width-5,moved.y+moved.height-5,-95,-80);
-  expect((await panel.boundingBox()).width).toBeLessThan(moved.width-45);
+  await expect.poll(async()=>(await panel.boundingBox()).width).toBeLessThan(moved.width-45);
   await head.locator(".cx-window-control").click();
   await panel.locator('[data-act="divisions"]').click();
   await expect(page.locator('.chrx-divtree-group input[value="Boys"]')).toHaveCount(1);
