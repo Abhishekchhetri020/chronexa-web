@@ -1622,6 +1622,9 @@ function buildModel(school, { relationTest = false } = {}) {
         break;
       }
       case "n_6": {
+        // Without both subjects the rule is unfinished. A blank side would mean
+        // "every lesson", and then nothing could be placed on that day.
+        if (!(rel.subjectids || []).length || !((rel.subject2ids || []).length || (rel.subjectids || []).length > 1)) break;
         const { isA, isB } = followSideMatchers(rel, school);
         for (const i of matched) {
           if (!isA(expanded[i])) continue;
