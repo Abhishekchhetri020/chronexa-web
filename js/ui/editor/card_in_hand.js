@@ -965,7 +965,9 @@ import { groupBlocks } from "./bulk_ops.js";
       for (let k = 1; k < blockLen; k++) {
         const ns = (dropRow || document).querySelector(
           `.chrx-slot[data-day="${day}"][data-period="${period + k}"]`);
-        if (!ns || ns.classList.contains("out-of-bell")) {
+        // No cell of its own: a long lesson's card may cover that period.
+        const covered = !ns && S.cards.some(c => cardFills(S.cards, S._idx.lessonById, c, day, period + k));
+        if ((!ns && !covered) || ns?.classList.contains("out-of-bell")) {
           (window._chrxNotify || function () {})("No room for the 2-period block here.", "warn");
           cancel();
           return;
