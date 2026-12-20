@@ -201,42 +201,6 @@ window.Editor = (function () {
       });
       rootEl._chrxFitObserver.observe(rootEl);
       rootEl._chrxFitObserver.observe(document.documentElement);
-      // Raising or lowering the tray changes no box the observer sees; the
-      // curtain publishes its height on <html>, so refit when that changes.
-      if (typeof MutationObserver === "function") {
-        let lastTray = "";
-        // Picking up a card opens the tray. Row heights must follow at once,
-        // so every row stays a visible target, but re-measuring the text of
-        // thousands of cards mid-drag froze the pickup; that waits until the
-        // hand is empty.
-        let textPending = false;
-        const holding = () => document.body.classList.contains("chrx-card-in-hand");
-        const refit = () => {
-          cancelAnimationFrame(raf);
-          raf = requestAnimationFrame(() => {
-            fitRowsToHeight(rootEl);
-            textPending = holding();
-            if (!textPending) autoFitSubjectCodes(rootEl);
-          });
-        };
-        new MutationObserver(() => {
-          if (holding()) return;
-          if (textPending) refit();
-        }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
-        new MutationObserver(() => {
-          // Refitting ~1000 cards on every pointer move made dragging the
-          // tray lag (~250 ms a move); the release below refits once.
-          if (document.body.classList.contains("chrx-body--curtain-dragging")) return;
-          const h = document.documentElement.style.getPropertyValue("--chrx-curtain-live-h");
-          if (h === lastTray) return;
-          lastTray = h;
-          refit();
-        }).observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
-        document.addEventListener("curtain:state", () => {
-          lastTray = document.documentElement.style.getPropertyValue("--chrx-curtain-live-h");
-          refit();
-        });
-      }
     }
     syncUnplacedCount(S);
     updateClassPanel(S);
@@ -1361,6 +1325,7 @@ window.Editor = (function () {
       }
     }
     document.getElementById("chrx-compact-preview")?.replaceChildren();
+    refreshInspectedCard(S);
     const elc = document.getElementById("editor-unplaced-count");
     const n = pendingCount(S);
     if (elc) {
@@ -2626,10 +2591,42 @@ window.Editor = (function () {
     attachInspectorPanel(panel);
   }
 
+  // Remember the occurrence, not just the lesson. One lesson can occupy
+  // several periods. Undo and Redo rebuild the grid without a pointerover.
+  let inspected = null;
+  function refreshInspectedCard(S) {
+    if (!inspected) return;
+    const { lessonId, day, period } = inspected;
+    const lesson = S?._idx?.lessonById[lessonId];
+    if (!lesson) return window.EditorCardInspector.clear();
+    const cards = S.cards.filter(c => c.lessonId === lessonId);
+    const card = cards.find(c => c.day === day && c.period === period);
+    if (card) {
+      const node = document.querySelector(`#editor-root .chrx-vkarta[data-lesson-id="${CSS.escape(lessonId)}"][data-day="${day}"][data-period="${period}"]`);
+      showCardPanel(lessonId, { source: "placed", day, period, classroomId: card.classroomId, halo: node?.dataset.halo });
+    } else if (unplacedCardCount(lesson, cards) > 0) {
+      showCardPanel(lessonId, { source: "pending" });
+    } else {
+      window.EditorCardInspector.clear();
+    }
+  }
+
+  function inspectMove({ detail }) {
+    if (!detail?.lessonId || detail.restored) return;
+    const { lessonId, day = detail.originDay, period = detail.originPeriod } = detail;
+    inspected = { lessonId, day, period };
+    refreshInspectedCard(window.APP.school);
+  }
+  document.addEventListener("editor:place", inspectMove);
+  document.addEventListener("editor:unplace", inspectMove);
+
   function showCardPanel(lessonId, opts) {
     const S = window.APP && window.APP.school;
     const L = S && S._idx ? S._idx.lessonById[lessonId] : null;
     if (!L) return;
+    if (opts?.source === "placed" || inspected?.lessonId !== lessonId) {
+      inspected = { lessonId, day: opts?.day, period: opts?.period };
+    }
     const subject = S._idx.subjectById[L.subjectId];
     const subjectName = subject ? (subject.name || subject.abbr) : "Unknown";
     const classNames = (L.classIds || []).map(id => S._idx.classById[id]).filter(Boolean).map(c => c.name || c.id).join(", ");
@@ -3445,24 +3442,10 @@ window.Editor = (function () {
    * 3. Set --chrx-rowlabel-w on the grid so all rows get the same width.
    * 4. Any label still wider than the column gets scaleX() compression.
    */
-  /* aSc fits the whole overview into the space above the bottom tray: every
-     row stays on screen without scrolling. Rows shrink when the tray is raised
-     and grow back when it is lowered, between FIT_ROW_MIN (below that, card
-     text is unreadable and scrolling takes over) and FIT_ROW_MAX, so views
-     with few rows (9 classrooms) do not get giant cards; leftover height
-     stays blank, as in aSc's Classrooms view. Overview only; the focus board
-     keeps its own sizing. */
+  // Size the overview against the closed tray. Moving the divider changes
+  // only the visible portion of this grid, never the size of its cells.
   const FIT_ROW_MAX = 36;
   const FIT_ROW_MIN = 16;
-  // Space the bottom tray covers right now (it is a fixed overlay).
-  // Uses the height the curtain is moving TO, so a refit during its 220 ms
-  // animation already sizes the rows for where the tray will settle.
-  function trayReserve() {
-    const tray = document.getElementById("chrx-curtain");
-    const target = parseFloat(document.documentElement.style.getPropertyValue("--chrx-curtain-live-h"));
-    if (tray && getComputedStyle(tray).position === "fixed" && target > 0) return Math.ceil(target) + 1;
-    return window.innerWidth >= 901 ? 74 : 48;
-  }
   function fitRowsToHeight(rootEl) {
     const grid = rootEl.querySelector(".chrx-grid");
     const scroll = rootEl.querySelector(".chrx-grid-scroll");
@@ -3475,11 +3458,15 @@ window.Editor = (function () {
     if (!rows.length) return;
     const head = grid.querySelector(".chrx-row-head");
     const headH = head ? head.getBoundingClientRect().height : 0;
-    const top = scroll.getBoundingClientRect().top;
+    // Measure in unscrolled workspace coordinates, including after Undo
+    // or a zoom change while the lower classes are in view.
+    const offset = rootEl.closest("#chrx-main")?.scrollTop || 0;
+    const top = scroll.getBoundingClientRect().top + offset;
     // Measure from where the first class row actually starts, so headers,
     // borders and toolbars above it are all accounted for.
-    const firstTop = rows[0].getBoundingClientRect().top + (scroll.scrollTop || 0);
-    const avail = Math.floor(window.innerHeight - trayReserve() - Math.max(firstTop, top + headH));
+    const firstTop = rows[0].getBoundingClientRect().top + scroll.scrollTop + offset;
+    const reserve = window.Curtain?.collapsedHeight?.() ?? (window.innerWidth >= 901 ? 58 : 32);
+    const avail = Math.floor(window.innerHeight - reserve - 1 - Math.max(firstTop, top + headH));
     // Fractional heights: rounding each of ~23 rows down to whole pixels left
     // a visible blank band under the last class.
     const fit = Math.max(FIT_ROW_MIN, Math.min(FIT_ROW_MAX, Math.floor(avail / rows.length * 100) / 100));
@@ -3491,9 +3478,7 @@ window.Editor = (function () {
     const scaled = fit * (window.APP.editor.gridZoom || 1);
     const mayShrink = currentZoom() === "far" && window.innerWidth > 767;
     const rowH = mayShrink ? Math.max(FIT_ROW_MIN, scaled) : Math.max(current, scaled);
-    // Only when the rows overflow does the workspace need the extra scroll
-    // room under the grid (see #chrx-main::after); otherwise it showed as a
-    // large blank band below the last class.
+    // Virtualise large grids independently of the tray position.
     if (rowH * rows.length > avail + 1) document.documentElement.setAttribute("data-grid-overflows-tray", "");
     if (mayShrink || rowH > current) {
       grid.style.setProperty("--chrx-fit-row-h", rowH.toFixed(2) + "px");
@@ -3575,6 +3560,8 @@ window.Editor = (function () {
   window.EditorCardInspector = {
     show: showCardPanel,
     clear() {
+      inspected = null;
+      document.getElementById("chrx-compact-preview")?.replaceChildren();
       const p = document.getElementById("chrx-card-panel");
       if (p) p.remove();
     },

@@ -50,19 +50,26 @@ test.describe("Studio polish and timetable assistant (Gemini)", () => {
     await expect(page.locator("body")).not.toHaveClass(/chrx-copilot-open/);
   });
 
-  test("class rows still fit above the tray, and cards get no layer of their own", async ({ page }) => {
+  test("class rows stay fixed as the tray moves, and cards get no layer of their own", async ({ page }) => {
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await page.locator("#cta-landing-demo").click();
     await page.locator("#editor-root .chrx-vkarta").first().waitFor();
     for (const [width, height] of [[1440, 900], [2000, 1050]]) {
       await page.setViewportSize({ width, height });
-      for (const state of ["collapsed", "peek", "expanded"]) {
-        await page.evaluate(s => window.Curtain.setState(s, { user: true }), state);
-        await expect.poll(() => page.evaluate(() => {
-          const tray = document.querySelector("#chrx-curtain").getBoundingClientRect().top;
-          return [...document.querySelectorAll("#editor-root .chrx-row[data-row]:not(.chrx-row-head)")]
-            .filter(row => row.getBoundingClientRect().bottom > tray + 1).length;
-        }), { message: `${width}x${height}, tray ${state}` }).toBe(0);
+      const rows = page.locator("#editor-root .chrx-row[data-row]");
+      const bounds = () => rows.evaluateAll(async els => {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return els.map(row => {
+          const { x, y, width, height } = row.getBoundingClientRect();
+          return [x, y, width, height];
+        });
+      });
+      await expect(rows.first()).toBeVisible();
+      await page.evaluate(() => window.Curtain.setState("collapsed", { instant: true }));
+      const baseline = await bounds();
+      for (const state of ["peek", "expanded", "collapsed"]) {
+        await page.evaluate(s => window.Curtain.setState(s, { user: true, instant: true }), state);
+        expect(await bounds(), `${width}x${height}, tray ${state}`).toEqual(baseline);
       }
     }
     // will-change on thousands of cards tripled the drag time.
