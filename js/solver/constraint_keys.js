@@ -49,12 +49,12 @@ export const CONSTRAINT_KEYS = Object.freeze([
   {
     entity: "teacher", key: "teachers_maxgapsweek", label: "Max gaps per week",
     kind: "intOrAny", weight: "soft", dialog: "teacher",
-    solvers: { js: "teacherMaxGapsPerWeek", wasm: null, cloud: "gap_cap_week" },
+    solvers: { js: "teacherMaxGapsPerWeek", wasm: "teacherMaxGapsPerWeek", cloud: "gap_cap_week" },
   },
   {
     entity: "teacher", key: "teachers_maxgapsday", label: "Max gaps per day",
     kind: "intOrAny", weight: "soft", dialog: "teacher", topLevel: "maxGapsPerDay",
-    solvers: { js: "teacherMaxGapsPerDay", wasm: null, cloud: "gap_cap_day" },
+    solvers: { js: "teacherMaxGapsPerDay", wasm: "teacherMaxGapsPerDay", cloud: "gap_cap_day" },
   },
   {
     entity: "teacher", key: "teachers_maxconsecutiveperiods", label: "Max consecutive periods",
@@ -85,7 +85,12 @@ export const CONSTRAINT_KEYS = Object.freeze([
   {
     entity: "teacher", key: "maxOnConditional", label: "Max. on the question marked",
     kind: "intOrAny", weight: "soft", dialog: "teacher",
-    solvers: { js: "teacherMaxOnConditional", wasm: null, cloud: null },
+    solvers: { js: "teacherMaxOnConditional", wasm: "teacherMaxOnConditional", cloud: null },
+  },
+  {
+    entity:"teacher", key:"conditionalScope", label:"Question-marked lesson scope",
+    kind:"object", weight:"soft", dialog:"teacher",
+    solvers:{js:"teacherConditionalDaily", wasm:"teacherConditionalDaily", cloud:null},
   },
   {
     entity: "teacher", key: "supervisionMinCount", label: "Supervisions: Min Count",
@@ -284,16 +289,16 @@ export const CONSTRAINT_KEYS = Object.freeze([
     solvers: { js: "teacherMaxPerDay", wasm: null, cloud: null } },
   { entity: "school", key: "teacherMaxConsecutive", label: "Teachers — max consecutive",
     kind: "int", weight: "soft", dialog: null,
-    solvers: { js: "teacherMaxConsecutive", wasm: null, cloud: null } },
+    solvers: { js: "teacherMaxConsec", wasm: "teacherMaxConsec", cloud: null } },
   { entity: "school", key: "teacherMaxLastPeriod", label: "Teachers — last-period cap",
     kind: "int", weight: "soft", dialog: null,
     solvers: { js: "teacherMaxLastPeriod", wasm: null, cloud: null } },
   { entity: "school", key: "teacherMaxGapsPerDay", label: "Teachers — max gaps per day",
     kind: "int", weight: "soft", dialog: null,
-    solvers: { js: "teacherMaxGapsPerDay", wasm: null, cloud: null } },
+    solvers: { js: "teacherMaxGapsPerDay", wasm: "teacherMaxGapsPerDay", cloud: null } },
   { entity: "school", key: "teacherMaxGapsPerWeek", label: "Teachers — max gaps per week",
     kind: "int", weight: "soft", dialog: null,
-    solvers: { js: "teacherMaxGapsPerWeek", wasm: null, cloud: null } },
+    solvers: { js: "teacherMaxGapsPerWeek", wasm: "teacherMaxGapsPerWeek", cloud: null } },
   { entity: "school", key: "classMaxPerDay", label: "Classes — max lessons per day",
     kind: "int", weight: "hard", dialog: null,
     solvers: { js: "classMaxPerDay", wasm: null, cloud: null } },

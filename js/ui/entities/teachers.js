@@ -152,6 +152,7 @@ import "../components/teacher_constraints_dialog.js";
     const fRoomWrap = D.el("div", {
       style: "max-height:140px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:6px;background:#fff;padding:4px 0"
     });
+    const roomPicker = D.searchableChoices(fRoomWrap, roomSet, "Search classrooms", renderRoomList);
     function renderRoomList() {
       fRoomWrap.innerHTML = "";
       const rooms = (S && Array.isArray(S.classrooms) ? S.classrooms : []);
@@ -159,7 +160,7 @@ import "../components/teacher_constraints_dialog.js";
         fRoomWrap.appendChild(D.el("div", { style: "padding:6px 10px;color:#8e8e93;font-size:12px" }, "No classrooms defined"));
         return;
       }
-      for (const rm of rooms) {
+      for (const rm of roomPicker.options(rooms)) {
         const isSelected = roomSet.has(rm.id);
         const row = D.el("label", {
           style: `display:flex;align-items:center;gap:8px;padding:4px 10px;cursor:pointer;font-size:13px;transition:background .1s;${isSelected ? "background:#ecfdf5" : ""}`
@@ -257,7 +258,7 @@ import "../components/teacher_constraints_dialog.js";
         { label:"Max gaps/day", control:fGaps, helpText:"Preferred maximum number of free periods between this teacher's lessons in one day." },
         { label:"Max consecutive periods", control:fConsec, helpText:"Limits how many lessons this teacher should teach without a break." },
         { label:"Bell schedule", control:fBell, helpText:"Use this only when the teacher follows a different bell schedule from the school default." },
-        { label:"Preferred classrooms", control:fRoomWrap, helpText:"Rooms the solver should prefer when assigning this teacher's lessons." },
+        { label:"Preferred classrooms", control:roomPicker.wrap, helpText:"Rooms the solver should prefer when assigning this teacher's lessons." },
         { label:"Print color", control:fPrintColor, helpText:"Optional color override used only in printed reports." },
         ...cfInputs,
       ],
@@ -378,24 +379,11 @@ import "../components/teacher_constraints_dialog.js";
     });
   }
 
-  function openLessonsOf(r) {
-    const ref = r._ref;
-    const lessons = ((window.APP.school?.lessons) || [])
-      .filter(l => l.teacherIds.includes(ref.id));
-    const subjMap = window.APP.school?._idx?.subjectById || {};
-    const list = D.el("ul", { class:"chrx-ent-list" });
-    if (!lessons.length) list.appendChild(D.el("li", null, "No lessons for this teacher."));
-    lessons.forEach(l => {
-      const s = subjMap[l.subjectId];
-      list.appendChild(D.el("li", null,
-        `${s ? s.name : l.subjectId} — ${l.periodsPerWeek}× — ${l.classIds.length} class(es)`));
-    });
-    D.openSheet(list, { title: `Lessons of ${ref.name} (${lessons.length})` });
-  }
+
 
   function open(opts) {
     opts = opts || {};
-    const focusId = opts.focusTimeoff || opts.focusConstraintId;
+    const focusId = opts.selectId || opts.focusTimeoff || opts.focusConstraintId;
     D.open({
       entity:"teachers", title:"Teachers",
       columns:columns(), rows:rows(),
@@ -433,7 +421,7 @@ import "../components/teacher_constraints_dialog.js";
         }
         if (cmd === "timeoff" && row)     return openTimeOff(row);
         if (cmd === "constraints" && row) return openConstraints(row);
-        if (cmd === "lessons" && row)     return openLessonsOf(row);
+        if (cmd === "lessons" && row)     return window.EntityLessons.open({ scopeKey:"teacherId", filterId: row.id, returnTo:"teachers" });
         if (cmd === "copy" && row)        return openCopy(row);
         if (cmd === "batch")              return openBatch();
       },

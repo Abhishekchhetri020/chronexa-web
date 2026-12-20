@@ -114,7 +114,7 @@ import "./backend_client.js";
     });
 
     const titleEl = el("h2", { class: "csu-dialog__title", id: "csu-prelaunch-title" }, "Generate timetable");
-    const sub = el("p", { class: "csu-dialog__sub" }, "One click builds the whole week. Pick a speed — the details stay automatic.");
+    const sub = el("p", { class: "csu-dialog__sub" }, "Choose what may move and a search budget. Review the result before applying it.");
     const summary = el("div", { class: "csu-dialog__summary", id: "csu-prelaunch-summary" }, "");
 
     // --- Mode: Best first (default), Test demoted to a quiet secondary ----
@@ -171,22 +171,27 @@ import "./backend_client.js";
 
     // --- Advanced (collapsed): the old Complexity / Conditions / Algorithm --
     const complexity = radioGroup("complexity", [
-      { value: "normal", label: "Normal", hint: "30s · small school" },
-      { value: "large",  label: "Large",  hint: "60s · 30–50 classes" },
-      { value: "huge",   label: "Huge",   hint: "2 min · 60+ teachers" },
+      { value: "normal", label: "Normal", hint: "30s budget" },
+      { value: "large",  label: "Large",  hint: "90s budget" },
+      { value: "huge",   label: "Huge",   hint: "5 min budget" },
     ], "large");
     const conditions = radioGroup("conditions", [
-      { value: "draft",  label: "Draft",             hint: "Accept any partial result." },
-      { value: "relax",  label: "Allow relaxation",  hint: "Skip the toughest soft constraints if stuck." },
-      { value: "strict", label: "Strict",            hint: "Reject anything with hard conflicts." },
+      { value: "draft",  label: "Draft",             hint: "Review partial drafts before applying." },
+      { value: "relax",  label: "Allow relaxation",  hint: "Review the result and any relaxed rules. Soft limits are scored by the engine." },
+      { value: "strict", label: "Strict",            hint: "Block Apply if hard conflicts remain or verification is unavailable. Check coverage separately." },
     ], "relax");
     const cloudReady = !!(global.CHRONEXA_BACKEND_URL && global.CHRONEXA_BACKEND_URL.length > 0);
     const algorithm = radioGroup("algorithm", [
-      { value: "browser", label: "Run on this computer", hint: "Uses a Web Worker. Stays offline." },
-      { value: "wasm",    label: "CP-SAT in browser",    hint: "Full OR-Tools portfolio · offline · multi-threaded." },
-      { value: "cloud",   label: "Run on cloud",          hint: cloudReady ? "OR-Tools CP-SAT via backend." : "Backend URL not set — will fall back to browser." },
+      { value: "auto", label: "Best timetable", hint: "Sprint first, then Weave when time permits." },
+      { value: "browser", label: "Chronexa Sprint", hint: "Build a local draft quickly. Useful for frequent edits." },
+      { value: "wasm",    label: "Chronexa Weave", hint: "Refine a local draft on this device. Uses more memory and may return the draft if refinement stops." },
+      { value: "cloud",   label: "Run on cloud",          hint: cloudReady ? "Send the timetable to the configured online solver." : "Cloud service is not configured." },
     ], "browser");
-    algorithm.addEventListener("change", updateRunLocation);
+    algorithm.addEventListener("change", () => {
+      if (selectedRadio(dialog,"algorithm")==="auto") setMode("best");
+      else if (dialog.dataset.mode==="best") setMode("generate");
+      updateRunLocation();
+    });
     // --- Report toggle -------------------------------------------------------
     const reportTog = el("input", { type: "checkbox", id: "csu-show-report" });
     reportTog.checked = true;
@@ -200,15 +205,15 @@ import "./backend_client.js";
     // behind "More options".
     const ccRow = el("div", { class: "csu-cc-row" },
       el("div", null, sectionTitle("Complexity"), complexity),
-      el("div", null, sectionTitle("Conditions"), conditions),
+      el("div", null, sectionTitle("Result review"), conditions),
     );
 
     const advanced = el("details", { class: "csu-advanced", id: "csu-advanced" },
       el("summary", { class: "csu-advanced__toggle" }, "More options"),
       el("div", { class: "csu-advanced__body" },
-        genModeStrip,
+
         sectionTitle("Action"),        modeRow,
-        el("div", { id: "csu-algo-section" }, sectionTitle("Algorithm"), algorithm),
+
         reportLabel,
       ),
     );
@@ -221,7 +226,17 @@ import "./backend_client.js";
       el("span", { id: "csu-run-location" }));
     const actions = el("div", { class: "csu-dialog__actions" }, cancelBtn, startBtn);
 
-    dialog.append(titleEl, sub, summary, presetStrip, ccRow, advanced, actions, footNote);
+    dialog.append(titleEl, sub, summary, genModeStrip,
+      el("div",{id:"csu-algo-section"},sectionTitle("Build with"),algorithm),
+      presetStrip, advanced, footNote, actions);
+    advanced.querySelector(".csu-advanced__body").prepend(ccRow);
+    complexity.addEventListener("change", () => {
+      selectPreset(PRESET_BY_COMPLEXITY[selectedRadio(dialog,"complexity")]);
+    });
+    conditions.addEventListener("click", e => {
+      if (e.target.matches("input")) dialog.dataset.policyOverride = "true";
+    });
+    conditions.addEventListener("change", () => { dialog.dataset.policyOverride = "true"; updateRunLocation(); });
     dialog.dataset.preset = "balanced";
     dialog.dataset.generatorMode = "rebuild";
     host.appendChild(dialog);
@@ -251,9 +266,9 @@ import "./backend_client.js";
       const radios = dialog.querySelectorAll('input[type="radio"]');
       radios.forEach(r => {
         if (r.name === "complexity" && r.value === preset.complexity) r.checked = true;
-        if (r.name === "conditions" && r.value === preset.conditions) r.checked = true;
+        if (!dialog.dataset.policyOverride && r.name === "conditions" && r.value === preset.conditions) r.checked = true;
       });
-      dialog.querySelector("#csu-advanced").open = false;
+      updateRunLocation();
     } else {
       dialog.querySelector("#csu-advanced").open = true;
     }
@@ -302,7 +317,11 @@ import "./backend_client.js";
     if (strip) strip.style.display = mode === "test" ? "none" : "";
     // Best uses the browser pipeline unless the cloud solver is selected.
     const algoSec = dialog.querySelector("#csu-algo-section");
-    if (algoSec) algoSec.style.display = (mode === "generate" || mode === "improve") ? "" : "none";
+    if (algoSec) algoSec.style.display = mode === "test" ? "none" : "";
+    if (selectedRadio(dialog,"algorithm") !== "cloud") {
+      if (mode === "best") dialog.querySelector("#csu-algorithm-auto").checked = true;
+      else if (selectedRadio(dialog,"algorithm")==="auto") dialog.querySelector("#csu-algorithm-browser").checked = true;
+    }
     dialog.dataset.mode = mode;
     if (mode === "improve") {
       selectGeneratorMode("improve_only");
@@ -313,8 +332,12 @@ import "./backend_client.js";
 
   function updateRunLocation() {
     const cloud = dialog.dataset.mode !== "test" && selectedRadio(dialog, "algorithm") === "cloud";
-    dialog.querySelector("#csu-run-location").textContent = cloud
-      ? "Uses the cloud solver when available."
+    const unavailable = cloud && (!global.CHRONEXA_BACKEND_URL?.trim() || navigator.onLine === false);
+    dialog.querySelector("#csu-prelaunch-start").disabled = unavailable;
+    const policy = selectedRadio(dialog,"conditions");
+    dialog.querySelector(".chrx-preset-title").textContent = "Search budget · " + policy + (dialog.dataset.policyOverride ? " (manual)" : "");
+    dialog.querySelector("#csu-run-location").textContent = unavailable ? "Cloud unavailable. Connect or configure the service to continue." : cloud
+      ? "Send this timetable to the online solver. No local retry."
       : "Runs privately on your device.";
   }
 
@@ -467,6 +490,15 @@ import "./backend_client.js";
       ? (sch.lessons || []).reduce((n, l) => n + (l.periodsPerWeek || 0), 0)
       : 0;
     const defaultAlgorithm = current.defaultAlgorithm || "browser";
+    delete dialog.dataset.policyOverride;
+    const online = defaultAlgorithm === "cloud";
+    dialog.querySelector("#csu-prelaunch-title").textContent = online ? "Generate in cloud" : "Generate timetable";
+    dialog.querySelector(".csu-dialog__sub").textContent = online
+      ? "Send this timetable to the configured online solver. A failed request stops the run."
+      : "Best timetable combines a Sprint draft with Weave refinement. Choose Generate timetable for an individual engine.";
+    dialog.querySelectorAll('input[name="algorithm"]').forEach(input => {
+      input.closest("label").style.display = (input.value === "cloud") === online ? "" : "none";
+    });
     dialog.querySelectorAll('input[name="algorithm"]').forEach(radio => {
       radio.checked = radio.value === defaultAlgorithm;
     });
@@ -476,12 +508,15 @@ import "./backend_client.js";
     const targetSchool = current.school || (global.APP && global.APP.school) || null;
     setSummary(targetSchool);
     applySuggestedComplexity(targetSchool);
-    dialog.querySelector("#csu-advanced").open = defaultAlgorithm === "cloud";
+    dialog.querySelector("#csu-advanced").open = false;
+    dialog.querySelectorAll(".csu-modebtn[data-mode=best]").forEach(btn=>btn.style.display=online?"none":"");
+    dialog.scrollTop = 0;
+    updateRunLocation();
     host.classList.add("is-open");
     host.setAttribute("aria-hidden", "false");
     requestAnimationFrame(() => {
       const f = dialog.querySelector("#csu-prelaunch-start");
-      if (f) f.focus();
+      if (f) f.focus({preventScroll:true});
     });
   }
   function close() {

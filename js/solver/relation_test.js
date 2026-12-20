@@ -13,7 +13,7 @@ function cardCount(lesson) {
 // Scope matches the CSP's subject union and class filter. Options that the
 // CSP would silently ignore are rejected by isolationLimitation below.
 function isolationLessons(school, relation) {
-  const matches = relationLessonMatcher(relation);
+  const matches = relationLessonMatcher(relation,school);
   return (school.lessons || []).filter(lesson => Number(lesson.periodsPerWeek) > 0 && matches(lesson));
 }
 

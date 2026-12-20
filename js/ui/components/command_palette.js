@@ -109,7 +109,7 @@ import "../editor/focus_mode.js";
           title: name,
           subtitle: group + (it.abbr && it.abbr !== name ? " · " + it.abbr : ""),
           // Open the entity list dialog. (Entity files are frozen — list-level open.)
-          run: () => window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: kind } })),
+          run: () => window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind, selectId: it.id } })),
           // Bonus: also offer Focus mode for teacher/class/room/subject via shift+enter (future).
           focus: kindToFocus(kind) ? { kind: kindToFocus(kind), entityId: it.id } : null,
           weight: 1.1,

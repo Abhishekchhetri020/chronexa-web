@@ -105,7 +105,7 @@ export function allowedRooms(lesson) {
  * Greedy: preferred room first, then the least-used free allowed room.
  * Returns { assigned, changed, failed: [card] }.
  */
-export function assignClassrooms(school, { mode = "add" } = {}) {
+export function assignClassrooms(school, { mode = "add", roomsFor = allowedRooms, accepts = () => true } = {}) {
   const byId = Object.fromEntries((school.lessons || []).map((l) => [l.id, l]));
   const lessonOf = (c) => byId[c.lessonId] || byId[baseId(c.lessonId)];
   const span = (c) => Math.max(1, c.span || (lessonOf(c) || {}).lessonLength || (lessonOf(c) || {}).periodsPerCard || ((lessonOf(c) || {}).isLabDouble ? 2 : 1));
@@ -122,7 +122,7 @@ export function assignClassrooms(school, { mode = "add" } = {}) {
   const todo = [];
   for (const c of school.cards || []) {
     const l = lessonOf(c);
-    const rooms = l ? allowedRooms(l) : [];
+    const rooms = l && !c.locked ? roomsFor(l, c) : [];
     const redo = mode === "optimize" && !c.locked && rooms.length;
     if (c.classroomId && !redo) occupy(c.classroomId, c);
     else if (rooms.length && (redo || !c.classroomId)) todo.push({ c, rooms, before: c.classroomId || null });
@@ -135,11 +135,17 @@ export function assignClassrooms(school, { mode = "add" } = {}) {
     const pref = lessonOf(c).preferredRoomId;
     const cand = rooms.filter((r) => free(r, c))
       .sort((a, b) => (b === pref) - (a === pref) || (b === before) - (a === before) || (use.get(a) || 0) - (use.get(b) || 0));
-    if (!cand.length) { c.classroomId = null; failed.push(c); if (before) changed++; continue; }
-    c.classroomId = cand[0];
-    occupy(cand[0], c);
+    const choice = cand.find(r => accepts(c, r));
+    if (choice == null) {
+      c.classroomId = before;
+      if (before) occupy(before, c);
+      failed.push(c);
+      continue;
+    }
+    c.classroomId = choice;
+    occupy(choice, c);
     assigned++;
-    if (cand[0] !== before) changed++;
+    if (choice !== before) changed++;
   }
   return { assigned, changed, failed };
 }

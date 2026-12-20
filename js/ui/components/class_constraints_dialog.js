@@ -142,14 +142,42 @@ const help = (key) => enforcementHelp("class", key) || undefined;
   function buildCtposGrid(grid) {
     const wrap = el("div", { class: "chrx-ent-ctpos" });
     wrap.style.gridTemplateColumns = `48px repeat(${periodCount()}, 1fr)`;
-    wrap.appendChild(el("div", { class: "chrx-ent-tomatrix__corner" }));
+    const cells = [];
+    const axes = [];
+    function header(name, contains) {
+      const button = el("button", {
+        type:"button", class:"chrx-ent-tomatrix__h",
+        title: name + " · Select all slots, or clear when fully selected",
+        onclick() {
+          const group = cells.filter(contains);
+          const next = !group.every(c => grid[c.d][c.p]);
+          for (const c of group) grid[c.d][c.p] = next;
+          refresh();
+        }
+      }, name);
+      axes.push({ button, contains });
+      wrap.appendChild(button);
+    }
+    function refresh() {
+      for (const { cell, d, p } of cells) {
+        cell.classList.toggle("is-on", !!grid[d][p]);
+        cell.setAttribute("aria-pressed", String(!!grid[d][p]));
+        cell.textContent = grid[d][p] ? "✓" : "";
+      }
+      for (const { button, contains } of axes) {
+        const group = cells.filter(contains);
+        const n = group.filter(c => grid[c.d][c.p]).length;
+        button.setAttribute("aria-pressed", !n ? "false" : n === group.length ? "true" : "mixed");
+      }
+    }
+    header("All", () => true);
     for (let p = 0; p < periodCount(); p++) {
-      wrap.appendChild(el("div", { class: "chrx-ent-tomatrix__h" }, `P${p + 1}`));
+      header("P" + (p+1), item => item.p === p);
     }
     const days = (window.APP && window.APP.school && window.APP.school._idx && window.APP.school._idx.days)
       || ["Mon","Tue","Wed","Thu","Fri","Sat"];
     for (let d = 0; d < dayCount(); d++) {
-      wrap.appendChild(el("div", { class: "chrx-ent-tomatrix__h" }, days[d] || `D${d + 1}`));
+      header(days[d] || `D${d + 1}`, item => item.d === d);
       for (let p = 0; p < periodCount(); p++) {
         const cell = el("button", {
           type: "button",
@@ -158,13 +186,14 @@ const help = (key) => enforcementHelp("class", key) || undefined;
           title: `${days[d] || "D"+(d+1)} P${p+1}`,
           onclick: (e) => {
             grid[d][p] = !grid[d][p];
-            e.currentTarget.classList.toggle("is-on", grid[d][p]);
-            e.currentTarget.setAttribute("aria-pressed", grid[d][p] ? "true" : "false");
+            refresh();
           },
         });
+        cells.push({cell, d, p});
         wrap.appendChild(cell);
       }
     }
+    refresh();
     return wrap;
   }
 
@@ -264,8 +293,10 @@ const help = (key) => enforcementHelp("class", key) || undefined;
       withSetForMore(control, classRow, fieldKey, get);
 
     const fields = [
-      { label: "Class teacher requirement", control: mode },
+      { label: "Class teacher requirement", control: mode,
+        helpText: "Mandatory requires the class teacher in each checked slot. Preferred requests those slots. Disabled retains the marks without enforcing them." },
       { label: "Class teacher periods",
+        helpText:"Select a day or period to fill a mixed set. Select a full set again to clear it.",
         control: sfm(ctposBox, "classTeacherPos", () => gridToCtpos(ctposGrid)) },
       { label: "Maximum lessons in tentative slots",
         helpText: help("maxquestionmarked"),

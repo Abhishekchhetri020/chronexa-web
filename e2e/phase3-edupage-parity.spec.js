@@ -133,7 +133,9 @@ test.describe("Phase 3 EduPage Feature Parity (Gemini)", () => {
     });
     const row = page.locator(".chrx-vpro-group-body .chrx-vpro-row", { hasText: "sessions scheduled" }).first();
     await row.click();
-    await expect(row).not.toHaveClass(/is-clickable|is-selected/);
+    await expect(row).toHaveClass(/is-selected/);
+    await expect(row.getByRole("button", {name:"Show class"})).toBeVisible();
+    await expect(row.getByRole("button", {name:"Suggest fix"})).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 });

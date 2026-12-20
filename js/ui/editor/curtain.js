@@ -87,7 +87,7 @@ window.Curtain = (function () {
     if (window.innerWidth >= 901) {
       const grid = document.getElementById("editor-root");
       const top = grid ? grid.getBoundingClientRect().top : 0;
-      if (top > 0) return Math.max(EXPANDED_MIN, Math.round(vh - top));
+      if (top > 0) return Math.max(EXPANDED_MIN, Math.round(vh - top - 76));
     }
     return Math.max(EXPANDED_MIN, Math.min(Math.round(vh * EXPANDED_MAX_RATIO), vh - 140));
   }
@@ -181,7 +181,7 @@ window.Curtain = (function () {
   function applyHeight(h, instant) {
     if (!root) return;
     const px = Math.round(h) + "px";
-    if (!dragging) updateScrollRoom(h);
+    updateScrollRoom(h);
     if (!instant) {
       root.style.setProperty("--chrx-curtain-h", px);
       return;
@@ -342,12 +342,21 @@ window.Curtain = (function () {
     const startY = ev.clientY;
     const startH = root.getBoundingClientRect().height || heightFor(state);
     let latest = startH;
+    const ceiling = maxHeight();
+    let frame = 0;
 
     try { handle.setPointerCapture(pid); } catch (_) { /* capture is an optimisation */ }
 
     function onMove(e) {
       if (pid != null && e.pointerId !== pid) return;
-      latest = clamp(startH + (startY - e.clientY), collapsedHeight(), maxHeight());
+      latest = clamp(startH + (startY - e.clientY), collapsedHeight(), ceiling);
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        paint();
+      });
+    }
+    function paint() {
       if (bodyBox) {
         const openNow = latest > collapsedHeight() + 8;
         if (openNow && bodyBox.hidden) {
@@ -368,6 +377,7 @@ window.Curtain = (function () {
     }
 
     function cleanup() {
+      cancelAnimationFrame(frame);
       dragging = false;
       root.classList.remove("is-dragging");
       document.body.classList.remove("chrx-body--curtain-dragging");
@@ -511,6 +521,7 @@ window.Curtain = (function () {
              'aria-orientation="horizontal" tabindex="0" ' +
              'aria-label="Resize the lesson curtain"></div>' +
         '<div id="chrx-compact-preview"></div>' +
+        '<button class="cx-add-lesson chrx-btn" type="button">+ Lesson</button>' +
         '<div class="chrx-ob-stats" id="chrx-tray-stats"></div>' +
         '<button type="button" class="chrx-curtain__toggle" id="chrx-curtain-toggle" ' +
                 'aria-controls="chrx-curtain-body">' + CHEVRON + '</button>' +
@@ -520,6 +531,10 @@ window.Curtain = (function () {
         '<div class="chrx-curtain__tray"></div>' +
       '</div>';
 
+    root.querySelector(".cx-add-lesson").onclick = e => {
+      e.stopPropagation();
+      window.EntityLessons.createDirect();
+    };
     handle = root.querySelector("#chrx-curtain-handle");
     toggleBtn = root.querySelector("#chrx-curtain-toggle");
     bodyBox = root.querySelector("#chrx-curtain-body");
@@ -542,6 +557,9 @@ window.Curtain = (function () {
     }
 
     handle.addEventListener("pointerdown", beginDrag);
+    root.querySelector(".chrx-curtain__head").addEventListener("pointerdown", e => {
+      if (!e.target.closest("button,input,select,a,[role=button],.chrx-curtain__handle")) beginDrag(e);
+    });
     handle.addEventListener("keydown", onHandleKeydown);
     toggleBtn.addEventListener("click", () => toggle());
 

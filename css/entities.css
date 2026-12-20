@@ -836,3 +836,27 @@ th.chrx-ent-selection { z-index: 2; }
 .chrx-ent-field > * { min-width: 0; }
 .chrx-rel-col .chrx-ent-field { grid-template-columns: minmax(0, 1fr); gap: 5px; }
 .chrx-rel-col .chrx-ent-help { overflow-wrap: anywhere; }
+
+.cx-window {resize:both; min-width:min(390px,96vw); min-height:min(240px,85vh); max-width:98vw}
+.cx-window.chrx-ent-panel {min-width:min(740px,96vw)}
+.cx-window-head {cursor:move; touch-action:none; user-select:none; -webkit-user-select:none; flex-shrink:0}
+.cx-window-control {cursor:move; padding:2px 6px; color:inherit; background:transparent; font-size:18px; margin-right:6px; border-radius:5px; touch-action:none}
+.cx-window-control:hover,.cx-window-control:focus-visible {background:#16988a25;outline:2px solid var(--chrx-accent)}
+.cx-window::-webkit-resizer {background:repeating-linear-gradient(135deg,transparent 0 3px,var(--chrx-accent) 3px 5px);clip-path:polygon(100% 0,100% 100%,0 100%)}
+.chrx-ent-ctpos button[aria-pressed=mixed] {box-shadow:inset 0 -3px #b57318}
+.chrx-ent-ctpos button[aria-pressed=true] {background:#125e62;color:white}
+.chrx-ent-ctpos button {cursor:pointer}
+.chrx-ent-tomatrix__c.is-available::before {content:"✓";color:#164537}
+.chrx-ent-tomatrix__c.is-conditional::before {content:"?";color:#583804}
+.chrx-ent-tomatrix__c.is-blocked::before {content:"×";color:#611627}
+@media(prefers-reduced-motion:reduce){.cx-window,.chrx-ent-dialog,#chrx-curtain,.chrx-vkarta{animation:none!important;transition:none!important}}
+.cx-bells {display:flex;gap:3px;flex-wrap:wrap;margin-block:8px;font-size:11px;font-variant-numeric:tabular-nums}
+.cx-bells span {background:var(--chrx-bg-tile);border-top:3px solid var(--chrx-accent);padding:4px 6px;text-align:center}
+.cx-bells b {display:block}
+.cx-bells .is-break {border-top:3px dashed var(--chrx-amber)}
+.cx-setup {position:fixed;inset:0;z-index:65;display:grid;place-items:center;padding:12px}
+#chrx-wizard-card {width:min(860px,96vw);max-height:90vh;overflow:auto;background:var(--chrx-bg-elev);color:var(--chrx-fg);border-radius:12px;box-shadow:var(--chrx-shadow-sheet)}
+#chrx-wizard-card>div {padding:16px;background:var(--chrx-bg-elev);color:inherit}
+.cx-setup-nav {display:flex;flex-wrap:wrap;gap:4px;padding:8px 16px;border-block:1px solid var(--chrx-line)}
+.cx-setup-nav [aria-current] {color:var(--chrx-accent-on);background:var(--chrx-accent)}
+#chrx-wizard-card .chrx-wiz-celebration__actions{flex-wrap:wrap}

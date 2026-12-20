@@ -600,6 +600,8 @@
               school: window.APP.school,
               options: {
                 preset: cfg.preset,
+                conditions: cfg.conditions,
+                cloudOnly: cfg.algorithm === "cloud",
                 timeLimitSec: cfg.timeLimitSec,
                 verbose: false,
                 mode: cfg.mode,
@@ -627,6 +629,7 @@
                 if (!result) return;
                 // Stash for ConstraintExplainer tooltip (P1-w4): lesson-level
                 // violations let the tooltip flag unplaced-by-solver cards.
+                result.reviewPolicy = cfg.conditions;
                 window.APP.lastSolverResult = result;
                 window.SolverUI.Result.open({
                   result: result,

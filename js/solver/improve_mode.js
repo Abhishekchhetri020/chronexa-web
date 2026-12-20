@@ -319,7 +319,7 @@ import { cardPeriodReader } from "./card_patterns.js";
 
     const improved = start.score - end.score;
     const gapsAfter = countTeacherGaps(school);
-    if (window.APP?.audit?.append) {
+    if (!opts.preview && window.APP?.audit?.append) {
       window.APP.audit.append({
         entity: "cards", op: "improve",
         before: start.score, after: end.score, improved,

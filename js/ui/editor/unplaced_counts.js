@@ -1,4 +1,4 @@
-import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js";
+import { cardsByLesson, expectedCardCount, unplacedCardCount } from "../../solver/card_patterns.js";
 
 /**
  * Canonical pure calculation of unplaced lessons per class.
@@ -68,4 +68,19 @@ if (typeof window !== "undefined") {
     getUnplacedCountForClass,
     formatClassUnplacedCount,
   };
+}
+
+// Count joint cards once and never use extra placements to cover another lesson.
+export function placementSummary(school) {
+  const rows = (school.cards || []).filter(c => c.day != null && c.period != null);
+  const byLesson = cardsByLesson(rows);
+  let expected = 0, placed = 0;
+  for (const lesson of school.lessons || []) {
+    const cards = byLesson.get(lesson.id) || [];
+    const missing = unplacedCardCount(lesson, cards);
+    const required = expectedCardCount({lessons:[lesson], cards});
+    expected += required;
+    placed += Math.max(0, required - missing);
+  }
+  return {expected,placed};
 }

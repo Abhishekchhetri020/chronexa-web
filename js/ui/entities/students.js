@@ -158,6 +158,11 @@ import "./custom_fields.js";
   function open() {
     D.open({
       entity: "students", title: "Students",
+      emptyState:()=>D.el("div",null,
+        D.el("strong",null,"Individual students are optional"),
+        D.el("p",null,"Use classes and groups for a common timetable. Add students for individual electives or import Students CSV from File. Seminar sections are assigned after generation without moving lessons."),
+        D.el("button",{class:"chrx-btn",onclick:()=>openEdit(null)},"Add student"),
+        D.el("button",{class:"chrx-btn",onclick:()=>openSeminars(D)},"Seminar sections")),
       columns: columns(), rows: rows(),
       getRows: rows, getColumns: columns,
       extras: [

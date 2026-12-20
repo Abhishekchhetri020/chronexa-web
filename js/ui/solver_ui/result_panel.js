@@ -609,7 +609,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     overlay.querySelector("[data-confirm]").onclick = () => { overlay.remove(); applyImmediately(); };
   }
   function doApply() {
-    if (!state) return;
+    if (!state || state.strictBlocked || state.mode === "test") return;
     if (state.record && (global.APP?.school !== state.source || state.record.input !== fingerprint(state.source))) {
       global.alert("The timetable changed. Generate again before applying this draft.");
       return;
@@ -810,7 +810,9 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     if (skipped.length) conflictNote += " · Rules not enforced: " + skipped.join(", ");
     refs.status.textContent = timePrefix + conflictNote;
     refs.status.style.color = (!state.needsReview && unplacedNm === 0) ? "var(--chrx-green)" : "var(--chrx-amber)";
-    refs.apply.disabled = state.mode === "test";
+    state.strictBlocked = state.result.reviewPolicy === "strict" && verifiedHard !== 0;
+    refs.apply.disabled = state.mode === "test" || state.strictBlocked;
+    if (state.strictBlocked) refs.status.textContent += " · Strict review blocks Apply until hard conflicts can be ruled out.";
     refs.disc.hidden = true;
     refs.disc.style.display = "none";
     refs.disc.disabled = true;

@@ -1,3 +1,4 @@
+import { resourceClock, resourceSlots } from "../resource_clock.js";
 // Chronexa OR-Tools CP-SAT solver — TypeScript port of backend/solver_cpsat.py
 // for use via the or-tools-wasm WASM build (Axelwickm/or-tools-wasm@0.9.1).
 //
@@ -19,7 +20,7 @@ import { CpModel, CpSolver, CpSolverSolutionCallback, LinearExpr } from './dist/
 // never drift on data interpretation.
 import { resolveSolverBells, fitsTeachingPeriods, __test_internals as __jsInternals, lessonConditionalPeriods, nonTeacherTimeOffFailure } from '../csp_solver.js';
 import { conditionalPeriods, unavailableInBlock, holidayBlockedCells } from '../time_off.js';
-import { orderedSubjects, relationSideMatchers, compileTimeMap, normalizeApplyTo } from '../relation_enforcer.js';
+import { relationLessonMatcher, orderedSubjects, relationSideMatchers, compileTimeMap, normalizeApplyTo } from '../relation_enforcer.js';
 import { lessonRoomDomain, statedSubjectDailyCap } from '../constraints.js';
 import { crossesParallelBreak, mixedParallelMismatch, parallelMembers, subgroupDivision, validParallelShape } from '../parallel_subgroups.js';
 import { assignSupervisions } from '../supervision_assign.js';
@@ -354,7 +355,9 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     placed.push(pl);
   }
 
+  const clock = resourceClock(school);
   const tOcc = new Map();
+  const clockOcc = clock ? new Map() : tOcc;
   const roomOcc = new Map();
   const clsAt = new Map();
   for (let ci = 0; ci < cards.length; ci++) {
@@ -362,6 +365,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     for (const [skey, avar] of assign[ci]) {
       const s = skey.split(',').map(Number);
       const covered = cover(card, s);
+      const physical = resourceSlots(clock,card.classes,covered);
       for (const sl of card.slices) {
         for (const ps of covered) {
           for (const t of card.teachers) {
@@ -375,10 +379,15 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
             clsAt.get(k).push([occ, avar]);
           }
         }
+        if (clock) for (const ps of physical) for (const t of card.teachers) {
+          const key = t+"|"+ps.join(",")+"|"+sl;
+          if (!clockOcc.has(key)) clockOcc.set(key,[]);
+          clockOcc.get(key).push(avar);
+        }
         if (card.rooms.length) {
           for (const r of card.rooms) {
             const yv = yroom.get(`${ci}|${skey}|${r}`);
-            for (const ps of covered) {
+            for (const ps of physical) {
               const k = `r|${r}|${ps.join(',')}|s${sl}`;
               if (!roomOcc.has(k)) roomOcc.set(k, []);
               const kept = keepsRoom(card, skey, r) ? `${card.lesson_id}|${skey}` : null;
@@ -408,7 +417,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     }
   }
 
-  for (const vs of tOcc.values()) if (vs.length > 1) atMost(m, sum(vs), 1);
+  for (const vs of clockOcc.values()) if (vs.length > 1) atMost(m, sum(vs), 1);
   for (const [key, entries] of roomOcc) {
     const r = rIdxOf.get(key.split("|")[1]);
     const maxLessons = r == null ? 1 : jm.roomMaxLessons[r];
@@ -672,6 +681,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
   // hard-enforced here (the JS draft biases toward them).
   const sourceLessons = new Map(school.lessons.map(lesson => [lesson.id, lesson]));
   const matchRel = (rel) => {
+    if (rel.typ === 'n_5' || rel.typ === 'n_6') return school.lessons.filter(relationLessonMatcher(rel,school));
     if (rel.typ === 'n_18') return parallelMembers(rel, sourceLessons);
     const subjSet = new Set([...(rel.subjectids || []), ...(rel.subject2ids || [])]);
     const classSet = new Set(rel.classids || []);
@@ -2610,6 +2620,27 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
   let phase2Note = null;
   const buildSoftModel = () => {
     if (!soft) return;
+    // Count a marked card once per assigned teacher, including doubles.
+    // The weekly scope remains the default for pre-existing limits.
+    const marked = new Set(school.lessons.filter(l=>l.conditional).map(l=>l.id));
+    for (let ti=0;ti<jm.teacherIds.length && marked.size;ti++) {
+      const cap=jm.teacherMaxOnConditional[ti];
+      if (cap<0) continue;
+      const bins=new Map();
+      cards.forEach((card,i)=>{
+        if (!marked.has(card.lesson_id) || !card.teachers.includes(jm.teacherIds[ti])) return;
+        for (const [key,v] of assign[i]) {
+          const day=jm.teacherConditionalDaily[ti]?key.split(",")[0]:"week";
+          if (!bins.has(day)) bins.set(day,[]);
+          bins.get(day).push(v);
+        }
+      });
+      for (const [day,vars] of bins) {
+        const excess=m.newIntVar(0,cards.length,"marked_"+ti+"_"+day);
+        atMost(m,LinearExpr.sum([...vars,LinearExpr.term(excess,-1)]),cap);
+        softTerms.push([(jm.weights[0]||1)*100,excess]);
+      }
+    }
     const W_SPREAD = 1000, W_B2B = 200;
     for (const [k, vs] of csd) {
       const [c, subj, d] = k.split('|');
@@ -2870,12 +2901,25 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
           softTerms.push([-weight, active]);
         }
       };
-      if (cards.length <= 500) {
+      {
         // Cloud-parity scale: well below class gaps (20000) and subject spread (1000),
         // strictly below consecutive-run overload (450/900).
         const wTeacherIdle = 180;
         const wMultiGap = 250;
         for (const t of teacherIdsInUse) {
+          const ti=tIdxOf.get(t);
+          const daily=jm.teacherMaxGapsPerDay[ti], weekly=jm.teacherMaxGapsPerWeek[ti];
+          const weekIdles=[];
+          if(cards.length>500) {
+            addGapTerms((d,P)=>tVars(t,d,P), `t${t}`, W.teacherGaps);
+            if(daily<0 && weekly<0) continue;
+          }
+          const penalizeExcess=(vars,cap,name)=>{
+            if(cap<0 || cap>=vars.length) return;
+            const excess=m.newIntVar(0,vars.length-cap,name);
+            atMost(m,LinearExpr.sum([...vars,LinearExpr.term(excess,-1)]),cap);
+            softTerms.push([wMultiGap,excess]);
+          };
           for (const d of days) {
             const busy = periods.map((P) => {
               const vs = tVars(t, d, P);
@@ -2902,19 +2946,18 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
               if (busy[i]) terms.push(busy[i]);
               // idle >= left + right - busy[i] - 1  ==>  idle - left - right + busy[i] >= -1
               atLeast(m, LinearExpr.sum(terms), -1);
-              softTerms.push([wTeacherIdle, idle]);
+              if(cards.length<=500) softTerms.push([wTeacherIdle, idle]);
               dayIdles.push(idle);
             }
-            if (dayIdles.length >= 2) {
+            penalizeExcess(dayIdles,daily,`gap_day_${t}_${d}`);
+            if(weekly>=0) weekIdles.push(...dayIdles);
+            if (cards.length<=500 && dayIdles.length >= 2) {
               const extra = m.newIntVar(0, dayIdles.length - 1, `tmg_${t}_${d}`);
               atMost(m, LinearExpr.sum([...dayIdles, LinearExpr.term(extra, -1)]), 1);
               softTerms.push([wMultiGap, extra]);
             }
           }
-        }
-      } else {
-        for (const t of teacherIdsInUse) {
-          addGapTerms((d, P) => tVars(t, d, P), `t${t}`, W.teacherGaps);
+          penalizeExcess(weekIdles,weekly,`gap_week_${t}`);
         }
       }
       const wClassGapEff = (cards.length <= 500 && jm.scorerFlags?.gaplessPref) ? Math.max(W.classGaps, 20000) : W.classGaps;

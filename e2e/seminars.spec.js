@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { loadDemoSchool } from "./helpers.js";
 import { electiveSchool } from "../tests/fixtures/elective_school.mjs";
 
-test("assign seminar choices and print only each student's section", async ({ page }) => {
+for (const viaCsv of [false,true]) test((viaCsv ? "CSV to enrollment to sections · " : "")+"assign seminar choices and print only each student's section", async ({ page }) => {
   await loadDemoSchool(page);
   const school = electiveSchool();
   school.students = school.students.slice(0, 3);
@@ -13,11 +13,26 @@ test("assign seminar choices and print only each student's section", async ({ pa
     l.periodsPerWeek = 1;
     school.cards.push({ lessonId: l.id, day: i, period: 2 });
   });
+  const csv=["id,name,class,subjects",...school.students.map(s=>[s.id,s.firstName,s.classId,"phy"].join(","))].join("\n");
+  if(viaCsv) {
+    school.students=[];
+    school.studentSubjects=[];
+  }
   await page.evaluate(s => {
     window.APP.school = s;
     window.CreateNew.refreshIndex();
-    window.EntityStudents.open();
   }, school);
+  if(viaCsv) {
+    await page.evaluate(()=>{void APP.io.importStudentsCsv();});
+    await page.locator('input[type="file"][accept*="csv"]').first().setInputFiles({
+      name:"students.csv",mimeType:"text/csv",buffer:Buffer.from(csv)
+    });
+    await expect.poll(()=>page.evaluate(()=>APP.school.studentSubjects.map(e=>[e.studentId,e.subjectId]))).toEqual([["s1","phy"],["s2","phy"],["s3","phy"]]);
+    await page.evaluate(()=>EntityStudentSubjects.open());
+    await expect(page.locator(".chrx-ent-tr")).toHaveCount(3);
+    await page.keyboard.press("Escape");
+  }
+  await page.evaluate(()=>EntityStudents.open());
   await page.getByRole("button", { name: /Seminar sections/ }).click();
   const form = page.getByRole("dialog", { name: "Seminar sections" });
   for (const [i, l] of school.lessons.entries()) {

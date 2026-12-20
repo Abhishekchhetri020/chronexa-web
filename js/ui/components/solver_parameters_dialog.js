@@ -55,13 +55,21 @@ import "../entities/dialog_shell.js";
     try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); } catch {}
     APP.solverParams = Object.assign({}, DEFAULTS, saved);
   }
-  function save() {
+  function save(defaultEdits) {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(APP.solverParams)); } catch {}
     // Tier-A wiring — mirror onto school.settings so csp_solver.buildModel
     // can read them. localStorage covers the cross-session case; school
     // settings covers the per-school persistence + XML round-trip.
     if (APP.school) {
       APP.mutate("Save solver parameters", (school) => {
+        if(defaultEdits.size){
+          school.globals ||= {};
+          school.globals.constraints ||= {};
+          for(const [key,input] of defaultEdits){
+            if(input.value==="") delete school.globals.constraints[key];
+            else school.globals.constraints[key]=input.valueAsNumber;
+          }
+        }
         school.settings = school.settings || {};
         school.settings.solverParams = Object.assign({}, APP.solverParams);
         school.settings.minRestingPeriods = APP.solverParams.minRestingPeriods | 0;
@@ -74,71 +82,76 @@ import "../entities/dialog_shell.js";
 
   function row(label, control, hint) {
     const wrap = document.createElement("div");
-    wrap.style.cssText = "display:flex;align-items:center;gap:12px;margin:6px 0";
+    wrap.style.cssText = "display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0";
     const lab = document.createElement("label");
     lab.style.cssText = "min-width:200px;font-size:12px;color:#475569";
     lab.textContent = label;
+    const field=control.matches("select,input") ? control : control.querySelector("input");
+    if(field) {
+      field.id="solver-parameter-"+label.toLowerCase().replace(/[^a-z0-9]+/g,"-");
+      lab.htmlFor=field.id;
+    }
     wrap.appendChild(lab);
     wrap.appendChild(control);
     if (hint) {
       const h = document.createElement("span");
-      h.style.cssText = "font-size:11px;color:#94a3b8";
+      h.style.cssText = "font-size:12px;color:#526578";
       h.textContent = hint;
       wrap.appendChild(h);
     }
     return wrap;
   }
-  function num(key, min, max, step) {
-    const i = document.createElement("input");
-    i.type = "number";
-    i.min = String(min); i.max = String(max); i.step = String(step || 1);
-    i.value = APP.solverParams[key];
-    i.style.cssText = "width:90px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px";
-    i.oninput = e => APP.solverParams[key] = parseFloat(e.target.value) || 0;
-    return i;
-  }
-  function slider(key, min, max) {
-    const i = document.createElement("input");
-    i.type = "range";
-    i.min = String(min); i.max = String(max); i.step = "1";
-    i.value = APP.solverParams[key];
-    i.style.cssText = "flex:1";
-    const out = document.createElement("output");
-    out.style.cssText = "min-width:32px;text-align:right;font-variant-numeric:tabular-nums;font-size:12px;color:#475569";
-    out.textContent = String(APP.solverParams[key]);
-    i.oninput = e => {
-      const v = parseInt(e.target.value, 10) || 0;
-      APP.solverParams[key] = v;
-      out.textContent = String(v);
-    };
-    const wrap = document.createElement("div");
-    wrap.style.cssText = "display:flex;flex:1;align-items:center;gap:8px";
-    wrap.appendChild(i);
-    wrap.appendChild(out);
-    return wrap;
-  }
-  function bool(key) {
-    const c = document.createElement("input");
-    c.type = "checkbox";
-    if (APP.solverParams[key]) c.checked = true;
-    c.onchange = e => APP.solverParams[key] = e.target.checked;
-    return c;
-  }
-  function pick(key, options) {
-    const s = document.createElement("select");
-    s.style.cssText = "padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px";
-    s.onchange = e => APP.solverParams[key] = e.target.value;
-    for (const o of options) {
-      const opt = document.createElement("option");
-      opt.value = o; opt.textContent = o;
-      if (o === APP.solverParams[key]) opt.selected = true;
-      s.appendChild(opt);
-    }
-    return s;
-  }
-
-  function open() {
+  function open(options) {
     load();
+    const draft={...DEFAULTS,...(options?.defaults ? {} : APP.solverParams)};
+    function num(key, min, max, step) {
+      const i = document.createElement("input");
+      i.type = "number";
+      i.min = String(min); i.max = String(max); i.step = String(step || 1);
+      i.value = draft[key];
+      i.style.cssText = "width:90px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px";
+      i.oninput = e => draft[key] = parseFloat(e.target.value) || 0;
+      return i;
+    }
+    function slider(key, min, max) {
+      const i = document.createElement("input");
+      i.type = "range";
+      i.min = String(min); i.max = String(max); i.step = "1";
+      i.value = draft[key];
+      i.style.cssText = "flex:1";
+      const out = document.createElement("output");
+      out.style.cssText = "min-width:32px;text-align:right;font-variant-numeric:tabular-nums;font-size:12px;color:#475569";
+      out.textContent = String(draft[key]);
+      i.oninput = e => {
+        const v = parseInt(e.target.value, 10) || 0;
+        draft[key] = v;
+        out.textContent = String(v);
+      };
+      const wrap = document.createElement("div");
+      wrap.style.cssText = "display:flex;flex:1;align-items:center;gap:8px";
+      wrap.appendChild(i);
+      wrap.appendChild(out);
+      return wrap;
+    }
+    function bool(key) {
+      const c = document.createElement("input");
+      c.type = "checkbox";
+      if (draft[key]) c.checked = true;
+      c.onchange = e => draft[key] = e.target.checked;
+      return c;
+    }
+    function pick(key, options) {
+      const s = document.createElement("select");
+      s.style.cssText = "padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px";
+      s.onchange = e => draft[key] = e.target.value;
+      for (const o of options) {
+        const opt = document.createElement("option");
+        opt.value = o; opt.textContent = o;
+        if (o === draft[key]) opt.selected = true;
+        s.appendChild(opt);
+      }
+      return s;
+    }
     const body = document.createElement("div");
     body.appendChild(row("Time limit (seconds)", num("timeLimitSec", 5, 600, 5), "Per Generate run"));
     body.appendChild(row("Conditions", pick("conditions", ["draft", "relax", "strict"]),
@@ -146,10 +159,37 @@ import "../entities/dialog_shell.js";
     body.appendChild(row("Seed", num("seed", 0, 999999, 1),
       "0 = random; non-zero = deterministic run"));
 
+    const defaultEdits=new Map();
+    if(APP.school) {
+      const section=document.createElement("fieldset");
+      section.style.cssText="border:1px solid #cbd5e1;border-radius:8px;padding:8px 12px;margin-block:12px";
+      section.innerHTML=`<legend>Teacher defaults · this timetable</legend>
+        <p class="chrx-ent-help">Soft targets in periods. Individual limits take priority. Gaps count empty periods between lessons each day. Leave blank to remove a school target. Search may still prefer shorter runs.</p>`;
+      for(const [key,label,min] of [
+        ["teacherMaxGapsPerDay","Max gaps per day",0],
+        ["teacherMaxGapsPerWeek","Max gaps per week",0],
+        ["teacherMaxConsecutive","Max consecutive periods",1]
+      ]){
+        const input=document.createElement("input");
+        input.type="number";
+        input.min=String(min);
+        input.placeholder="Unset";
+        input.style.width="90px";
+        const value=APP.school.globals?.constraints?.[key];
+        if(value!=null && value!=="" && Number(value)>=min) input.value=value;
+        input.oninput=()=>defaultEdits.set(key,input);
+        section.append(row(label,input));
+      }
+      body.append(section);
+    }
     const wHead = document.createElement("h3");
     wHead.style.cssText = "margin:14px 0 6px;font-size:12px;text-transform:uppercase;color:#334155;letter-spacing:.04em";
     wHead.textContent = "Soft-constraint weights";
     body.appendChild(wHead);
+    const explanation=document.createElement("p");
+    explanation.className="chrx-ent-help";
+    explanation.textContent="Weights guide search. In Sprint, 50 gives the standard teacher gap penalty and 100 doubles it. For a limit in periods, open Teachers → Constraints. Changing a weight leaves individual limits intact.";
+    body.append(explanation);
 
     body.appendChild(row("Teacher gaps", slider("teacherGapWeight", 0, 100)));
     body.appendChild(row("Class gaps", slider("classGapWeight", 0, 100)));
@@ -197,15 +237,19 @@ import "../entities/dialog_shell.js";
     const saveBtn = document.createElement("button");
     saveBtn.className = "chrx-btn chrx-btn--primary"; saveBtn.type = "button";
     saveBtn.textContent = "Save";
-    saveBtn.onclick = () => { save(); D.closeSheet(); };
+    saveBtn.onclick = () => {
+      for(const input of defaultEdits.values()) if(!input.reportValidity()) return;
+      APP.solverParams=draft;
+      save(defaultEdits);
+      D.closeSheet();
+    };
     const reset = document.createElement("button");
     reset.className = "chrx-btn"; reset.type = "button";
     reset.textContent = "Reset to defaults";
+    reset.title="Reset search settings and discard staged school target edits. Existing school targets stay in place.";
     reset.onclick = () => {
-      APP.solverParams = Object.assign({}, DEFAULTS);
-      save();
       D.closeSheet();
-      open();
+      open({defaults:true});
     };
     const actions = document.createElement("div");
     actions.style.cssText = "display:flex;justify-content:flex-end;gap:8px;margin-top:14px;border-top:1px solid #e2e8f0;padding-top:10px";

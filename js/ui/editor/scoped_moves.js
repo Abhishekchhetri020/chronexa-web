@@ -1,0 +1,141 @@
+import {groupBlocks} from "./bulk_ops.js";
+import {checkPlacement} from "../../solver/constraints.js";
+import {occurrenceSpan} from "../../solver/card_patterns.js";
+import {schedulingView} from "../../solver/weekday_bells.js";
+
+const dayNames=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const locationName=(day,p)=>dayNames[day]+" P"+p;
+
+export function scopedMove(school, {mode, a, b, start, end, length, delta, ids}) {
+  const s=schedulingView(school);
+  const lessons=new Map(s.lessons.map(l=>[l.id,l]));
+  const blocks=groupBlocks(s.cards.filter(c=>c.day!=null && c.period!=null),lessons);
+  const errors=new Set(), warnings=new Set(), moves=[], changed=new Map();
+  const days=s.daysPerWeek || 6;
+  const max=Math.max(0,...(s.bell?.periods||[]).map(p=>p.index)) || s.periodsPerDay || 8;
+  const shift=mode==="shift", swapDay=mode==="days";
+  if (!ids.size) errors.add("Select at least one class.");
+  if (a<0 || a>=days || (!shift && (b<0 || b>=days))) errors.add("Choose a valid day.");
+  if (!shift && a===b && (swapDay || Math.abs(start-end)<length)) errors.add("The two ranges overlap.");
+  if (!swapDay && (start<1 || start>max || (!shift && (length<1 || end<1 ||
+    end+length-1>max || start+length-1>max)))) errors.add("Choose ranges inside the timetable.");
+  function target(d,p) {
+    if (shift) return d===a && p>=start ? [d,p+delta] : [d,p];
+    if (swapDay) return [d===a?b:d===b?a:d,p];
+    if (d===a && p>=start && p<start+length) return [b,end+p-start];
+    if (d===b && p>=end && p<end+length) return [a,start+p-end];
+    return [d,p];
+  }
+  for (const block of blocks) {
+    const l=block.lesson;
+    if (!l?.classIds?.some(id=>ids.has(id))) continue;
+    const n=Math.max(block.span,occurrenceSpan(l,block.rows[0]));
+    const points=Array.from({length:n},(_,i)=>target(block.day,block.start+i));
+    if (points.every(([d,p],i)=>d===block.day && p===block.start+i)) continue;
+    const [d,p]=points[0];
+    const name=[s._idx?.subjectById[l.subjectId]?.name || l.subjectId,...l.classIds.map(id=>s._idx?.classById[id]?.name || id)].join(" · ");
+    const label=name+" · "+locationName(block.day,block.start);
+    if (l.classIds.some(id=>!ids.has(id))) errors.add(label+" is joined. Include every listed class.");
+    if (block.locked || l.fixedDay!=null || l.fixedPeriod!=null) errors.add(label+" is locked or fixed.");
+    if (points.some(([day,period],i)=>day!==d || period!==p+i)) errors.add(label+" would split a block. Select the full length.");
+    if (p<1 || p+n-1>max) errors.add(label+" would leave the timetable.");
+    for (const duty of s.classroomsupervisions||[]) if (duty.day===d && duty.period>=p && duty.period<p+n && l.teacherIds?.includes(duty.teacherId??duty.teacherid))
+      errors.add(label+" conflicts with supervision.");
+    moves.push(label+" → "+locationName(d,p)+(n>1?" × "+n:""));
+    for (const c of block.rows) changed.set(c,{...c,day:d,period:p+c.period-block.start});
+  }
+  for (const r of s.relations||[]) {
+    if (r.disabled || r.typ!=="n_18") continue;
+    for (const block of blocks) {
+      if (!r.lessonids?.includes(block.lessonId) || !changed.has(block.rows[0])) continue;
+      for (const id of r.lessonids) {
+        const peer=blocks.find(x=>x.lessonId===id && x.day===block.day && x.start===block.start);
+        if (!peer || !changed.has(peer.rows[0])) errors.add("A parallel lesson would be left behind. Include its classes and full block.");
+      }
+    }
+  }
+  const cards=s.cards.map(c=>changed.get(c)||c);
+  if (!errors.size) for (const c of changed.values()) {
+    const issues=checkPlacement({...s,cards},c.lessonId,c.day,c.period,c.classroomId,c);
+    for (const text of issues.hard) errors.add(locationName(c.day,c.period)+" · "+text);
+    for (const text of issues.soft) warnings.add(locationName(c.day,c.period)+" · "+text);
+  }
+  return {moves,cards,errors:[...errors],warnings:[...warnings]};
+}
+
+export function openScopedMoves() {
+  const school=window.APP.school;
+  const {el,openSheet,closeSheet}=window.EntityDialog;
+  const choice=(name,options)=>el("select",{"aria-label":name},...options.map(([v,t])=>new Option(t,v)));
+  const modes=choice("Operation",[["shift","Shift from a period"],["days","Swap days"],["slots","Swap ranges"]]);
+  const days=dayNames.slice(0,school.daysPerWeek||6).map((n,i)=>[i,n]);
+  const periods=window.Editor.displayPeriods(school).filter(p=>!p.synthetic).map(p=>[p.index,"P"+p.index]);
+  const a=choice("First day",days), b=choice("Second day",days);
+  b.selectedIndex=Math.min(1,days.length-1);
+  const start=choice("Start period",periods),end=choice("Second period",periods);
+  const length=choice("Range length",periods.map((_,i)=>[i+1,(i+1)+" periods"]));
+  const delta=choice("Direction",[[1,"Later by one period"],[-1,"Earlier by one period"]]);
+  const search=el("input",{type:"search",placeholder:"Filter classes","aria-label":"Filter classes"});
+  const controls=el("div",{class:"cx-tile-actions"},modes,a,start,b,end,length,delta);
+  const list=el("div",{class:"cx-move-list"});
+  const summary=el("p",{role:"status"});
+  const report=el("div",{"aria-live":"polite"});
+  const button=(label,onclick)=>el("button",{type:"button",class:"chrx-btn",onclick},label);
+  const apply=button("Apply moves",()=>{
+    if (window.APP.school!==school || snapshot()!==stamp) return reset("Timetable changed. Preview again.");
+    window.APP.mutate("Move lessons by class",s=>{s.cards=plan.cards});
+    closeSheet();
+    window.dispatchEvent(new CustomEvent("entity:changed",{detail:{entity:"cards"}}));
+  });
+  apply.classList.add("chrx-btn--primary");
+  const ids=new Set();
+  let plan,stamp;
+  const snapshot=()=>JSON.stringify(school,(key,v)=>key==="_idx"?undefined:v);
+  function reset(text=""){
+    plan=null;
+    apply.disabled=true;
+    report.replaceChildren(text);
+    summary.textContent=ids.size+" of "+school.classes.length+" selected";
+    b.hidden=modes.value==="shift";
+    start.hidden=modes.value==="days";
+    end.hidden=length.hidden=modes.value!=="slots";
+    delta.hidden=modes.value!=="shift";
+  }
+  function preview(){
+    reset();
+    stamp=snapshot();
+    plan=scopedMove(school,{mode:modes.value,a:+a.value,b:+b.value,start:+start.value,end:+end.value,length:+length.value,delta:+delta.value,ids});
+    if (!plan.errors.length && plan.moves.length) {
+      // Compare whole-school checks as well as the changed destinations.
+      const scan=window.VerificationPro.collectViolations;
+      const before=scan(school);
+      const counts=new Map();
+      const key=v=>JSON.stringify([v.severity,v.entity,v.type,v.message]);
+      for(const v of before) counts.set(key(v),(counts.get(key(v))||0)+1);
+      for(const v of scan({...school,cards:plan.cards})) {
+        if(counts.get(key(v))) counts.set(key(v),counts.get(key(v))-1);
+        else (v.severity==="hard"?plan.errors:plan.warnings).push(v.entity+" · "+v.message);
+      }
+    }
+    report.replaceChildren(el("strong",null,plan.moves.length+" blocks · "+plan.errors.length+" blockers · "+plan.warnings.length+" warnings"),
+      ...plan.errors.map(x=>el("p",null,"Blocked · "+x)),...plan.warnings.map(x=>el("p",null,"Review · "+x)),
+      el("ol",null,...plan.moves.map(x=>el("li",null,x))));
+    apply.disabled=!plan.moves.length || !!plan.errors.length;
+  }
+  const matching=()=>school.classes.filter(c=>c.name.toLowerCase().includes(search.value.trim().toLowerCase()));
+  function render(){
+    list.replaceChildren(...matching().map(c=>{
+      const box=el("input",{type:"checkbox",onchange:()=>{if(box.checked) ids.add(c.id);else ids.delete(c.id);reset()}});
+      box.checked=ids.has(c.id);
+      return el("label",null,box," "+c.name);
+    }));
+  }
+  controls.onchange=()=>reset();
+  search.oninput=render;
+  render();reset();
+  openSheet(el("div",null,controls,el("p",null,"Include the starting period. Locked and fixed cards block the entire change. Joined classes and parallel groups must move together."),
+    el("div",{class:"cx-tile-actions"},search,button("Select filtered",()=>{matching().forEach(c=>ids.add(c.id));render();reset()}),
+    button("Clear all",()=>{ids.clear();render();reset()}),summary),list,
+    el("div",{class:"chrx-ent-form__foot"},button("Cancel",closeSheet),button("Preview moves",preview),apply),report),
+    {title:"Move lessons by class"});
+}

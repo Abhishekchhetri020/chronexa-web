@@ -38,7 +38,7 @@ import "../entities/dialog_shell.js";
   function lessonsForGroup(lessons, groupId) {
     if (!groupId || !Array.isArray(lessons)) return [];
     return lessons.filter(l =>
-      Array.isArray(l.divisionGroupIds) && l.divisionGroupIds.includes(groupId));
+      l.divisionGroupIds?.includes(groupId) || l.groupIds?.includes(groupId) || Object.values(l.classGroupMap || {}).includes(groupId));
   }
 
   function subjectLabel(lesson) {
@@ -58,7 +58,7 @@ import "../entities/dialog_shell.js";
       D.el("span", { style:"margin-right:6px" }, "📚"),
       D.el("span", null, className),
       D.el("span", { style:"opacity:.55;font-weight:400;font-size:12px;margin-left:8px" },
-        `${draft.length} division${draft.length === 1 ? "" : "s"}`));
+        `${draft.filter(d=>d.id!=="d_full").length} splits · Entire class excluded`));
     host.appendChild(root);
 
     if (!draft.length) {
@@ -105,6 +105,12 @@ import "../entities/dialog_shell.js";
       D.el("span", { style:"margin-right:4px" }, "📂"),
       nameInput, addGroupBtn, delBtn));
 
+    if (div.id === "d_full") {
+      nameInput.readOnly = true;
+      delBtn.hidden = true;
+      addGroupBtn.hidden = true;
+      return wrap;
+    }
     // Groups
     (div.groups || []).forEach((g, gi) => {
       wrap.appendChild(renderGroup(g, gi, div, lessons, redraw));

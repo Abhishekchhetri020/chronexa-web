@@ -25,9 +25,16 @@ import "../entities/lessons.js";
 
   const STEPS = [
     {
+      key:"setupSchool",title:"School",icon:"school",color:"teal",
+      instruction:"Review the school week, teaching periods, breaks and school name. Named schedules are available under Specification.",
+      hint:"An existing school stays open. Each editor saves its own changes.",
+      open:()=>window.dispatchEvent(new CustomEvent("app:open-entity",{detail:{kind:"school"}})),
+      describe:s=>(s.name||"School")+" · "+(s.daysPerWeek||6)+" days · "+(s.bell?.periods?.length||s.periodsPerDay||0)+" periods",
+    },
+    {
       key: "subjects",
       title: "Subjects",
-      icon: "📚",
+      icon: "subject",
       instruction: "Add the subjects taught at your school — Maths, Science, English, Hindi, and so on.",
       hint: "Click + Add subject to open the full editor. Repeat for as many subjects as you teach.",
       open: () => window.EntitySubjects && window.EntitySubjects.open(),
@@ -37,7 +44,7 @@ import "../entities/lessons.js";
     {
       key: "teachers",
       title: "Teachers",
-      icon: "👨‍🏫",
+      icon: "teacher",
       instruction: "Add the teachers on your staff. Each teacher gets a colour so their cards are easy to spot.",
       hint: "Last name is required. Abbreviation + colour are recommended for the editor grid.",
       open: () => window.EntityTeachers && window.EntityTeachers.open(),
@@ -47,7 +54,7 @@ import "../entities/lessons.js";
     {
       key: "classes",
       title: "Classes",
-      icon: "👥",
+      icon: "class",
       instruction: "Add the classes (sections) — I-A, VI-B, X-C, and the rest.",
       hint: "Optionally pick a class teacher and home classroom now, or leave them blank and set them later.",
       open: () => window.EntityClasses && window.EntityClasses.open(),
@@ -57,7 +64,7 @@ import "../entities/lessons.js";
     {
       key: "classrooms",
       title: "Classrooms",
-      icon: "🚪",
+      icon: "room",
       instruction: "Add the physical rooms — Lab, Library, Music Room, normal classrooms.",
       hint: "Each lesson can be locked to a specific room or pool of rooms once you create lessons in the next step.",
       open: () => window.EntityClassrooms && window.EntityClassrooms.open(),
@@ -67,7 +74,7 @@ import "../entities/lessons.js";
     {
       key: "lessons",
       title: "Lessons",
-      icon: "📝",
+      icon: "lesson",
       instruction: "Tie it all together: each lesson is a subject + teacher(s) + class(es) + how many periods/week.",
       hint: "Lessons are what becomes draggable cards. No lessons = no cards in the editor.",
       open: () => window.EntityLessons && window.EntityLessons.open(),
@@ -88,9 +95,11 @@ import "../entities/lessons.js";
   let observer = null;
 
   // ─── Public API ─────────────────────────────────────────────────────────
+  const resume = new WeakMap();
   function start() {
+    if (!window.APP?.school) return;
     if (host) close();
-    active = 0;
+    active = resume.get(window.APP.school) ?? 0;
     host = buildShell();
     document.body.appendChild(host);
     document.addEventListener("keydown", onKey, true);
@@ -128,6 +137,9 @@ import "../entities/lessons.js";
   function buildShell() {
     const root = document.createElement("div");
     root.className = "fixed inset-0 z-50 flex items-center justify-center p-4";
+    root.classList.add("cx-setup");
+    root.setAttribute("role","dialog");
+    root.setAttribute("aria-label","Guided setup");
     root.style.background = "rgba(15, 23, 42, 0.55)";
     root.addEventListener("click", (e) => { if (e.target === root) close(); });
 
@@ -143,8 +155,9 @@ import "../entities/lessons.js";
     if (!host) return;
     const card = host.querySelector("#chrx-wizard-card");
     if (!card) return;
+    resume.set(window.APP.school,active);
     const step = STEPS[active];
-    const list = ((window.APP.school && window.APP.school[step.key]) || []).slice();
+    const list = step.key==="setupSchool"?[window.APP.school]:((window.APP.school && window.APP.school[step.key]) || []).slice();
     const n = list.length;
 
     card.innerHTML = "";
@@ -161,30 +174,27 @@ import "../entities/lessons.js";
                 class="text-slate-400 hover:text-slate-700 text-2xl leading-none">×</button>
       </div>
       <div class="flex items-center gap-3">
-        <div class="text-3xl">${step.icon}</div>
+        <div class="text-3xl">${window.ChrxIcons?.commandSvg(step.icon)||""}</div>
         <h2 class="text-2xl font-bold text-slate-900">${escapeHtml(step.title)}</h2>
       </div>
       <p class="text-sm text-slate-600 mt-2">${escapeHtml(step.instruction)}</p>
     `;
     card.appendChild(header);
 
-    // Progress dots
-    const progress = document.createElement("div");
-    progress.className = "px-6 py-3 flex items-center gap-2 border-b border-slate-100 bg-white";
-    for (let i = 0; i < STEPS.length; i++) {
-      const dot = document.createElement("div");
-      const isDone = i < active;
-      const isActive = i === active;
-      const cls = isActive
-        ? "flex-1 h-1.5 rounded-full bg-teal-700"
-        : isDone
-          ? "flex-1 h-1.5 rounded-full bg-emerald-500"
-          : "flex-1 h-1.5 rounded-full bg-slate-200";
-      dot.className = cls;
-      dot.title = "Step " + (i + 1) + " · " + STEPS[i].title;
-      progress.appendChild(dot);
+    const progress=document.createElement("nav");
+    progress.setAttribute("aria-label","Setup stages");
+    progress.className="cx-setup-nav";
+    for(const [i,stage] of [...STEPS,{title:"Review"}].entries()) {
+      const btn=document.createElement("button");
+      btn.type="button";
+      btn.className="chrx-btn";
+      btn.textContent=stage.title;
+      if(i===active) btn.setAttribute("aria-current","step");
+      btn.onclick=()=>{if(i===STEPS.length) renderCelebration();else {active=i;renderPane()}};
+      progress.append(btn);
     }
-    card.appendChild(progress);
+    card.append(progress);
+    if(!document.querySelector(".chrx-ent-dialog")) progress.querySelector("[aria-current]")?.focus();
 
     // Body — live list + Add button
     const body = document.createElement("div");
@@ -203,7 +213,9 @@ import "../entities/lessons.js";
     const addBtn = document.createElement("button");
     addBtn.type = "button";
     addBtn.className = "px-3 py-1.5 rounded-lg bg-" + step.color + "-600 text-white text-sm font-semibold hover:bg-" + step.color + "-700";
-    addBtn.textContent = "+ Add " + step.title.toLowerCase().replace(/s$/, "");
+    addBtn.className="chrx-btn chrx-btn--primary";
+    addBtn.textContent=step.key==="setupSchool"?"School settings":"Open "+step.title;
+    if(step.key==="setupSchool") countLabel.textContent="Current timetable";
     addBtn.addEventListener("click", () => { step.open(); });
     ctaWrap.appendChild(addBtn);
 
@@ -232,6 +244,7 @@ import "../entities/lessons.js";
       matrixBtn.textContent = "📋 Open matrix";
       matrixBtn.title = "Type weekly periods per class × subject in one fast grid";
       matrixBtn.addEventListener("click", () => {
+        close();
         window.LessonsGridMatrix.open(window.APP && window.APP.school);
       });
       ctaWrap.appendChild(matrixBtn);
@@ -245,7 +258,7 @@ import "../entities/lessons.js";
       const empty = document.createElement("div");
       empty.className = "border-2 border-dashed border-slate-200 rounded-xl p-8 text-center bg-slate-50";
       empty.innerHTML = `
-        <div class="text-4xl mb-2">${step.icon}</div>
+        <div class="text-4xl mb-2">${window.ChrxIcons?.commandSvg(step.icon)||""}</div>
         <div class="text-sm text-slate-600">${escapeHtml(step.hint)}</div>
         <div class="text-xs text-slate-400 mt-3">Or click <em>Skip</em> below — you can come back to this anytime.</div>
       `;
@@ -325,7 +338,7 @@ import "../entities/lessons.js";
   }
 
   function onKey(e) {
-    if (!host) return;
+    if (!host || !host.contains(e.target) || document.querySelector(".chrx-ent-dialog")) return;
     if (e.key === "Escape") { e.preventDefault(); close(); return; }
     if (e.key === "ArrowRight") { e.preventDefault(); advance(); }
     if (e.key === "ArrowLeft" && active > 0) { e.preventDefault(); active--; renderPane(); }
@@ -338,15 +351,13 @@ import "../entities/lessons.js";
     function count(k) { return (school[k] || []).length; }
     const card = host.querySelector("#chrx-wizard-card");
     if (!card) return;
+    const missing=["subjects","classes","lessons"].filter(k=>!count(k));
+    const noTeacher=(school.lessons||[]).filter(l=>!l.teacherIds?.length && !l.wildcardTeacher).length;
     card.innerHTML = `
       <div class="chrx-wiz-celebration" aria-live="polite">
-        <div class="chrx-wiz-celebration__confetti" aria-hidden="true">
-          ${["#2f6fed", "#1f8a70", "#c47a18", "#b24b4b", "#7556a8", "#2f6fed", "#1f8a70", "#c47a18"]
-            .map((color, i) => `<span style="--confetti:${color};--r:${i * 45}deg"></span>`).join("")}
-        </div>
-        <div class="chrx-wiz-celebration__burst" aria-hidden="true">✓</div>
-        <h2 class="text-2xl font-bold text-slate-900">Your school is ready</h2>
-        <p class="text-sm text-slate-600 mt-2">You have the foundation. Open the editor to place cards, or keep refining the lesson setup.</p>
+        <h2>Review setup</h2>
+        <p>${missing.length?"Still empty · "+missing.join(", "):"Core lists populated. Run Test to check the timetable."}</p>
+        <p>${noTeacher} lessons without teachers. Check whether they are intentional. No test or generation has started.</p>
         <div class="chrx-wiz-celebration__summary">
           ${celebrationTile("Subjects", count("subjects"))}
           ${celebrationTile("Teachers", count("teachers"))}
@@ -355,11 +366,17 @@ import "../entities/lessons.js";
           ${celebrationTile("Lessons", count("lessons"))}
         </div>
         <div class="chrx-wiz-celebration__actions">
+          <button type="button" class="chrx-btn" data-action="test">Open Test</button>
+          <button type="button" class="chrx-btn" data-action="generate" ${missing.length?"disabled":""}>Generation options</button>
           <button type="button" class="chrx-btn" data-action="add-more">Add more details</button>
           <button type="button" class="chrx-btn chrx-btn--primary" data-action="open-editor">Open in Editor →</button>
         </div>
       </div>
     `;
+    for(const action of ["test","generate"]) card.querySelector('[data-action="'+action+'"]').onclick=()=>{
+      close();
+      window.dispatchEvent(new CustomEvent("app:"+action));
+    };
     card.querySelector("[data-action='open-editor']").addEventListener("click", () => {
       close();
       document.dispatchEvent(new CustomEvent("nav:goto-step", { detail: { step: 6 } }));
@@ -368,7 +385,7 @@ import "../entities/lessons.js";
       active = STEPS.length - 1;
       renderPane();
     });
-    countUp(card);
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) countUp(card);
     card.querySelector("[data-action='open-editor']")?.focus();
   }
 

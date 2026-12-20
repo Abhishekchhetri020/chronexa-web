@@ -204,6 +204,9 @@ import "./backend_client.js";
     // Steps across the top, then the headline with the ring, one bar and a
     // quiet stats line. Details stay folded.
     dlg.append(phaseRow, header, noticeBar, placedHero, bar1, tilesKey, detailsBox, actions);
+    const motion = el("div",{class:"cx-building","aria-hidden":"true"});
+    for (let i=0;i<15;i++) motion.append(el("i",{style:"--beat:" + (i*7%15)}));
+    header.append(motion);
     host.appendChild(dlg);
     document.body.appendChild(host);
 

@@ -52,7 +52,14 @@ function renameTargets(school, kind) {
       const linked = (div.groups || []).map(g => divisionByGroup.get(`${cls.id}|${g.id}`)).filter(Boolean);
       const aliases = [...divisionAliases(div.name, tag),
         ...linked.flatMap(flat => divisionAliases(flat.name, flat.divisionTag))];
-      for (const g of div.groups || []) add(g, "name", cls.id, "classes", div.name || `Division ${tag}`, aliases);
+      for (const g of div.groups || []) {
+        const flat = targets.find(row=>row.entity==="groups" && row.classId===cls.id && row.ref.id===g.id);
+        if (flat) {
+          flat.mirror = g;
+          flat.aliases.push(...aliases);
+          flat.division = div.name || flat.division;
+        } else add(g, "name", cls.id, "classes", div.name || `Division ${tag}`, aliases);
+      }
     }
   }
   return targets;
@@ -120,6 +127,7 @@ export function openBulkGroupRename(kind, refresh) {
         for (const row of changes) {
           const before = { ...row.ref };
           row.ref[row.key] = to;
+          if (row.mirror) row.mirror.name = to;
           app.audit.append({ entity:row.entity, op:"update", before, after:{ ...row.ref } });
         }
       });

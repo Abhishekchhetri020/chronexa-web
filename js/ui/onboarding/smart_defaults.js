@@ -19,6 +19,9 @@ import "./bulk_add_wizard.js";
     if (!detail || !detail.entity || !global.APP?.school) return;
     const school = global.APP.school;
     const kind = detail.entity;
+    // Placement changes are not entity creation. Decorating a card here
+    // also changed the object retained by undo history.
+    if (kind === "cards") return;
     const list = school[kind];
     if (!Array.isArray(list)) return;
     list.forEach((item, i) => {

@@ -90,7 +90,7 @@ export function relationKey(relation, index) {
 }
 
 /** The CSP scope used for classic relationships. */
-export function relationLessonMatcher(relation) {
+export function relationLessonMatcher(relation, school) {
   if (relation.typ === "n_18") {
     const ids = new Set(relation.lessonids || []);
     return lesson => ids.has(lesson.srcId ?? lesson.id);
@@ -99,7 +99,10 @@ export function relationLessonMatcher(relation) {
   const classes = new Set(relation.classids || []);
   const teachers = new Set(relation.teacherids || []);
   const classrooms = new Set(relation.classroomids || []);
-  return lesson => (!subjects.size || subjects.has(lesson.subjectId)) &&
+  const whole = relation.dividedOnly && ["n_5","n_6"].includes(relation.typ)
+    ? new Set((school?.groups || []).filter(g=>g.entireClass || g.entireclass).map(g=>g.id)) : null;
+  return lesson => (!whole || lesson.groupIds?.some(id=>!whole.has(id))) &&
+    (!subjects.size || subjects.has(lesson.subjectId)) &&
     (!classes.size || (lesson.classIds || []).some(id => classes.has(id))) &&
     (!teachers.size || (lesson.teacherIds || []).some(id => teachers.has(id))) &&
     (!classrooms.size || !_lessonRooms(lesson).length || _lessonRooms(lesson).some(id => classrooms.has(id)));
@@ -427,8 +430,11 @@ export function relationSideMatchers(school, rel) {
       const meta = TYPS[rel.typ];
       if (!meta) continue;
       const bin = meta.binary;
-      const primaryMatch = lessonMatches(lesson, rel);
-      const secondaryMatch = bin && lessonMatchesSecond(lesson, rel);
+      const follow = ["n_5","n_6"].includes(rel.typ) ? relationLessonMatcher(rel,school) : null;
+      const sideA = follow ? l=>follow(l) && lessonMatches(l,rel) : lessonMatches;
+      const sideB = follow ? l=>follow(l) && lessonMatchesSecond(l,rel) : lessonMatchesSecond;
+      const primaryMatch = sideA(lesson, rel);
+      const secondaryMatch = bin && sideB(lesson, rel);
       // Reserve-space (n_19) is evaluated for NON-matching lessons: the
       // violation is a reserved-subject lesson being crowded out.
       if (!primaryMatch && !secondaryMatch && meta.scope !== "reserve") continue;
@@ -506,7 +512,7 @@ export function relationSideMatchers(school, rel) {
           // n_0 forbids adjacency; n_5 requires it. The audit caught n_5 incorrectly
           // sharing "consecutive" — rejecting the very placement it should require.)
           const others = placedMatching(school, rel,
-            primaryMatch ? (l => lessonMatchesSecond(l, rel)) : lessonMatches
+            primaryMatch ? sideB : sideA
           ).filter(o => o.card.lessonId !== lessonId && o.card.day === day);
           if (others.length === 0) break;   // partner not on this day yet — not a violation
           const adjacent = others.some(o => {
@@ -525,14 +531,14 @@ export function relationSideMatchers(school, rel) {
           // The old code only caught the reversed order (B at period-1) and
           // never enforced the positive "B must follow A" direction.
           if (primaryMatch) {
-            const bs = placedMatching(school, rel, l => lessonMatchesSecond(l, rel))
+            const bs = placedMatching(school, rel, sideB)
               .filter(o => o.card.lessonId !== lessonId && o.card.day === day);
             if (bs.length && !bs.some(o => follows(mine, partnerBlock(o)))) {
               sink.push(`${meta.label} — follower must be in the next period`);
             }
           }
           if (secondaryMatch) {
-            const as = placedMatching(school, rel, lessonMatches)
+            const as = placedMatching(school, rel, sideA)
               .filter(o => o.card.lessonId !== lessonId && o.card.day === day);
             if (as.length && !as.some(o => follows(partnerBlock(o), mine))) {
               sink.push(`${meta.label} — leader must be in the previous period`);

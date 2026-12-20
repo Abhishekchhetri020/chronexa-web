@@ -1,3 +1,4 @@
+import { resourceClock } from "./resource_clock.js";
 import { weekdayClosed, resolveSolverBells } from "./weekday_bells.js";
 // Constraint catalog — mirrors the SmartCspSolver weights and failure
 // reason names. Lives separately so other modules (UI, violations list,
@@ -1202,11 +1203,35 @@ const overlapping = (school.cards || []).filter(c => {
   return false;
 });
 
+  const clock = resourceClock(school);
+  const physical = new Map(), when = new Map();
+  if (clock) {
+    for (const p of _periodsToCheck) {
+      const mine = clock(lesson.classIds,day,p);
+      for (const t of mine.keys) physical.set(t,{mine,rows:new Set()});
+    }
+    for (const c of school.cards || []) {
+      if (c.day !== day || c === existingCard || (!explicit && c.lessonId === lessonId) || !runsWithMe(c)) continue;
+      const other = idx.lessonById[c.lessonId];
+      if (!other || (!other.teacherIds?.some(t=>myTeachers.has(t)) &&
+        (!rid || (c.classroomId || other.preferredRoomId || other.requiredRoomIds?.[0]) !== rid))) continue;
+      for (const q of _cardPeriods(c)) {
+        const theirs=clock(other.classIds,day,q);
+        for (const t of theirs.keys) {
+          const bucket=physical.get(t);
+          if (!bucket) continue;
+          bucket.rows.add(c);
+          when.set(c," · "+bucket.mine.label+" overlaps "+theirs.label);
+        }
+      }
+    }
+  }
+  const resourceOverlap = clock ? [...when.keys()] : overlapping;
   // 3. Teacher conflict + availability (hard) + preferred-off (soft).
   for (const tid of (lesson.teacherIds || [])) {
     const teacher = idx.teacherById[tid];
     const tName = teacher ? (teacher.name || teacher.abbr) : tid;
-    for (const c of overlapping) {
+    for (const c of resourceOverlap) {
       const other = idx.lessonById[c.lessonId];
       if (!other) continue;
       if ((other.teacherIds || []).includes(tid)) {
@@ -1215,7 +1240,7 @@ const overlapping = (school.cards || []).filter(c => {
           .map(cid => (idx.classById[cid] || {}).name).filter(Boolean).join(", ");
         const otherSubjName = otherSubj ? (otherSubj.name || otherSubj.abbr) : other.subjectId;
         result.hard.push(
-          `${tName} already teaches ${otherClasses || "another class"} → ${otherSubjName} in this period`
+          `${tName} already teaches ${otherClasses || "another class"} → ${otherSubjName} in this period${when.get(c)||""}`
         );
       }
     }
@@ -1373,23 +1398,28 @@ const overlapping = (school.cards || []).filter(c => {
   if (rid) {
     const roomRow = room || (idx.classroomById ? idx.classroomById[rid] : null);
     const maxConc = roomMaxConcurrentLessons(roomRow);
-    const concurrent = overlapping.filter(c =>
-      (c.classroomId || (idx.lessonById[c.lessonId] || {}).preferredRoomId
-        || ((idx.lessonById[c.lessonId] || {}).requiredRoomIds || [])[0]) === rid);
-    if (concurrent.length >= maxConc) {
-      const other = idx.lessonById[concurrent[0].lessonId];
-      const otherSubj = other ? idx.subjectById[other.subjectId] : null;
-      const otherSubjName = otherSubj ? (otherSubj.name || otherSubj.abbr) : (other ? other.subjectId : "another lesson");
-      result.hard.push(
-        `Room ${room ? room.name : rid} is full — already hosts ${otherSubjName} (max ${maxConc} lesson${maxConc === 1 ? "" : "s"} per slot)`
-      );
-    } else {
-      const cap = roomMaxStudents(roomRow);
-      if (cap > 0) {
-        const students = concurrent.reduce((s, c) => s + lessonStudentCount(school, idx.lessonById[c.lessonId]), 0)
-          + lessonStudentCount(school, lesson);
-        if (students > cap) {
-          result.hard.push(`Room ${room ? room.name : rid} over capacity (${students}/${cap} students)`);
+    const batches = clock ? Array.from(physical.values(),b=>[...b.rows]) : [overlapping];
+    for (const batch of batches) {
+      const concurrent = batch.filter(c =>
+        (c.classroomId || (idx.lessonById[c.lessonId] || {}).preferredRoomId
+          || ((idx.lessonById[c.lessonId] || {}).requiredRoomIds || [])[0]) === rid);
+      if (concurrent.length >= maxConc) {
+        const other = idx.lessonById[concurrent[0].lessonId];
+        const otherSubj = other ? idx.subjectById[other.subjectId] : null;
+        const otherSubjName = otherSubj ? (otherSubj.name || otherSubj.abbr) : (other ? other.subjectId : "another lesson");
+        result.hard.push(
+          `Room ${room ? room.name : rid} is full — already hosts ${otherSubjName} (max ${maxConc} lesson${maxConc === 1 ? "" : "s"} per slot)${when.get(concurrent[0])||""}`
+        );
+        break;
+      } else {
+        const cap = roomMaxStudents(roomRow);
+        if (cap > 0) {
+          const students = concurrent.reduce((s, c) => s + lessonStudentCount(school, idx.lessonById[c.lessonId]), 0)
+            + lessonStudentCount(school, lesson);
+          if (students > cap) {
+            result.hard.push(`Room ${room ? room.name : rid} over capacity (${students}/${cap} students)`);
+            break;
+          }
         }
       }
     }

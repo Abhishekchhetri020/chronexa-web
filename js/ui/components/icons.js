@@ -68,7 +68,29 @@
     wrap.innerHTML = svg(name, size, extra);
     return wrap.firstChild;
   }
-  global.ChrxIcons = { svg, node, has: n => !!P[n] };
+  // At ribbon sizes a filled second layer distinguishes related tools.
+  // Small menu icons keep their simpler single-stroke silhouettes.
+  const ribbon = {
+    school: ['M2 21H22 M4 21V9L12 4L20 9V21 M9 21V15H15V21 M12 4V1H17', 'M7 10h3v3H7z M14 10h3v3h-3z'],
+    subject: ['M12 7Q8 3 2 5V19Q8 17 12 21Q16 17 22 19V5Q16 3 12 7V21', 'M15 5L19 4V14L17 12L15 14Z'],
+    class: ['M3 4H21V15H3Z M12 15V20 M7 21L12 19L17 21 M6 8H11 M6 11H9', 'M14 7H19V12H14Z'],
+    room: ['M3 21H21 M5 21V3H17V21 M14 12h.1', 'M6 4L12 6V18L6 20Z'],
+    teacher: ['M11 4H22V16H17 M14 8H19 M3 21V18Q3 14 8 14H12L17 11 M12 21V18L18 14', 'M11 9A3.5 3.5 0 1 1 4 9A3.5 3.5 0 1 1 11 9Z'],
+    lesson: ['M3 5H21V21H3Z M8 3V7 M16 3V7 M3 10H21 M6 17H10 M15 13H18', 'M5 12H12V15H5Z M13 16H19V19H13Z'],
+    users: ['M2 20Q2 15 8 15T14 20 M16 14Q22 14 22 19 M11 9A3 3 0 1 1 5 9A3 3 0 1 1 11 9Z', 'M20 8A3.5 3.5 0 1 1 13 8A3.5 3.5 0 1 1 20 8Z'],
+    link: ['M3 4H10V10H3Z M10 7H16Q18 7 18 9V14 M6 10V15Q6 17 8 17H14', 'M14 14H21V21H14Z'],
+    flask: ['M8 3H16 M10 3V10L4 19Q3 21 6 21H18Q21 21 20 19L14 10V3','M7 18L10 13L14 14L17 18Z'],
+    bolt: ['M3 6H8 M2 11H6 M3 16H5', 'M14 2L7 14H12L10 22L21 9H15L18 2Z'],
+    cloud: ['M7 18H6A4.5 4.5 0 0 1 5 9A7 7 0 0 1 18.5 9A4.5 4.5 0 0 1 18 18H17','M7 14L12 9L17 14H14V21H10V14Z'],
+    shield: ['M12 2L21 6V11Q21 18 12 22Q3 18 3 11V6Z','M6 12L8 10L11 13L16 8L18 10L11 17Z'],
+    print: ['M6 8V3H18V8 M6 17H3V8H21V17H18 M17 11H18','M6 14H18V22H6Z'],
+  };
+  function commandSvg(name) {
+    const layers = ribbon[name];
+    if (!layers) return svg(name,30);
+    return `<svg class="chrx-ic chrx-ic--${name}" width="30" height="30" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="${layers[0]}"/><path d="${layers[1]}" stroke="none" fill="var(--command-detail,currentColor)"/></svg>`;
+  }
+  global.ChrxIcons = { svg, commandSvg, node, has: n => !!P[n] };
 })(window);
 
 // [vite-esm] exports

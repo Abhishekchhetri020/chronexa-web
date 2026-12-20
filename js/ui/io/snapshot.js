@@ -234,7 +234,7 @@ import "../ribbon/topbar.js";
       APP.school ? [close, newBtn] : [close]);
   }
 
-  function compareWithLast() {
+  async function compareWithLast() {
     if (!APP.school) { notify("Open a timetable first.", "error"); return; }
     const list = listSnapshots().slice().sort((a, b) => b.ts - a.ts);
     const currentId = getCurrent();
@@ -244,7 +244,20 @@ import "../ribbon/topbar.js";
       return;
     }
     try {
-      const previous = decode(saved.payload);
+      const school = APP.school;
+      if (!/^(raw|gz):/.test(saved.payload)) throw new Error("Unsupported saved version.");
+      let previous;
+      const compressed = saved.payload.startsWith("gz:") && !window.pako?.ungzip;
+      if (compressed && typeof DecompressionStream === "function") {
+        const stream = new Blob([fromBase64(saved.payload.slice(3))]).stream()
+          .pipeThrough(new DecompressionStream("gzip"));
+        previous = await new Response(stream).json();
+      } else {
+        if (compressed) await APP.ensurePako();
+        previous = decode(saved.payload);
+      }
+      if (school !== APP.school) return;
+      if (!Array.isArray(previous?.lessons)) throw new Error("Saved version has no lesson list.");
       if (!APP.io || typeof APP.io.compareSchools !== "function") {
         notify("Comparison tools are still loading. Try again.", "error");
         return;
@@ -254,7 +267,7 @@ import "../ribbon/topbar.js";
         other: saved.name || "Last saved snapshot",
       });
     } catch (e) {
-      notify("Compare failed: " + e.message, "error");
+      notify("Cannot read the saved version. Try another snapshot or compare with a file. The timetable is unchanged.", "error");
       console.error(e);
     }
   }

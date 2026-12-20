@@ -192,13 +192,17 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
       lessons: cloneRows(school.lessons),
       cards: cloneRows(school.cards),
       groups: cloneRows(school.groups),
+      originalCounts: new Map(school.lessons.map(l=>[l.id,positiveCount(l)])),
     };
   }
 
   function cleanDraft(draft) {
     const lessons = (draft.lessons || []).filter(l => positiveCount(l) > 0);
     const limit = Object.create(null);
-    for (const l of lessons) limit[l.id] = expectedSessionCount(l);
+    // Imported doubles may use a record per period. Do not normalize the
+    // representation of untouched lessons when another cell is edited.
+    for (const l of lessons) limit[l.id] = draft.originalCounts?.get(l.id) <= positiveCount(l)
+      ? Infinity : expectedSessionCount(l);
     const seen = Object.create(null);
     const cards = [];
     for (const card of (draft.cards || [])) {
@@ -280,6 +284,23 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
     panel.appendChild(el("div", { class: "chrx-matrix-hint" },
       "Red badge = periods without a teacher. Pink corner = cards not yet placed on the timetable. ★ = parallel group stream. Right-click a cell, class or subject for more; double-click a cell for its lessons."));
     panel.appendChild(summary);
+    const context = el("div",{class:"chrx-matrix-summary",style:"align-items:center;gap:10px"});
+    const contextLabel = el("strong");
+    const weekly = el("input",{type:"text",inputmode:"numeric",maxlength:"2",style:"width:46px;border:1px solid #869da5;padding:3px", "aria-label":"Selected weekly count",
+      oninput: () => {
+        const input = cellMap.get(selected.classId+"_"+selected.subjectId).input;
+        input.value = weekly.value;
+        updateCellCount(selected.classId,selected.subjectId,input);
+        weekly.value = input.value;
+      }});
+    const options = el("button",{type:"button",onclick:() => {
+      const r = options.getBoundingClientRect();
+      showMenu(r.left,r.bottom,cellMenu(selected.classId,selected.subjectId));
+    }},"Options ▾");
+    const status = el("span",{style:"flex:1;min-width:0;overflow:auto;white-space:nowrap"});
+    context.append(contextLabel, "Weekly", weekly, options);
+    context.style.visibility = "hidden";
+    panel.appendChild(context);
 
     // aSc view tools: zoom, a filter for classes/subjects, header direction.
     const prefs = (() => { try { return JSON.parse(localStorage.getItem("chronexa.lessonGrid.view") || "{}"); } catch { return {}; } })();
@@ -324,7 +345,7 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
     panel.appendChild(body);
 
     panel.appendChild(el("footer", null,
-      el("button", { class: "chrx-matrix-cancel", onclick: tryClose }, "Cancel"),
+      status, el("button", { class: "chrx-matrix-cancel", onclick: tryClose }, "Cancel"),
       el("button", { class: "chrx-matrix-save", onclick: () => save() }, "Save Lesson Grid")));
 
     root.appendChild(panel);
@@ -364,7 +385,7 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
     };
     document.addEventListener("keydown", onKeyDown, true);
     // Switching to another view from the rail leaves the inline grid.
-    const onPerspective = () => tryClose();
+    const onPerspective = () => {if(!root.inert) tryClose();};
     if (inline) window.addEventListener("app:editor-perspective", onPerspective);
     const cleanupAndRemove = () => {
       document.removeEventListener("keydown", onKeyDown, true);
@@ -374,6 +395,15 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
       document.body.classList.remove("chrx-lesson-grid-inline");
       root.remove();
     };
+
+    if(opts.restore){
+      const {classId,origin,query,top,left}=opts.restore;
+      search.value=query;
+      applyFilter();
+      const cell=root.querySelector('.chrx-matrix-cell[data-class="'+CSS.escape(classId)+'"][data-subject="'+CSS.escape(origin || "")+'"] input');
+      cell?.focus({preventScroll:true});
+      wrap.scrollTo(left,top);
+    }
 
     function tryClose() {
       if (!dirty || confirm("Discard unsaved Lesson Grid changes?")) cleanupAndRemove();
@@ -452,7 +482,10 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
     function updateCellCount(classId, subjectId, input) {
       input.value = input.value.replace(/[^0-9]/g, "").slice(0, 2);
       let streams = lessonsForCell(draft, classId, subjectId);
-      if (!streams.length && Number(input.value) > 0) streams = [createStream(classId, subjectId, input.value)];
+      if (!streams.length && Number(input.value) > 0) {
+        const previous = draft.lessons.find(l => l.subjectId === subjectId && l.classIds?.length === 1 && l.classIds[0] === classId);
+        streams = [previous || createStream(classId, subjectId, input.value)];
+      }
       if (streams.length === 1 && (streams[0].classIds || []).length === 1) {
         streams[0].periodsPerWeek = Number(input.value) || 0;
         markDirty();
@@ -694,14 +727,22 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
     function openEntity(detail) {
       window.dispatchEvent(new CustomEvent("app:open-entity", { detail }));
     }
-    // The Lessons dialog edits the real timetable, so the grid's draft is
-    // saved (or dropped) and the grid closed first.
+    // Keep the matrix visible, but never let an older draft overwrite
+    // changes from the list. Rebuild from the school when the list closes.
     function openLessons(classId) {
-      if (dirty) {
-        if (!confirm("Save Lesson Grid changes before opening Lessons?")) return;
-        save({ close: true });
-      } else cleanupAndRemove();
-      openEntity({ kind: "lessons", filterId: classId });
+      if (dirty && (!confirm("Save Lesson Grid changes before opening Lessons?") || save({close:false}) === false)) return;
+      const origin = selected?.classId === classId ? selected.subjectId : null;
+      const selectId = school.lessons.find(l=>l.subjectId===origin && l.classIds?.includes(classId))?.id;
+      const restore={classId,origin,query:search.value,top:wrap.scrollTop,left:wrap.scrollLeft};
+      openEntity({kind:"lessons",scopeKey:"classId",filterId:classId,selectId,returnGrid:true});
+      const manager=document.querySelector('.chrx-ent-dialog[data-entity="lessons"]');
+      if(!manager) return;
+      root.inert=true;
+      root.style.zIndex="59";
+      manager.addEventListener("managerclosed",()=>{
+        cleanupAndRemove();
+        if(window.APP.school===school) open(school,{inline,restore});
+      },{once:true});
     }
     function cellMenu(classId, subjectId) {
       const streams = lessonsForCell(draft, classId, subjectId);
@@ -715,12 +756,20 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
       } else if (streams.some(l => !isWhole(l))) {
         items.push({ label: "Cancel division", run: cancelDivision });
       }
+      items.push({label:"Add division…",run:()=>openEntity({kind:"classes",focusDivision:classId})});
       items.push({ heading: "Classroom" });
       [["home", "Home classroom"], ["teacher", "Teacher's classrooms"], ["subject", "Subject's classrooms"], ["shared", "Shared rooms"], ["", "No classroom preference"]]
         .forEach(([mode, label]) => items.push({ label, disabled: !streams.length,
           run: () => { for (const l of streams) setRoomMode(l, mode ? "expand:" + mode : ""); markDirty(); refreshAll(); } }));
+      items.push({label:"Other classrooms…",disabled:!streams.length,run:()=>{
+        const room = inspector.querySelector('option[value^="room:"]')?.parentElement;
+        if (room) { room.focus(); room.scrollIntoView({block:"nearest"}); }
+        else notify("No classroom choices for this stream.");
+      }});
       items.push({ sep: true });
       items.push({ label: "Lessons…", run: () => openLessons(classId) });
+      items.push({label:"Test saved timetable",run:()=>window.SolverUI._runTest(school)});
+      items.push({label:"Help",run:()=>alert("Edit weekly counts in the table. For joined or parallel lessons use the stream details. Load counts parallel groups together. Test checks the saved timetable only. Undo changes here before saving.")});
       items.push({ label: "Delete", danger: true, disabled: !streams.some(l => (l.classIds || []).length === 1),
         run: () => { for (const l of streams) if ((l.classIds || []).length === 1) l.periodsPerWeek = 0; markDirty(); refreshAll(); } });
       return items;
@@ -757,6 +806,23 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
       const c = classes.find(x => x.id === selected.classId);
       const s = subjects.find(x => x.id === selected.subjectId);
       const streams = lessonsForCell(draft, selected.classId, selected.subjectId);
+      context.style.visibility = "visible";
+      contextLabel.textContent = (s?.name || selected.subjectId) + " · " + (c?.name || selected.classId);
+      const entry = cellMap.get(selected.classId+"_"+selected.subjectId);
+      if (document.activeElement !== weekly) weekly.value = entry.input.value;
+      weekly.disabled = entry.input.readOnly || entry.input.disabled;
+      status.replaceChildren(contextLabel.textContent + "  ");
+      for (const stream of streams) {
+        const names = (stream.teacherIds || []).map(id=>teachers.find(t=>t.id===id));
+        const preview = el("span",{style:"display:inline-flex;gap:4px;padding:2px 6px;margin-inline:3px;border-radius:4px;background:#e4f2ef;color:#163c40"});
+        for (const t of names) {
+          const mark = el("i",{style:"width:7px;border-radius:2px"});
+          mark.style.backgroundColor = t?.color || "#65998a";
+          preview.append(mark);
+        }
+        preview.append((names.map(t=>t?.name).join(", ") || "No teacher") + " × " + positiveCount(stream));
+        status.append(preview);
+      }
       const top = el("div", { class: "chrx-matrix-inspector-top" },
         el("div", null,
           el("strong", null, `${s?.name || "Subject"} · ${c?.name || "Class"}`),
@@ -1086,7 +1152,7 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
     function jumpToGrid() {
       if (!selected) return;
       const targetClass = selected.classId;
-      save({ close: true });
+      if (save({ close: true }) === false) return;
       window.APP.editor = window.APP.editor || {};
       window.APP.editor.perspective = "class";
       window.APP.editor.selectedClassId = targetClass;
@@ -1094,6 +1160,20 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
     }
 
     function save(opts) {
+      if (JSON.stringify(draft.lessons) === initialLessons) {
+        if (opts?.close !== false) cleanupAndRemove();
+        return true;
+      }
+      const keep = new Set(cleanDraft(draft).cards);
+      const discarded = draft.cards.filter(c => !keep.has(c));
+      const removed = discarded.length;
+      const invalid = draft.lessons.find(l => draft.originalCounts.get(l.id) !== positiveCount(l)
+        && positiveCount(l) && (l.cardPatterns?.length || positiveCount(l) % (l.lessonLength || (l.isLabDouble ? 2 : 1))));
+      if (invalid || discarded.some(c=>c.locked || (school._idx?.lessonById[c.lessonId]?.lessonLength || 1) > 1)) {
+        alert("Review this change in Edit lesson. Check card lengths, patterns and locked placements before reducing counts.");
+        return false;
+      }
+      if (removed > 0 && !confirm("Saving removes " + removed + " card records. Cancel to review counts or undo edits.")) return false;
       const beforeLessons = JSON.parse(initialLessons);
       const beforeCards = JSON.parse(initialCards);
       let cleaned;

@@ -119,7 +119,7 @@ import "../state.js";
         kind: "Relation",
         type: relationType,
         target: r.name || humanize(relationType),
-        details: [state, names.join(", ") || r.description].filter(Boolean).join(" · "),
+        details: [state, r.importance, names.join(", ") || r.description].filter(Boolean).join(" · "),
         badge: "Relation",
         action: openEntity("relations", { focusRelationId: r.id }),
       });
@@ -174,7 +174,9 @@ import "../state.js";
       const subject = subjectById[lesson.subjectId];
       const classNames = (lesson.classIds || []).map(id => classById[id]?.name || id).join(", ");
       const lessonName = [subject?.name || lesson.subjectId || lesson.id, classNames].filter(Boolean).join(" · ");
-      const action = openEntity("lessons", { focusLessonId: lesson.id });
+      const action = resume => {
+        if(!window.EntityLessons?.editDirect?.(lesson.id,resume)) openEntity("lessons", {focusLessonId:lesson.id})();
+      };
       if (lesson.fixedDay != null || lesson.fixedPeriod != null) {
         const slot = [lesson.fixedDay != null ? `day ${Number(lesson.fixedDay) + 1}` : "",
           lesson.fixedPeriod != null ? `period ${lesson.fixedPeriod}` : ""].filter(Boolean).join(", ");
@@ -204,7 +206,7 @@ import "../state.js";
     return items;
   }
 
-  function open(school) {
+  function open(school, saved) {
     school = school || (window.APP && window.APP.school);
     if (!school) {
       (window._chrxNotify || console.log)("Open a timetable first.", "error");
@@ -229,7 +231,7 @@ import "../state.js";
 
     const count = el("span", { class: "chrx-cst-count", "aria-live": "polite" });
     const summary = el("div", { class: "chrx-cst-summary" }, count,
-      el("span", { class: "chrx-cst-hint" }, "Select a row to edit its source."),
+      el("span", { class: "chrx-cst-hint" }, "Configured rules only. Select a row to edit. Use Verification for violations."),
     );
     panel.appendChild(summary);
 
@@ -239,7 +241,20 @@ import "../state.js";
       el("option", { value: "" }, "All types"));
     [...new Set(constraints.map(c => c.kind))].sort().forEach(kind =>
       filter.appendChild(el("option", { value: kind }, kind)));
-    panel.appendChild(el("div", { class: "chrx-cst-tools" }, search, filter));
+    const rules=el("select",{class:"chrx-cst-filter","aria-label":"Filter by rule"},
+      el("option",{value:""},"All rules"));
+    const groups=new Map();
+    for(const c of constraints) groups.set(c.type,(groups.get(c.type)||0)+1);
+    for(const [key,n] of [...groups].sort()) {
+      const name=global.EntityRelations?.catalogue?.find(t=>t.code===key)?.label || humanize(key);
+      rules.append(el("option",{value:key},name+" ("+n+")"));
+    }
+    panel.appendChild(el("div", { class: "chrx-cst-tools" }, search, filter, rules));
+    if(saved){
+      search.value=saved.query;
+      filter.value=saved.kind;
+      rules.value=saved.rule;
+    }
 
     const list = el("div", { class: "chrx-cst-list" });
     panel.appendChild(list);
@@ -248,7 +263,7 @@ import "../state.js";
       const query = search.value.trim().toLowerCase();
       const kind = filter.value;
       const visible = constraints.filter(c => {
-        if (kind && c.kind !== kind) return false;
+        if (kind && c.kind !== kind || rules.value && c.type!==rules.value) return false;
         if (!query) return true;
         return [c.kind, c.type, c.target, c.details, c.badge]
           .some(value => String(value || "").toLowerCase().includes(query));
@@ -263,8 +278,11 @@ import "../state.js";
       }
       visible.forEach(c => {
         const row = el("button", { type: "button", class: "chrx-cst-row", onclick: () => {
+          const state={query:search.value,kind:filter.value,rule:rules.value,top:list.scrollTop};
+          const resume=()=>{if(window.APP.school===school) open(school,state);};
           close();
-          c.action();
+          c.action(resume);
+          document.querySelector(".chrx-ent-dialog[data-entity]")?.addEventListener("managerclosed",resume,{once:true});
         } });
         row.appendChild(el("span", { class: `chrx-cst-badge chrx-cst-badge--${c.kind.toLowerCase()}` }, c.badge));
         const body = el("div", { class: "chrx-cst-body" },
@@ -278,11 +296,13 @@ import "../state.js";
     }
     search.addEventListener("input", renderList);
     filter.addEventListener("change", renderList);
+    rules.addEventListener("change",renderList);
     renderList();
 
     root.appendChild(panel);
     document.body.appendChild(root);
     activeRoot = root;
+    if(saved) list.scrollTop=saved.top;
     search.focus();
 
     function close() {
@@ -318,7 +338,7 @@ import "../state.js";
 .chrx-cst-close:hover{background:var(--chrx-bg-tile);color:var(--chrx-fg)}
 .chrx-cst-summary{display:flex;justify-content:space-between;gap:16px;align-items:center;padding:9px 18px;background:var(--chrx-bg-tile);font-size:var(--chrx-font-small);color:var(--chrx-fg-secondary);border-bottom:1px solid var(--chrx-line)}
 .chrx-cst-count{font-weight:600}.chrx-cst-hint{color:var(--chrx-fg-tertiary)}
-.chrx-cst-tools{display:grid;grid-template-columns:1fr minmax(150px,auto);gap:8px;padding:12px 18px;border-bottom:1px solid var(--chrx-line)}
+.chrx-cst-tools{display:grid;grid-template-columns:1fr minmax(110px,.6fr) minmax(130px,1fr);gap:8px;padding:12px 18px;border-bottom:1px solid var(--chrx-line)}
 .chrx-cst-search,.chrx-cst-filter{min-width:0;padding:7px 9px;border:1px solid var(--chrx-line);border-radius:var(--chrx-radius-sm);background:var(--chrx-bg-input);color:var(--chrx-fg);font:inherit;font-size:var(--chrx-font-section)}
 .chrx-cst-search:focus,.chrx-cst-filter:focus,.chrx-cst-row:focus-visible,.chrx-cst-close:focus-visible{outline:2px solid var(--chrx-accent);outline-offset:2px}
 .chrx-cst-list{flex:1;overflow-y:auto;padding:8px 18px 14px}

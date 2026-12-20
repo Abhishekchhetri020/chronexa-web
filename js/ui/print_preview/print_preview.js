@@ -64,7 +64,12 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     const next   = el("button", { class: "chrx-tb-btn", type: "button", onclick: () => stepPage(1)  }, "Next ▶");
     const print  = el("button", { class: "chrx-tb-btn chrx-tb-btn--primary", type: "button",
       onclick: printAllPages }, "🖨 Print");
-    const indicator = el("span", { class: "chrx-pp-indicator", style: "min-width:80px;text-align:center;font-variant-numeric:tabular-nums" }, "Page 1 / 1");
+    const indicator = el("button", { type:"button",title:"Go to page or sheet", onclick:()=>{
+      const per = sheetMode()?.perSheet || 1;
+      const total = Math.ceil(pages.length/per);
+      const chosen = Number(prompt("Go to " + (per===1?"page":"sheet") + " (1–"+total+")",String(Math.floor(pageIdx/per)+1)));
+      if (Number.isInteger(chosen) && chosen>=1 && chosen<=total) stepPage(chosen-1-Math.floor(pageIdx/per));
+    }, class: "chrx-pp-indicator", style: "min-width:80px;text-align:center;font-variant-numeric:tabular-nums" }, "Page 1 / 1");
     // Print-area fit readout — turns red when the page is bigger than the paper.
     const fitBadge = el("span", { class: "chrx-pp-fit", style: "font-size:11px;white-space:nowrap;color:#047857" }, "");
 
@@ -546,6 +551,13 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     docShell = el("div", { class: "chrx-preview-doc", style: "flex:1; overflow:auto;", tabindex: "0", role: "region", "aria-label": "Print preview document" });
     // aSc's gesture: right-click a card or a table header to style it.
     try { attachContextMenu(docShell); } catch (e) { console.warn("[print] context menu:", e); }
+    docShell.title = "Double-click the page to zoom · Shift + double-click to zoom out";
+    docShell.style.userSelect = "none";
+    docShell.addEventListener("dblclick", e => {
+      if (e.target.closest("td.chrx-pivot-datacell,button,input,a")) return;
+      e.preventDefault();
+      setZoom(zoom + (e.shiftKey ? -0.25 : 0.25));
+    });
     // Ctrl/⌘ + wheel zooms the preview (like a PDF viewer); plain wheel scrolls.
     docShell.addEventListener("wheel", (e) => {
       if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom(zoom + (e.deltaY < 0 ? 0.08 : -0.08)); }
@@ -603,6 +615,8 @@ import { supportsSupervisionSection } from "./supervision_section.js";
   }
 
   function onKey(e) {
+    if (e.defaultPrevented || document.querySelector(".chrx-ent-standalone,.cx-window") || e.target.closest?.("input,select,textarea")) return;
+    if (e.key === "+" || e.key === "-") { e.preventDefault(); setZoom(zoom + (e.key === "+" ? .1 : -.1)); return; }
     if (!overlay || !overlay.classList.contains("is-open")) return;
     if (e.key === "Escape")     { e.preventDefault(); closePreview(); }
     if (e.key === "ArrowLeft")  { e.preventDefault(); stepPage(-1); }
@@ -1439,7 +1453,14 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     // baked into the page nodes at render time, so re-mounting the old pages
     // kept the previous geometry (a margin change looked ignored).
     if (overlay && overlay.classList.contains("is-open")) {
-      try { render(currentTemplate); } catch (e) { console.warn("[print] re-render:", e); }
+      try {
+        const previous = pageIdx;
+        const {scrollTop,scrollLeft} = docShell;
+        render(currentTemplate);
+        pageIdx = Math.min(previous,pages.length-1);
+        if (pageIdx > 0) showPage(pageIdx);
+        docShell.scrollTo(scrollLeft,scrollTop);
+      } catch (e) { console.warn("[print] re-render:", e); }
     }
   });
   window.addEventListener("app:print-report-updated", () => {

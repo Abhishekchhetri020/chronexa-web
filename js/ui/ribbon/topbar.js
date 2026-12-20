@@ -46,6 +46,13 @@ import { ChrxIcons } from "../components/icons.js";
 
   function buildMenuPanel(entries, inline = false) {
     const panel = el("div", { class: "chrx-menu-panel", role: "menu" });
+    let openItem, hoverTimer;
+    function collapseFlyout() {
+      clearTimeout(hoverTimer);
+      openItem?.querySelector(":scope > .chrx-menu-item__sub")?.remove();
+      openItem?.setAttribute("aria-expanded","false");
+      openItem = null;
+    }
     for (const e of entries) {
       if (!e) continue;
       if (e.soon) continue;
@@ -79,13 +86,30 @@ import { ChrxIcons } from "../components/icons.js";
             item.scrollIntoView({ block: "nearest" });
             return;
           }
-          if (subEl) return;
+          clearTimeout(hoverTimer);
+          if (subEl?.isConnected) return;
+          collapseFlyout();
+          openItem = item;
           item.setAttribute("aria-expanded", "true");
           subEl = buildMenuPanel(e.sub);
           subEl.classList.add("chrx-menu-item__sub");
           item.appendChild(subEl);
         }
-        if (!inline) item.addEventListener("mouseenter", openSub);
+        if (!inline) {
+          item.addEventListener("mouseenter", () => {
+            clearTimeout(hoverTimer);
+            if (!openItem || openItem === item) openSub();
+            else hoverTimer = setTimeout(openSub, 240);
+          });
+          item.addEventListener("mouseleave", () => clearTimeout(hoverTimer));
+        }
+        item.addEventListener("keydown", ev => {
+          if (ev.target === item && ev.key === "ArrowRight") {
+            ev.preventDefault();
+            if (!subEl?.isConnected) openSub();
+            subEl?.querySelector('[role="menuitem"][tabindex]')?.focus();
+          }
+        });
         // Touch + click users couldn't reach Export/Import/Compare submenus
         // until they were also openable via click. Mouseenter alone failed
         // on touch devices and during keyboard nav.
@@ -96,7 +120,24 @@ import { ChrxIcons } from "../components/icons.js";
           try { e.run(); } catch (err) { console.error(err); notify("Action failed: " + err.message, "error"); }
         });
       }
+      if (!e.sub && !inline) {
+        item.addEventListener("mouseenter", () => { hoverTimer = setTimeout(collapseFlyout, 240); });
+        item.addEventListener("mouseleave", () => clearTimeout(hoverTimer));
+      }
       item.addEventListener("keydown", ev => {
+        if (ev.target !== item) return;
+        if (["ArrowDown","ArrowUp"].includes(ev.key)) {
+          ev.preventDefault();
+          const rows = [...panel.querySelectorAll(':scope > [role="menuitem"][tabindex]')];
+          rows[(rows.indexOf(item) + (ev.key==="ArrowDown" ? 1 : -1) + rows.length) % rows.length]?.focus();
+        }
+        if (ev.key === "ArrowLeft" && panel.classList.contains("chrx-menu-item__sub")) {
+          ev.preventDefault();
+          const parent = panel.parentElement;
+          parent.setAttribute("aria-expanded","false");
+          panel.remove();
+          parent.focus();
+        }
         if (ev.target === item && (ev.key === "Enter" || ev.key === " ")) {
           ev.preventDefault();
           item.click();
@@ -215,7 +256,7 @@ import { ChrxIcons } from "../components/icons.js";
         title: kind ? "Open " + label : label, "data-open-entity": kind,
         "data-entbar-action": kind ? null : event,
         onclick: () => dispatch(event, kind ? { kind } : {}) },
-        el("span", { html: window.ChrxIcons.svg(icon, 30) }), el("span", null, label));
+        el("span", { html: window.ChrxIcons.commandSvg(icon) }), el("span", null, label));
       tb.appendChild(btn);
       return btn;
     }
@@ -245,9 +286,25 @@ import { ChrxIcons } from "../components/icons.js";
     popup(picker, () => Object.entries(views).map(([kind, label]) => ({
       label, icon: kind === activeView() ? "✓" : " ", run: () => setPerspective(kind),
     })));
-    popup(zoom, () => [25,50,75,100,125,150,200].map(z => ({
+    const levels=[25,50,75,100,125,150,200];
+    function step(direction) {
+      const current=APP.editor?.gridZoom*100 || _zoom;
+      const next=direction>0 ? levels.find(n=>n>current) : levels.findLast(n=>n<current);
+      if (next) setZoom(next);
+    }
+    zoom.onkeydown=e=>{
+      if (["ArrowUp","ArrowDown","Home"].includes(e.key)) {
+        e.preventDefault();
+        if (e.key==="Home") setZoom(100); else step(e.key==="ArrowUp"?1:-1);
+      }
+    };
+    zoom.title="Zoom · ↑ / ↓ to step · Home to fit";
+    popup(zoom, () => [
+      {label:"Fit rows · 100%",run:()=>setZoom(100)},
+      {label:"Zoom in",run:()=>step(1)}, {label:"Zoom out",run:()=>step(-1)},
+      ...levels.map(z => ({
       icon: z === _zoom ? "✓" : " ", label: z + "%", run: () => setZoom(z),
-    })));
+    }))]);
     for (const [kind, icon, label] of [
       ["school", "school", "School"], ["subjects", "subject", "Subjects"], ["classes", "class", "Classes"],
       ["classrooms", "room", "Classrooms"], ["teachers", "teacher", "Teachers"], ["lessons", "lesson", "Lessons"],
@@ -303,7 +360,7 @@ import { ChrxIcons } from "../components/icons.js";
     }, label);
     quick.appendChild(qbtn("Admin Hub", "Open visual multi-timetable Admin Hub & version history", () => dispatch("app:open-admin-hub"), "admin-hub"));
     quick.appendChild(qbtn("Buildings", "Manage school buildings & transfer rules", () => dispatch("app:open-entity", { kind: "buildings" }), "buildings"));
-    quick.appendChild(qbtn("Assign rooms", "Auto-assign default classrooms to placed cards", () => window.APP?.ai?.assignClassroomsBulk?.(), "assign-rooms"));
+    quick.appendChild(qbtn("Assign rooms", "Preview room assignments without moving lessons", () => window.APP?.ai?.assignClassroomsBulk?.(), "assign-rooms"));
     quick.appendChild(qbtn("Lock all", "Lock all placed lessons as fixed", () => window.APP?.ai?.lockAllPlacedCells?.(), "lock-all"));
     quick.appendChild(qbtn("Unlock all", "Unlock all fixed lessons", () => window.APP?.ai?.unlockAllPlacedCells?.(), "unlock-all"));
     quick.appendChild(qbtn("Improve", "Improve current schedule quality", () => dispatch("app:improve"), "improve"));

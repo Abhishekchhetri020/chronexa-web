@@ -44,7 +44,7 @@ function generationReport(root, school, data) {
 function extendedReport(root, school, data, timedOut) {
   if (data.complete) return root.append("Found a complete timetable with all active relations.");
   if (data.baselineFailed || data.best?.length === 0) {
-    return root.append("The timetable still did not fit with all relations off. Check availability, workloads and locked cards first.");
+    return root.append("With relations off, the search found no complete solution within its two-second budget. This does not prove a conflict or invalidate an existing timetable. Review availability, workloads and locks, or try a longer run.");
   }
   if (!data.best || (timedOut && data.checked < 2)) return root.append("Too few tests finished to isolate a conflict.");
   root.append(el("p", null, timedOut

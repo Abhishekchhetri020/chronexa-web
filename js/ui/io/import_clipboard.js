@@ -23,6 +23,7 @@ import "../ribbon/topbar.js";
 
   function classify(headers) {
     const h = headers.join(" ");
+    if (/room|capacity/.test(h) && !/lesson|subject|teacher/.test(h)) return "classrooms";
     if (/teacher|name|abbr|short/.test(h) && !/class|subject|lesson/.test(h)) return "teachers";
     if (/class|grade|section/.test(h) && !/teacher|subject|periods/.test(h)) return "classes";
     if (/(teacher|subject).*class|class.*subject|periods|lesson/.test(h)) return "lessons";
@@ -77,14 +78,29 @@ import "../ribbon/topbar.js";
   async function run(text) {
     try {
       if (!text) {
-        if (!navigator.clipboard?.readText) throw new Error("Clipboard API unavailable");
-        text = await navigator.clipboard.readText();
+        try { text = await navigator.clipboard.readText(); }
+        catch {
+          const D = window.EntityDialog;
+          const field = D.el("textarea",{"aria-label":"Paste table",rows:"9",style:"width:100%"});
+          D.openSheet(D.el("div",null,
+            D.el("p",null,"Clipboard access was unavailable. Paste a table including its header row. Use Teacher, Class, Subject or Room as the first column."),
+            field,D.el("button",{class:"chrx-btn chrx-btn--primary",onclick:()=>run(field.value.trim() || " ")},"Preview import")),
+            {title:"Paste data"});
+          field.focus();
+          return;
+        }
       }
       if (!text || !text.trim()) { notify("Clipboard is empty", "error"); return; }
       const { headers, rows } = splitTSV(text);
       if (!rows.length) { notify("No data rows detected", "error"); return; }
       const kind = classify(headers);
-      const preview = `Detected: ${kind}\nColumns: ${headers.join(", ")}\nRows: ${rows.length}\n\nFirst row: ${rows[0].join(" | ")}\n\nMerge into current school?`;
+      if (!["teachers","classes","subjects","classrooms"].includes(kind)) {
+        notify("Use Teacher, Class, Subject or Room column headings.", "error"); return;
+      }
+      if (rows.some(row=>row.length!==headers.length || !row[0])) {
+        notify("Check for blank first cells or a different number of columns.", "error"); return;
+      }
+      const preview = `Detected: ${kind}\nColumns: ${headers.join(", ")}\nRows: ${rows.length}\n\nFirst row: ${rows[0].join(" | ")}\n\nReplace the entire ${kind} list? Existing IDs and lesson links may change.`;
       if (!confirm(preview)) { notify("Clipboard import cancelled"); return; }
 
       const s = APP.school || {
@@ -101,7 +117,7 @@ import "../ribbon/topbar.js";
       APP.school = s;
       document.querySelectorAll(".needs-school").forEach(b => b.disabled = false);
       window.dispatchEvent(new CustomEvent("app:school-loaded", { detail: { school: s } }));
-      notify(`Clipboard merged · ${n} ${kind}`);
+      notify(`Clipboard replaced list · ${n} ${kind}`);
     } catch (e) {
       notify("Clipboard import failed: " + e.message, "error");
       console.error(e);
