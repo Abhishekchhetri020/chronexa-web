@@ -10,6 +10,8 @@ import { buildIcsText } from "../../ui/io/export_ics.js";
 import "../../ui/io/export_atlantis.js";
 import { StatisticsPanel } from "../../ui/components/statistics_panel.js";
 import "../../ui/editor/placement_validator.js";
+import { diffSchools } from "../../ui/components/version_history.js";
+import "../../ui/io/compare_files.js";
 
 /** One timetable in both forms: a row per period (aSc files) or one row with a span (Generate). */
 function make(asGenerated) {
@@ -61,6 +63,15 @@ describe("a double looks the same however it is stored", () => {
     same((s) => buildHtmlExport(s, { type: "teacher" }), "html teachers");
     same((s) => sorted(buildIcsText(s)).filter((l) => !l.startsWith("DTSTAMP")), "calendar");
     same((s) => sorted(window.ExportAtlantis.build(s)), "standard plan");
+  });
+
+  it("in version history and Compare files, which must report no change", () => {
+    use(imported);
+    expect(diffSchools(imported, made).total).toBe(0);
+    expect(window.APP.io.compareSchools(made).cards).toEqual({ added: [], removed: [], moved: [] });
+    document.querySelector(".chrx-diff-root")?.remove();
+    const moved = { ...made, cards: made.cards.map((c) => (c.span === 2 ? { ...c, day: c.day === 0 ? 1 : 0 } : c)) };
+    expect(diffSchools(made, moved).counts).toEqual({ moved: 2 * doubles, added: 0, removed: 0 });
   });
 
   it("in Statistics", () => {

@@ -1,3 +1,4 @@
+import { cardPeriods } from "../../solver/card_patterns.js";
 /* W3-1 · Automatic backups + version history (gap study §3 / P2-2 "partial").
  *
  * Two halves, deliberately separated so the policy is unit-testable without a
@@ -101,8 +102,9 @@ export function planEvictions(metas, limits) {
 
 function placementsByLesson(school) {
   const out = new Map();
-  for (const card of (school && school.cards) || []) {
-    if (!card || card.lessonId == null) continue;
+  const lessonById = new Map(((school && school.lessons) || []).map((l) => [l.id, l]));
+  const cards = ((school && school.cards) || []).filter((c) => c && c.lessonId != null);
+  for (const { card } of cardPeriods(cards, (c) => lessonById.get(c.lessonId) || {})) {
     const day = card.day | 0;
     const period = card.period | 0;
     if (period < 1) continue;
