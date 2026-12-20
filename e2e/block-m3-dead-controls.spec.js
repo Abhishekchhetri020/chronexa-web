@@ -16,15 +16,19 @@ test("M3-1: school toolbar actions reach their dialogs", async ({ page }) => {
   const generate = page.locator(".csu-dialog").filter({
     has: page.getByRole("heading", { name: "Generate timetable", exact: true }),
   });
+  // Online and on-device generation are separate flows.
+  const online = page.locator(".csu-dialog").filter({
+    has: page.getByRole("heading", { name: "Generate in cloud", exact: true }),
+  });
   await toolbar.getByTitle("Generate in cloud", { exact: true }).click();
-  await expect(generate).toBeVisible();
-  await expect(generate.locator('input[name="algorithm"][value="cloud"]')).toBeChecked();
-  await expect(generate.getByText("Run on cloud", { exact: true })).toBeVisible();
-  await generate.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(online).toBeVisible();
+  await expect(online.locator('input[name="algorithm"][value="cloud"]')).toBeChecked();
+  await expect(online.getByText("Run on cloud", { exact: true })).toBeVisible();
+  await online.getByRole("button", { name: "Cancel", exact: true }).click();
 
   await toolbar.getByTitle("Generate", { exact: true }).click();
   await expect(generate).toBeVisible();
-  await expect(generate.locator('input[name="algorithm"][value="browser"]')).toBeChecked();
+  await expect(generate.locator('input[name="algorithm"][value="auto"]')).toBeChecked();
   await generate.getByRole("button", { name: "Cancel", exact: true }).click();
 
   await toolbar.getByTitle("Verification", { exact: true }).click();
@@ -36,7 +40,7 @@ test("M3-1: school toolbar actions reach their dialogs", async ({ page }) => {
   await expect(page.locator(".chrx-preview-overlay")).toBeVisible();
 });
 
-test("M3: toolbar cloud generation shows the browser fallback after a 503", async ({ page }) => {
+test("M3: toolbar cloud generation stops and says why after a 503", async ({ page }) => {
   await loadDemoSchool(page);
   const cloudUrl = "https://mock-cloud-503.example";
   const startUrl = `${cloudUrl}/solve/start`;
@@ -54,7 +58,11 @@ test("M3: toolbar cloud generation shows the browser fallback after a 503", asyn
   expect((await response).status()).toBe(503);
 
   const progress = page.getByRole("dialog", { name: "Building your timetable…" });
-  await expect(progress.getByText("The cloud solver is temporarily unavailable — running on your device instead.")).toBeVisible();
+  await expect(progress.getByText(/Online solve stopped\. No local retry/)).toBeVisible();
+  // The dialog closes by itself; the reason stays, and nothing ran locally.
+  await expect(progress).toBeHidden();
+  await expect(page.getByText(/Online solve stopped\. No local retry/).filter({ visible: true })).toHaveCount(1);
+  await expect(page.locator("#csu-result-apply")).toBeHidden();
 });
 
 test("M3: toolbar cloud generation keeps Best timetable in the cloud", async ({ page }) => {
@@ -71,9 +79,9 @@ test("M3: toolbar cloud generation keeps Best timetable in the cloud", async ({ 
   }
   await page.getByRole("navigation", { name: "Specification" })
     .getByTitle("Generate in cloud", { exact: true }).click();
-  const generate = page.getByRole("dialog", { name: "Generate timetable", exact: true });
-  await generate.getByRole("button", { name: /Best timetable/ }).click();
-  await expect(generate.getByText("Uses the cloud solver when available.")).toBeVisible();
+  const generate = page.getByRole("dialog", { name: "Generate in cloud", exact: true });
+  await generate.locator('[data-preset="best"]').click();
+  await expect(generate.locator("#csu-run-location")).toContainText("No local retry");
   const [request] = await Promise.all([
     page.waitForRequest(request => request.url() === startUrl && request.method() === "POST", { timeout: 5000 }),
     generate.getByRole("button", { name: "Build timetable", exact: true }).click(),
@@ -81,7 +89,7 @@ test("M3: toolbar cloud generation keeps Best timetable in the cloud", async ({ 
   expect(request.postDataJSON()).toMatchObject({ options: { mode: "best" } });
 });
 
-test("M3: browser generation finishes after repeated cloud polling failures", async ({ page }) => {
+test("M3: cloud generation stops after repeated polling failures and cancels the online job", async ({ page }) => {
   await loadDemoSchool(page);
   const cloudUrl = "https://mock-cloud-poll.example";
   const jobId = "poll-failure";
@@ -104,6 +112,7 @@ test("M3: browser generation finishes after repeated cloud polling failures", as
     return route.fulfill({ status: 204 });
   });
   await page.evaluate(url => { window.CHRONEXA_BACKEND_URL = url; }, cloudUrl);
+  const before = await page.evaluate(() => JSON.stringify(APP.school.cards));
 
   if (await page.locator("#chrx-shell.is-fullscreen").count()) {
     await page.locator('[data-menu="view"]').click();
@@ -112,22 +121,21 @@ test("M3: browser generation finishes after repeated cloud polling failures", as
   await page.getByRole("navigation", { name: "Specification" })
     .getByTitle("Generate in cloud", { exact: true }).click();
   const generate = page.locator(".csu-dialog").filter({
-    has: page.getByRole("heading", { name: "Generate timetable", exact: true }),
+    has: page.getByRole("heading", { name: "Generate in cloud", exact: true }),
   });
+  await expect(generate).toBeVisible();
   await generate.evaluate(dialog => { dialog.dataset.timeLimitSec = "4"; });
+  await generate.locator(".csu-advanced__toggle").click();
   await generate.getByLabel("Show summary report after run").uncheck();
   await generate.getByRole("button", { name: "Build timetable", exact: true }).click();
 
   const progress = page.getByRole("dialog", { name: "Building your timetable…" });
   await expect(progress.locator("#csu-stat-iter")).toHaveText("369");
   await expect(progress.getByRole("button", { name: "Use what we have so far" })).toBeDisabled();
-  await expect(progress.getByText("The cloud solver is temporarily unavailable — running on your device instead."))
-    .toBeVisible({ timeout: 10_000 });
-
-  const result = page.locator(".csu-result");
-  await expect(result).toBeVisible({ timeout: 20_000 });
-  await expect(result.locator(".csu-result__tile").first()).toContainText(/[1-9]\d* \/ 946/);
-  await expect(result.getByRole("button", { name: "Use this timetable" })).toBeEnabled();
+  await expect(progress.getByText(/Online solve stopped\. No local retry/)).toBeVisible({ timeout: 20_000 });
+  await expect(progress).toBeHidden();
+  await expect(page.locator("#csu-result-apply")).toBeHidden();
+  expect(await page.evaluate(() => JSON.stringify(APP.school.cards))).toBe(before);
   expect(polls).toBe(progressByPoll.length + 5);
   expect(cancellations).toEqual(["POST"]);
 });

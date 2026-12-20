@@ -598,6 +598,8 @@ import "./backend_client.js";
       closeAndCallback(ev.result, "done");
     } else if (ev.type === "error") {
       refs.sub.textContent = "Error — " + (ev.message || "unknown");
+      // This dialog closes itself; the reason must outlast it.
+      window._chrxNotify?.(ev.message || "The run stopped because of an error.", "error");
       refs.sub.style.color = "var(--chrx-red)";
       // Treat as terminal: caller's onDone gets null + we close after a beat.
       setTimeout(() => closeAndCallback(null, "cancel"), 1500);

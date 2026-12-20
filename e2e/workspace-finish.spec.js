@@ -101,3 +101,19 @@ test("a lesson shared by many teachers prints readable text and still names ever
   expect(result.cells).toBeGreaterThan(100);
   expect(result.smallest).toBeGreaterThanOrEqual(8.5);
 });
+
+test("Statistics lists supervision duties with minutes from the bell", async ({ page }) => {
+  const name = await page.evaluate(() => {
+    const S = APP.school, t = S.teachers[0], classroomid = S.classrooms[0].id;
+    S.classroomsupervisions = [
+      { id: "d1", teacherid: t.id, classroomid, day: 0, period: 1 },
+      { id: "d2", teacherid: t.id, classroomid, day: 1, period: 2 },
+      { id: "d3", teacherid: t.id, classroomid, day: 2, period: 2, break: true },
+    ];
+    StatisticsPanel.open();
+    return t.name;
+  });
+  const table = page.locator(".chrx-stats-panel table").filter({ hasText: "Duties" });
+  // P1 is 8:00 to 8:50 and P2 is 8:50 to 9:35; the break duty has no length.
+  await expect(table.locator("tbody tr", { hasText: name }).first()).toContainText("3 · 95 min *");
+});

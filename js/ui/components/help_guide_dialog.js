@@ -17,12 +17,12 @@
     {
       num: "3",
       title: "Define your weekly lessons",
-      body: "Choose Lessons for the detailed list or the Lesson grid side tab for the class × subject matrix. Set how many periods per week each class takes with each teacher.",
+      body: "Choose “Lessons” for the detailed list, or the “Lesson grid” side tab for the class × subject matrix. Set how many periods per week each class takes with each teacher.",
     },
     {
       num: "4",
       title: "Click Generate to build the timetable",
-      body: "Use Test to validate in place. Generate offers Sprint and Weave on this device. Generate in cloud sends the school to the configured online solver. Chronexa previews the result before changing your grid. You can undo with Ctrl+Z / Cmd+Z.",
+      body: "Choose “Test” to check the timetable without moving anything. Choose “Generate”, then “Build timetable”, to build on this device. “Generate in cloud” uses the online solver instead. Chronexa previews the result before changing your grid. You can undo with Ctrl+Z / Cmd+Z.",
     },
     {
       num: "5",

@@ -201,9 +201,8 @@ import "./backend_client.js";
       el("span", null, "Show summary report after run"),
     );
 
-    // Complexity + Conditions are primary choices (aSc parity P2-4.1):
-    // always visible side-by-side under the Speed presets, not buried
-    // behind "More options".
+    // Search size and result review sit side by side at the top of
+    // "More options"; the presets choose both for everyone else.
     const ccRow = el("div", { class: "csu-cc-row" },
       el("div", null, sectionTitle("Complexity"), complexity),
       el("div", null, sectionTitle("Result review"), conditions),
@@ -427,6 +426,8 @@ import "./backend_client.js";
       || TIME_LIMIT_BY_COMPLEXITY[cfg.complexity]
       || 60;
     if (mode === "best" && cfg.algorithm !== "cloud") cfg.algorithm = "auto";
+    // Online, "Best" is the solver's own thorough mode, not only a longer time.
+    if (cfg.algorithm === "cloud" && cfg.preset === "best" && mode === "generate" && generatorMode === "rebuild") cfg.mode = "best";
     if (mode === "improve" || generatorMode === "improve_only") {
       cfg.improve = true;
       cfg.improveOnly = true;

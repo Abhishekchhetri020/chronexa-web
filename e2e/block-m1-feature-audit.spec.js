@@ -418,11 +418,23 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
       await page.waitForTimeout(100);
       const before = await captureSignature(page);
       const menuBtn = page.locator("#chrx-card-ctx button, .chrx-ctx-menu button, [role='menu'] button").nth(idx);
+      // Find, Time off and Quick changes first list what they can act on.
+      const asks = /find|time off|quick/i.test(label);
       await menuBtn.click();
+      if (asks) {
+        const options = page.locator("#chrx-card-ctx div button");
+        expect(await options.count(), `${label} lists its targets`).toBeGreaterThan(1);
+        await options.nth(/quick/i.test(label) ? 1 : 0).click();
+      }
       const { effect } = await waitForEffect(page, before, `Card menu: ${label}`);
       await assertNoComingSoon(page, `Card menu: ${label}`);
       report.cardContext.push({ label, status: "WORKS", effect });
       await closeAnyOverlay(page);
+      await page.evaluate(() => {
+        if (APP.editor.perspective === "class") return;
+        APP.editor.perspective = "class";
+        Editor.render(document.getElementById("editor-root"));
+      });
       if (/remove|lock/i.test(label)) {
         await page.keyboard.press("Meta+z");
         await page.waitForTimeout(120);
