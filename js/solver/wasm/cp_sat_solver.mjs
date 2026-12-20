@@ -21,7 +21,7 @@ import { CpModel, CpSolver, CpSolverSolutionCallback, LinearExpr } from './dist/
 // never drift on data interpretation.
 import { resolveSolverBells, fitsTeachingPeriods, __test_internals as __jsInternals, lessonConditionalPeriods, nonTeacherTimeOffFailure } from '../csp_solver.js';
 import { conditionalPeriods, unavailableInBlock, holidayBlockedCells } from '../time_off.js';
-import { relationLessonMatcher, orderedSubjects, relationSideMatchers, compileTimeMap, normalizeApplyTo } from '../relation_enforcer.js';
+import { followSideMatchers, relationLessonMatcher, orderedSubjects, relationSideMatchers, compileTimeMap, normalizeApplyTo } from '../relation_enforcer.js';
 import { lessonRoomDomain, statedSubjectDailyCap } from '../constraints.js';
 import { crossesParallelBreak, mixedParallelMismatch, parallelMembers, subgroupDivision, validParallelShape } from '../parallel_subgroups.js';
 import { assignSupervisions } from '../supervision_assign.js';
@@ -858,9 +858,12 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
           const bA = dayBool(A[a].id, d1), bB = dayBool(A[b].id, d2);
           if (bA && bB) { atMost(m, LinearExpr.sum([bA, bB]), 1); relCons++; } }
       }
-    } else if (typ === 'n_5') {                  // cross-subject must-follow (same day, adjacent)
+    } else if (typ === 'n_5') {                  // must-follow in either order (same day, adjacent)
+      const { isA, isB, hasBFilters } = followSideMatchers(rel, school);
+      const sided = hasBFilters || (rel.subject2ids || []).length > 0;
       for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
-        if (A[a].subjectId === A[b].subjectId) continue;
+        if (sided ? !(isA(A[a]) && isB(A[b])) && !(isA(A[b]) && isB(A[a]))
+          : A[a].subjectId === A[b].subjectId) continue;
         for (const [one, other] of [[A[a].id, A[b].id], [A[b].id, A[a].id]]) for (const d of days) {
           const shapes = new Map();               // each block needs the other right beside it
           for (const { first, last, v } of blocksAt.get(`${one}|${d}`) || []) {
@@ -875,14 +878,12 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
         }
       }
     } else if (typ === 'n_6') {                  // ordered must-follow: a B starts right after each A block
-      const Asub = (rel.subjectids || [])[0];
-      const Bsub = (rel.subject2ids || [])[0] || (rel.subjectids || [])[1];
-      if (Asub && Bsub) {
-        const As = matched.filter((L) => L.subjectId === Asub);
-        const Bs = matched.filter((L) => L.subjectId === Bsub);
+      if ((rel.subjectids || []).length && ((rel.subject2ids || []).length || rel.subjectids.length > 1)) {
+        const { isA, isB } = followSideMatchers(rel, school);
+        const As = matched.filter(isA), Bs = matched.filter(isB);
         for (const AL of As) for (const d of days) {
           for (const last of new Set((blocksAt.get(`${AL.id}|${d}`) || []).map(b => b.last))) {
-            const after = Bs.flatMap((BL) => startingAt(BL.id, d, nextP.get(last)));
+            const after = Bs.filter((BL) => BL !== AL).flatMap((BL) => startingAt(BL.id, d, nextP.get(last)));
             atMost(m, LinearExpr.sum([...endingAt(AL.id, d, last), ...neg(after)]), 0); relCons++;
           }
         }

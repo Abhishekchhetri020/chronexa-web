@@ -143,6 +143,16 @@ test("in-browser CP-SAT applies limits, rooms, buildings, bells and neighbour ru
       ],
     ])
       for (const [a, b2, w] of c) await t(`${typ} ${a},${b2}`, w, pair(typ, a, b2, x));
+    // Each side has its own filters: two A subjects need not touch each other,
+    // and one subject can stand on both sides with different teachers.
+    const shared = { subjectId: "S1", classIds: ["C1"] };
+    await t("n_5 two A subjects", 3,
+      sch([L(1), L(2), L(3)], { relations: [{ typ: "n_5", subjectids: ["S1", "S3"], subject2ids: ["S2"] }] }));
+    for (const typ of ["n_5", "n_6"]) for (const [b2, want] of [[2, 2], [3, typ === "n_5" ? 0 : 1]]) {
+      await t(`${typ} same subject, other teacher, P${b2}`, want,
+        sch([L(1, 1, 1, { ...shared, fixedDay: 0, fixedPeriod: 1 }), L(2, 1, 1, { ...shared, fixedDay: 0, fixedPeriod: b2 })],
+          { relations: [{ typ, subjectids: ["S1"], teacherids: ["T1"], subject2ids: ["S1"], teacher2ids: ["T2"] }] }));
+    }
     return out;
   });
   expect(results.length).toBeGreaterThan(25);

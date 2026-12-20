@@ -91,10 +91,40 @@ jobs:
           path: test-results/
           retention-days: 7
 
+  # The everyday workflows again in Safari's engine, which handles focus,
+  # dragging and printing differently from Chrome.
+  safari:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Safari engine tests (part ${{ matrix.shard }} of 4)
+        run: |
+          npx playwright install --with-deps webkit
+          npx playwright test --browser=webkit --shard=${{ matrix.shard }}/4 \
+            launch-browsers workspace-finish workspace-flow workspace-next workspace-bottom-parity \
+            solver-run curtain drag-card card-carry asc-lesson-grid print-smoke print-doubles \
+            block-i-accessibility w3-4-export
+      - name: Upload Safari traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: safari-traces-${{ matrix.shard }}
+          path: test-results/
+          retention-days: 7
+
   # One result to look at: green only when every part above is green.
   static-check:
     if: always()
-    needs: [build-and-unit, e2e]
+    needs: [build-and-unit, e2e, safari]
     runs-on: ubuntu-latest
     steps:
-      - run: test "${{ needs.build-and-unit.result }}" = success && test "${{ needs.e2e.result }}" = success
+      - run: test "${{ needs.build-and-unit.result }}" = success && test "${{ needs.e2e.result }}" = success && test "${{ needs.safari.result }}" = success
