@@ -9,6 +9,7 @@
  * layers on top.
  */
 
+import "../ui/core/button_focus.js";
 import "@astryxdesign/core/reset.css";
 import "@astryxdesign/core/astryx.css";
 import "../../css/chronexa-theme.css";
