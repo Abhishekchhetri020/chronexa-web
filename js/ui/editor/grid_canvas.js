@@ -1034,7 +1034,7 @@ window.Editor = (function () {
       <div class="chrx-overview-body">
         ${perspectiveTabsHtml()}
         <div class="chrx-grid-scroll">
-          <div class="chrx-grid" data-perspective="${esc(window.APP.editor.perspective)}" style="--chrx-periods:${periods.length || 8}">
+          <div class="chrx-grid" role="grid" aria-label="${esc(overviewTitle())}" data-perspective="${esc(window.APP.editor.perspective)}" style="--chrx-periods:${periods.length || 8}">
             ${headerHtml}
             ${bodyHtml}
           </div>
@@ -1474,20 +1474,20 @@ window.Editor = (function () {
     const dayBlocks = [];
     for (let d = 0; d < numDays; d++) {
       const cells = periods.map(p => weekdayClosed(S, d, p.index)
-        ? `<div class="chrx-h chrx-h-period out-of-bell" data-day="${d}" data-period="${p.index}" title="Outside weekday bell">–</div>`
+        ? `<div class="chrx-h chrx-h-period out-of-bell" role="columnheader" data-day="${d}" data-period="${p.index}" title="Outside weekday bell">–</div>`
         :
-        `<div class="chrx-h chrx-h-period${p.synthetic ? " is-synthetic" : ""}" data-day="${d}" data-period="${p.index}" title="${esc(weekdayTime(S, d, p.index) || p.label || ("Period " + p.index))}">${p.synthetic ? esc(p.label || ("P" + p.index)) : p.index}</div>`
+        `<div class="chrx-h chrx-h-period${p.synthetic ? " is-synthetic" : ""}" role="columnheader" data-day="${d}" data-period="${p.index}" title="${esc(weekdayTime(S, d, p.index) || p.label || ("Period " + p.index))}">${p.synthetic ? esc(p.label || ("P" + p.index)) : p.index}</div>`
       ).join("");
       dayBlocks.push(`
         <div class="chrx-day-head-group ${d !== mobileDay ? "mobile-hidden" : ""}" data-day="${d}">
-          <div class="chrx-h-day" data-day="${d}" title="${esc(DAY_NAMES_FULL[d])}"><span class="chrx-h-day__full">${esc(DAY_NAMES_FULL[d])}${profileLabel(S, d)}</span><span class="chrx-h-day__short" aria-hidden="true">${esc(DAY_LABELS_EN[d])}</span></div>
+          <div class="chrx-h-day" role="columnheader" data-day="${d}" title="${esc(DAY_NAMES_FULL[d])}"><span class="chrx-h-day__full">${esc(DAY_NAMES_FULL[d])}${profileLabel(S, d)}</span><span class="chrx-h-day__short" aria-hidden="true">${esc(DAY_LABELS_EN[d])}</span></div>
           <div class="chrx-period-head-row">${cells}</div>
         </div>
       `);
     }
     return `
-      <div class="chrx-row chrx-row-head" data-row="head">
-        <div class="chrx-rowlabel chrx-h chrx-corner"><span class="chrx-sr-only">${esc(PERSPECTIVE_LABEL[(window.APP.editor && window.APP.editor.perspective) || "class"].replace("By ", ""))}</span></div>
+      <div class="chrx-row chrx-row-head" role="row" data-row="head">
+        <div class="chrx-rowlabel chrx-h chrx-corner" role="columnheader"><span class="chrx-sr-only">${esc(PERSPECTIVE_LABEL[(window.APP.editor && window.APP.editor.perspective) || "class"].replace("By ", ""))}</span></div>
         ${dayBlocks.join("")}
       </div>
     `;
@@ -1607,11 +1607,11 @@ window.Editor = (function () {
 
   function rowTailHtml(row, selected, dayBlocks) {
     return `
-      <div class="chrx-row${selected ? " chrx-row--selected" : ""}" data-row="${esc(row.key)}">
-        <div class="chrx-rowlabel" title="${esc(row.label)}" role="button" tabindex="0" aria-pressed="${selected ? "true" : "false"}">
+      <div class="chrx-row${selected ? " chrx-row--selected" : ""}" role="row" data-row="${esc(row.key)}">
+        <div role="rowheader" style="display:contents"><div class="chrx-rowlabel" title="${esc(row.label)}" role="button" tabindex="0" aria-pressed="${selected ? "true" : "false"}">
           <span class="chrx-rowlabel-main">${esc(row.label)}</span>
           ${row.sub ? `<span class="chrx-rowlabel-sub">${esc(row.sub)}</span>` : ""}
-        </div>
+        </div></div>
         ${dayBlocks.join("")}
       </div>
     `;
@@ -1862,6 +1862,12 @@ window.Editor = (function () {
     return [slot.clientWidth, slot.clientHeight, size].join("x");
   }
 
+  /** Voice control needs the text on a card to be part of its spoken name. */
+  function nameWithText(spoken, text) {
+    const words = s => ` ${s.toLowerCase().replace(/[,:·—–-]+/g, " ").replace(/\s+/g, " ").trim()} `;
+    return !text || words(spoken).includes(words(text)) ? spoken : `${text}: ${spoken}`;
+  }
+
   function autoFitSubjectCodes(rootEl, scopeEl) {
     if (rootEl && !scopeEl) rootEl._chrxFitBox = cellBox(rootEl);
     if(displayFor(window.APP.school)?.fields?.some?.(Boolean)) return;
@@ -2039,6 +2045,12 @@ window.Editor = (function () {
       el.style.textOverflow = "ellipsis";
       el.dataset.fit = "truncate";
     }
+    for (const { el } of targets) {
+      const card = el.parentElement;
+      if (!card) continue;
+      card._chrxSpoken ||= card.getAttribute("aria-label") || "";
+      card.setAttribute("aria-label", nameWithText(card._chrxSpoken, el.textContent));
+    }
   }
 
   function vkartaHtml(S, card, day, period, rowKey, blockLen) {
@@ -2172,8 +2184,10 @@ window.Editor = (function () {
     // Monday period 3, locked".
     if (card.span > 1) line2 = [line2, `${card.span} periods`].filter(Boolean).join(" · ");
     const dayName = DAY_LABELS_EN[day] || ("Day " + (day + 1));
-    const ariaLabel = [subjFull, classShort, teacherShort, roomShort]
+    const spoken = [subjFull, classShort, teacherShort, roomShort]
       .filter(Boolean).join(", ") + ` — ${dayName} period ${period}` + (card.span > 1 ? `–${period + card.span - 1}` : "") + (locked ? ", locked" : "");
+    // Overview class cards get their final text, and so this name, when fitted.
+    const ariaLabel = persp === "class" && !inFocus && !display ? spoken : nameWithText(spoken, [line1, line2].filter(Boolean).join(" "));
     return `
       <div class="chrx-vkarta${locked}${zoomClass}${stripeBg ? " chrx-vkarta--striped" : ""}"
            data-card-id="${cardId}"

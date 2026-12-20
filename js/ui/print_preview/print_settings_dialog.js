@@ -57,6 +57,7 @@ import "./cell_style_dialog.js";
     hideEmptyRows: false,
     hideEmptyColumns: false,
     cellText: "subject",
+    multiCardMode: "merged",
     headerPrefix: "",
     companionReports: [],
     skipEmptyPages: false,
@@ -107,6 +108,7 @@ import "./cell_style_dialog.js";
     return n;
   }
   function row(label, control) {
+    if (control.matches("input,select,textarea") && !control.hasAttribute("aria-label")) control.setAttribute("aria-label", label);
     return el("div", { style: "display:flex;align-items:center;gap:12px;margin:6px 0" },
       el("label", { style: "min-width:160px;font-size:12px;color:#475569" }, label),
       control);
@@ -128,13 +130,15 @@ import "./cell_style_dialog.js";
     if (APP.printSettings[key]) c.checked = true;
     return c;
   }
+  /** Options are values, or [value, label] when the value is not readable. */
   function pick(key, options) {
     const s = el("select",
       { style: "padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px",
         onchange: e => APP.printSettings[key] = e.target.value });
     for (const o of options) {
-      const opt = el("option", { value: o }, o);
-      if (o === APP.printSettings[key]) opt.setAttribute("selected", "selected");
+      const [value, label] = Array.isArray(o) ? o : [o, o];
+      const opt = el("option", { value }, label);
+      if (value === APP.printSettings[key]) opt.setAttribute("selected", "selected");
       s.appendChild(opt);
     }
     return s;
@@ -198,7 +202,7 @@ import "./cell_style_dialog.js";
       row("Page size",     pick("pageSize",    ["A4","A3","Letter","Legal","Tabloid"])),
       row("Orientation",   pick("orientation", ["portrait","landscape"])),
       row("Margin (mm)",   num("marginMM", 0, 40, 1)),
-      el("p", { style: "color:#64748b;font-size:11px;margin:2px 0 0" },
+      el("p", { style: "color:#475569;font-size:11px;margin:2px 0 0" },
         "Pages already carry their own margins as page padding — keep this at 0 unless you want the printer to add more."),
       row("Scale (%)",     num("scalePct", 50, 200, 5)));
   }
@@ -206,6 +210,7 @@ import "./cell_style_dialog.js";
     return el("div", null,
       row("What a cell shows", pick("cellText",
         ["subject", "subject-abbr", "subject-teacher", "teacher", "subject-room", "group"])),
+      row("Lessons sharing a slot", pick("multiCardMode", [["merged", "Together in one box"], ["split", "One box each"]])),
       row("Show bell times",       bool("showBellTimes")),
       row("Show teacher names",    bool("showTeacherNames")),
       row("Show classroom names",  bool("showClassroomNames")),
@@ -213,7 +218,7 @@ import "./cell_style_dialog.js";
   }
   function tabStructure() {
     const wrap = el("div", null,
-      el("p", { style: "color:#64748b;font-size:11px;margin:0 0 8px" },
+      el("p", { style: "color:#475569;font-size:11px;margin:0 0 8px" },
         "Whether each template lays out days as rows × periods as columns, or vice-versa. Some templates may ignore this if they have a fixed shape."),
       row("Days are… (default)", pick("structure", ["rows-days","columns-days"])));
 
@@ -233,7 +238,7 @@ import "./cell_style_dialog.js";
     const list = (APP.printTemplates && APP.printTemplates.list && APP.printTemplates.list()) || [];
     for (const t of list) {
       const cur = APP.printTemplateStructure[t.id] || "inherit";
-      const sel = el("select", { style: "padding:3px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11px" });
+      const sel = el("select", { "aria-label": (t.name || t.id) + " layout", style: "padding:3px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11px" });
       ["inherit", "rows-days", "columns-days"].forEach(v => {
         const opt = el("option", { value: v }, v);
         if (v === cur) opt.setAttribute("selected", "selected");
@@ -255,7 +260,7 @@ import "./cell_style_dialog.js";
   }
   function tabColors() {
     return el("div", null,
-      el("p", { style: "color:#64748b;font-size:11px;margin:0 0 8px" },
+      el("p", { style: "color:#475569;font-size:11px;margin:0 0 8px" },
         "Per-subject colours are edited in Specification → Subjects. The toggle below controls whether the printer prints with those colours or in monochrome."),
       row("Print with subject colors", bool("showSubjectColors")));
   }
@@ -271,7 +276,7 @@ import "./cell_style_dialog.js";
       row("Footer left",   text("footerLeft", 300)),
       row("Footer centre", text("footerCenter", 300)),
       row("Footer right",  text("footerRight", 300)),
-      el("p", { style: "color:#64748b;font-size:11px;margin:2px 0 0" },
+      el("p", { style: "color:#475569;font-size:11px;margin:2px 0 0" },
         "Tokens: {school} {date} {scope} {classTeacher} {room} {report}. Page numbers live on the Sheet & PDF tab."),
       row("Show logo",    bool("showLogo")),
       row("Logo URL",     text("logoUrl", 360)),
@@ -298,12 +303,12 @@ import "./cell_style_dialog.js";
       sel.appendChild(opt);
     }
     return el("div", null,
-      el("p", { style: "color:#64748b;font-size:11px;margin:0 0 8px" },
+      el("p", { style: "color:#475569;font-size:11px;margin:0 0 8px" },
         "Paper and multi-up for printing and for “Save as PDF”. Paper size and orientation come from the Sizes tab."),
       row("Pages per sheet", sel),
       row("Fill order", pick("splitOrder", ["columns", "rows"])),
       row("Imposition", pick("imposition", ["none", "booklet"])),
-      el("p", { style: "color:#64748b;font-size:11px;margin:2px 0 0" },
+      el("p", { style: "color:#475569;font-size:11px;margin:2px 0 0" },
         "Booklet puts the pages in fold order (8,1,2,7 …) so a 2-per-sheet print folds into a booklet. It needs 2 pages per sheet."),
       row("Copies of each sheet", num("repeatCopies", 1, 9, 1)),
       row("Page numbers", pick("pageNumberFormat", ["none", "page", "of-total", "slash", "custom"])),
@@ -316,7 +321,7 @@ import "./cell_style_dialog.js";
       row("Skip pages with no lessons", bool("skipEmptyPages")),
       row("Fit to page (shrink if too big)", bool("fitToPage")),
       row("Preview as printed sheets", bool("previewSheets")),
-      el("p", { style: "color:#64748b;font-size:11px;margin:10px 0 4px" },
+      el("p", { style: "color:#475569;font-size:11px;margin:10px 0 4px" },
         "Also print (appended to the same job — aSc only offers the classroom timetable, ours takes any report):"),
       (function () {
         const list = (APP.printTemplates && APP.printTemplates.list && APP.printTemplates.list()) || [];

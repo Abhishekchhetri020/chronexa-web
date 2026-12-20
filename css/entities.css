@@ -215,7 +215,7 @@
 }
 .chrx-ent-foot-spacer { flex: 1; }
 .chrx-ent-hint { color: var(--chrx-fg-secondary); font-size: var(--chrx-font-small); }
-.chrx-ent-hint .chrx-kbd { margin: 0 2px; }
+.chrx-ent-hint .chrx-kbd { margin: 0 2px; color: var(--chrx-fg-secondary); }
 
 /* ---------- Table ---------- */
 .chrx-ent-table {

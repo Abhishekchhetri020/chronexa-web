@@ -1245,7 +1245,7 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
 .chrx-adv-badge{font-size:10px;font-weight:700;text-transform:uppercase;padding:2px 7px;border-radius:4px;letter-spacing:.04em;color:#fff;flex-shrink:0}
 .chrx-adv-badge--high{background:#dc2626}
 .chrx-adv-badge--med{background:#d97706}
-.chrx-adv-badge--low{background:#059669}
+.chrx-adv-badge--low{background:#047857}
 .chrx-adv-badge--ignored{background:#64748b}
 .chrx-adv-text{flex:1;line-height:1.45;font-size:13px;color:var(--chrx-fg,#1e293b)}
 .chrx-adv-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}

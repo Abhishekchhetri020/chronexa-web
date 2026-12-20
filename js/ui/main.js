@@ -576,7 +576,7 @@ import { showTimetableImportSummary } from "./io/import_timetable_xml.js";
           <span class="text-slate-600">
             ${c.teachers} teachers · ${c.classes} classes · ${c.subjects} subjects ·
             ${c.classrooms} rooms · ${c.lessons} lessons · ${c.cards} cards
-            <span class="text-slate-400 ml-1">(${dt} ms)</span>
+            <span class="text-slate-500 ml-1">(${dt} ms)</span>
           </span>`;
         document.querySelectorAll(".needs-school").forEach(b => b.disabled = false);
         // Auto-color anything without a color (Agent A's parser doesn't always set them)

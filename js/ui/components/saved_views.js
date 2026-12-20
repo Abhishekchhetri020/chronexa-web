@@ -372,7 +372,7 @@ import "../entities/dialog_shell.js";
 
       if (views.length === 0) {
         const empty = document.createElement("div");
-        empty.className = "p-4 text-center text-slate-400 text-xs border border-dashed border-slate-200 rounded-lg";
+        empty.className = "p-4 text-center text-slate-600 text-xs border border-dashed border-slate-200 rounded-lg";
         empty.textContent = "No saved views yet in this timetable.";
         listBox.appendChild(empty);
       } else {
@@ -455,7 +455,7 @@ import "../entities/dialog_shell.js";
       card.innerHTML = `
         <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
           <h3 class="font-semibold text-slate-800">Manage saved views</h3>
-          <button type="button" class="text-slate-400 hover:text-slate-600 font-bold text-base px-1">✕</button>
+          <button type="button" class="text-slate-500 hover:text-slate-600 font-bold text-base px-1">✕</button>
         </div>
       `;
       card.querySelector("button").onclick = closeDialog;
