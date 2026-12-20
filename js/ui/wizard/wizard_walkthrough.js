@@ -29,7 +29,7 @@ import "../entities/lessons.js";
       instruction:"Review the school week, teaching periods, breaks and school name. Named schedules are available under Specification.",
       hint:"An existing school stays open. Each editor saves its own changes.",
       open:()=>window.dispatchEvent(new CustomEvent("app:open-entity",{detail:{kind:"school"}})),
-      describe:s=>(s.name||"School")+" · "+(s.daysPerWeek||6)+" days · "+(s.bell?.periods?.length||s.periodsPerDay||0)+" periods",
+      describe:s=>(s.schoolName||s.name||"School")+" · "+(s.daysPerWeek||6)+" days · "+(s.bell?.periods?.length||s.periodsPerDay||0)+" periods",
     },
     {
       key: "subjects",
@@ -94,24 +94,121 @@ import "../entities/lessons.js";
   let active = 0;
   let observer = null;
 
-  // ─── Public API ─────────────────────────────────────────────────────────
+  // ─── Public API & Reload Resume ─────────────────────────────────────────
+  const STORAGE_KEY = "chronexa.setup.resume.v1";
   const resume = new WeakMap();
-  function start() {
+
+  function schoolResumeKey(school) {
+    if (!school || typeof school !== "object") return "default";
+    const id = school.id || school.fileName || school.sourceName || school.schoolName || school.name || "default";
+    return String(id).trim().toLowerCase() || "default";
+  }
+
+  function readStore() {
+    try {
+      const raw = window.localStorage?.getItem(STORAGE_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function writeStore(map) {
+    try {
+      // Keep the 20 most recently updated schools so storage stays tiny.
+      const entries = Object.entries(map || {})
+        .sort((a, b) => (b[1]?.updatedAt || 0) - (a[1]?.updatedAt || 0))
+        .slice(0, 20);
+      window.localStorage?.setItem(STORAGE_KEY, JSON.stringify(Object.fromEntries(entries)));
+    } catch {}
+  }
+
+  function saveStage(school, stage, isOpen) {
+    if (!school) return;
+    const clamped = Math.max(0, Math.min(STEPS.length, Number(stage) || 0));
+    resume.set(school, clamped);
+    const map = readStore();
+    map[schoolResumeKey(school)] = { stage: clamped, open: !!isOpen, updatedAt: Date.now() };
+    writeStore(map);
+  }
+
+  function loadSavedRecord(school) {
+    if (!school) return null;
+    const map = readStore();
+    const rec = map[schoolResumeKey(school)];
+    if (!rec || typeof rec.stage !== "number") return null;
+    return {
+      stage: Math.max(0, Math.min(STEPS.length, rec.stage)),
+      open: !!rec.open,
+      updatedAt: rec.updatedAt || 0,
+    };
+  }
+
+  function getSavedStage(school) {
+    const s = school || window.APP?.school;
+    if (!s) return 0;
+    if (resume.has(s)) return resume.get(s);
+    const rec = loadSavedRecord(s);
+    return rec ? rec.stage : 0;
+  }
+
+  function clearResume(school) {
+    const s = school || window.APP?.school;
+    if (s) resume.delete(s);
+    const map = readStore();
+    if (s) delete map[schoolResumeKey(s)];
+    else {
+      try { window.localStorage?.removeItem(STORAGE_KEY); } catch {}
+      return;
+    }
+    writeStore(map);
+  }
+
+  function hasNestedOverlay() {
+    return !!document.querySelector(".chrx-ent-dialog, .chrx-ent-standalone, .chrx-bulk-root");
+  }
+
+  function hasUnsavedNestedEdit() {
+    return !!document.querySelector('.chrx-ent-sheet-scrim[data-unsaved="true"], .chrx-bulk-root[data-unsaved="true"]');
+  }
+
+  function onSchoolChanged() {
+    if (!host) return;
+    if (active === STEPS.length) renderCelebration();
+    else renderPane();
+  }
+
+  function start(opts) {
     if (!window.APP?.school) return;
-    if (host) close();
-    active = resume.get(window.APP.school) ?? 0;
+    if (host) close({ keepOpenFlag: true });
+    if (opts && typeof opts.stage === "number") {
+      active = Math.max(0, Math.min(STEPS.length, opts.stage));
+    } else {
+      active = getSavedStage(window.APP.school);
+    }
     host = buildShell();
     document.body.appendChild(host);
     document.addEventListener("keydown", onKey, true);
+    document.addEventListener("app:school-changed", onSchoolChanged);
 
-    // When an entity dialog closes, the user is back on the wizard — re-render
-    // the pane so the live counts/list update. We watch the body for removal
-    // of `.chrx-ent-dialog` rather than monkey-patching EntityDialog.
+    // When an entity dialog, standalone sheet (School settings), or Bulk-add
+    // closes, the user is back on the wizard — re-render so live counts/chips
+    // update immediately and trigger autosave.
     observer = new MutationObserver((muts) => {
       for (const m of muts) {
         for (const node of m.removedNodes) {
-          if (node && node.nodeType === 1 && node.classList && node.classList.contains("chrx-ent-dialog")) {
-            renderPane();
+          if (
+            node &&
+            node.nodeType === 1 &&
+            node.classList &&
+            (node.classList.contains("chrx-ent-dialog") ||
+              node.classList.contains("chrx-ent-standalone") ||
+              node.classList.contains("chrx-bulk-root"))
+          ) {
+            if (active === STEPS.length) renderCelebration();
+            else renderPane();
             document.dispatchEvent(new CustomEvent("entity:changed"));
             return;
           }
@@ -120,13 +217,21 @@ import "../entities/lessons.js";
     });
     observer.observe(document.body, { childList: true });
 
-    renderPane();
+    if (active === STEPS.length) renderCelebration();
+    else renderPane();
   }
 
-  function close() {
+  function close(opts) {
+    if (!opts?.force && hasUnsavedNestedEdit()) {
+      if (!window.confirm("You have unsaved edits in an open dialog. Close Guided setup anyway?")) return;
+    }
     document.removeEventListener("keydown", onKey, true);
+    document.removeEventListener("app:school-changed", onSchoolChanged);
     if (observer) { try { observer.disconnect(); } catch (e) {} observer = null; }
     if (host) { host.remove(); host = null; }
+    if (window.APP?.school && !opts?.keepOpenFlag) {
+      saveStage(window.APP.school, active, false);
+    }
     // Notify listeners so editor grid / activator update with whatever the
     // user added. We do NOT dispatch nav:goto-step — activator already put
     // us on step 6 when `app:school-loaded` fired.
@@ -155,7 +260,7 @@ import "../entities/lessons.js";
     if (!host) return;
     const card = host.querySelector("#chrx-wizard-card");
     if (!card) return;
-    resume.set(window.APP.school,active);
+    saveStage(window.APP.school, active, true);
     const step = STEPS[active];
     const list = step.key==="setupSchool"?[window.APP.school]:((window.APP.school && window.APP.school[step.key]) || []).slice();
     const n = list.length;
@@ -181,20 +286,9 @@ import "../entities/lessons.js";
     `;
     card.appendChild(header);
 
-    const progress=document.createElement("nav");
-    progress.setAttribute("aria-label","Setup stages");
-    progress.className="cx-setup-nav";
-    for(const [i,stage] of [...STEPS,{title:"Review"}].entries()) {
-      const btn=document.createElement("button");
-      btn.type="button";
-      btn.className="chrx-btn";
-      btn.textContent=stage.title;
-      if(i===active) btn.setAttribute("aria-current","step");
-      btn.onclick=()=>{if(i===STEPS.length) renderCelebration();else {active=i;renderPane()}};
-      progress.append(btn);
-    }
+    const progress = buildStageNav(active);
     card.append(progress);
-    if(!document.querySelector(".chrx-ent-dialog")) progress.querySelector("[aria-current]")?.focus();
+    if (!hasNestedOverlay()) progress.querySelector("[aria-current]")?.focus();
 
     // Body — live list + Add button
     const body = document.createElement("div");
@@ -337,56 +431,115 @@ import "../entities/lessons.js";
     renderCelebration();
   }
 
+  function buildStageNav(currentIdx) {
+    const school = window.APP?.school || {};
+    const progress = document.createElement("nav");
+    progress.setAttribute("aria-label", "Setup stages");
+    progress.className = "cx-setup-nav";
+    for (const [i, stage] of [...STEPS, { key: "review", title: "Review" }].entries()) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "chrx-btn";
+      btn.dataset.setupStage = String(i);
+      if (stage.key && stage.key !== "setupSchool" && stage.key !== "review") {
+        const cnt = (school[stage.key] || []).length;
+        btn.textContent = `${stage.title} (${cnt})`;
+      } else {
+        btn.textContent = stage.title;
+      }
+      if (i === currentIdx) btn.setAttribute("aria-current", "step");
+      btn.onclick = () => {
+        if (hasUnsavedNestedEdit()) {
+          if (!window.confirm("You have unsaved edits in an open dialog. Switch stage anyway?")) return;
+        }
+        if (i === STEPS.length) renderCelebration();
+        else { active = i; renderPane(); }
+      };
+      progress.append(btn);
+    }
+    return progress;
+  }
+
   function onKey(e) {
-    if (!host || !host.contains(e.target) || document.querySelector(".chrx-ent-dialog")) return;
+    if (!host || !host.contains(e.target) || hasNestedOverlay()) return;
     if (e.key === "Escape") { e.preventDefault(); close(); return; }
-    if (e.key === "ArrowRight") { e.preventDefault(); advance(); }
+    if (e.key === "ArrowRight" && active < STEPS.length) { e.preventDefault(); advance(); }
     if (e.key === "ArrowLeft" && active > 0) { e.preventDefault(); active--; renderPane(); }
   }
 
   // ─── Celebration overlay ────────────────────────────────────────────────
   function renderCelebration() {
     if (!host) return;
+    active = STEPS.length;
     const school = (window.APP && window.APP.school) || {};
+    saveStage(school, active, true);
     function count(k) { return (school[k] || []).length; }
     const card = host.querySelector("#chrx-wizard-card");
     if (!card) return;
-    const missing=["subjects","classes","lessons"].filter(k=>!count(k));
-    const noTeacher=(school.lessons||[]).filter(l=>!l.teacherIds?.length && !l.wildcardTeacher).length;
-    card.innerHTML = `
-      <div class="chrx-wiz-celebration" aria-live="polite">
-        <h2>Review setup</h2>
-        <p>${missing.length?"Still empty · "+missing.join(", "):"Core lists populated. Run Test to check the timetable."}</p>
-        <p>${noTeacher} lessons without teachers. Check whether they are intentional. No test or generation has started.</p>
-        <div class="chrx-wiz-celebration__summary">
-          ${celebrationTile("Subjects", count("subjects"))}
-          ${celebrationTile("Teachers", count("teachers"))}
-          ${celebrationTile("Classes", count("classes"))}
-          ${celebrationTile("Rooms", count("classrooms"))}
-          ${celebrationTile("Lessons", count("lessons"))}
-        </div>
-        <div class="chrx-wiz-celebration__actions">
-          <button type="button" class="chrx-btn" data-action="test">Open Test</button>
-          <button type="button" class="chrx-btn" data-action="generate" ${missing.length?"disabled":""}>Generation options</button>
-          <button type="button" class="chrx-btn" data-action="add-more">Add more details</button>
-          <button type="button" class="chrx-btn chrx-btn--primary" data-action="open-editor">Open in Editor →</button>
-        </div>
+    const missing = ["subjects", "classes", "lessons"].filter(k => !count(k));
+    const populatedCore = ["subjects", "teachers", "classes", "classrooms", "lessons"].filter(k => count(k) > 0);
+    const schoolStateLabel = populatedCore.length === 0
+      ? "Fresh school — no lists populated yet."
+      : missing.length
+        ? "Partial school — still empty: " + missing.join(", ") + "."
+        : "Core lists populated. Run Test to check the timetable.";
+    const noTeacher = (school.lessons || []).filter(l => !l.teacherIds?.length && !l.wildcardTeacher).length;
+    card.innerHTML = "";
+
+    const header = document.createElement("div");
+    header.className = "px-6 pt-5 pb-4 border-b border-slate-200 bg-gradient-to-r from-slate-50 to-white";
+    header.innerHTML = `
+      <div class="flex items-center justify-between gap-3 mb-2">
+        <div class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Review</div>
+        <button type="button" id="chrx-wiz-x" aria-label="Close wizard"
+                class="text-slate-400 hover:text-slate-700 text-2xl leading-none">×</button>
+      </div>
+      <h2 class="text-2xl font-bold text-slate-900">Review setup</h2>
+    `;
+    card.appendChild(header);
+    const xBtn = header.querySelector("#chrx-wiz-x");
+    if (xBtn) xBtn.addEventListener("click", () => close());
+
+    card.appendChild(buildStageNav(STEPS.length));
+
+    const body = document.createElement("div");
+    body.className = "chrx-wiz-celebration";
+    body.setAttribute("aria-live", "polite");
+    body.innerHTML = `
+      <p data-setup-readiness="1">${escapeHtml(schoolStateLabel)}</p>
+      <p>${noTeacher} lessons without teachers. Check whether they are intentional. No test or generation has started.</p>
+      <div class="chrx-wiz-celebration__summary">
+        ${celebrationTile("Subjects", count("subjects"))}
+        ${celebrationTile("Teachers", count("teachers"))}
+        ${celebrationTile("Classes", count("classes"))}
+        ${celebrationTile("Rooms", count("classrooms"))}
+        ${celebrationTile("Lessons", count("lessons"))}
+      </div>
+      <div class="chrx-wiz-celebration__actions">
+        <button type="button" class="chrx-btn" data-action="test">Open Test</button>
+        <button type="button" class="chrx-btn" data-action="generate" ${missing.length ? "disabled" : ""}>Generation options</button>
+        <button type="button" class="chrx-btn" data-action="add-more">Add more details</button>
+        <button type="button" class="chrx-btn chrx-btn--primary" data-action="open-editor">Open in Editor →</button>
       </div>
     `;
-    for(const action of ["test","generate"]) card.querySelector('[data-action="'+action+'"]').onclick=()=>{
-      close();
-      window.dispatchEvent(new CustomEvent("app:"+action));
-    };
-    card.querySelector("[data-action='open-editor']").addEventListener("click", () => {
+    card.appendChild(body);
+    for (const action of ["test", "generate"]) {
+      body.querySelector('[data-action="' + action + '"]').onclick = () => {
+        close();
+        window.dispatchEvent(new CustomEvent("app:" + action));
+      };
+    }
+    body.querySelector("[data-action='open-editor']").addEventListener("click", () => {
       close();
       document.dispatchEvent(new CustomEvent("nav:goto-step", { detail: { step: 6 } }));
     });
-    card.querySelector("[data-action='add-more']").addEventListener("click", () => {
+    body.querySelector("[data-action='add-more']").addEventListener("click", () => {
       active = STEPS.length - 1;
       renderPane();
     });
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) countUp(card);
-    card.querySelector("[data-action='open-editor']")?.focus();
+    // Always invoke countUp so reduced-motion users immediately get exact numbers instead of 0.
+    countUp(body);
+    if (!hasNestedOverlay()) body.querySelector("[data-action='open-editor']")?.focus();
   }
 
   function celebrationTile(label, n) {
@@ -416,7 +569,24 @@ import "../entities/lessons.js";
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
 
-  global.WizardWalkthrough = { start, close };
+  // Resume Guided setup automatically across page reloads if it was open when
+  // the autosave-restored school was last edited.
+  if (typeof document !== "undefined") {
+    document.addEventListener("app:school-loaded", (e) => {
+      const srcType = e?.detail?.source || "";
+      if (srcType !== "autosave-restore") return;
+      const school = window.APP?.school;
+      if (!school) return;
+      const rec = loadSavedRecord(school);
+      if (rec && rec.open && !host) {
+        setTimeout(() => {
+          if (window.APP?.school === school && !host) start({ stage: rec.stage });
+        }, 0);
+      }
+    });
+  }
+
+  global.WizardWalkthrough = { start, close, getSavedStage, clearResume, schoolResumeKey };
 })(window);
 
 // [vite-esm] exports auto-generated by the 2026-07 Vite migration.

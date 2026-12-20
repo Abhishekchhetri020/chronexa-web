@@ -214,7 +214,7 @@ export const CONSTRAINT_KEYS = Object.freeze([
   {
     entity: "classroom", key: "maxCardsPos", label: "Max cards on one period",
     kind: "int", weight: "hard", dialog: "classroom",
-    solvers: { js: "roomMaxLessons", wasm: null, cloud: null },
+    solvers: { js: "roomMaxLessons", wasm: "roomMaxLessons", cloud: null },
   },
   {
     entity: "classroom", key: "maxStudentsPos", label: "Max students on one period",
@@ -251,9 +251,8 @@ export const CONSTRAINT_KEYS = Object.freeze([
     solvers: { js: "subjectMinParallel", wasm: null, cloud: null },
   },
   { entity: "subject", key: "maxPerDay", label: "Max per day",
-    kind: "intOrAny", weight: "none", dialog: "subject",
-    solvers: { js: null, wasm: null, cloud: null },
-    uiOnly: "Stored on the subject; the solver applies no per-subject daily cap from this field." },
+    kind: "intOrAny", weight: "hard", dialog: "subject",
+    solvers: { js: "subjectDailyLimit", wasm: "statedSubjectDailyCap", cloud: null } },
   { entity: "subject", key: "cardDistribution", label: "Card distribution",
     kind: "object", weight: "none", dialog: "subject",
     solvers: { js: null, wasm: null, cloud: null },
@@ -397,3 +396,68 @@ export default {
   hasValue, rowsFor, findRow, enforcedBy, isEnforced,
   deadRows, deadKeysByEntity, enforcementHelp, auditSchool,
 };
+
+function parseOptionalInt(v) {
+  if (!hasValue(v)) return undefined;
+  const n = typeof v === "number" ? v : parseInt(String(v).trim(), 10);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+/**
+ * Keep legacy top-level entity constraint aliases in sync with `entity.constraints`.
+ * Prevents stale imported aliases (e.g. `teacher.maxPerDay` or `room.constraints.maxCardsPos`)
+ * from silently overriding edits or clearing operations.
+ * Pass `only` when a single field was written, so the entity's other limits stay.
+ */
+export function syncConstraintAliases(entity, kind, only) {
+  if (!entity || typeof entity !== "object") return;
+  const c = entity.constraints;
+  if (kind === "teacher") {
+    if (!c) return;
+    const pairs = [
+      ["lessonsPerDayMax", "maxPerDay"],
+      ["teachers_maxgapsday", "maxGapsPerDay"],
+      ["teachers_maxconsecutiveperiods", "maxConsecutivePeriods"],
+    ];
+    for (const [ckey, top] of pairs) {
+      if (!(ckey in c) || (only && only !== ckey)) continue;
+      const n = parseOptionalInt(c[ckey]);
+      if (n == null) delete entity[top];
+      else entity[top] = n;
+    }
+  } else if (kind === "class") {
+    if (!c) return;
+    const pairs = [
+      ["maxperiodsday", "maxPerDay"],
+      ["minperiodsday", "minPerDay"],
+    ];
+    for (const [ckey, top] of pairs) {
+      if (!(ckey in c) || (only && only !== ckey)) continue;
+      const n = parseOptionalInt(c[ckey]);
+      if (n == null) delete entity[top];
+      else entity[top] = n;
+    }
+  } else if (kind === "classroom") {
+    const cap = parseOptionalInt(entity.capacity);
+    const conc = parseOptionalInt(entity.maxConcurrentLessons);
+    if (c) {
+      if (cap == null) delete c.maxStudentsPos;
+      else c.maxStudentsPos = cap;
+      if (conc == null) delete c.maxCardsPos;
+      else c.maxCardsPos = conc;
+      if (!Object.keys(c).length) delete entity.constraints;
+    }
+  } else if (kind === "subject") {
+    if (!c) return;
+    const mpd = parseOptionalInt(c.maxPerDay);
+    if ("maxPerDay" in c) {
+      if (mpd == null) delete entity.maxPerDay;
+      else entity.maxPerDay = mpd;
+    }
+    const mp = parseOptionalInt(c.maxParallel);
+    if ("maxParallel" in c) {
+      if (mp == null) delete entity.maxParallel;
+      else entity.maxParallel = mp;
+    }
+  }
+}

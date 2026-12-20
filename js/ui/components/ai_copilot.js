@@ -227,30 +227,62 @@ import { computeFreeTeachers } from "../io/free_teachers.js";
     ].filter(Boolean));
   }
 
+  let activeImproveAbort = null;
+
+  function resolveLesson(school, card) {
+    if (!school || !card) return null;
+    const byId = school._idx?.lessonById;
+    const baseId = String(card.lessonId || "").replace(/#\d+$/, "");
+    if (byId) return byId[card.lessonId] || byId[baseId] || null;
+    return (school.lessons || []).find(l => l.id === card.lessonId || l.id === baseId) || null;
+  }
+
+  function formatSlot(day, period) {
+    if (day == null || period == null) return "Unplaced";
+    return `${DAY_SHORT[day] || ("D" + (day + 1))} P${period}`;
+  }
+
+  function describeCard(school, card) {
+    const l = resolveLesson(school, card);
+    if (!l) return String(card?.lessonId || "Card");
+    const subjById = school._idx?.subjectById || Object.fromEntries((school.subjects || []).map(s => [s.id, s]));
+    const classById = school._idx?.classById || Object.fromEntries((school.classes || []).map(c => [c.id, c]));
+    const teacherById = school._idx?.teacherById || Object.fromEntries((school.teachers || []).map(t => [t.id, t]));
+    return [
+      subjById[l.subjectId]?.name || l.subjectId,
+      ...(l.classIds || []).map(id => classById[id]?.name || id),
+      ...(l.teacherIds || []).map(id => teacherById[id]?.name || id),
+    ].filter(Boolean).join(" · ");
+  }
+
   function runSuggestFixes() {
     const school = global.APP && global.APP.school;
     if (!school) { appendMsg("assistant", "Open a timetable first."); return; }
-    const vs = global.VerificationPro?.collectViolations ? global.VerificationPro.collectViolations(school) : [];
-    const actionable = [];
-    const seen = new Set();
-    for (const v of vs) {
-      if (!v.card || seen.has(v.card)) continue;
-      seen.add(v.card);
-      const fix = global.VerificationPro?.suggestFix ? global.VerificationPro.suggestFix(school, v) : null;
-      if (fix) actionable.push({ v, fix });
-      if (actionable.length >= 3) break;
-    }
-    if (!actionable.length) {
-      appendMsg("assistant", vs.length
-        ? "No single-step zero-conflict move found for current violations. Try running Improve to explore 2-card swaps."
-        : "No violations need fixing — try Improve to reduce teacher gaps and spread subjects.",
-      [{ label: "Run Quality Improve", onClick: () => runImprovePass() }]);
-      return;
-    }
-    for (const { v, fix } of actionable) {
-      const targetLabel = `${DAY_SHORT[fix.d] || ("D" + (fix.d + 1))} P${fix.p}`;
-      const cards=school.cards.map(c=>c===v.card?{...c,day:fix.d,period:fix.p}:c);
-      reviewMoves(school,cards,"Proposed move to "+targetLabel+" · "+v.message);
+    try {
+      const vs = global.VerificationPro?.collectViolations ? global.VerificationPro.collectViolations(school) : [];
+      const actionable = [];
+      const seen = new Set();
+      for (const v of vs) {
+        if (!v.card || seen.has(v.card)) continue;
+        seen.add(v.card);
+        const fix = global.VerificationPro?.suggestFix ? global.VerificationPro.suggestFix(school, v) : null;
+        if (fix) actionable.push({ v, fix });
+        if (actionable.length >= 3) break;
+      }
+      if (!actionable.length) {
+        appendMsg("assistant", vs.length
+          ? "No single-step zero-conflict move found for current violations. Try running Improve to explore 2-card swaps."
+          : "No violations need fixing — try Improve to reduce teacher gaps and spread subjects.",
+        [{ label: "Run Quality Improve", onClick: () => runImprovePass() }]);
+        return;
+      }
+      for (const { v, fix } of actionable) {
+        const targetLabel = formatSlot(fix.d, fix.p);
+        const cards = school.cards.map(c => c === v.card ? { ...c, day: fix.d, period: fix.p } : { ...c });
+        reviewMoves(school, cards, "Proposed move to " + targetLabel + " · " + v.message);
+      }
+    } catch (err) {
+      appendMsg("assistant", "Suggest fixes failed: " + (err?.message || String(err)) + ". Timetable unchanged.");
     }
   }
 
@@ -258,62 +290,221 @@ import { computeFreeTeachers } from "../io/free_teachers.js";
     return JSON.stringify(school,(k,v)=>k==="_idx"?undefined:v);
   }
 
-  function reviewMoves(school,cards,title) {
-    const stamp=fingerprint(school);
-    const scan=global.VerificationPro.collectViolations;
-    const source=scan(school), next=scan({...school,cards});
-    const count=(rows,type)=>rows.filter(v=>v.severity===type).length;
-    const container=el("div",null,el("strong",null,title));
-    const changes=el("ol");
-    cards.forEach((card,i)=>{
-      const c=school.cards[i];
-      if(c.day===card.day && c.period===card.period) return;
-      const l=school._idx.lessonById[c.lessonId];
-      const name=[school._idx.subjectById[l.subjectId]?.name,...l.classIds.map(id=>school._idx.classById[id]?.name),
-        ...(l.teacherIds||[]).map(id=>school._idx.teacherById[id]?.name)].join(" · ");
-      changes.append(el("li",null,name+" · "+DAY_SHORT[c.day]+" P"+c.period+" → "+DAY_SHORT[card.day]+" P"+card.period));
-    });
-    const details=el("details",null,el("summary",null,"Review "+changes.children.length+" changes"),changes);
-    container.append(el("p",null,"Verification · hard "+count(source,"hard")+" → "+count(next,"hard")+" · soft "+count(source,"soft")+" → "+count(next,"soft")),details);
-    const signature=v=>JSON.stringify([v.type,v.entity,v.message,v.severity,v.card?.lessonId]);
-    const remaining=new Map();
-    for(const v of source) remaining.set(signature(v),(remaining.get(signature(v))||0)+1);
-    const added=next.filter(v=>{
-      const k=signature(v);
-      if(!remaining.get(k)) return true;
-      remaining.set(k,remaining.get(k)-1);
-      return false;
-    });
-    for(const v of added) details.append(el("p",null,v.severity+" · "+v.entity+" · "+v.message));
-    if(added.some(v=>v.severity==="hard")) {
-      container.append("New hard conflicts block this proposal.");
-      appendMsg("assistant",container);
-      return;
+  function diffViolations(source, next) {
+    const signature = v => JSON.stringify([v.type, v.entity, v.message, v.severity, v.card?.lessonId]);
+    const sourceBag = new Map();
+    for (const v of source) sourceBag.set(signature(v), (sourceBag.get(signature(v)) || 0) + 1);
+    const added = [];
+    for (const v of next) {
+      const k = signature(v);
+      if (sourceBag.get(k)) sourceBag.set(k, sourceBag.get(k) - 1);
+      else added.push(v);
     }
-    const finish=text=>{controls.replaceWith(el("p",null,text))};
-    const controls=el("div",{class:"chrx-copilot-action-row"},
-      el("button",{class:"chrx-copilot-act",onclick:()=>finish("Cancelled. Timetable unchanged.")},"Cancel"),
-      el("button",{class:"chrx-copilot-act",onclick:()=>{
-        if(global.APP.school!==school || fingerprint(school)!==stamp) return finish("This proposal is out of date. Run the check again.");
-        global.APP.mutate("Assistant move",s=>{s.cards=cards});
-        global.dispatchEvent(new CustomEvent("entity:changed",{detail:{entity:"cards"}}));
-        finish("Applied as one change. Use Undo to restore.");
-      }},"Apply proposal"));
-    container.append(controls);
-    appendMsg("assistant",container);
+    const nextBag = new Map();
+    for (const v of next) nextBag.set(signature(v), (nextBag.get(signature(v)) || 0) + 1);
+    const resolved = [];
+    for (const v of source) {
+      const k = signature(v);
+      if (nextBag.get(k)) nextBag.set(k, nextBag.get(k) - 1);
+      else resolved.push(v);
+    }
+    return { added, resolved };
   }
 
-  function runImprovePass() {
-    const school = global.APP && global.APP.school;
-    if (!school) { appendMsg("assistant", "Open a timetable first."); return; }
-    if (!global.ImproveMode || typeof global.ImproveMode.run !== "function") {
-      appendMsg("assistant", "Improve engine is not loaded.");
+  function reviewMoves(school, cards, title, meta) {
+    if (!global.VerificationPro?.collectViolations) {
+      appendMsg("assistant", "Verification is unavailable — cannot safely preview proposal. Timetable unchanged.");
       return;
     }
-    const cards=school.cards.map(c=>({...c}));
-    const r=global.ImproveMode.run({...school,cards},{preview:true,timeLimitSec:4,maxSwapsTried:3000});
-    if(r.status==="IMPROVED") reviewMoves(school,cards,"Quality improved in preview · penalty "+r.before+" → "+r.after+" · gaps "+r.gapsBefore+" → "+r.gapsAfter);
-    else appendMsg("assistant","No better arrangement found within this search budget. Timetable unchanged.");
+    const stamp = fingerprint(school);
+    const scan = global.VerificationPro.collectViolations;
+    let source, next;
+    try {
+      source = scan(school);
+      next = scan({ ...school, cards });
+    } catch (err) {
+      appendMsg("assistant", "Proposal verification failed: " + (err?.message || String(err)) + ". Timetable unchanged.");
+      return;
+    }
+    const count = (rows, type) => rows.filter(v => v.severity === type).length;
+    const { added, resolved } = diffViolations(source, next);
+    const container = el("div", { "data-copilot-proposal": "1" }, el("strong", null, title));
+
+    const movedRows = [];
+    cards.forEach((card, i) => {
+      const c = school.cards[i];
+      if (!c || (c.day === card.day && c.period === card.period && c.classroomId === card.classroomId)) return;
+      movedRows.push(`${describeCard(school, c)} · ${formatSlot(c.day, c.period)} → ${formatSlot(card.day, card.period)}`);
+    });
+
+    const MAX_SHOWN_MOVES = 60;
+    const changes = el("ol");
+    for (const line of movedRows.slice(0, MAX_SHOWN_MOVES)) changes.append(el("li", null, line));
+    if (movedRows.length > MAX_SHOWN_MOVES) {
+      changes.append(el("li", null, `+${movedRows.length - MAX_SHOWN_MOVES} more moved cards`));
+    }
+    const details = el("details", null, el("summary", null, `Review ${movedRows.length} change${movedRows.length === 1 ? "" : "s"}`), changes);
+
+    const summaryLine = `Verification · hard ${count(source, "hard")} → ${count(next, "hard")} · soft ${count(source, "soft")} → ${count(next, "soft")}`;
+    container.append(el("p", { "data-proposal-verification": "1" }, summaryLine));
+
+    // Tradeoffs & impact summary (gaps, stacking, resolved vs newly added soft issues)
+    const tradeoffParts = [];
+    if (meta && typeof meta.gapsBefore === "number" && typeof meta.gapsAfter === "number") {
+      tradeoffParts.push(`Teacher gaps ${meta.gapsBefore} → ${meta.gapsAfter}`);
+    }
+    if (meta && typeof meta.stackBefore === "number" && typeof meta.stackAfter === "number") {
+      tradeoffParts.push(`Same-day repeats ${meta.stackBefore} → ${meta.stackAfter}`);
+    }
+    const addedSoft = added.filter(v => v.severity !== "hard");
+    tradeoffParts.push(`Resolved ${resolved.length} issue${resolved.length === 1 ? "" : "s"}`);
+    tradeoffParts.push(addedSoft.length
+      ? `Tradeoffs: ${addedSoft.length} new soft issue${addedSoft.length === 1 ? "" : "s"}`
+      : "Zero new soft tradeoffs");
+    container.append(el("p", { "data-proposal-tradeoffs": "1" }, tradeoffParts.join(" · ")));
+
+    if (resolved.length) {
+      const resList = el("ul", { class: "chrx-copilot-msg-list" },
+        ...resolved.slice(0, 6).map(v => el("li", null, `Fixed [${v.severity}] ${v.entity}: ${v.message}`)),
+        resolved.length > 6 ? el("li", null, `+${resolved.length - 6} more resolved`) : null
+      );
+      details.append(el("p", null, "Resolved issues:"), resList);
+    }
+    if (added.length) {
+      const addList = el("ul", { class: "chrx-copilot-msg-list" },
+        ...added.slice(0, 6).map(v => el("li", null, `Tradeoff [${v.severity}] ${v.entity}: ${v.message}`)),
+        added.length > 6 ? el("li", null, `+${added.length - 6} more tradeoffs`) : null
+      );
+      details.append(el("p", null, "Tradeoffs / new issues:"), addList);
+    }
+    container.append(details);
+
+    if (added.some(v => v.severity === "hard")) {
+      container.append(el("p", { "data-proposal-blocked": "1" }, "New hard conflicts block this proposal. Timetable unchanged."));
+      appendMsg("assistant", container);
+      return;
+    }
+
+    const finish = (text, extraNode) => {
+      const wrap = el("div", { "data-proposal-status": "1" }, el("p", null, text), extraNode || null);
+      controls.replaceWith(wrap);
+    };
+    const controls = el("div", { class: "chrx-copilot-action-row" },
+      el("button", {
+        type: "button",
+        class: "chrx-copilot-act",
+        "data-proposal-cancel": "1",
+        onclick: () => finish("Cancelled. Timetable unchanged."),
+      }, "Cancel"),
+      el("button", {
+        type: "button",
+        class: "chrx-copilot-act",
+        "data-proposal-apply": "1",
+        onclick: () => {
+          if (global.APP.school !== school || fingerprint(school) !== stamp) {
+            return finish("This proposal is out of date. Run the check again.");
+          }
+          const cloned = cards.map(c => ({ ...c }));
+          global.APP.mutate("Assistant move", s => { s.cards = cloned; });
+          const appliedStamp = fingerprint(school);
+          global.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "cards" } }));
+          document.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "cards" } }));
+          const undoRow = typeof global.APP?.undo === "function"
+            ? el("div", { class: "chrx-copilot-action-row" },
+                el("button", {
+                  type: "button",
+                  class: "chrx-copilot-act",
+                  "data-proposal-undo": "1",
+                  onclick: (ev) => {
+                    if (global.APP.school !== school || fingerprint(school) !== appliedStamp) {
+                      ev.currentTarget.replaceWith(el("span", null, "Newer edits were made; use Edit → Undo."));
+                      return;
+                    }
+                    global.APP.undo();
+                    global.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "cards" } }));
+                    document.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "cards" } }));
+                    ev.currentTarget.closest(".chrx-copilot-action-row")?.replaceWith(
+                      el("p", { "data-proposal-undone": "1" }, "Undone. Timetable restored.")
+                    );
+                  },
+                }, "Undo applied proposal"))
+            : null;
+          finish("Applied as one change. Use Undo to restore.", undoRow);
+        },
+      }, "Apply proposal"));
+    container.append(controls);
+    appendMsg("assistant", container);
+  }
+
+  async function runImprovePass(opts) {
+    const school = global.APP && global.APP.school;
+    if (!school) { appendMsg("assistant", "Open a timetable first."); return null; }
+    if (!global.ImproveMode || (typeof global.ImproveMode.runAsync !== "function" && typeof global.ImproveMode.run !== "function")) {
+      appendMsg("assistant", "Improve engine is not loaded.");
+      return null;
+    }
+    if (activeImproveAbort) {
+      try { activeImproveAbort.abort(); } catch {}
+      activeImproveAbort = null;
+    }
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : { aborted: false, signal: { aborted: false }, abort() { this.aborted = true; this.signal.aborted = true; } };
+    activeImproveAbort = controller;
+
+    const statusText = el("span", null, "Searching for timetable improvements…");
+    const cancelBtn = el("button", {
+      type: "button",
+      class: "chrx-copilot-act",
+      "data-copilot-cancel-run": "1",
+      onclick: () => {
+        controller.abort();
+        statusText.textContent = "Cancelling search…";
+        cancelBtn.disabled = true;
+      },
+    }, "Cancel search");
+    const progressWrap = el("div", { "data-copilot-progress": "1" }, statusText, el("div", { class: "chrx-copilot-action-row" }, cancelBtn));
+    appendMsg("assistant", progressWrap);
+
+    const stamp = fingerprint(school);
+    const cards = school.cards.map(c => ({ ...c }));
+    const runOpts = Object.assign({ preview: true, timeLimitSec: 4, maxSwapsTried: 3000, signal: controller.signal }, opts || {});
+    try {
+      const r = typeof global.ImproveMode.runAsync === "function"
+        ? await global.ImproveMode.runAsync({ ...school, cards }, runOpts)
+        : global.ImproveMode.run({ ...school, cards }, runOpts);
+      if (activeImproveAbort === controller) activeImproveAbort = null;
+      cancelBtn.remove();
+      if (!r || r.status === "ERROR") {
+        const msg = r?.error || "Unknown improvement error";
+        statusText.textContent = `Improvement failed: ${msg}. Timetable unchanged.`;
+        return r || { status: "ERROR", error: msg };
+      }
+      if (r.status === "CANCELLED" || controller.signal.aborted) {
+        statusText.textContent = "Improvement search cancelled. Timetable unchanged.";
+        return r;
+      }
+      if (global.APP.school !== school || fingerprint(school) !== stamp) {
+        // The search worked on a copy: applying it would undo the newer edits.
+        statusText.textContent = "The timetable changed during the search, so this result was dropped. Run Improve again.";
+        return { status: "STALE" };
+      }
+      if (r.status === "IMPROVED") {
+        statusText.textContent = `Preview ready (${r.swaps} swaps, ${r.relocations} relocations in ${r.durationMs || 0} ms).`;
+        reviewMoves(
+          school,
+          cards,
+          `Quality improved in preview · penalty ${r.before} → ${r.after} · gaps ${r.gapsBefore} → ${r.gapsAfter}`,
+          { gapsBefore: r.gapsBefore, gapsAfter: r.gapsAfter, stackBefore: r.stackBefore, stackAfter: r.stackAfter }
+        );
+        return r;
+      }
+      statusText.textContent = "No better arrangement found within this search budget. Timetable unchanged.";
+      return r;
+    } catch (err) {
+      if (activeImproveAbort === controller) activeImproveAbort = null;
+      cancelBtn.remove();
+      statusText.textContent = `Improvement failed: ${err?.message || String(err)}. Timetable unchanged.`;
+      return { status: "ERROR", error: err?.message || String(err) };
+    }
   }
 
   function handleQuery(raw) {
@@ -348,6 +539,10 @@ import { computeFreeTeachers } from "../io/free_teachers.js";
   }
 
   function close() {
+    if (activeImproveAbort) {
+      try { activeImproveAbort.abort(); } catch {}
+      activeImproveAbort = null;
+    }
     if (drawerEl) {
       drawerEl.remove();
       drawerEl = null;
@@ -459,7 +654,7 @@ import { computeFreeTeachers } from "../io/free_teachers.js";
     else boot();
   }
 
-  global.AICopilot = { open, close, toggle, analyzeTeacherGaps, findFreeTeachers, parseDayPeriod };
+  global.AICopilot = { open, close, toggle, analyzeTeacherGaps, findFreeTeachers, parseDayPeriod, runImprovePass, runSuggestFixes, reviewMoves };
 })(window);
 
 export const AICopilot = window.AICopilot;

@@ -463,3 +463,373 @@ test("Term boxes in Advisor and Statistics keep the keyboard where it was", asyn
     await expect(term).toHaveCount(0);
   }
 });
+
+
+test("Inventory and Solver parameters surface all hard inherited defaults, override counts, and classroom capacity rules", async ({ page }) => {
+  const teacherCount = await page.evaluate(() => {
+    let n = 0;
+    APP.mutate("Setup Batch 7 E2E", (s) => {
+      n = s.teachers.length;
+      s.teachers[0].maxPerDay = 4;
+      s.teachers[0].constraints = { ...(s.teachers[0].constraints || {}), lessonsPerDayMax: 4 };
+      if (s.classrooms[0]) {
+        s.classrooms[0].capacity = 50;
+        s.classrooms[0].maxConcurrentLessons = 2;
+        s.classrooms[0].constraints = { maxStudentsPos: 50, maxCardsPos: 2 };
+      }
+    });
+    return n;
+  });
+
+  // Open Solver parameters and set Hard school defaults
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:solver-params")));
+  const paramsSheet = page.locator(".chrx-ent-sheet, [role='dialog']").last();
+  await expect(paramsSheet).toBeVisible();
+  await paramsSheet.getByLabel("Teachers — max lessons per day").fill("5");
+  await paramsSheet.getByLabel("Subjects — per-day limit").fill("2");
+  await paramsSheet.getByRole("button", { name: "Save" }).click();
+
+  const savedDefaults = await page.evaluate(() => ({
+    tMax: APP.school.globals?.constraints?.teacherMaxPerDay,
+    sMax: APP.school.globals?.constraints?.subjectDailyLimit,
+  }));
+  expect(savedDefaults).toEqual({ tMax: 5, sMax: 2 });
+
+  // Open List of inputted constraints and verify inherited defaults + override count + deduplicated classroom capacity
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:list-constraints")));
+  const inv = page.locator(".chrx-cst-panel");
+  await expect(inv).toBeVisible();
+  await expect(inv).toContainText("School default · teachers max lessons per day: 5");
+  await expect(inv).toContainText(`Hard · inherited by ${teacherCount - 1}/${teacherCount} teachers (1 override)`);
+  await expect(inv).toContainText("School default · subjects per-day limit: 2");
+  await expect(inv).toContainText("Max cards on one period");
+  await expect(inv).toContainText("Max students on one period");
+});
+
+test("Lesson grid handles stream reduction, room choices clearing stale aliases, and selection after deleting originating lesson", async ({ page }) => {
+  const ctx = await page.evaluate(() => {
+    let info = null;
+    APP.mutate("Setup Batch 8 Lesson Grid E2E", (s) => {
+      const c = s.classes[0];
+      const subj = s.subjects[0];
+      const t = s.teachers[0];
+      const rm1 = s.classrooms[0];
+      const rm2 = s.classrooms[1] || s.classrooms[0];
+      const lesson = {
+        id: "L_B8_ORIGIN",
+        subjectId: subj.id,
+        classIds: [c.id],
+        teacherIds: [t.id],
+        periodsPerWeek: 3,
+        periodsPerCard: 1,
+        _lessonRoomIds: [rm1.id],
+        requiredRoomIds: [rm1.id],
+      };
+      s.lessons = s.lessons.filter(l => !(l.subjectId === subj.id && l.classIds?.includes(c.id)));
+      s.lessons.push(lesson);
+      s.cards = s.cards.filter(k => k.lessonId !== lesson.id);
+      s.cards.push(
+        { id: "K_B8_UNPLACED", lessonId: lesson.id, day: null, period: null },
+        { id: "K_B8_PLACED", lessonId: lesson.id, day: 0, period: 1, locked: false },
+        { id: "K_B8_LOCKED", lessonId: lesson.id, day: 1, period: 2, locked: true },
+      );
+      info = { classId: c.id, subjectId: subj.id, subjectName: subj.name, room2Name: rm2.name, room2Id: rm2.id };
+    });
+    return info;
+  });
+
+  // Open Lesson Grid
+  await page.evaluate(() => window.LessonsGridMatrix.open(APP.school));
+  const matrix = page.locator(".chrx-matrix-panel");
+  await expect(matrix).toBeVisible();
+
+  const cellTd = matrix.locator(`.chrx-matrix-cell[data-class="${ctx.classId}"][data-subject="${ctx.subjectId}"]`);
+  const cellInput = cellTd.locator("input");
+  await expect(cellInput).toHaveValue("3");
+
+  // 1. Room choices: Other classrooms… picks rm2, then Remove all classrooms clears all stale room aliases
+  await cellTd.click({ button: "right" });
+  await page.locator(".chrx-matrix-menu button", { hasText: "Other classrooms…" }).click();
+  const picker = page.locator(".chrx-ent-sheet, [role='dialog']").last();
+  await expect(picker).toBeVisible();
+  await picker.locator("label", { hasText: ctx.room2Name }).first().click();
+  await picker.getByRole("button", { name: "Apply" }).click();
+
+  // Reduce count from 3 -> 2 (should drop unplaced card first, keeping locked card!) and Save
+  await cellInput.fill("2");
+  await cellInput.dispatchEvent("input");
+
+  // Now Remove all classrooms and Save
+  await cellTd.click({ button: "right" });
+  await page.locator(".chrx-matrix-menu button", { hasText: "Remove all classrooms" }).click();
+
+  page.once("dialog", d => d.accept()); // accept "Saving removes 1 card records"
+  await matrix.getByRole("button", { name: "Save" }).click();
+
+  const afterSave = await page.evaluate(() => {
+    const l = APP.school.lessons.find(x => x.id === "L_B8_ORIGIN");
+    const ks = APP.school.cards.filter(k => k.lessonId === "L_B8_ORIGIN").map(k => k.id);
+    return {
+      periods: l?.periodsPerWeek,
+      pref: l?.preferredRoomId ?? null,
+      req: l?.requiredRoomIds ?? null,
+      imp: l?._lessonRoomIds ?? null,
+      cards: ks,
+    };
+  });
+  expect(afterSave).toEqual({
+    periods: 2,
+    pref: null,
+    req: null,
+    imp: null,
+    cards: ["K_B8_PLACED", "K_B8_LOCKED"],
+  });
+
+  // 2. Re-open Lesson Grid, open Lessons… overlay, delete the originating lesson, close overlay -> originating cell stays selected with 0 streams
+  await page.evaluate(() => window.LessonsGridMatrix.open(APP.school));
+  const matrix2 = page.locator(".chrx-matrix-panel");
+  await expect(matrix2).toBeVisible();
+  const cellTd2 = matrix2.locator(`.chrx-matrix-cell[data-class="${ctx.classId}"][data-subject="${ctx.subjectId}"]`);
+  await cellTd2.click({ button: "right" });
+  await page.locator(".chrx-matrix-menu button", { hasText: "Lessons…" }).click();
+
+  const lessonsMgr = page.locator('.chrx-ent-dialog[data-entity="lessons"]');
+  await expect(lessonsMgr).toBeVisible();
+  // Delete the originating lesson directly via model (simulating delete inside Lessons manager) and close manager
+  await page.evaluate(() => {
+    APP.mutate("Delete originating lesson", (s) => {
+      s.lessons = s.lessons.filter(l => l.id !== "L_B8_ORIGIN");
+      s.cards = s.cards.filter(k => k.lessonId !== "L_B8_ORIGIN");
+    });
+  });
+  await lessonsMgr.getByRole("button", { name: /Close|×/i }).first().click();
+
+  // Matrix rebuilds and keeps the originating (classId, subjectId) cell selected with empty count
+  const matrix3 = page.locator(".chrx-matrix-panel");
+  await expect(matrix3).toBeVisible();
+  const restoredCell = matrix3.locator(`.chrx-matrix-cell[data-class="${ctx.classId}"][data-subject="${ctx.subjectId}"]`);
+  await expect(restoredCell).toHaveClass(/is-selected/);
+  await expect(restoredCell.locator("input")).toHaveValue("");
+});
+
+test("Batch 9A: Setup handles fresh & partial schools, unsaved bulk edits guard, and reload resume", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+
+  // 1. Fresh blank school: schoolName displays accurately and Review shows 0 counts under reduced-motion
+  await page.evaluate(() => {
+    window.WizardWalkthrough.clearResume();
+    window.CreateNew.createBlank({ schoolName: "Fresh Test Academy" });
+    window.WizardWalkthrough.start();
+  });
+
+  const setup = page.locator(".cx-setup");
+  await expect(setup).toBeVisible();
+  await expect(setup).toContainText("Fresh Test Academy · 6 days · 8 periods");
+
+  // Jump to Review on fresh school
+  await setup.locator('.cx-setup-nav button[data-setup-stage="6"]').click();
+  await expect(setup.locator('[data-setup-readiness="1"]')).toContainText("Fresh school — no lists populated yet.");
+  await expect(setup.locator('[data-action="generate"]')).toBeDisabled();
+  // Reduced-motion countUp must show actual numbers (0 here) and stage nav remains accessible
+  await expect(setup.locator(".cx-setup-nav button[aria-current='step']")).toContainText("Review");
+
+  // 2. Navigate to Subjects stage and test unsaved Bulk-add guard (dismiss -> stays open, accept -> closes without mutating)
+  await setup.locator('.cx-setup-nav button[data-setup-stage="1"]').click();
+  await setup.getByRole("button", { name: /\+ Bulk-add/i }).click();
+  const bulk = page.locator(".chrx-bulk-root");
+  await expect(bulk).toBeVisible();
+  await bulk.locator("textarea").fill("Physics\nChemistry");
+  await expect(bulk).toHaveAttribute("data-unsaved", "true");
+
+  // Cancel confirm -> stays open with text intact
+  page.once("dialog", d => d.dismiss());
+  await bulk.locator(".chrx-bulk-cancel").click();
+  await expect(bulk).toBeVisible();
+  await expect(bulk.locator("textarea")).toHaveValue("Physics\nChemistry");
+
+  // Accept confirm -> closes without saving
+  page.once("dialog", d => d.accept());
+  await bulk.locator(".chrx-bulk-cancel").click();
+  await expect(bulk).toHaveCount(0);
+  expect(await page.evaluate(() => APP.school.subjects.length)).toBe(0);
+
+  // 3. Actually bulk-add 2 subjects -> partial school live refresh updates Setup immediately
+  await setup.getByRole("button", { name: /\+ Bulk-add/i }).click();
+  const bulk2 = page.locator(".chrx-bulk-root");
+  await bulk2.locator("textarea").fill("Physics\nChemistry");
+  await bulk2.locator(".chrx-bulk-go").click();
+  await expect(bulk2).toHaveCount(0);
+  await expect(setup.locator('.cx-setup-nav button[data-setup-stage="1"]')).toContainText("Subjects (2)");
+
+  // Jump to Review on partial school -> shows 2 Subjects (never stuck at 0 under reduced-motion!)
+  await setup.locator('.cx-setup-nav button[data-setup-stage="6"]').click();
+  await expect(setup.locator('[data-setup-readiness="1"]')).toContainText("Partial school — still empty: classes, lessons.");
+  await expect(setup.locator(".chrx-wiz-celebration__tile").first()).toContainText("2");
+
+  // Persist autosave explicitly with autoRestore so reload restores Fresh Test Academy
+  await page.evaluate(() => {
+    window.AutoSave?.save?.({ autoRestore: true, forceOverwrite: true });
+  });
+
+  // 4. Hard browser reload -> autosave restores partial school AND Setup resumes at Review automatically
+  await page.reload();
+  const resumedSetup = page.locator(".cx-setup");
+  await expect(resumedSetup).toBeVisible({ timeout: 10000 });
+  await expect(resumedSetup.locator('.cx-setup-nav button[aria-current="step"]')).toContainText("Review");
+  await expect(resumedSetup.locator('.cx-setup-nav button[data-setup-stage="1"]')).toContainText("Subjects (2)");
+  await expect(resumedSetup.locator(".chrx-wiz-celebration__tile").first()).toContainText("2");
+
+  // Clean up persisted resume state
+  await page.evaluate(() => {
+    window.WizardWalkthrough.close({ force: true });
+    window.WizardWalkthrough.clearResume();
+  });
+});
+
+test("Batch 9B: Timetable Assistant at scale verifies failure, live cancel, nonempty proposal, tradeoffs, and exact undo", async ({ page }) => {
+
+  // Build a 128-card scaled school with deliberate teacher gaps inside the live app
+  const initialSnapshot = await page.evaluate(() => {
+    const daysPerWeek = 5;
+    const periods = Array.from({ length: 6 }, (_, i) => ({
+      index: i + 1, label: `P${i + 1}`, startMin: 480 + i * 45, endMin: 525 + i * 45, isTeaching: true,
+    }));
+    const subjects = [
+      { id: "S1", name: "Maths", short: "MAT", color: "#3b82f6" },
+      { id: "S2", name: "English", short: "ENG", color: "#10b981" },
+      { id: "S3", name: "Science", short: "SCI", color: "#f59e0b" },
+      { id: "S4", name: "History", short: "HIS", color: "#8b5cf6" },
+    ];
+    const teachers = Array.from({ length: 12 }, (_, i) => ({ id: `T${i + 1}`, name: `Teacher ${i + 1}`, short: `T${i + 1}`, color: "#64748b" }));
+    const classes = Array.from({ length: 8 }, (_, i) => ({ id: `C${i + 1}`, name: `Class ${i + 1}`, short: `C${i + 1}`, color: "#0ea5e9" }));
+    const lessons = [];
+    const cards = [];
+    const slotPairs = [
+      [0, 1], [0, 5], [1, 1], [1, 5],
+      [2, 1], [2, 5], [3, 1], [3, 5],
+      [4, 1], [4, 5], [0, 2], [0, 6],
+      [1, 2], [1, 6], [2, 2], [2, 6],
+    ];
+    let lid = 1, cid = 1;
+    for (let cIdx = 0; cIdx < classes.length; cIdx++) {
+      for (let sIdx = 0; sIdx < subjects.length; sIdx++) {
+        const lessonId = `L${lid++}`;
+        lessons.push({
+          id: lessonId,
+          subjectId: subjects[sIdx].id,
+          classIds: [classes[cIdx].id],
+          teacherIds: [teachers[(cIdx + sIdx) % teachers.length].id],
+          periodsPerWeek: 4,
+        });
+        for (let k = 0; k < 4; k++) {
+          const [d, p] = slotPairs[sIdx * 4 + k];
+          cards.push({ id: `K${cid++}`, lessonId, day: (d + cIdx) % daysPerWeek, period: p });
+        }
+      }
+    }
+    APP.school = { schoolName: "Assistant Scale School", daysPerWeek, bell: { periods }, subjects, teachers, classes, classrooms: [], lessons, cards };
+    window.CreateNew.refreshIndex();
+    document.dispatchEvent(new CustomEvent("app:school-loaded", { detail: { source: "test-scale" } }));
+    return APP.school.cards.map(c => `${c.id}:${c.day}:${c.period}`).join("|");
+  });
+
+  await page.evaluate(() => window.AICopilot.open());
+  const drawer = page.locator(".chrx-copilot-drawer");
+  await expect(drawer).toBeVisible();
+
+  // 1. Failure path: engine throws -> clean error message, timetable unchanged
+  await page.evaluate(() => {
+    window.__origImproveAsync = window.ImproveMode.runAsync;
+    window.ImproveMode.runAsync = async () => { throw new Error("Simulated solver crash"); };
+  });
+  await drawer.locator('[data-copilot-cmd="improve"]').click();
+  await expect(drawer).toContainText("Improvement failed: Simulated solver crash. Timetable unchanged.");
+  expect(await page.evaluate(() => APP.school.cards.map(c => `${c.id}:${c.day}:${c.period}`).join("|"))).toBe(initialSnapshot);
+
+  // 2. Live cancellation path: abort in-flight search via "Cancel search" button -> timetable unchanged
+  await page.evaluate(() => {
+    window.ImproveMode.runAsync = (school, opts) => new Promise((resolve) => {
+      const finish = () => resolve({ status: "CANCELLED", before: 100, after: 100, improved: 0, swaps: 0, relocations: 0, gapsBefore: 10, gapsAfter: 10, stackBefore: 0, stackAfter: 0 });
+      if (opts?.signal?.aborted) return finish();
+      opts?.signal?.addEventListener("abort", finish, { once: true });
+    });
+  });
+  await drawer.locator('[data-copilot-cmd="improve"]').click();
+  const cancelRunBtn = drawer.locator('[data-copilot-cancel-run="1"]').last();
+  await expect(cancelRunBtn).toBeVisible();
+  await cancelRunBtn.click();
+  await expect(drawer).toContainText("Improvement search cancelled. Timetable unchanged.");
+  expect(await page.evaluate(() => APP.school.cards.map(c => `${c.id}:${c.day}:${c.period}`).join("|"))).toBe(initialSnapshot);
+
+  // 3. Real scaled Improve run -> nonempty proposal with tradeoffs -> Cancel proposal leaves timetable unchanged
+  await page.evaluate(() => {
+    window.ImproveMode.runAsync = window.__origImproveAsync;
+  });
+  await drawer.locator('[data-copilot-cmd="improve"]').click();
+  const proposal = drawer.locator('[data-copilot-proposal="1"]').last();
+  await expect(proposal).toBeVisible({ timeout: 10000 });
+  await expect(proposal.locator('[data-proposal-verification="1"]')).toContainText("Verification · hard");
+  await expect(proposal.locator('[data-proposal-tradeoffs="1"]')).toContainText("Teacher gaps");
+  await expect(proposal.locator('[data-proposal-tradeoffs="1"]')).toContainText("Same-day repeats");
+  await expect(proposal.locator("summary")).toContainText(/Review [1-9]\d* change/);
+
+  await proposal.locator('[data-proposal-cancel="1"]').click();
+  await expect(proposal).toContainText("Cancelled. Timetable unchanged.");
+  expect(await page.evaluate(() => APP.school.cards.map(c => `${c.id}:${c.day}:${c.period}`).join("|"))).toBe(initialSnapshot);
+
+  // 4. Apply proposal -> cards genuinely move -> Undo applied proposal restores exact pre-apply snapshot
+  await drawer.locator('[data-copilot-cmd="improve"]').click();
+  const proposal2 = drawer.locator('[data-copilot-proposal="1"]').last();
+  await expect(proposal2).toBeVisible({ timeout: 10000 });
+  await proposal2.locator('[data-proposal-apply="1"]').click();
+  await expect(proposal2).toContainText("Applied as one change.");
+
+  const afterApply = await page.evaluate(() => APP.school.cards.map(c => `${c.id}:${c.day}:${c.period}`).join("|"));
+  expect(afterApply).not.toBe(initialSnapshot);
+
+  await proposal2.locator('[data-proposal-undo="1"]').click();
+  await expect(proposal2.locator('[data-proposal-undone="1"]')).toContainText("Undone. Timetable restored.");
+  const afterUndo = await page.evaluate(() => APP.school.cards.map(c => `${c.id}:${c.day}:${c.period}`).join("|"));
+  expect(afterUndo).toBe(initialSnapshot);
+});
+
+test("Assistant drops an Improve result when the timetable changed during the search", async ({ page }) => {
+  await page.evaluate(() => {
+    const real = ImproveMode.runAsync;
+    ImproveMode.runAsync = async (school, opts) => {
+      const result = await real(school, opts);
+      // An edit made while the search was running.
+      APP.mutate("Edit during search", (s) => { s.cards[0].locked = !s.cards[0].locked; s.subjects[0].name = "Edited meanwhile"; });
+      return result;
+    };
+    AICopilot.open();
+  });
+  const drawer = page.locator(".chrx-copilot-drawer");
+  await drawer.locator('[data-copilot-cmd="improve"]').click();
+  await expect(drawer).toContainText("The timetable changed during the search", { timeout: 20_000 });
+  await expect(drawer.locator('[data-copilot-proposal="1"]')).toHaveCount(0);
+  expect(await page.evaluate(() => APP.school.subjects[0].name)).toBe("Edited meanwhile");
+});
+
+test("Applying one limit to another teacher leaves that teacher's daily limit alone", async ({ page }) => {
+  const other = await page.evaluate(() => {
+    const [from, to] = APP.school.teachers;
+    APP.mutate("Limits", () => {
+      from.constraints = { ...(from.constraints || {}), teachers_maxgapsweek: 3, teachers_maxgapsday: 2, teachers_maxconsecutiveperiods: 4 };
+      to.maxPerDay = 4;
+      if (to.constraints) delete to.constraints.lessonsPerDayMax;
+    });
+    TeacherConstraintsDialog.open(from, () => {});
+    return { id: to.id, name: to.name || `${to.firstName || ""} ${to.lastName || ""}`.trim() };
+  });
+  await page.locator(".chrx-ent-setformore").first().click();
+  const picker = page.locator(".chrx-ent-sheet").last();
+  await expect(picker).toContainText("to other teachers");
+  await picker.locator("label", { hasText: other.name }).first().click();
+  await picker.getByRole("button", { name: "Apply" }).click();
+  const saved = await page.evaluate((id) => {
+    const t = APP.school.teachers.find((x) => x.id === id);
+    return { maxPerDay: t.maxPerDay, copied: Object.values(t.constraints || {}).some((v) => [2, 3, 4].includes(v)) };
+  }, other.id);
+  expect(saved).toEqual({ maxPerDay: 4, copied: true });
+});
