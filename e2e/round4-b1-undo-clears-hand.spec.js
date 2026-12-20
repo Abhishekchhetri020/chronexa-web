@@ -24,7 +24,8 @@ test("B1: undo and redo clear card in hand, CARRYING banner, shading, and held t
         const r2 = c2.getBoundingClientRect();
         return {
           x1: r1.x + r1.width / 2, y1: r1.y + r1.height / 2,
-          x2: r2.x + r2.width / 2, y2: r2.y + r2.height / 2,
+          // In its first period: a double covers two, and the second is empty once it is replaced.
+          x2: r2.x + r2.width / 2, y2: r2.y + Math.min(30, r2.height / 2),
         };
       }
     }
@@ -44,6 +45,8 @@ test("B1: undo and redo clear card in hand, CARRYING banner, shading, and held t
   await inHand();
   await page.mouse.click(pair.x2, pair.y2);
   await page.locator('.chrx-collision-popup__option[data-act="replace"]').click();
+  // The replaced lesson is a double, stored as two rows: still one card.
+  await expect(page.locator(".chrx-toast__msg").filter({ hasText: "1 card moved to Unplaced" })).toBeVisible();
   await expect(page.locator("#editor-undo")).toBeEnabled();
   await page.waitForFunction(() => !window.APP?.editor?.cardInHand);
   await page.mouse.click(pair.x2, pair.y2);

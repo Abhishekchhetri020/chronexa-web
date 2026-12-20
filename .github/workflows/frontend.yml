@@ -112,7 +112,7 @@ jobs:
           npx playwright test --browser=webkit --shard=${{ matrix.shard }}/6 \
             launch-browsers workspace-finish workspace-flow workspace-next workspace-bottom-parity \
             solver-run curtain drag-card card-carry asc-lesson-grid print-smoke print-doubles \
-            block-i-accessibility w3-4-export window-accessibility
+            block-i-accessibility w3-4-export window-accessibility long-lessons
       - name: Upload Safari traces on failure
         if: failure()
         uses: actions/upload-artifact@v4
