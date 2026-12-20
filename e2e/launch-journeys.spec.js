@@ -173,9 +173,22 @@ test("aSc XML fixture generates and round-trips all entities", async ({ page }, 
   });
   const required = await page.evaluate(() => window.APP.school.lessons.map(l => [l.id, l.periodsPerWeek]).sort());
   expect(await periodLoads()).toEqual(required);
+  // Every lesson, day and period that is filled, however its double is stored.
+  const filled = () => page.evaluate(() => {
+    const s = window.APP.school, rows = new Set(s.cards.map(c => `${c.lessonId}|${c.day}|${c.period}`));
+    return s.cards.flatMap(c => {
+      const key = p => `${c.lessonId}|${c.day}|${p}`, lesson = s.lessons.find(l => l.id === c.lessonId);
+      const paired = rows.has(key(c.period - 1)) || rows.has(key(c.period + 1));
+      const length = c.span || (paired ? 1 : lesson.periodsPerCard || 1);
+      return Array.from({ length }, (_, i) => key(c.period + i));
+    }).sort();
+  });
+  const placed = await filled();
+  expect(new Set(placed).size).toBe(65);
   await reopen(page, await exportXml(page, info));
-  expect(await counts()).toEqual(generated);
-  expect(await periodLoads()).toEqual(required);
+  // The file has a row for each period again, as aSc writes it.
+  expect(await counts()).toEqual(original);
+  expect(await filled()).toEqual(placed);
 });
 
 test("template supports manual moves, undo, redo and locked regeneration", async ({ page }) => {
