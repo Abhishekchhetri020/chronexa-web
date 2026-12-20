@@ -125,13 +125,13 @@ export function assignClassrooms(school, { mode = "add", roomsFor = allowedRooms
   const occCount = new Map();
   const occStudents = new Map();
   const use = new Map();
-  const occupy = (room, c) => {
+  const occupy = (room, c, n = 1) => {
     const stud = lessonStudentCount(school, lessonOf(c));
     for (const k of slotKeys(room, c)) {
-      occCount.set(k, (occCount.get(k) || 0) + 1);
-      occStudents.set(k, (occStudents.get(k) || 0) + stud);
+      occCount.set(k, (occCount.get(k) || 0) + n);
+      occStudents.set(k, (occStudents.get(k) || 0) + n * stud);
     }
-    use.set(room, (use.get(room) || 0) + 1);
+    use.set(room, (use.get(room) || 0) + n);
   };
   const free = (room, c) => {
     const rm = roomById[room];
@@ -149,8 +149,9 @@ export function assignClassrooms(school, { mode = "add", roomsFor = allowedRooms
     const l = lessonOf(c);
     const rooms = l && !c.locked ? roomsFor(l, c) : [];
     const redo = mode === "optimize" && !c.locked && rooms.length;
-    if (c.classroomId && !redo) occupy(c.classroomId, c);
-    else if (rooms.length && (redo || !c.classroomId)) todo.push({ c, rooms, before: c.classroomId || null });
+    // A card holds its room until it gets a better one, so nobody can take it.
+    if (c.classroomId) occupy(c.classroomId, c);
+    if (rooms.length && (redo || !c.classroomId)) todo.push({ c, rooms, before: c.classroomId || null });
   }
   // Most constrained cards first, so a one-room lesson is not starved.
   todo.sort((a, b) => a.rooms.length - b.rooms.length);
@@ -158,6 +159,7 @@ export function assignClassrooms(school, { mode = "add", roomsFor = allowedRooms
   const failed = [];
   for (const { c, rooms, before } of todo) {
     const pref = lessonOf(c).preferredRoomId;
+    if (before) occupy(before, c, -1);
     const cand = rooms.filter((r) => free(r, c))
       .sort((a, b) => (b === pref) - (a === pref) || (b === before) - (a === before) || (use.get(a) || 0) - (use.get(b) || 0));
     const choice = cand.find(r => accepts(c, r));

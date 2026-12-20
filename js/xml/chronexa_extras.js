@@ -18,7 +18,8 @@ const SCHOOL_FIELDS = ["bells", "weekdayBellIds", "classroomsupervisions", "glob
 // the school set only a preferred room, the file says so with a null.
 const CLEARED_FIELDS = ["requiredRoomIds", "_lessonRoomIds"];
 // A placed card without a room would otherwise reopen in its lesson's room.
-const cardKey = c => [c.lessonId, c.day, c.period, c.weeks || "", c.terms || ""].join("|");
+// A card without weeks and terms, as Generate makes it, is written with "1" for both.
+const cardKey = c => [c.lessonId, c.day, c.period, c.weeks || "1", c.terms || "1"].join("|");
 const roomless = cards => (cards || []).filter(c => c.day != null && c.period != null && !c.classroomId).map(cardKey);
 
 const isEmpty = v => v == null || v === "" || (typeof v === "object" && !Object.keys(v).length);
@@ -76,7 +77,8 @@ export function applyExtras(result, text) {
     }
   }
   if (Array.isArray(extras.cardsWithoutRoom)) {
-    const keys = new Set(extras.cardsWithoutRoom);
+    // Files saved before p390 left weeks and terms empty in the key.
+    const keys = new Set(extras.cardsWithoutRoom.map(key => String(key).replace(/\|\|$/, "|1|1")));
     for (const card of result.cards || []) {
       if (!card.classroomId || card._cardRoomIds?.length || !keys.has(cardKey(card))) continue;
       const inRoom = result._idx?.cardsByRoom?.[card.classroomId];
