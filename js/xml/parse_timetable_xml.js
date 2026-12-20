@@ -105,6 +105,18 @@ _global.parseTimetableXml = (function () {
     const timeOff = readTimeOff(node);
     if (timeOff) entity.timeOff = timeOff;
   }
+  /** What is wrong with unreadable text, in words; `detail` keeps the technical part. */
+  function unreadable(text, detail) {
+    const start = String(text).slice(0, 600).trimStart();
+    if (/^(PK\x03\x04|%PDF|\uFFFD|\xD0\xCF)/.test(start)) return "This is not a timetable XML file. It looks like a zip, Office or PDF file with another name.";
+    if (/^<(!doctype html|html)/i.test(start)) return "This is a web page, not a timetable XML file. Download the file again.";
+    if (!start.startsWith("<")) return "This is not a timetable XML file.";
+    const at = /line (\d+)(?: at|,)? column (\d+)/i.exec(detail) || /Line Number (\d+), Column (\d+)/i.exec(detail);
+    const where = at ? ` (line ${at[1]}, position ${at[2]})` : "";
+    if (!/<\/timetable>\s*$/i.test(String(text).slice(-200))) return `This file is incomplete${where}. It was probably cut off while saving or downloading. Export it again.`;
+    return `This file is damaged${where} and cannot be read. Export it again.`;
+  }
+
   async function parseFile(file, options) {
     if (!file) throw new Error("No file provided.");
     const text = await file.text();
@@ -120,11 +132,14 @@ _global.parseTimetableXml = (function () {
     }
     const xml = new DOMParser().parseFromString(text, "application/xml");
     const errNode = xml.querySelector("parsererror");
-    if (errNode) throw new Error("Invalid XML: " + errNode.textContent.slice(0, 200));
+    if (errNode) throw new Error(unreadable(text, errNode.textContent), { cause: errNode.textContent.slice(0, 300) });
 
     const root = xml.querySelector("timetable");
     if (!root && !xml.querySelector("lessons") && !xml.querySelector("classes") && !xml.querySelector("teachers")) {
       throw new Error("Not a valid timetable XML file (missing <timetable> data).");
+    }
+    if (!xml.querySelector("teachers > teacher, classes > class, subjects > subject, lessons > lesson")) {
+      throw new Error("This file has no classes, teachers, subjects or lessons.");
     }
     const displayName = root?.getAttribute("displayname")?.trim() ?? "";
     const schoolName = xml.querySelector("globals > global")?.getAttribute("name")?.trim() ||
@@ -334,13 +349,26 @@ _global.parseTimetableXml = (function () {
     const invalidPatterns = new Set();
     const warnings = [];
     const lessonById = Object.create(null);
+    // Parts of a damaged file that cannot be used. They are counted and named, so
+    // nothing disappears from a timetable without the person being told.
+    const lost = { lessonClass: 0, lessonTeacher: 0, lessonSubject: 0, lessonCount: 0, cardLesson: 0, cardPeriod: 0, cardBell: 0, duplicate: 0 };
+    const seenIds = new Set();
+    for (const row of xml.querySelectorAll("teachers > teacher, classes > class, subjects > subject, classrooms > classroom, lessons > lesson")) {
+      const key = row.localName + "|" + attr(row, "id");
+      if (attr(row, "id") && seenIds.has(key)) lost.duplicate++;
+      seenIds.add(key);
+    }
     xml.querySelectorAll("lessons > lesson").forEach(l => {
       const classIds = (attr(l, "classids") || "").split(",").filter(Boolean);
       const realClassIds = classIds.filter(id => classById[id]);  // drop dangling ids
+      if (classIds.length && realClassIds.length === 0) lost.lessonClass++;
       if (realClassIds.length === 0) return;
 
-      const teacherIds = (attr(l, "teacherids") || "").split(",").filter(Boolean)
-        .filter(id => teacherById[id]);
+      const namedTeachers = (attr(l, "teacherids") || "").split(",").filter(Boolean);
+      const teacherIds = namedTeachers.filter(id => teacherById[id]);
+      if (teacherIds.length < namedTeachers.length) lost.lessonTeacher++;
+      if (attr(l, "subjectid") && !subjectById[attr(l, "subjectid")]) lost.lessonSubject++;
+      if (attr(l, "periodsperweek") && !(parseFloat(attr(l, "periodsperweek")) >= 0 && parseFloat(attr(l, "periodsperweek")) <= 200)) lost.lessonCount++;
       const subjectId  = attr(l, "subjectid");
       const roomIds    = (attr(l, "classroomids") || "").split(",").filter(Boolean);
       const groupIds   = (attr(l, "groupids") || "").split(",").filter(Boolean)
@@ -407,10 +435,19 @@ _global.parseTimetableXml = (function () {
     xml.querySelectorAll("cards > card").forEach((card, sourceRow) => {
       const lessonId = attr(card, "lessonid");
       const lesson = lessonById[lessonId];
-      if (!lesson) return;
+      const periodText = attr(card, "period").trim();
+      if (!lesson) {
+        if (periodText) lost.cardLesson++;
+        return;
+      }
 
-      const period = parseInt(attr(card, "period"), 10);
-      if (!period) return;
+      // No period at all is an ordinary unplaced card.
+      const period = parseInt(periodText, 10);
+      if (!period) {
+        if (periodText && period !== 0) lost.cardPeriod++;
+        return;
+      }
+      if (period < 0 || (periods.length && period > Math.max(...periods.map(p => p.index)))) lost.cardBell++;
 
       // Card-level classroom OVERRIDES lesson-level (per advisor / Classic semantics).
       const cardRoomIds = (attr(card, "classroomids") || "").split(",").filter(Boolean);
@@ -613,7 +650,7 @@ _global.parseTimetableXml = (function () {
         generatedAt: new Date().toISOString(),
         days: dayNames,
         parallelSubgroups,
-        ...(warnings.length ? { warnings } : {}),
+        ...(warnings.length || Object.values(lost).some(Boolean) ? { warnings: [...warnings, ...lostNotes(lost)] } : {}),
         counts: {
           teachers: teachers.length,
           classes: cleanClasses.length,
@@ -634,6 +671,20 @@ _global.parseTimetableXml = (function () {
     const extras = Array.from(root?.children || []).find(node => node.localName === "extras" && node.namespaceURI === "urn:chronexa");
     if (extras) applyExtras(result, extras.textContent);
     return result;
+  }
+
+  function lostNotes(lost) {
+    const n = (count, one, many) => count ? [`${count} ${count === 1 ? one : many}`] : [];
+    return [
+      ...n(lost.cardLesson, "card was left out: its lesson is not in the file.", "cards were left out: their lessons are not in the file."),
+      ...n(lost.cardPeriod, "card was left unplaced: its period is not a number.", "cards were left unplaced: their periods are not numbers."),
+      ...n(lost.cardBell, "card is in a period that the bell schedule does not have.", "cards are in periods that the bell schedule does not have."),
+      ...n(lost.lessonClass, "lesson was left out: its class is not in the file.", "lessons were left out: their classes are not in the file."),
+      ...n(lost.lessonTeacher, "lesson names a teacher who is not in the file.", "lessons name teachers who are not in the file."),
+      ...n(lost.lessonSubject, "lesson names a subject that is not in the file.", "lessons name subjects that are not in the file."),
+      ...n(lost.lessonCount, "lesson has an impossible number of periods a week.", "lessons have an impossible number of periods a week."),
+      ...n(lost.duplicate, "entry uses an id that is already taken.", "entries use ids that are already taken."),
+    ];
   }
 
   // --- Helpers -------------------------------------------------------------
