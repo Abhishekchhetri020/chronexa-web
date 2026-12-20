@@ -203,7 +203,7 @@ import "../entities/dialog_shell.js";
 
     // ---- tip ----
     const tip = el("p", { class: "chrx-ent-tomatrix__tip" },
-      `Click a cell to cycle its state. Click a day or period header to toggle the whole row/column. Cells with a white border have a lesson placed there.`);
+      `Click a cell to cycle its state. Click a day or period header to toggle the whole row/column. A dark outline means a lesson is placed there.`);
 
     // ---- legend ----
     const legend = el("div", { class: "chrx-ent-tomatrix__legend" },

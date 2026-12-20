@@ -409,7 +409,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       }, "Cancel"));
       btns.appendChild(D.el("button", {
         type: "button",
-        style: "padding:6px 16px;border:none;border-radius:5px;background:#16a34a;color:#fff;cursor:pointer;font-weight:600",
+        style: "padding:6px 16px;border:none;border-radius:5px;background:var(--chrx-accent,#0d4f54);color:var(--chrx-accent-on,#fff);cursor:pointer;font-weight:600",
         onclick: () => {
           // Apply selection
           teacherSet.clear();
@@ -613,7 +613,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       }, "Cancel"));
       btns.appendChild(D.el("button", {
         type: "button",
-        style: "padding:6px 16px;border:none;border-radius:5px;background:#16a34a;color:#fff;cursor:pointer;font-weight:600",
+        style: "padding:6px 16px;border:none;border-radius:5px;background:var(--chrx-accent,#0d4f54);color:var(--chrx-accent-on,#fff);cursor:pointer;font-weight:600",
         onclick: () => {
           const picked = slots.map(slot=>slot.classId).filter(Boolean);
           if (new Set(picked).size !== picked.length) { alert("Choose each class only once."); return; }
@@ -1448,7 +1448,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
     btns.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:1px solid #d1d5db;border-radius:5px;background:#fff;cursor:pointer",
       onclick: () => D.closeSubSheet()
     }, "Cancel"));
-    btns.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:none;border-radius:5px;background:#16a34a;color:#fff;cursor:pointer;font-weight:600",
+    btns.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:none;border-radius:5px;background:var(--chrx-accent,#0d4f54);color:var(--chrx-accent-on,#fff);cursor:pointer;font-weight:600",
       onclick: () => {
         if (!tempSet.size) return;
         window.APP.mutate("Copy lessons to teachers", (school) => {
@@ -1532,7 +1532,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
     btns.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:1px solid #d1d5db;border-radius:5px;background:#fff;cursor:pointer",
       onclick: () => D.closeSubSheet()
     }, "Cancel"));
-    btns.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:none;border-radius:5px;background:#16a34a;color:#fff;cursor:pointer;font-weight:600",
+    btns.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:none;border-radius:5px;background:var(--chrx-accent,#0d4f54);color:var(--chrx-accent-on,#fff);cursor:pointer;font-weight:600",
       onclick: () => {
         if (!tempSet.size) return;
         window.APP.mutate("Copy lessons to classes", (school) => {
@@ -1637,7 +1637,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       const foot = D.el("div", { style: "display:flex;gap:8px;justify-content:flex-end;margin-top:12px" });
       foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:1px solid #d1d5db;border-radius:5px;background:#fff;cursor:pointer",
         onclick: () => D.closeSubSheet() }, "Cancel"));
-      foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:none;border-radius:5px;background:#16a34a;color:#fff;cursor:pointer;font-weight:600",
+      foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:none;border-radius:5px;background:var(--chrx-accent,#0d4f54);color:var(--chrx-accent-on,#fff);cursor:pointer;font-weight:600",
         onclick: () => { const v = sel.value; if (v) applyChange(l => { l.subjectId = v; }); }
       }, "OK"));
       body.appendChild(foot);
@@ -1654,7 +1654,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       const foot = D.el("div", { style: "display:flex;gap:8px;justify-content:flex-end;margin-top:12px" });
       foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:1px solid #d1d5db;border-radius:5px;background:#fff;cursor:pointer",
         onclick: () => D.closeSubSheet() }, "Cancel"));
-      foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:none;border-radius:5px;background:#16a34a;color:#fff;cursor:pointer;font-weight:600",
+      foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:none;border-radius:5px;background:var(--chrx-accent,#0d4f54);color:var(--chrx-accent-on,#fff);cursor:pointer;font-weight:600",
         onclick: () => {
           if (pickedTeachers.length) applyChange(l => { l.teacherIds = pickedTeachers.slice(); });
         }
@@ -1668,7 +1668,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       const foot = D.el("div", { style: "display:flex;gap:8px;justify-content:flex-end;margin-top:12px" });
       foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:1px solid #d1d5db;border-radius:5px;background:#fff;cursor:pointer",
         onclick: () => D.closeSubSheet() }, "Cancel"));
-      foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:none;border-radius:5px;background:#16a34a;color:#fff;cursor:pointer;font-weight:600",
+      foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:none;border-radius:5px;background:var(--chrx-accent,#0d4f54);color:var(--chrx-accent-on,#fff);cursor:pointer;font-weight:600",
         onclick: () => { const v = parseInt(inp.value, 10); if (v > 0) applyChange(l => { l.periodsPerWeek = v; }); }
       }, "OK"));
       body.appendChild(foot);
@@ -1684,7 +1684,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       const foot = D.el("div", { style: "display:flex;gap:8px;justify-content:flex-end;margin-top:12px" });
       foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:1px solid #d1d5db;border-radius:5px;background:#fff;cursor:pointer",
         onclick: () => D.closeSubSheet() }, "Cancel"));
-      foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:none;border-radius:5px;background:#16a34a;color:#fff;cursor:pointer;font-weight:600",
+      foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:none;border-radius:5px;background:var(--chrx-accent,#0d4f54);color:var(--chrx-accent-on,#fff);cursor:pointer;font-weight:600",
         onclick: () => {
           const v = parseInt(sel.value, 10);
           applyChange(l => { l.lessonLength = l.periodsPerCard = v; l.isLabDouble = v >= 2 || undefined; });
@@ -1702,7 +1702,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       const foot = D.el("div", { style: "display:flex;gap:8px;justify-content:flex-end;margin-top:12px" });
       foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:1px solid #d1d5db;border-radius:5px;background:#fff;cursor:pointer",
         onclick: () => D.closeSubSheet() }, "Cancel"));
-      foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:none;border-radius:5px;background:#16a34a;color:#fff;cursor:pointer;font-weight:600",
+      foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:none;border-radius:5px;background:var(--chrx-accent,#0d4f54);color:var(--chrx-accent-on,#fff);cursor:pointer;font-weight:600",
         onclick: () => {
           const v = sel.value;
           applyChange(l => { l.preferredRoomId = v || undefined; l.classroomIdsByCard = undefined; l.classroomIdsExpansion = undefined; });
@@ -1718,7 +1718,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       const foot = D.el("div", { style: "display:flex;gap:8px;justify-content:flex-end;margin-top:12px" });
       foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:1px solid #d1d5db;border-radius:5px;background:#fff;cursor:pointer",
         onclick: () => D.closeSubSheet() }, "Cancel"));
-      foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:none;border-radius:5px;background:#16a34a;color:#fff;cursor:pointer;font-weight:600",
+      foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:none;border-radius:5px;background:var(--chrx-accent,#0d4f54);color:var(--chrx-accent-on,#fff);cursor:pointer;font-weight:600",
         onclick: () => { applyChange(l => { l.termsDefId = sel.value || undefined; }); }
       }, "OK"));
       body.appendChild(foot);
@@ -1731,7 +1731,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       const foot = D.el("div", { style: "display:flex;gap:8px;justify-content:flex-end;margin-top:12px" });
       foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:1px solid #d1d5db;border-radius:5px;background:#fff;cursor:pointer",
         onclick: () => D.closeSubSheet() }, "Cancel"));
-      foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:none;border-radius:5px;background:#16a34a;color:#fff;cursor:pointer;font-weight:600",
+      foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:none;border-radius:5px;background:var(--chrx-accent,#0d4f54);color:var(--chrx-accent-on,#fff);cursor:pointer;font-weight:600",
         onclick: () => { applyChange(l => { l.weeksDefId = sel.value || undefined; }); }
       }, "OK"));
       body.appendChild(foot);
@@ -1744,7 +1744,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       const foot = D.el("div", { style: "display:flex;gap:8px;justify-content:flex-end;margin-top:12px" });
       foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:1px solid #d1d5db;border-radius:5px;background:#fff;cursor:pointer",
         onclick: () => D.closeSubSheet() }, "Cancel"));
-      foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:none;border-radius:5px;background:#16a34a;color:#fff;cursor:pointer;font-weight:600",
+      foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:none;border-radius:5px;background:var(--chrx-accent,#0d4f54);color:var(--chrx-accent-on,#fff);cursor:pointer;font-weight:600",
         onclick: () => { applyChange(l => { l.daysDefId = sel.value || undefined; }); }
       }, "OK"));
       body.appendChild(foot);
@@ -1756,7 +1756,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       const foot = D.el("div", { style: "display:flex;gap:8px;justify-content:flex-end;margin-top:12px" });
       foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:1px solid #d1d5db;border-radius:5px;background:#fff;cursor:pointer",
         onclick: () => D.closeSubSheet() }, "Cancel"));
-      foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:none;border-radius:5px;background:#16a34a;color:#fff;cursor:pointer;font-weight:600",
+      foot.appendChild(D.el("button", { type: "button", style: "padding:6px 16px;border:none;border-radius:5px;background:var(--chrx-accent,#0d4f54);color:var(--chrx-accent-on,#fff);cursor:pointer;font-weight:600",
         onclick: () => {
           const v = inp.value;
           applyChange(l => { l.maxstudents = v !== "" ? parseInt(v, 10) : undefined; });

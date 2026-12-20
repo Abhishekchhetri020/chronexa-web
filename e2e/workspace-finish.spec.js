@@ -117,3 +117,17 @@ test("Statistics lists supervision duties with minutes from the bell", async ({ 
   // P1 is 8:00 to 8:50 and P2 is 8:50 to 9:35; the break duty has no length.
   await expect(table.locator("tbody tr", { hasText: name }).first()).toContainText("3 · 95 min *");
 });
+
+test("constraints are named in words, every classroom column fits, and Publish counts cards once", async ({ page }) => {
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:list-constraints")));
+  await expect(page.getByText("Parallel subgroups").filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByText(/^N \d+$/)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => EntityClassrooms.open());
+  const table = page.locator('[data-entity="classrooms"] .chrx-ent-table-wrap');
+  await expect(table).toBeVisible();
+  expect(await table.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:publish-timetable")));
+  await expect(page.getByText(/946 lessons/)).toBeVisible();
+});

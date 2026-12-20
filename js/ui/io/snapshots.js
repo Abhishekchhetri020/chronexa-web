@@ -152,10 +152,10 @@ import "../ribbon/topbar.js";
 .chrx-snaps-root{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:flex-start;justify-content:center;padding:24px;z-index:1000;overflow:auto}
 .chrx-snaps-panel{background:#fff;border-radius:12px;max-width:680px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.3);font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:#0f172a}
 .chrx-snaps-panel header{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid #e2e8f0}
-.chrx-snaps-panel h2{margin:0;font-size:17px;color:#1e3a8a}
+.chrx-snaps-panel h2{margin:0;font-size:17px;color:var(--chrx-fg,#0f172a)}
 .chrx-snaps-close{background:none;border:0;font-size:22px;cursor:pointer;color:#64748b}
 .chrx-snaps-actions{display:flex;align-items:center;justify-content:space-between;padding:10px 18px;background:#f8fafc;border-bottom:1px solid #e2e8f0}
-.chrx-snaps-actions button.primary{background:#10b981;color:#fff;border:0;padding:6px 14px;border-radius:6px;font-weight:600;cursor:pointer}
+.chrx-snaps-actions button.primary{background:var(--chrx-accent,#0d4f54);color:var(--chrx-accent-on,#fff);border:0;padding:6px 14px;border-radius:6px;font-weight:600;cursor:pointer}
 .chrx-snaps-count{font-size:12px;color:#64748b}
 .chrx-snaps-list{padding:8px 18px 16px;max-height:60vh;overflow-y:auto}
 .chrx-snaps-empty{padding:24px;text-align:center;color:#94a3b8;font-size:13px}

@@ -118,7 +118,8 @@ import "../state.js";
       items.push({
         kind: "Relation",
         type: relationType,
-        target: r.name || humanize(relationType),
+        // The rule in words, as the Relations list shows it, never its code.
+        target: r.name || window.EntityRelations?.summaryRow(r, relations.indexOf(r)).label || humanize(relationType),
         details: [state, r.importance, names.join(", ") || r.description].filter(Boolean).join(" · "),
         badge: "Relation",
         action: openEntity("relations", { focusRelationId: r.id }),

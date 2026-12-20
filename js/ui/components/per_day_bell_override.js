@@ -130,7 +130,7 @@ import "../ribbon/topbar.js";
 .chrx-pdo-root{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:24px;z-index:1100}
 .chrx-pdo-panel{background:#fff;border-radius:14px;width:min(560px,95vw);padding:20px 24px;box-shadow:0 20px 60px rgba(0,0,0,.3);font-family:-apple-system,sans-serif}
 .chrx-pdo-panel header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;padding-bottom:10px;margin-bottom:8px}
-.chrx-pdo-panel h2{margin:0;font-size:16px;color:#1e3a8a}
+.chrx-pdo-panel h2{margin:0;font-size:16px;color:var(--chrx-fg,#0f172a)}
 .chrx-pdo-close{background:none;border:0;font-size:22px;cursor:pointer;color:#64748b}
 .chrx-pdo-sub{margin:0 0 14px;color:#64748b;font-size:13px;line-height:1.5}
 .chrx-pdo-table{width:100%;border-collapse:collapse;font-size:13px}
@@ -142,7 +142,7 @@ import "../ribbon/topbar.js";
 .chrx-pdo-clear:hover{background:#f1f5f9}
 .chrx-pdo-panel footer{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid #f1f5f9}
 .chrx-pdo-cancel{background:#fff;border:1px solid #cbd5e1;color:#0f172a;padding:6px 14px;border-radius:6px;cursor:pointer}
-.chrx-pdo-save{background:#4f46e5;color:#fff;border:0;padding:6px 16px;border-radius:6px;font-weight:600;cursor:pointer}
+.chrx-pdo-save{background:var(--chrx-accent,#0d4f54);color:var(--chrx-accent-on,#fff);border:0;padding:6px 16px;border-radius:6px;font-weight:600;cursor:pointer}
     `;
     document.head.appendChild(s);
   }

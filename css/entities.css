@@ -24,7 +24,7 @@
   backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
   border-radius: var(--chrx-radius-xl);
   box-shadow: var(--chrx-shadow-sheet);
-  width: min(1180px, calc(100vw - 48px));
+  width: min(1320px, calc(100vw - 48px));
   height: min(820px, calc(100vh - 48px));
   display: flex; flex-direction: column;
   overflow: hidden;
@@ -440,12 +440,14 @@ th.chrx-ent-selection { z-index: 2; }
   transition: filter var(--chrx-duration-fast) var(--chrx-ease);
 }
 .chrx-ent-tomatrix__c:hover { filter: brightness(1.1); }
-.chrx-ent-tomatrix__c.is-available   { background: var(--chrx-green); }
+/* A light tint behind a dark sign: the state reads without its colour. */
+.chrx-ent-tomatrix__c { color: var(--chrx-fg); font: 700 14px/1 var(--chrx-font-sans); }
+.chrx-ent-tomatrix__c.is-available   { background: color-mix(in srgb, var(--chrx-green) 24%, var(--chrx-bg-sheet)); }
 .chrx-ent-tomatrix__c.is-preferred   { background: var(--chrx-yellow); }
-.chrx-ent-tomatrix__c.is-conditional { background: var(--chrx-blue); }
-.chrx-ent-tomatrix__c.is-unavailable { background: var(--chrx-red); }
-.chrx-ent-tomatrix__c.is-blocked     { background: var(--chrx-red); }
-.chrx-ent-tomatrix__c.is-placed      { box-shadow: inset 0 0 0 2px rgba(255,255,255,0.7); }
+.chrx-ent-tomatrix__c.is-conditional { background: color-mix(in srgb, var(--chrx-blue) 30%, var(--chrx-bg-sheet)); }
+.chrx-ent-tomatrix__c.is-unavailable,
+.chrx-ent-tomatrix__c.is-blocked     { background: color-mix(in srgb, var(--chrx-red) 34%, var(--chrx-bg-sheet)); }
+.chrx-ent-tomatrix__c.is-placed      { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--chrx-fg) 55%, transparent); }
 
 /* ---------- Subject time-off bar (in the Subjects grid column) ---------- */
 
@@ -848,9 +850,9 @@ th.chrx-ent-selection { z-index: 2; }
 .chrx-ent-ctpos button[aria-pressed=mixed] {box-shadow:inset 0 -3px #b57318}
 .chrx-ent-ctpos button[aria-pressed=true] {background:#125e62;color:white}
 .chrx-ent-ctpos button {cursor:pointer}
-.chrx-ent-tomatrix__c.is-available::before {content:"✓";color:#164537}
-.chrx-ent-tomatrix__c.is-conditional::before {content:"?";color:#583804}
-.chrx-ent-tomatrix__c.is-blocked::before {content:"×";color:#611627}
+.chrx-ent-tomatrix__c.is-available::before {content:"✓"}
+.chrx-ent-tomatrix__c.is-conditional::before {content:"?"}
+.chrx-ent-tomatrix__c:is(.is-blocked,.is-unavailable)::before {content:"×"}
 @media(prefers-reduced-motion:reduce){.cx-window,.chrx-ent-dialog,#chrx-curtain,.chrx-vkarta{animation:none!important;transition:none!important}}
 .cx-bells {display:flex;gap:3px;flex-wrap:wrap;margin-block:8px;font-size:11px;font-variant-numeric:tabular-nums}
 .cx-bells span {background:var(--chrx-bg-tile);border-top:3px solid var(--chrx-accent);padding:4px 6px;text-align:center}
@@ -925,3 +927,7 @@ th.chrx-ent-selection { z-index: 2; }
 .chrx-palette-item__actions button { padding: 4px 8px; border: 1px solid var(--chrx-line); border-radius: var(--chrx-radius-sm); background: var(--chrx-bg-sheet); color: var(--chrx-fg); font: var(--chrx-fw-medium) 11.5px/1.2 var(--chrx-font-sans); cursor: pointer; }
 .chrx-palette-item__actions button:hover, .chrx-palette-item__actions button:focus-visible { border-color: var(--chrx-accent); color: var(--chrx-accent); }
 @media (max-width: 767px) { .chrx-palette-item { flex-wrap: wrap; } }
+
+/* Working windows use one typeface; the display face stays on the home page. */
+.chrx-ent-sheet :is(h3, h4), .chrx-prefs h4, .chrx-sub-dialog :is(h2, h3, h4) { font-family: var(--chrx-font-sans); }
+.chrx-ent-field > input[type=checkbox] { justify-self: start; }

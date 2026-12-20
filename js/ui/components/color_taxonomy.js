@@ -136,13 +136,13 @@ import "../ribbon/topbar.js";
     const panel = document.createElement("div");
     panel.style.cssText = "background:#fff;border-radius:12px;padding:20px;width:min(420px,95vw);box-shadow:0 20px 60px rgba(0,0,0,.3);font-family:-apple-system,sans-serif";
     panel.innerHTML = `
-      <h3 style="margin:0 0 10px;color:#1e3a8a">Color taxonomy</h3>
+      <h3 style="margin:0 0 10px;color:var(--chrx-fg,#0f172a)">Color taxonomy</h3>
       <p style="margin:0 0 12px;font-size:13px;color:#475569">Auto-color subjects, teachers, classes and rooms using a stable hue-rotation palette. Existing colors stay unless you tick <em>Overwrite</em>.</p>
       <label style="display:block;font-size:13px;margin-bottom:14px"><input type="checkbox" id="chrx-color-overwrite"> Overwrite existing colors</label>
       <div style="display:flex;gap:8px;justify-content:flex-end">
         <button id="chrx-color-cancel" style="background:#fff;border:1px solid #cbd5e1;padding:6px 14px;border-radius:6px;cursor:pointer">Cancel</button>
         <button id="chrx-color-harmonize" style="background:#fff;border:1px solid #cbd5e1;padding:6px 14px;border-radius:6px;cursor:pointer">Harmonize</button>
-        <button id="chrx-color-auto" style="background:#10b981;color:#fff;border:0;padding:6px 14px;border-radius:6px;font-weight:600;cursor:pointer">Auto-color</button>
+        <button id="chrx-color-auto" style="background:var(--chrx-accent,#0d4f54);color:var(--chrx-accent-on,#fff);border:0;padding:6px 14px;border-radius:6px;font-weight:600;cursor:pointer">Auto-color</button>
       </div>`;
     root.appendChild(panel);
     document.body.appendChild(root);

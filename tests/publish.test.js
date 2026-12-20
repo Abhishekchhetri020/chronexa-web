@@ -184,3 +184,15 @@ describe("single-file offline viewer HTML", () => {
     expect(JSON.parse(json).classes[0].name).toBe('I A </script><script>alert(1)</script>');
   });
 });
+
+it("publishes an imported double once, however its rows are stored", () => {
+  const school = fixtureSchool();
+  const lesson = school.lessons[0];
+  lesson.periodsPerCard = 2;
+  const published = cards => buildSnapshot({ ...school, cards }, "staff", OPTS).lessons.map(l => [l.day, l.period, l.span]);
+  const perPeriod = published([{ lessonId: lesson.id, day: 0, period: 1 }, { lessonId: lesson.id, day: 0, period: 2 }]);
+  const perBlock = published([{ lessonId: lesson.id, day: 0, period: 1 }]);
+  expect(perPeriod).toHaveLength(1);
+  expect(perPeriod).toEqual(perBlock);
+  expect(perBlock[0][2]).toBe(2);
+});

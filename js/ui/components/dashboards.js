@@ -38,7 +38,7 @@ import "../ribbon/topbar.js";
 .chrx-dash-root{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:flex-start;justify-content:center;padding:18px;z-index:1000;overflow:auto}
 .chrx-dash-panel{background:#fff;border-radius:12px;width:min(1000px,96vw);max-height:90vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.3);font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:#0f172a}
 .chrx-dash-head{display:flex;justify-content:space-between;align-items:center;padding:12px 18px;border-bottom:1px solid #e2e8f0}
-.chrx-dash-head h2{margin:0;font-size:16px;font-weight:600;color:#1e3a8a}
+.chrx-dash-head h2{margin:0;font-size:16px;font-weight:600;color:var(--chrx-fg,#0f172a)}
 .chrx-dash-sub{margin:2px 0 0;font-size:12px;color:#64748b}
 .chrx-dash-actions{display:flex;gap:6px;align-items:center}
 .chrx-dash-close{background:none;border:0;font-size:22px;cursor:pointer;color:#64748b;line-height:1}
@@ -436,7 +436,7 @@ import "../ribbon/topbar.js";
         </tr>`).join("")
       : `<tr><td colspan="3" class="chrx-dash-empty">No placements yet for this (class, subject).</td></tr>`;
     tableHost.innerHTML = `
-      <h3 style="margin:14px 0 6px;font-size:13px;color:#1e3a8a">${esc(r.className)} · ${esc(r.subjectName)}</h3>
+      <h3 style="margin:14px 0 6px;font-size:13px;color:var(--chrx-fg,#0f172a)">${esc(r.className)} · ${esc(r.subjectName)}</h3>
       <div style="font-size:12px;color:#64748b;margin-bottom:6px">${r.placed} of ${r.target} periods placed (${Math.round(r.pct * 100)}%)</div>
       <table class="chrx-dash-table">
         <thead><tr><th>Day</th><th>Period</th><th>Room</th></tr></thead>
