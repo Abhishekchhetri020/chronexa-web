@@ -931,3 +931,8 @@ th.chrx-ent-selection { z-index: 2; }
 /* Working windows use one typeface; the display face stays on the home page. */
 .chrx-ent-sheet :is(h3, h4), .chrx-prefs h4, .chrx-sub-dialog :is(h2, h3, h4) { font-family: var(--chrx-font-sans); }
 .chrx-ent-field > input[type=checkbox] { justify-self: start; }
+
+/* In a short window the action buttons scroll; they used to shrink and then
+   cover the footer's Close button. */
+.chrx-ent-aside { overflow-y: auto; min-height: 0; }
+.chrx-ent-aside > .chrx-ent-btn { flex-shrink: 0; }
