@@ -129,7 +129,9 @@ window.PendingStrip = (function () {
     const top = cards[0];
     const count = cards.length;
     const depth = Math.min(count - 1, 3); // visual stack depth caps at 3 shadow layers
-    const stackClass = count > 1 ? " chrx-vk-stack" : "";
+    const school = window.APP.school;
+    const team = window.Editor?.teamFill?.(school,school?._idx?.lessonById?.[top.lessonId]);
+    const stackClass = (count > 1 ? " chrx-vk-stack" : "") + (team ? " chrx-vkarta--striped" : "");
     const badge = count > 1
       ? `<span class="chrx-vk-badge" data-stack-count="${count}" aria-label="${count} stacked cards">×${count}</span>`
       : "";
@@ -144,7 +146,7 @@ window.PendingStrip = (function () {
              data-stack-count="${count}"
              data-stack-ids="${esc(allIds)}"
              data-stack-depth="${depth}"
-             style="--chrx-card-hue:${top.hue};--chrx-stack-depth:${depth}${top.solid ? ";--chrx-card-solid:" + top.solid : ""}"
+             style="${team ? "--team-fill:"+team+";" : ""}--chrx-card-hue:${top.hue};--chrx-stack-depth:${depth}${top.solid ? ";--chrx-card-solid:" + top.solid : ""}"
              title="${esc(top.title)}">
           <div class="chrx-vk-line1">${esc(top.subjShort)}</div>
           <div class="chrx-vk-line2">${esc(top.classShort)}${top.span > 1 ? ` · ${top.span}p` : ""}</div>
@@ -444,6 +446,11 @@ window.PendingStrip = (function () {
       ev.stopPropagation();
       const tile = ev.target.closest(".chrx-vk-pending");
       openContextMenu(rootEl, ev.clientX, ev.clientY, tile);
+    });
+    rootEl.addEventListener("mouseout", ev => {
+      const card = ev.target.closest(".chrx-vk-pending");
+      if (card && !card.contains(ev.relatedTarget) && !document.body.classList.contains("chrx-card-in-hand"))
+        document.getElementById("chrx-compact-preview")?.replaceChildren();
     });
     rootEl.addEventListener("mouseover", (ev) => {
       const vk = ev.target.closest(".chrx-vk-pending");

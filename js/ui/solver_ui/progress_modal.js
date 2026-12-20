@@ -204,6 +204,9 @@ import "./backend_client.js";
     // Steps across the top, then the headline with the ring, one bar and a
     // quiet stats line. Details stay folded.
     dlg.append(phaseRow, header, noticeBar, placedHero, bar1, tilesKey, detailsBox, actions);
+    const motion = el("div",{class:"cx-building","aria-hidden":"true"});
+    for (let i=0;i<15;i++) motion.append(el("i",{style:"--beat:" + (i*7%15)}));
+    header.append(motion);
     host.appendChild(dlg);
     document.body.appendChild(host);
 
@@ -595,6 +598,8 @@ import "./backend_client.js";
       closeAndCallback(ev.result, "done");
     } else if (ev.type === "error") {
       refs.sub.textContent = "Error — " + (ev.message || "unknown");
+      // This dialog closes itself; the reason must outlast it.
+      window._chrxNotify?.(ev.message || "The run stopped because of an error.", "error");
       refs.sub.style.color = "var(--chrx-red)";
       // Treat as terminal: caller's onDone gets null + we close after a beat.
       setTimeout(() => closeAndCallback(null, "cancel"), 1500);

@@ -240,7 +240,7 @@ import "../ribbon/topbar.js";
 .chrx-clib-root{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:flex-start;justify-content:center;padding:24px;z-index:1000;overflow:auto}
 .chrx-clib-panel{background:#fff;border-radius:12px;width:min(720px,95vw);padding:20px 24px;box-shadow:0 20px 60px rgba(0,0,0,.3);font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:#0f172a}
 .chrx-clib-panel header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e2e8f0;padding-bottom:8px;margin-bottom:8px}
-.chrx-clib-panel h2{margin:0;font-size:17px;color:#1e3a8a}
+.chrx-clib-panel h2{margin:0;font-size:17px;color:var(--chrx-fg,#0f172a)}
 .chrx-clib-close{background:none;border:0;font-size:22px;cursor:pointer;color:#64748b}
 .chrx-clib-sub{margin:6px 0 14px;color:#64748b;font-size:13px}
 .chrx-clib-panel h3{margin:14px 0 6px;color:#475569;text-transform:uppercase;letter-spacing:.04em;font-size:11px}

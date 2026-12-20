@@ -53,7 +53,7 @@ import "./state.js";
         </div>
         <button id="chrx-pwa-close" style="background:none;border:0;color:#94a3b8;cursor:pointer;font-size:18px;line-height:1;padding:0 4px">×</button>
       </div>
-      ${installable() ? `<button id="chrx-pwa-install" style="background:#10b981;color:white;border:0;padding:6px 12px;border-radius:6px;font-weight:600;cursor:pointer;font-size:13px">Install Chronexa</button>` : ""}
+      ${installable() ? `<button id="chrx-pwa-install" style="background:var(--chrx-accent,#0d4f54);color:var(--chrx-accent-on,#fff);border:0;padding:6px 12px;border-radius:6px;font-weight:600;cursor:pointer;font-size:13px">Install Chronexa</button>` : ""}
     `;
 
     document.body.appendChild(banner);

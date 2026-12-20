@@ -23,8 +23,13 @@ on:
       - "package.json"
       - "vite.config.js"
 
+# A newer push to the same pull request makes the older check pointless.
+concurrency:
+  group: frontend-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  static-check:
+  build-and-unit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -49,17 +54,6 @@ jobs:
           npm run build
       - name: Unit tests (vitest)
         run: npx vitest run
-      - name: E2E tests (playwright)
-        run: |
-          npx playwright install --with-deps chromium
-          npx playwright test
-      - name: Upload E2E traces on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-traces
-          path: test-results/
-          retention-days: 7
       - name: Built page serves
         run: |
           python3 -m http.server 8000 --directory dist &
@@ -69,3 +63,38 @@ jobs:
           curl -sf http://localhost:8000/index.html > /dev/null
           curl -sf http://localhost:8000/sw.js > /dev/null
           kill $SERVER
+
+  # Every browser test still runs, one at a time on its own machine, so solver
+  # and timing tests are as undisturbed as before. Only the waiting is shared.
+  e2e:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: E2E tests (part ${{ matrix.shard }} of 10)
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test --shard=${{ matrix.shard }}/10
+      - name: Upload E2E traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces-${{ matrix.shard }}
+          path: test-results/
+          retention-days: 7
+
+  # One result to look at: green only when every part above is green.
+  static-check:
+    if: always()
+    needs: [build-and-unit, e2e]
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.build-and-unit.result }}" = success && test "${{ needs.e2e.result }}" = success

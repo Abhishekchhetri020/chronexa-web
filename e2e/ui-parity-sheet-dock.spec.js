@@ -21,7 +21,7 @@ test("new relation is a single-screen two-column sheet with searchable condition
   await expect(form).toBeVisible({ timeout: 10_000 });
   // No wizard steps: scope + condition + importance all on one screen.
   await expect(form.getByRole("button", { name: "Next", exact: true })).toHaveCount(0);
-  const subjects = form.locator(".chrx-ent-field", { hasText: "Subjects" }).first();
+  const subjects = form.locator('.chrx-ent-field:has(> .chrx-ent-field__lbl:text-is("Subjects"))');
   const condition = form.getByLabel("Condition", { exact: true });
   await expect(subjects).toBeVisible();
   await expect(condition).toBeVisible();
@@ -31,7 +31,8 @@ test("new relation is a single-screen two-column sheet with searchable condition
   // Two columns side by side: Subjects left, Condition right, same row band.
   const sBox = await subjects.boundingBox();
   const cBox = await condition.boundingBox();
-  expect(cBox.x).toBeGreaterThan(sBox.x + 100);
+  // The rule is step 1, what it applies to is step 2.
+  expect(sBox.x).toBeGreaterThan(cBox.x + 100);
   expect(Math.abs(cBox.y - sBox.y)).toBeLessThan(120);
 
   // Searchable condition picker narrows the list.

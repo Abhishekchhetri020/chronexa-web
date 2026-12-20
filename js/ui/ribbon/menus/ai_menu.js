@@ -42,25 +42,7 @@ import "../topbar.js";
     if (!s || !Array.isArray(s.cards)) {
       notify("Open a timetable first.", "error"); return;
     }
-    const lessonById = (s._idx && s._idx.lessonById) ||
-      Object.fromEntries((s.lessons || []).map(l => [l.id, l]));
-    let assigned = 0;
-    APP.mutate("Assign classrooms to cards", (school) => {
-      for (const c of school.cards) {
-        if (c.classroomId) continue;
-        const baseId = String(c.lessonId).replace(/#\d+$/, "");
-        const lesson = lessonById[baseId] || lessonById[c.lessonId];
-        if (!lesson) continue;
-        const room = lesson.preferredRoomId ||
-          (Array.isArray(lesson.allowedRoomIds) && lesson.allowedRoomIds[0]) ||
-          (Array.isArray(lesson.classroomIdsExpanded) && lesson.classroomIdsExpanded[0]) ||
-          null;
-        if (room) { c.classroomId = room; assigned++; }
-      }
-    });
-    if (APP.audit && APP.audit.append) APP.audit.append({ entity: "cards", op: "assign-classrooms-bulk", assigned });
-    notify("Assigned classrooms to " + assigned + " card" + (assigned === 1 ? "" : "s") + ".");
-    window.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "cards", source: "assign-classrooms" } }));
+    window.dispatchEvent(new CustomEvent("app:assign-rooms"));
   }
 
   // Mark every lesson that has at least one placed card as fixed to that

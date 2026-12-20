@@ -1,3 +1,4 @@
+import {openScopedMoves} from "./scoped_moves.js";
 import { cardsByLesson, occurrenceSpan, unplacedCardCount } from "../../solver/card_patterns.js";
 import { groupBlocks } from "./bulk_ops.js";
 import "../../../css/school-tools.css";
@@ -103,6 +104,7 @@ export function schoolTools() {
     label, run: () => confirmTool(label, description, run, axis),
   });
   return [
+    {label:"Move lessons by class",run:openScopedMoves},
     tool("Swap two days", "Exchange all cards, including locks.", (s,a,b) => swapSchool(s,"day",a,b), "day"),
     tool("Swap two periods", "Exchange all cards across every day, including locks.", (s,a,b) => swapSchool(s,"period",a,b), "period"),
     tool("Delete all unplaced cards", "Remove entirely unplaced lessons and reduce weekly periods to those already placed.", deleteUnplaced),

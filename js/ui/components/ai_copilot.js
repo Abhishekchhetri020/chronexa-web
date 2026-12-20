@@ -1,3 +1,5 @@
+import { revealEntity } from "../editor/reveal_entity.js";
+import { placementSummary } from "../editor/unplaced_counts.js";
 import "../state.js";
 import "./verification_panel_pro.js";
 import "../../solver/improve_mode.js";
@@ -78,7 +80,7 @@ import { computeFreeTeachers } from "../io/free_teachers.js";
     let totalGaps = 0;
     for (const [tid, dayMap] of busy.entries()) {
       let gaps = 0;
-      const worstDays = [];
+      const worstDays = [], slots = [];
       for (const [d, pset] of dayMap.entries()) {
         if (pset.size < 2) continue;
         let minP = Infinity, maxP = -Infinity;
@@ -89,6 +91,7 @@ import { computeFreeTeachers } from "../io/free_teachers.js";
         const dayGaps = (maxP - minP + 1) - pset.size;
         if (dayGaps > 0) {
           gaps += dayGaps;
+          for (let period=minP+1;period<maxP;period++) if(!pset.has(period)) slots.push({day:d,period});
           worstDays.push(`${DAY_SHORT[d] || ("D" + (d + 1))}: ${dayGaps}`);
         }
       }
@@ -99,7 +102,7 @@ import { computeFreeTeachers } from "../io/free_teachers.js";
           id: tid,
           name: (t && (t.name || t.short)) || tid,
           gaps,
-          worstDays,
+          worstDays, slots,
         });
       }
     }
@@ -148,15 +151,47 @@ import { computeFreeTeachers } from "../io/free_teachers.js";
     const school = global.APP && global.APP.school;
     if (!school) { appendMsg("assistant", "Open a timetable first to inspect teacher gaps."); return; }
     const res = analyzeTeacherGaps(school);
+    const snapshot=fingerprint(school);
+    function inspect(t,slot) {
+      if(global.APP.school!==school || snapshot!==fingerprint(school)) return runGapsReport();
+      const editor=global.APP.editor;
+      const original={perspective:editor.perspective,viewMode:editor.viewMode,
+        focusRowByPerspective:{...editor.focusRowByPerspective}};
+      const scroll=document.querySelector("#editor-root .chrx-grid-scroll");
+      const x=scroll?.scrollLeft||0, y=scroll?.scrollTop||0;
+      const trigger=document.activeElement;
+      editor.viewMode="overview";
+      revealEntity("teacher",t.id);
+      const cell=document.querySelector('.chrx-row[data-row="'+CSS.escape(t.id)+'"] .chrx-slot[data-day="'+slot.day+'"][data-period="'+slot.period+'"]');
+      if(cell) {
+        cell.scrollIntoView({block:"center",inline:"center"});
+        cell.tabIndex=-1;
+        cell.focus({preventScroll:true});
+        cell.classList.add("cx-gap-target");
+      }
+      const back=el("button",{class:"chrx-copilot-act",onclick:()=>{
+        if(global.APP.school!==school) return;
+        Object.assign(editor,original);
+        global.Editor.render(document.getElementById("editor-root"));
+        document.querySelector("#editor-root .chrx-grid-scroll")?.scrollTo(x,y);
+        global.dispatchEvent(new CustomEvent("app:editor-perspective",{detail:{perspective:original.perspective}}));
+        back.remove();
+        trigger?.focus();
+      }},"Return to previous grid");
+      drawerEl.querySelector(".cx-return-grid")?.remove();
+      back.classList.add("cx-return-grid");
+      feedEl.before(back);
+    }
     if (!res.totalGaps) {
-      appendMsg("assistant", "Zero teacher idle windows across the entire week — every teacher's schedule is compact.");
+      appendMsg("assistant", "Zero teacher idle windows in placed lessons. Empty time before the first and after the last lesson is excluded.");
       return;
     }
     const wrap = el("div", null,
-      el("div", null, `Found ${res.totalGaps} teacher idle window(s) across ${res.teachers.length} teacher(s). Top teachers:`),
+      el("div", null, `Found ${res.totalGaps} idle periods in teacher idle windows across ${res.teachers.length} teachers. Counts use empty numbered periods between the first and last placed lessons each day, across all weeks. Select a gap to inspect it.`),
       el("ul", { class: "chrx-copilot-msg-list" },
         ...res.teachers.slice(0, 6).map(t =>
-          el("li", null, `${t.name}: ${t.gaps} gap${t.gaps === 1 ? "" : "s"} (${t.worstDays.slice(0, 3).join(", ")})`)
+          el("li", null, el("button",{class:"chrx-copilot-act",onclick:()=>inspect(t,t.slots[0])},t.name+" · "+t.gaps),
+            ...t.slots.map(slot=>el("button",{class:"chrx-copilot-act",onclick:()=>inspect(t,slot)},DAY_SHORT[slot.day]+" P"+slot.period)))
         )
       )
     );
@@ -169,16 +204,19 @@ import { computeFreeTeachers } from "../io/free_teachers.js";
   function runConstraintAudit() {
     const school = global.APP && global.APP.school;
     if (!school) { appendMsg("assistant", "Open a timetable first to check constraints."); return; }
-    const vs = global.VerificationPro?.collectViolations ? global.VerificationPro.collectViolations(school) : [];
+    if(!global.VerificationPro?.collectViolations) return appendMsg("assistant","Verification is unavailable. No checks ran.");
+    const vs = global.VerificationPro.collectViolations(school);
+    const totals=placementSummary(school);
     const hard = vs.filter(v => v.severity === "hard").length;
     const soft = vs.filter(v => v.severity === "soft").length;
     const penalty = global.VerificationPro?.computePenalty
       ? global.VerificationPro.computePenalty(vs)
       : (hard * 100 + soft * 10);
     const wrap = el("div", null,
+      el("div",null,"Verification snapshot · "+new Date().toLocaleTimeString()+" · "+totals.placed+"/"+totals.expected+" expected cards covered. Checks placed cards, coverage and supported rules. Run again after edits."),
       el("div", null, vs.length
         ? `Live audit: ${hard} hard, ${soft} soft violation(s) · Penalty ${penalty}.`
-        : "Zero hard or soft violations — timetable is clean!"),
+        : "Zero hard or soft violations found in these checks."),
       vs.length ? el("ul", { class: "chrx-copilot-msg-list" },
         ...vs.slice(0, 5).map(v => el("li", null, `[${v.severity}] ${v.entity}: ${v.message}`))
       ) : null
@@ -211,20 +249,58 @@ import { computeFreeTeachers } from "../io/free_teachers.js";
     }
     for (const { v, fix } of actionable) {
       const targetLabel = `${DAY_SHORT[fix.d] || ("D" + (fix.d + 1))} P${fix.p}`;
-      appendMsg("assistant",
-        `Safe move for ${v.entity}: relocate to ${targetLabel} (clears "${v.message}").`,
-        [{
-          label: `Apply move → ${targetLabel}`,
-          onClick: () => {
-            const doMove = () => { v.card.day = fix.d; v.card.period = fix.p; };
-            if (typeof global.APP?.mutate === "function") global.APP.mutate("Assistant move", doMove);
-            else doMove();
-            global.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "cards" } }));
-            appendMsg("assistant", `Applied: moved ${v.entity} to ${targetLabel}.`);
-          },
-        }]
-      );
+      const cards=school.cards.map(c=>c===v.card?{...c,day:fix.d,period:fix.p}:c);
+      reviewMoves(school,cards,"Proposed move to "+targetLabel+" · "+v.message);
     }
+  }
+
+  function fingerprint(school) {
+    return JSON.stringify(school,(k,v)=>k==="_idx"?undefined:v);
+  }
+
+  function reviewMoves(school,cards,title) {
+    const stamp=fingerprint(school);
+    const scan=global.VerificationPro.collectViolations;
+    const source=scan(school), next=scan({...school,cards});
+    const count=(rows,type)=>rows.filter(v=>v.severity===type).length;
+    const container=el("div",null,el("strong",null,title));
+    const changes=el("ol");
+    cards.forEach((card,i)=>{
+      const c=school.cards[i];
+      if(c.day===card.day && c.period===card.period) return;
+      const l=school._idx.lessonById[c.lessonId];
+      const name=[school._idx.subjectById[l.subjectId]?.name,...l.classIds.map(id=>school._idx.classById[id]?.name),
+        ...(l.teacherIds||[]).map(id=>school._idx.teacherById[id]?.name)].join(" · ");
+      changes.append(el("li",null,name+" · "+DAY_SHORT[c.day]+" P"+c.period+" → "+DAY_SHORT[card.day]+" P"+card.period));
+    });
+    const details=el("details",null,el("summary",null,"Review "+changes.children.length+" changes"),changes);
+    container.append(el("p",null,"Verification · hard "+count(source,"hard")+" → "+count(next,"hard")+" · soft "+count(source,"soft")+" → "+count(next,"soft")),details);
+    const signature=v=>JSON.stringify([v.type,v.entity,v.message,v.severity,v.card?.lessonId]);
+    const remaining=new Map();
+    for(const v of source) remaining.set(signature(v),(remaining.get(signature(v))||0)+1);
+    const added=next.filter(v=>{
+      const k=signature(v);
+      if(!remaining.get(k)) return true;
+      remaining.set(k,remaining.get(k)-1);
+      return false;
+    });
+    for(const v of added) details.append(el("p",null,v.severity+" · "+v.entity+" · "+v.message));
+    if(added.some(v=>v.severity==="hard")) {
+      container.append("New hard conflicts block this proposal.");
+      appendMsg("assistant",container);
+      return;
+    }
+    const finish=text=>{controls.replaceWith(el("p",null,text))};
+    const controls=el("div",{class:"chrx-copilot-action-row"},
+      el("button",{class:"chrx-copilot-act",onclick:()=>finish("Cancelled. Timetable unchanged.")},"Cancel"),
+      el("button",{class:"chrx-copilot-act",onclick:()=>{
+        if(global.APP.school!==school || fingerprint(school)!==stamp) return finish("This proposal is out of date. Run the check again.");
+        global.APP.mutate("Assistant move",s=>{s.cards=cards});
+        global.dispatchEvent(new CustomEvent("entity:changed",{detail:{entity:"cards"}}));
+        finish("Applied as one change. Use Undo to restore.");
+      }},"Apply proposal"));
+    container.append(controls);
+    appendMsg("assistant",container);
   }
 
   function runImprovePass() {
@@ -234,14 +310,10 @@ import { computeFreeTeachers } from "../io/free_teachers.js";
       appendMsg("assistant", "Improve engine is not loaded.");
       return;
     }
-    const r = global.ImproveMode.run(school, { timeLimitSec: 4, maxSwapsTried: 3000 });
-    global.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "cards", source: "copilot-improve" } }));
-    const gapDelta = (r.gapsBefore != null && r.gapsAfter != null)
-      ? ` · Teacher gaps: ${r.gapsBefore} → ${r.gapsAfter}`
-      : "";
-    appendMsg("assistant", r.status === "IMPROVED"
-      ? `Quality improved: penalty ${r.before} → ${r.after} (−${r.improved}) via ${r.swaps || 0} swap(s) & ${r.relocations || 0} relocation(s) in ${r.durationMs} ms${gapDelta}.`
-      : `No better arrangement found (penalty ${r.after}${gapDelta}).`);
+    const cards=school.cards.map(c=>({...c}));
+    const r=global.ImproveMode.run({...school,cards},{preview:true,timeLimitSec:4,maxSwapsTried:3000});
+    if(r.status==="IMPROVED") reviewMoves(school,cards,"Quality improved in preview · penalty "+r.before+" → "+r.after+" · gaps "+r.gapsBefore+" → "+r.gapsAfter);
+    else appendMsg("assistant","No better arrangement found within this search budget. Timetable unchanged.");
   }
 
   function handleQuery(raw) {

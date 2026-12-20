@@ -471,7 +471,7 @@
 
 <!-- ─────────────────────── SCRIPTS ─────────────────────── -->
 <!-- Bump APP_VER on every deploy so the browser refetches the JS bundle -->
-<script>window.APP_VER = "20261220-p367-quick-large-schools";</script>
+<script>window.APP_VER = "20261220-p368-workspace";</script>
 <!-- Nuclear SW migration: if an old cache-first SW is still controlling,
      unregister it and reload to pick up the new network-first SW. -->
 <script>
@@ -600,6 +600,8 @@
               school: window.APP.school,
               options: {
                 preset: cfg.preset,
+                conditions: cfg.conditions,
+                cloudOnly: cfg.algorithm === "cloud",
                 timeLimitSec: cfg.timeLimitSec,
                 verbose: false,
                 mode: cfg.mode,
@@ -627,6 +629,7 @@
                 if (!result) return;
                 // Stash for ConstraintExplainer tooltip (P1-w4): lesson-level
                 // violations let the tooltip flag unplaced-by-solver cards.
+                result.reviewPolicy = cfg.conditions;
                 window.APP.lastSolverResult = result;
                 window.SolverUI.Result.open({
                   result: result,

@@ -95,3 +95,15 @@ export function resolveSolverBells(school) {
   if (bell === school.bell && bells.every((b, i) => b === school.bells[i])) return school;
   return { ...school, bell, bells };
 }
+
+// Return an override only. Default headers already show school times.
+export function classBellTime(school, classId, day, period) {
+  const cls = school._idx?.classById?.[classId] || school.classes?.find(c=>c.id===classId);
+  const profile = cls?.bellId && school.bells?.find(b=>b.id===cls.bellId);
+  const row = profile?.periods?.find((p,i)=>Number(p.index ?? i+1)===Number(period));
+  if (profile?.periods?.length && (!row || row.isTeaching===false)) return "";
+  if (weekdayBell(school,day)) return weekdayTime(school,day,period);
+  if (!row) return "";
+  const fmt = n => Number.isFinite(n) ? String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0") : "";
+  return [row.starttime||fmt(row.startMin),row.endtime||fmt(row.endMin)].filter(Boolean).join("–");
+}

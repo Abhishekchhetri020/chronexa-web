@@ -2,9 +2,10 @@
 import "../state.js";
 import "../ribbon/topbar.js";
 
-/* Clipboard importer — reads navigator.clipboard text, auto-detects TSV/CSV,
- * peeks at headers to guess if rows are teachers / classes / lessons,
- * and shows a preview confirm() before merging into APP.school.
+/* Clipboard importer — reads navigator.clipboard text (with a plain-language
+ * manual-paste fallback when permission is denied), auto-detects TSV/CSV,
+ * validates rows, and opens an in-app preview & mapping sheet before applying
+ * via APP.mutate (undoable).
  */
 (function () {
   "use strict";
@@ -12,23 +13,42 @@ import "../ribbon/topbar.js";
   const notify = window._chrxNotify || console.log;
 
   function splitTSV(text) {
-    const lines = text.split(/\r?\n/).filter(l => l.trim().length);
-    if (!lines.length) return { headers: [], rows: [] };
+    const lines = String(text || "").split(/\r?\n/).filter(l => l.trim().length);
+    if (!lines.length) return { headers: [], rows: [], sep: "\t" };
     const sep = lines[0].indexOf("\t") >= 0 ? "\t" : (lines[0].indexOf(";") >= 0 ? ";" : ",");
     const split = l => l.split(sep).map(c => c.replace(/^"|"$/g, "").trim());
     const headers = split(lines[0]).map(h => h.toLowerCase());
     const rows = lines.slice(1).map(split);
-    return { headers, rows };
+    return { headers, rows, sep };
   }
 
   function classify(headers) {
-    const h = headers.join(" ");
+    const h = (headers || []).join(" ");
+    if (/room|capacity/.test(h) && !/lesson|subject|teacher/.test(h)) return "classrooms";
     if (/teacher|name|abbr|short/.test(h) && !/class|subject|lesson/.test(h)) return "teachers";
     if (/class|grade|section/.test(h) && !/teacher|subject|periods/.test(h)) return "classes";
     if (/(teacher|subject).*class|class.*subject|periods|lesson/.test(h)) return "lessons";
     if (/subject/.test(h)) return "subjects";
     if (/room|capacity/.test(h)) return "classrooms";
     return "unknown";
+  }
+
+  function validateTable(text, forcedKind = null) {
+    if (!text || !text.trim()) return { ok: false, error: "Paste or copy table data first (including the header row)." };
+    const { headers, rows } = splitTSV(text);
+    if (!rows.length) return { ok: false, error: "No data rows detected below the header row." };
+    const kind = forcedKind || classify(headers);
+    if (!["teachers", "classes", "subjects", "classrooms"].includes(kind)) {
+      return { ok: false, kind, headers, rows, error: "Choose an entity type or include Teacher, Class, Subject, or Room column headings." };
+    }
+    const badRow = rows.findIndex(row => row.length !== headers.length || !row[0]);
+    if (badRow >= 0) {
+      return {
+        ok: false, kind, headers, rows,
+        error: `Row ${badRow + 2} has a blank first cell or ${rows[badRow].length} columns instead of ${headers.length}.`,
+      };
+    }
+    return { ok: true, kind, headers, rows };
   }
 
   function col(headers, ...names) {
@@ -74,41 +94,105 @@ import "../ribbon/topbar.js";
     })).filter(r => r.name);
   }
 
-  async function run(text) {
-    try {
-      if (!text) {
-        if (!navigator.clipboard?.readText) throw new Error("Clipboard API unavailable");
-        text = await navigator.clipboard.readText();
-      }
-      if (!text || !text.trim()) { notify("Clipboard is empty", "error"); return; }
-      const { headers, rows } = splitTSV(text);
-      if (!rows.length) { notify("No data rows detected", "error"); return; }
-      const kind = classify(headers);
-      const preview = `Detected: ${kind}\nColumns: ${headers.join(", ")}\nRows: ${rows.length}\n\nFirst row: ${rows[0].join(" | ")}\n\nMerge into current school?`;
-      if (!confirm(preview)) { notify("Clipboard import cancelled"); return; }
-
+  function applyTable(parsed) {
+    const { kind, headers, rows } = parsed;
+    const applyTo = s => {
+      if (kind === "teachers")   { s.teachers   = buildTeachers(headers, rows); return s.teachers.length; }
+      if (kind === "classes")    { s.classes    = buildClasses(headers, rows);  return s.classes.length; }
+      if (kind === "subjects")   { s.subjects   = buildSubjects(headers, rows); return s.subjects.length; }
+      if (kind === "classrooms") { s.classrooms = buildRooms(headers, rows);    return s.classrooms.length; }
+      return 0;
+    };
+    let n = 0;
+    if (APP.school && typeof APP.mutate === "function") {
+      APP.mutate("Import from clipboard", s => { n = applyTo(s); });
+      window.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: kind, source: "clipboard" } }));
+    } else {
       const s = APP.school || {
         schoolName: "", bell: { periods: [] },
         teachers: [], classes: [], subjects: [], classrooms: [], lessons: [], cards: [],
       };
-      let n = 0;
-      if (kind === "teachers")   { s.teachers   = buildTeachers(headers, rows); n = s.teachers.length; }
-      else if (kind === "classes") { s.classes  = buildClasses(headers, rows);  n = s.classes.length; }
-      else if (kind === "subjects"){ s.subjects = buildSubjects(headers, rows); n = s.subjects.length; }
-      else if (kind === "classrooms"){ s.classrooms = buildRooms(headers, rows); n = s.classrooms.length; }
-      else { notify("Unsupported clipboard layout: " + kind, "error"); return; }
-
+      n = applyTo(s);
       APP.school = s;
       document.querySelectorAll(".needs-school").forEach(b => b.disabled = false);
       window.dispatchEvent(new CustomEvent("app:school-loaded", { detail: { school: s } }));
-      notify(`Clipboard merged · ${n} ${kind}`);
+    }
+    notify(`Clipboard imported · ${n} ${kind}`);
+    return n;
+  }
+
+  function openManualPasteSheet(initialText = "", banner = "") {
+    const D = window.EntityDialog;
+    if (!D) { notify("Dialog shell not ready.", "error"); return; }
+    const field = D.el("textarea", { "aria-label": "Paste table", rows: "8", style: "width:100%;font-family:monospace" });
+    field.value = initialText;
+    const kindSel = D.el("select", { "aria-label": "Target list" },
+      D.el("option", { value: "" }, "Auto-detect from headings"),
+      D.el("option", { value: "teachers" }, "Teachers"),
+      D.el("option", { value: "classes" }, "Classes"),
+      D.el("option", { value: "subjects" }, "Subjects"),
+      D.el("option", { value: "classrooms" }, "Classrooms"),
+    );
+    const status = D.el("p", { role: "status" });
+    const previewBox = D.el("div", { "aria-live": "polite" });
+    const applyBtn = D.el("button", { type: "button", class: "chrx-btn chrx-btn--primary", disabled: true }, "Replace list");
+    let latest = null;
+
+    function updatePreview() {
+      latest = validateTable(field.value, kindSel.value || null);
+      if (!latest.ok) {
+        status.textContent = latest.error;
+        previewBox.replaceChildren();
+        applyBtn.disabled = true;
+        return;
+      }
+      status.textContent = `Ready: ${latest.rows.length} ${latest.kind} (${latest.headers.join(", ")}). This replaces the entire ${latest.kind} list, so lessons linked to the old entries may lose them. Undo reverses it.`;
+      const tbl = D.el("table", { style: "width:100%;border-collapse:collapse;font-size:12px;margin:8px 0" },
+        D.el("thead", null, D.el("tr", null, ...latest.headers.map(h => D.el("th", { style: "text-align:left;border-bottom:1px solid var(--chrx-line);padding:4px" }, h)))),
+        D.el("tbody", null, ...latest.rows.slice(0, 5).map(r => D.el("tr", null, ...r.map(c => D.el("td", { style: "padding:4px;border-bottom:1px solid var(--chrx-line)" }, c))))),
+      );
+      previewBox.replaceChildren(tbl, ...(latest.rows.length > 5 ? [D.el("p", null, `… and ${latest.rows.length - 5} more rows`)] : []));
+      applyBtn.disabled = false;
+    }
+
+    applyBtn.onclick = () => {
+      if (!latest?.ok) return;
+      applyTable(latest);
+      D.closeSheet();
+    };
+    field.oninput = updatePreview;
+    kindSel.onchange = updatePreview;
+
+    D.openSheet(D.el("div", null,
+      D.el("p", null, banner || "Paste tab- or comma-separated rows including the header row (Teacher, Class, Subject, or Room)."),
+      D.el("div", { class: "cx-tile-actions", style: "margin-bottom:8px" }, kindSel),
+      field, status, previewBox,
+      D.el("div", { class: "chrx-ent-form__foot" },
+        D.el("button", { type: "button", class: "chrx-btn", onclick: D.closeSheet }, "Cancel"),
+        applyBtn),
+    ), { title: "Import from clipboard" });
+    updatePreview();
+    field.focus();
+  }
+
+  async function run(text) {
+    try {
+      if (text == null) {
+        try {
+          text = await navigator.clipboard.readText();
+        } catch {
+          openManualPasteSheet("", "Clipboard permission was blocked or unavailable. Paste your table below to map, validate, and preview before importing.");
+          return;
+        }
+      }
+      openManualPasteSheet(text, "Review the detected list, columns, and sample rows before replacing.");
     } catch (e) {
       notify("Clipboard import failed: " + e.message, "error");
       console.error(e);
     }
   }
 
-  window.ImportClipboard = { run, classify, splitTSV };
+  window.ImportClipboard = { run, classify, splitTSV, validateTable, applyTable };
   window.addEventListener("app:import-clipboard", () => run());
 })();
 

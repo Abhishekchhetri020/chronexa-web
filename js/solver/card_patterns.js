@@ -47,6 +47,24 @@ export function cardPeriodReader(cards) {
   };
 }
 
+/**
+ * Rows that only continue an imported double. Such a block has one row per
+ * period, so counting rows would count the card once per period.
+ */
+export function continuationRows(cards, lessonById) {
+  const key = (card, period) => `${card.lessonId}|${card.day}|${period}`;
+  const starts = new Set();
+  const tail = new Set();
+  const rows = (cards || []).filter(card => card && !card.span && card.period != null
+    && legacyCardSpan(lessonById[card.lessonId]) > 1).sort((a, b) => a.period - b.period);
+  for (const card of rows) {
+    const span = legacyCardSpan(lessonById[card.lessonId]);
+    const inside = Array.from({ length: span - 1 }, (_, i) => key(card, card.period - i - 1)).some(k => starts.has(k));
+    if (inside) tail.add(card); else starts.add(key(card, card.period));
+  }
+  return tail;
+}
+
 export function generatorCardModes(options) {
   const modes = [options.mode, options.generatorMode];
   return {

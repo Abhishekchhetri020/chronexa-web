@@ -202,7 +202,7 @@ import { entityLabel } from "../../util/entity_label.js";
       name: "Contract overview",
       context: "summary",
       pages: [], rows: ["teacher"], cols: ["subject"],
-      cells: "count-lessons", fitWidth: true, fitHeight: true,
+      cells: "contract-classes", fitWidth: false, fitHeight: false,
       render: renderContractOverview,
     },
 
@@ -906,30 +906,49 @@ import { entityLabel } from "../../util/entity_label.js";
     return pages;
   }
 
-  function classLabelsForTeacherSubject(school, teacherId, subjectId) {
-    const labels = [];
-    const seen = new Set();
-    function add(id) {
-      if (!id || seen.has(id)) return;
-      seen.add(id);
-      const cls = (school.classes || []).find(c => c.id === id);
-      labels.push(entityLabel(cls, "abbreviation") || id);
+  function renderContractOverview(school, periods) {
+    const report = APP.activePrintReport?._presetId === "contract_overview" ? APP.activePrintReport : null;
+    if (report && (report.rows.filter(d=>d!=="-").join() !== "teacher" ||
+        report.cols.filter(d=>d!=="-").join() !== "subject" || report.pages.some(d=>d && d!=="-"))) {
+      return APP.PrintPivot.renderReport({...report,cells:report.cells==="contract-classes"?"draw-lessons":report.cells},school,periods);
     }
-    for (const lesson of (school.lessons || [])) {
-      if (lesson.subjectId !== subjectId) continue;
-      if (!(lesson.teacherIds || []).includes(teacherId)) continue;
-      for (const cid of (lesson.classIds || [])) add(cid);
+    const mode = report?.cells || "contract-classes";
+    const filters = report?.filters || {};
+    const ordered = (items, ids) => {
+      if (!ids?.length) return items;
+      const map = new Map(items.map(item=>[item.id,item]));
+      return ids.map(id=>map.get(id)).filter(Boolean);
+    };
+    const classes = new Map((school.classes || []).map(c=>[c.id,c]));
+    const placed = new Map();
+    for (const card of school.cards || []) {
+      if (card.day == null || card.period == null) continue;
+      placed.set(card.lessonId,(placed.get(card.lessonId)||0)+1);
     }
-    return labels;
-  }
-
-  function renderContractOverview(school) {
-    const teachers = (school?.teachers || []).slice().sort((a, b) =>
-      entityLabel(a, "abbreviation").localeCompare(entityLabel(b, "abbreviation")));
-    const subjects = school?.subjects || [];
-    const fitToPage = Boolean(window.APP && window.APP.printSettings && window.APP.printSettings.fitToPage);
-    const perPage = fitToPage ? Math.max(teachers.length, 1) : 9;
-    const subjPerPage = fitToPage ? Math.max(subjects.length, 1) : 12;
+    const matrix = new Map();
+    for (const lesson of school.lessons || []) {
+      const classIds = (lesson.classIds || []).filter(id=>!filters.classes?.length || filters.classes.includes(id));
+      if (filters.classes?.length && !classIds.length) continue;
+      for (const id of lesson.teacherIds || []) {
+        if (!matrix.has(id)) matrix.set(id,new Map());
+        const row = matrix.get(id);
+        if (!row.has(lesson.subjectId)) row.set(lesson.subjectId,{classes:new Set(),lessons:0,placed:0});
+        const cell = row.get(lesson.subjectId);
+        classIds.forEach(cid=>cell.classes.add(cid));
+        cell.lessons++;
+        cell.placed += placed.get(lesson.id)||0;
+      }
+    }
+    let teachers = ordered((school.teachers || []).slice().sort((a,b)=>
+      entityLabel(a,"abbreviation").localeCompare(entityLabel(b,"abbreviation"))),filters.teachers);
+    let subjects = ordered(school.subjects || [], filters.subjects);
+    const has = (t,s) => matrix.get(t.id)?.get(s.id)?.[mode==="count-placed"?"placed":"lessons"];
+    if (report?.hideEmptyRows) teachers = teachers.filter(t=>subjects.some(s=>has(t,s)));
+    if (report?.hideEmptyCols) subjects = subjects.filter(s=>teachers.some(t=>has(t,s)));
+    const fit = !!APP.printSettings?.fitToPage;
+    const perPage = (report?.fitHeight ?? fit) ? Math.max(teachers.length,1) : 9;
+    const subjPerPage = (report?.fitWidth ?? fit) ? Math.max(subjects.length,1) : 12;
+    const cellHeight = Math.min(12,140/perPage);
     const subjChunks = [];
     for (let si = 0; si < Math.max(subjects.length, 1); si += subjPerPage) {
       subjChunks.push(subjects.slice(si, si + subjPerPage));
@@ -988,9 +1007,12 @@ import { entityLabel } from "../../util/entity_label.js";
             style: "border:1px solid #999;background:#fafafa;padding:3px 5px;text-align:left;font-size:10px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis",
           }, teacher.name || entityLabel(teacher, "abbreviation") || teacher.id || ""));
           for (const subj of subjChunk) {
-            const labels = classLabelsForTeacherSubject(school, teacher.id, subj.id);
+            const cell = matrix.get(teacher.id)?.get(subj.id);
+            const labels = !cell ? [] : mode==="count-lessons" ? [cell.lessons] :
+              mode==="count-placed" ? [cell.placed] :
+              [...cell.classes].map(id=>entityLabel(classes.get(id),"abbreviation") || id);
             tr.appendChild(el("td", {
-              style: "border:1px solid #bbb;padding:2px 3px;height:12mm;text-align:center;vertical-align:middle;font-size:8px;line-height:1.15;overflow-wrap:anywhere;color:" + (labels.length ? "#111" : "#bbb"),
+              style: "border:1px solid #bbb;padding:1px;height:" + cellHeight + "mm;text-align:center;vertical-align:middle;font-size:8px;line-height:1.15;overflow-wrap:anywhere;color:" + (labels.length ? "#111" : "#bbb"),
             }, labels.length ? labels.join(", ") : ""));
           }
           body.appendChild(tr);

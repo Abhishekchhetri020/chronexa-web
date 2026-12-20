@@ -1,3 +1,6 @@
+import {teacherLimitIssues} from "../../solver/teacher_limits.js";
+import { groupBlocks } from "../editor/bulk_ops.js";
+import { revealEntity } from "../editor/reveal_entity.js";
 import { classEducationViolations } from "../../solver/constraints.js";
 import { cardPeriodReader, cardsByLesson, lessonSpans, remainingCardSpans } from "../../solver/card_patterns.js";
 import { resolveSolverBells } from "../../solver/weekday_bells.js";
@@ -87,6 +90,26 @@ import { rowMatcher } from "../editor/grid_actions.js";
     const grouped = cardsByLesson(placed);
     // Count periods, not rows: an imported double has one row per period.
     const periodsOf = cardPeriodReader(placed);
+    out.push(...teacherLimitIssues(school,placed,lessonById,periodsOf,matches));
+    const capped=(school.teachers||[]).filter(t=>/^\d+$/.test(String(t.constraints?.maxOnConditional)));
+    if (capped.length) {
+      const blocks=groupBlocks(placed,new Map(school.lessons.map(l=>[l.id,l])));
+      for(const t of capped) {
+        const cap=Number(t.constraints.maxOnConditional);
+        const bins=new Map();
+        for(const block of blocks) {
+          if(!block.lesson?.conditional || !block.lesson.teacherIds?.includes(t.id)) continue;
+          const key=t.constraints.conditionalScope==="day"?block.day:"week";
+          if(!bins.has(key)) bins.set(key,[]);
+          bins.get(key).push(block.rows[0]);
+        }
+        for(const [key,items] of bins) {
+          if(items.length<=cap || !items.some(matches)) continue;
+          out.push({severity:"soft",type:"marked lessons",card:items.find(matches),entity:t.name||t.id,
+            message:items.length+" question-marked cards · target "+cap+" "+(key==="week"?"per week":"on "+["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][key])});
+        }
+      }
+    }
     for (const lesson of school.lessons || []) {
       if (!matches({ lessonId: lesson.id }) || !lesson.periodsPerWeek) continue;
       const cards = grouped.get(lesson.id) || [];
@@ -114,7 +137,7 @@ import { rowMatcher } from "../editor/grid_actions.js";
         for (let i = 0; i < Math.min(row.length, school.periodsPerDay || row.length); i++) {
           if (row[i] !== "1" || taught.some(l => grouped.get(l.id)?.some(c =>
             c.day === day && periodsOf(l, c).includes(i + 1)))) continue;
-          out.push({ severity:mode === "mandatory" ? "hard" : "soft", type:"class teacher", card:null,
+          out.push({ severity:mode === "mandatory" ? "hard" : "soft", type:"class teacher", classId:cls.id, card:null,
             entity:cls.name || cls.id, message:"Class teacher missing on " + slotLabel(day, i+1) });
         }
       });
@@ -126,7 +149,7 @@ import { rowMatcher } from "../editor/grid_actions.js";
       const example = issue.examples[0];
       const inScope = placed.some(card => (issue.day == null || card.day === issue.day)
         && lessonById[card.lessonId]?.classIds?.includes(issue.classId) && matches(card));
-      if (inScope) out.push({ severity:"soft", type:"class timetable", card:null,
+      if (inScope) out.push({ severity:"soft", type:"class timetable", classId:issue.classId, card:null,
         entity:issue.name, message:example.message });
     }
     // Advanced (a_*) relations: whole-schedule shape rules the per-card
@@ -313,26 +336,32 @@ import { rowMatcher } from "../editor/grid_actions.js";
       listEl.appendChild(groupBody);
       function addRow(v, before = null) {
         // Whole-class findings, such as a missing lesson, have no card to show.
-        const canShow = !!(showCard && v.card);
+        const classId = v.classId || v.lesson?.classIds?.[0];
+        const canShow = !!(showCard && (v.card || classId));
+        function reveal() {
+          if (v.card) return showCard(v.card);
+          if (matchMedia("(max-width:640px)").matches) activeRoot?.querySelector(".chrx-vpro-close")?.click();
+          revealEntity("class",classId);
+        }
         const row = el("div", {
           class: "chrx-vpro-row chrx-vpro-row--" + v.severity + (canShow ? " is-clickable" : ""),
           onclick: (ev) => {
             if (!canShow || ev.target.closest("button")) return;
             listEl.querySelectorAll(".chrx-vpro-row.is-selected").forEach(r => r.classList.remove("is-selected"));
             row.classList.add("is-selected");
-            showCard(v.card);
+            reveal();
           },
         });
         row.appendChild(el("div", { class: "chrx-vpro-msg" },
           el("strong", null, v.entity), " · ", v.message));
-        if (!v.card) { groupBody.insertBefore(row, before); return row; }
-        if (showCard) {
+        if (canShow) {
           row.appendChild(el("button", { class: "chrx-vpro-show", onclick: () => {
             listEl.querySelectorAll(".chrx-vpro-row.is-selected").forEach(r => r.classList.remove("is-selected"));
             row.classList.add("is-selected");
-            showCard(v.card);
-          } }, "Show card"));
+            reveal();
+          } }, v.card ? "Show card" : "Show class"));
         }
+        if (!v.card) { groupBody.insertBefore(row, before); return row; }
         const refusal = moveRefusal(v.card, v.lesson);
         const fixBtn = el("button", { class: "chrx-vpro-fix", disabled: refusal ? "" : null }, refusal || "Suggest fix");
         fixBtn.onclick = () => {
@@ -440,10 +469,12 @@ import { rowMatcher } from "../editor/grid_actions.js";
       const up = () => {
         handle.removeEventListener("pointermove", move);
         handle.removeEventListener("pointerup", up);
+        handle.removeEventListener("pointercancel", up);
         persistDockH();
       };
       handle.addEventListener("pointermove", move);
       handle.addEventListener("pointerup", up);
+      handle.addEventListener("pointercancel", up);
     });
     handle.addEventListener("keydown", (e) => {
       if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
@@ -504,7 +535,7 @@ import { rowMatcher } from "../editor/grid_actions.js";
     document.body.appendChild(root);
     activeRoot = root;
     render(violations, school, panel, scan, showCard);
-    panel.focus();
+    panel.focus({preventScroll:true});
 
     // Follow edits live while a scan is quick. On a big school it would freeze
     // the page after every edit, so there only say that the list is old.
@@ -540,7 +571,7 @@ import { rowMatcher } from "../editor/grid_actions.js";
       document.removeEventListener("keydown", onKey, true);
       document.body.classList.remove("chrx-vpro-docked");
       document.documentElement.style.removeProperty("--chrx-vpro-dock-h");
-      if (restoreFocus && previousFocus && previousFocus.isConnected && typeof previousFocus.focus === "function") previousFocus.focus();
+      if (restoreFocus && previousFocus && previousFocus.isConnected && typeof previousFocus.focus === "function") previousFocus.focus({preventScroll:true});
     }
     function onKey(e) {
       // Non-modal dock: no Tab trap — focus flows between dock and grid.
@@ -558,7 +589,7 @@ import { rowMatcher } from "../editor/grid_actions.js";
 body.chrx-vpro-docked .chrx-grid-scroll{padding-bottom:calc(var(--chrx-vpro-dock-h,220px) + 12px);scroll-padding-bottom:calc(var(--chrx-vpro-dock-h,220px) + 12px)}
 .chrx-vpro-root{position:fixed;left:0;right:0;bottom:0;z-index:10001;display:flex;justify-content:center;padding:0 12px;pointer-events:none}
 .chrx-vpro-panel{pointer-events:auto}
-.chrx-vpro-handle{flex:0 0 16px;cursor:ns-resize;touch-action:none;display:flex;align-items:center;justify-content:center;border-radius:14px 14px 0 0}
+.chrx-vpro-handle{flex:0 0 24px;user-select:none;cursor:ns-resize;touch-action:none;display:flex;align-items:center;justify-content:center;border-radius:14px 14px 0 0}
 .chrx-vpro-handle::before{content:"";width:44px;height:4px;border-radius:2px;background:var(--chrx-line)}
 .chrx-vpro-handle:focus-visible{outline:2px solid var(--chrx-accent);outline-offset:-2px}
 @media (max-width:640px){.chrx-vpro-root{padding:0}.chrx-vpro-panel{width:100%;height:100dvh!important;max-height:100dvh!important;border-radius:0;border-left:0;border-right:0}.chrx-vpro-handle{display:none}}
@@ -621,7 +652,13 @@ body:has(.chrx-shell:not(.is-side-hidden) .chrx-sidebar) .chrx-vpro-root{left:21
   }
 
   window.addEventListener("app:verification-pro", () => open());
-  window.addEventListener("app:verify", event => open(undefined, event.detail || {}));
+  window.addEventListener("app:verify", event => {
+    if (activeRoot?.isConnected && !event.detail?.rowId && !event.detail?.card) {
+      activeRoot.querySelector(".chrx-vpro-close")?.click();
+      return;
+    }
+    open(undefined, event.detail || {});
+  });
 
   global.VerificationPro = { open, collectViolations, countHardConflicts, computePenalty, statusChipText, suggestFix };
 

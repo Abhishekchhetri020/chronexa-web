@@ -54,30 +54,34 @@ import { EntityDialog } from "../entities/dialog_shell.js";
     });
     confirmDlg.append(
       el("h2", { class: "csu-dialog__title", id: "csu-test-confirm-title" }, "Test the timetable"),
-      el("p", { class: "csu-dialog__sub" },
-        "We'll run the solver in validate-only mode. Unlocked cards stay where they are; nothing is overwritten."),
-      el("p", { class: "csu-dialog__sub" }, "Hard conflicts and soft penalties will be listed in the verification panel."),
+      el("p", { class: "csu-dialog__sub" }, "None of these tests moves a card or changes your file."),
+      el("div", { class: "csu-tests" },
+        choice("Run test", "Checks the timetable as it stands and lists every conflict in Verification. About 5 seconds.",
+          go, { id: "csu-test-go", class: "chrx-btn chrx-btn--primary" }),
+        choice("Check the file instead", "Looks at each class, teacher and room on its own to find limits that cannot be met.",
+          () => leave(() => global.SolverUI.SpecCheck && global.SolverUI.SpecCheck.open()), { id: "csu-test-spec" }),
+        choice("Analyze by generation", "Builds trial timetables to see which lessons are hardest to place. Up to 30 seconds.",
+          () => leave(() => openAnalysis(false))),
+        choice("Extended tests", "Switches relations off in groups to find ones that may block each other. Up to 60 seconds; a failed search is a hint, not proof.",
+          () => leave(() => openAnalysis(true)))),
       el("div", { class: "csu-dialog__actions" },
-        ...["Analyze by generation", "Extended tests"].map((label, index) =>
-          el("button", { type: "button", class: "chrx-btn", onclick: () => {
-            closeConfirm();
-            confirmState = null;
-            openAnalysis(index === 1);
-          } }, label))),
-      el("div", { class: "csu-dialog__actions" },
-        el("button", { type: "button", class: "chrx-btn", onclick: cancel }, "Cancel"),
-        el("button", { type: "button", class: "chrx-btn", id: "csu-test-spec",
-          title: "Solve every class, teacher and room on its own to find what makes the file unsolvable",
-          onclick: () => { closeConfirm(); confirmState = null; global.SolverUI.SpecCheck && global.SolverUI.SpecCheck.open(); } },
-          "Check the file instead"),
-        el("button", { type: "button", class: "chrx-btn chrx-btn--primary", id: "csu-test-go", onclick: go }, "Run test"),
-      ),
+        el("button", { type: "button", class: "chrx-btn", onclick: cancel }, "Cancel")),
     );
     confirmHost.appendChild(confirmDlg);
     document.body.appendChild(confirmHost);
 
     confirmHost.addEventListener("click", (e) => { if (e.target === confirmHost) cancel(); });
     confirmHost.addEventListener("keydown", (e) => { if (e.key === "Escape") cancel(); });
+  }
+
+  function choice(label, about, run, attrs) {
+    return el("div", { class: "csu-tests__row" },
+      el("button", { type: "button", class: "chrx-btn", onclick: run, ...attrs }, label), el("p", null, about));
+  }
+  function leave(run) {
+    closeConfirm();
+    confirmState = null;
+    run();
   }
 
   function cancel() {

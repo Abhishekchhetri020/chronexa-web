@@ -61,7 +61,7 @@ export function analyzeGeneration(school, update, now = () => performance.now())
   const ranked = rank(lessons);
   if (!ranked.length) return report();
   const queue = rows.map(row => {
-    const matches = relationLessonMatcher(school.relations[row]);
+    const matches = relationLessonMatcher(school.relations[row],school);
     const target = ranked.find(([id]) => matches(byId.get(id)));
     return { row, priority: target?.[1] || 0, sample: samples.find(s => s.missing.includes(target?.[0] ?? ranked[0][0])) };
   }).sort((a, b) => b.priority - a.priority);

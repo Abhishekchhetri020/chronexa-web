@@ -74,6 +74,7 @@ import "../../state.js";
     key: "help", label: "Help",
     build() {
       return [
+        { icon:"school",label:"Guided setup…",disabled:!window.APP.school,run:()=>window.WizardWalkthrough.start() },
         { icon: "bulb", label: "How to build your first timetable", run: () => fire("app:open-help-guide") },
         { icon: "search", label: "Help center (search)…", run: () => fire("app:help-center") },
         { icon: "grid", label: "Keyboard shortcuts…", run: showShortcuts },

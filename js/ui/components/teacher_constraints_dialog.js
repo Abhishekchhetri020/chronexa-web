@@ -36,6 +36,7 @@ const help = (key) => enforcementHelp("teacher", key) || undefined;
       teachers_maxgapsday: "*",
       teachers_maxconsecutiveperiods: "*",
       maxOnConditional: "*",
+      conditionalScope:"week",
       lessonsPerDayMin: "*",
       lessonsPerDayMax: "*",
       maxDaysPerWeek: "*",
@@ -97,7 +98,7 @@ const help = (key) => enforcementHelp("teacher", key) || undefined;
     });
   }
 
-  function setForMoreField(srcRow, fieldKey, getValueNow) {
+  function setForMoreField(srcRow, fieldKey, getValueNow, label) {
     const others = ((window.APP.school && window.APP.school.teachers) || [])
       .filter(t => t.id !== srcRow.id);
     if (!others.length) {
@@ -109,8 +110,8 @@ const help = (key) => enforcementHelp("teacher", key) || undefined;
       || t.id;
     const items = others.map(t => ({ id:t.id, label:nameOf(t), _ref:t }));
     window.EntityDialog.openPickEntitiesPopover({
-      title: `Apply ${fieldKey} to other teachers`,
-      help: `The current value of "${fieldKey}" will overwrite the same field on every selected teacher.`,
+      title: `Apply ${label} to other teachers`,
+      help: `${label} · ${getValueNow() === "" || getValueNow() == null ? "Default" : getValueNow()}. This will overwrite the same field on every selected teacher.`,
       items, multi: true,
       confirmLabel: "Apply",
       onConfirm: (ids) => {
@@ -135,7 +136,7 @@ const help = (key) => enforcementHelp("teacher", key) || undefined;
   function withSetForMore(control, srcRow, fieldKey, getValueNow) {
     if (!srcRow || !srcRow.id) return control;
     const link = window.EntityDialog.buildSetForMoreLink(
-      () => setForMoreField(srcRow, fieldKey, getValueNow),
+      () => setForMoreField(srcRow, fieldKey, getValueNow, control.closest(".chrx-ent-field")?.querySelector(".chrx-ent-field__lbl")?.textContent || "Teacher limit"),
       { title: "Apply this value to other teachers" }
     );
     return el("div", { class: "chrx-ent-row--withlink" }, control, link);
@@ -148,6 +149,9 @@ const help = (key) => enforcementHelp("teacher", key) || undefined;
     const sfm = (control, fieldKey) =>
       withSetForMore(control, teacherRow, fieldKey, () => c[fieldKey]);
 
+    const scope=el("select",{"aria-label":"Question-marked lesson scope",onchange:e=>c.conditionalScope=e.target.value},
+      el("option",{value:"week"},"Per week"),el("option",{value:"day"},"Per day"));
+    scope.value=c.conditionalScope==="day"?"day":"week";
     const fields = [
       { label: "Max gaps per week",
         control: sfm(intOrEnum(c.teachers_maxgapsweek, v => c.teachers_maxgapsweek = v), "teachers_maxgapsweek"),
@@ -160,7 +164,9 @@ const help = (key) => enforcementHelp("teacher", key) || undefined;
         helpText: help("teachers_maxconsecutiveperiods") },
       { label: "Max. on the question marked",
         control: sfm(intOrEnum(c.maxOnConditional, v => c.maxOnConditional = v), "maxOnConditional"),
-        helpText: help("maxOnConditional") },
+        helpText: "Soft target for lessons marked ? in the lesson editor. A double counts once. Conditional time off is separate." },
+      { label:"Question-marked lesson scope",control:sfm(scope,"conditionalScope"),
+        helpText:"Both local engines score excess cards during optimisation. The cloud service does not apply this target." },
       { label: "Number of lessons per day — From",
         control: sfm(intOrEnum(c.lessonsPerDayMin, v => c.lessonsPerDayMin = v), "lessonsPerDayMin"),
         helpText: help("lessonsPerDayMin") },

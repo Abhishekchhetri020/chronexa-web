@@ -35,3 +35,58 @@
 :is(.chrx-vkarta--zoom-near, .chrx-picture-zoom .chrx-vkarta) .chrx-subject-picture {
   display: block; width: 100%; height: 48%; min-height: 0;
 }
+
+#related-timetables:not([hidden]) {resize:vertical;min-height:min(150px,26vh);max-height:55vh}
+#related-timetables table {flex:1 0 min(440px,90vw);table-layout:fixed;min-width:340px}
+#related-timetables :is(td,th) {max-width:none;white-space:normal;overflow-wrap:anywhere}
+#related-timetables td:focus-visible {outline:2px solid var(--chrx-accent);outline-offset:-2px}
+#related-timetables caption {min-height:2.8em}
+
+.chrx-ent-sheet:has(.cx-comparison) { width:min(1220px,96vw); max-width:96vw; height:88vh }
+.cx-tile-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+.cx-tile-actions select,.cx-tile-actions input {max-width:100%;min-width:0;padding:6px;border:1px solid var(--chrx-line);border-radius:5px}
+.cx-comparison input {flex:1 1 220px}
+.cx-comparison p {margin-block:8px;color:var(--chrx-fg-secondary)}
+.cx-tiles {display:grid;gap:12px;overflow:auto}
+.cx-tiles section {overflow:auto;border:1px solid var(--chrx-line);border-radius:8px;padding:8px}
+.cx-tiles table {table-layout:fixed;width:100%;border-collapse:collapse;font-size:12px}
+.cx-tiles caption {text-align:left;font-weight:650;padding-block:6px;min-height:3.5em}
+.cx-tiles td,.cx-tiles th {border:1px solid var(--chrx-line);overflow-wrap:anywhere;text-align:center;padding:4px 1px}
+.cx-tiles th {background:var(--chrx-bg-tile)}
+.cx-tiles td:focus-visible,.cx-tiles td:hover {outline:2px solid var(--chrx-accent);outline-offset:-2px}
+.cx-tiles .cx-tile-actions button:last-child {margin-left:auto}
+.cx-add-lesson {font-size:12px;white-space:nowrap;flex:none}
+@media(max-width:1050px){.cx-add-lesson span{display:none} #chrx-curtain .cx-add-lesson{padding-inline:9px}}
+#chrx-curtain .chrx-pending-item .chrx-vk-pending {zoom:var(--cx-tray-scale,1)}
+.cx-move-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));max-height:24vh;overflow:auto;gap:6px;padding:10px 0}.cx-move-list label{cursor:pointer}
+.chrx-slot.cx-gap-target {outline:3px solid var(--chrx-accent);outline-offset:-3px;background:var(--chrx-bg-tile)}
+.cx-view-display {font-size:12px;line-height:1.5}
+.cx-view-display summary {cursor:pointer;font-weight:650;color:#086c65}
+.cx-view-display > * {margin-block:6px}
+.cx-view-display :is(select,input[type=search],button) {border:1px solid #bcced5;border-radius:5px;padding:4px;background:white;min-width:0}
+.cx-view-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:5px}
+.cx-view-fields select {display:block;width:100%}
+.cx-view-display output {display:block;padding:8px;border-radius:5px;font-weight:650;color:#102434}
+.cx-view-rows {max-height:18vh;overflow:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.cx-view-rows label {padding:4px;cursor:pointer}
+.cx-view-rows label:has(:checked) {background:#dff5ed}
+.cx-follow-example {display:grid;gap:5px;padding:10px 12px;border:1px solid #cbdce3;border-radius:8px;font-size:13px}
+.cx-follow-example div {padding:5px 9px;background:#e2f7ed;color:#14523f;border-radius:4px;font-weight:600}
+.cx-follow-example div + div {background:#fff0eb;color:#8c3322}
+.cx-relation-review summary {cursor:pointer;font-weight:600;margin:6px 0}
+.cx-relation-review ol {max-height:155px;overflow:auto;font-size:12px;line-height:1.6}
+
+.chrx-stats-days {display:inline-grid;grid-auto-flow:column;grid-auto-columns:18px;justify-items:end;font-variant-numeric:tabular-nums}
+.chrx-stats-days i {font-style:normal}
+
+.chrx-cst-item {display:flex;align-items:center;gap:6px}
+.chrx-cst-item .chrx-cst-row {flex:1;min-width:0}
+.chrx-cst-show {flex:none;padding:6px 10px;border:1px solid var(--chrx-line);border-radius:var(--chrx-radius-sm);background:var(--chrx-bg-sheet);color:var(--chrx-fg);font:500 12px/1.2 var(--chrx-font-sans);cursor:pointer}
+.chrx-cst-show:hover,.chrx-cst-show:focus-visible {border-color:var(--chrx-accent);color:var(--chrx-accent)}
+.chrx-cst-back {position:fixed;left:50%;bottom:74px;transform:translateX(-50%);z-index:70;box-shadow:var(--chrx-shadow-sheet)}
+
+/* Aligned schedules scroll sideways instead of breaking words. */
+#related-timetables .cx-related-aligned {width:max-content;table-layout:auto}
+#related-timetables .cx-related-aligned :is(td,th) {white-space:nowrap;overflow-wrap:normal;padding:4px 7px}
+#related-timetables .cx-related-aligned tr > th:first-child {position:sticky;left:0;z-index:1;background:var(--chrx-bg-sheet);text-align:left}
+.chrx-btn:disabled {opacity:.45;cursor:not-allowed;box-shadow:none}

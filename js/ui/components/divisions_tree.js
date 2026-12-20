@@ -2,26 +2,17 @@
 import "../state.js";
 import "../entities/dialog_shell.js";
 
-/* Divisions tree component.
+/* Divisions overview.
  *
- *   window.DivisionsTree.mount(host, classRef, lessons, onChange)
+ *   window.DivisionsTree.mount(host, classRef, draft, lessons, { isLinked })
  *
- * Renders a 3-level tree:
- *   Root      — the class itself
- *     Division — e.g. "Lab split", "Boys/Girls", "Language tracks"
- *       Group   — e.g. "Group A", "Group B"
+ * The whole class is one full-width bar. Each split is a row below it, cut
+ * into its groups side by side, so the planner sees at a glance how the class
+ * can be divided. Names and student counts are edited in place.
  *
- * Each node supports inline add/edit/delete. Each group shows its student
- * count and the lessons assigned to it (read from
- *   lessons.filter(l => l.divisionGroupIds?.includes(group.id))
- * ).
- *
- * The component mutates `classRef.divisions` directly on every edit and
- * calls `onChange()` so the host dialog can mark the draft dirty.
- *
- * Single-use component for the embedded divisions editor in
- * js/ui/entities/classes.js — kept deliberately minimal per CLAUDE.md
- * simplicity rule. NOT a general-purpose tree widget.
+ * Edits change only the `draft` array the caller passes in; the caller saves
+ * or discards it. `isLinked(groupId)` marks groups that lessons still use,
+ * which cannot be removed from here.
  */
 (function (global) {
   "use strict";
@@ -38,7 +29,7 @@ import "../entities/dialog_shell.js";
   function lessonsForGroup(lessons, groupId) {
     if (!groupId || !Array.isArray(lessons)) return [];
     return lessons.filter(l =>
-      Array.isArray(l.divisionGroupIds) && l.divisionGroupIds.includes(groupId));
+      l.divisionGroupIds?.includes(groupId) || l.groupIds?.includes(groupId) || Object.values(l.classGroupMap || {}).includes(groupId));
   }
 
   function subjectLabel(lesson) {
@@ -47,125 +38,83 @@ import "../entities/dialog_shell.js";
     return sub ? (sub.abbr || sub.name) : (lesson.subjectId || "?");
   }
 
-  // Render the tree into `host`. Idempotent — safe to call repeatedly.
-  function render(host, draft, lessons, onChange) {
-    host.innerHTML = "";
-    const className = host._classRef?.name || "Class";
-
-    // Root
-    const root = D.el("div", { class:"chrx-divtree-node chrx-divtree-root",
-      style:"font-weight:600;padding:6px 8px;background:#f3f4f6;border-radius:6px;margin-bottom:6px" },
-      D.el("span", { style:"margin-right:6px" }, "📚"),
-      D.el("span", null, className),
-      D.el("span", { style:"opacity:.55;font-weight:400;font-size:12px;margin-left:8px" },
-        `${draft.length} division${draft.length === 1 ? "" : "s"}`));
-    host.appendChild(root);
-
-    if (!draft.length) {
-      host.appendChild(D.el("p",
-        { style:"opacity:.6;margin:8px 0 8px 24px;font-size:13px" },
-        "No divisions yet. Click + Division below."));
-    }
-
-    draft.forEach((div, di) => {
-      host.appendChild(renderDivision(div, di, draft, lessons, () => {
-        render(host, draft, lessons, onChange); onChange && onChange();
-      }));
-    });
+  function total(div) {
+    const counts = (div.groups || []).map(g => g.studentsCount);
+    return counts.length && counts.every(n => n != null) ? counts.reduce((a, n) => a + n, 0) : null;
   }
 
-  function renderDivision(div, di, draft, lessons, redraw) {
-    const wrap = D.el("div", { class:"chrx-divtree-div",
-      style:"margin:6px 0 6px 16px;border-left:2px solid #d1d5db;padding-left:10px" });
+  // Render into `host`. Idempotent — safe to call repeatedly.
+  function render(host, draft, lessons, opts) {
+    const o = opts || host._opts || {};
+    host._opts = o;
+    const cls = host._classRef || {};
+    const splits = draft.filter(d => d.id !== "d_full");
+    const size = Number(cls.studentCount) || null;
+    const redraw = () => render(host, draft, lessons);
 
-    // Division header: name input, delete button, "+ Group" button.
-    const nameInput = D.el("input", { type:"text",
-      value:div.name || "", maxlength:"40",
-      placeholder:"Division name (e.g. Math/PE split)",
-      style:"flex:1;min-width:0;padding:3px 6px;font-size:13px",
-      oninput:(e)=>{ div.name = e.target.value; } });
-    const delBtn = D.el("button", { type:"button",
-      class:"chrx-btn chrx-btn--danger",
-      style:"padding:2px 8px;font-size:12px",
-      title:"Delete this division",
-      onclick:()=>{ draft.splice(di, 1); redraw(); } }, "×");
-    const addGroupBtn = D.el("button", { type:"button", class:"chrx-btn",
-      style:"padding:2px 8px;font-size:12px",
-      onclick:()=>{
-        div.groups = div.groups || [];
-        div.groups.push({ id:uid("g"),
-          name:`Group ${div.groups.length + 1}`, studentsCount:null });
+    host.replaceChildren(
+      D.el("div", { class:"chrx-split-whole" },
+        D.el("strong", null, cls.name || "Class"),
+        D.el("span", null, "Entire class" + (size ? ` · ${size} students` : "")),
+        D.el("small", null, splits.length
+          ? `${splits.length} ${splits.length === 1 ? "split" : "splits"} below`
+          : "Not divided yet")),
+      ...splits.map((div, i) => renderSplit(div, i, draft, lessons, size, o, redraw)));
+  }
+
+  function renderSplit(div, i, draft, lessons, size, o, redraw) {
+    const linked = (div.groups || []).some(g => o.isLinked?.(g.id));
+    const label = div.name || `Split ${i + 1}`;
+    const name = D.el("input", { type:"text", class:"chrx-split__name",
+      value:div.name || "", maxlength:"40", "aria-label":`Name of split ${i + 1}`,
+      placeholder:"Split name", oninput:e => { div.name = e.target.value; } });
+    const note = D.el("small", { class:"chrx-split__total" });
+    const recount = () => {
+      const n = total(div);
+      const off = n != null && size && n !== size;
+      note.textContent = n == null ? "" : off ? `${n} of ${size} students` : `${n} students`;
+      note.classList.toggle("is-off", !!off);
+    };
+    recount();
+    const add = D.el("button", { type:"button", class:"chrx-split__add",
+      "aria-label":`Add a group to ${label}`, onclick:() => {
+        div.groups.push({ id:uid("g"), name:`Group ${div.groups.length + 1}`, studentsCount:null });
         redraw();
       } }, "+ Group");
-
-    wrap.appendChild(D.el("div", {
-      style:"display:flex;gap:6px;align-items:center;padding:4px 0" },
-      D.el("span", { style:"opacity:.55;font-size:12px;min-width:40px" },
-        `D${di + 1}`),
-      D.el("span", { style:"margin-right:4px" }, "📂"),
-      nameInput, addGroupBtn, delBtn));
-
-    // Groups
-    (div.groups || []).forEach((g, gi) => {
-      wrap.appendChild(renderGroup(g, gi, div, lessons, redraw));
-    });
-
-    if (!(div.groups || []).length) {
-      wrap.appendChild(D.el("p",
-        { style:"opacity:.6;margin:4px 0 4px 24px;font-size:12px" },
-        "No groups yet."));
-    }
-    return wrap;
+    const remove = D.el("button", { type:"button", class:"chrx-split__x",
+      "aria-label":`Remove split ${label}`, disabled:linked ? "disabled" : null,
+      title:linked ? "Lessons use a group in this split" : "Remove this split",
+      onclick:() => { draft.splice(draft.indexOf(div), 1); redraw(); } }, "×");
+    return D.el("section", { class:"chrx-split", "aria-label":label },
+      D.el("header", null, name, note, add, remove),
+      D.el("div", { class:"chrx-split__bar" },
+        ...(div.groups || []).map((g, gi) => renderGroup(g, gi, div, lessons, o, redraw, recount))));
   }
 
-  function renderGroup(g, gi, div, lessons, redraw) {
-    const row = D.el("div", { class:"chrx-divtree-group",
-      style:"margin:4px 0 4px 24px;border-left:2px dashed #e5e7eb;padding-left:10px" });
-
-    const nameInput = D.el("input", { type:"text",
-      value:g.name || "", maxlength:"30", placeholder:"Group name",
-      style:"flex:1;min-width:0;padding:3px 6px;font-size:13px",
-      oninput:(e)=>{ g.name = e.target.value; } });
-    const countInput = D.el("input", { type:"number", min:"0", max:"200",
-      value: g.studentsCount == null ? "" : g.studentsCount,
-      placeholder:"#",
-      style:"width:56px;padding:3px 6px;font-size:13px",
-      title:"Students in this group",
-      oninput:(e)=>{ const v = e.target.value;
-        g.studentsCount = v === "" ? null : (parseInt(v, 10) || 0); } });
-    const delBtn = D.el("button", { type:"button",
-      class:"chrx-btn chrx-btn--danger",
-      style:"padding:2px 8px;font-size:12px",
-      title:"Delete this group",
-      onclick:()=>{ div.groups.splice(gi, 1); redraw(); } }, "×");
-
-    row.appendChild(D.el("div", {
-      style:"display:flex;gap:6px;align-items:center;padding:2px 0" },
-      D.el("span", { style:"opacity:.55;font-size:12px;min-width:40px" },
-        `G${gi + 1}`),
-      D.el("span", { style:"margin-right:4px" }, "👥"),
-      nameInput,
-      D.el("span", { style:"opacity:.55;font-size:11px" }, "students"),
-      countInput, delBtn));
-
-    // Lessons assigned to this group
-    const assignedLessons = lessonsForGroup(lessons, g.id);
-    if (assignedLessons.length) {
-      const ul = D.el("div", {
-        style:"margin:2px 0 2px 56px;font-size:11px;opacity:.7;display:flex;flex-wrap:wrap;gap:4px" },
-        D.el("span", { style:"opacity:.7" }, "Lessons:"));
-      assignedLessons.forEach(l => {
-        ul.appendChild(D.el("span", {
-          style:"background:#eef2ff;color:#3730a3;padding:1px 6px;border-radius:10px",
-          title:`Lesson ${l.id}` }, subjectLabel(l)));
-      });
-      row.appendChild(ul);
-    } else {
-      row.appendChild(D.el("div", {
-        style:"margin:2px 0 2px 56px;font-size:11px;opacity:.45" },
-        "No lessons assigned to this group."));
-    }
-    return row;
+  function renderGroup(g, gi, div, lessons, o, redraw, recount) {
+    const used = lessonsForGroup(lessons, g.id);
+    const linked = !!o.isLinked?.(g.id);
+    const label = g.name || `Group ${gi + 1}`;
+    const name = D.el("input", { type:"text", value:g.name || "", maxlength:"30",
+      "aria-label":`Name of group ${gi + 1}`, placeholder:"Group name",
+      oninput:e => { g.name = e.target.value; } });
+    const count = D.el("input", { type:"number", min:"0", max:"200", class:"chrx-split__count",
+      value:g.studentsCount == null ? "" : g.studentsCount, placeholder:"Size",
+      "aria-label":`Students in ${label}`, title:"Number of students (optional)", oninput:e => {
+        const v = e.target.value;
+        g.studentsCount = v === "" ? null : (parseInt(v, 10) || 0);
+        recount();
+      } });
+    const last = div.groups.length < 2;
+    const remove = D.el("button", { type:"button", class:"chrx-split__x",
+      "aria-label":`Remove group ${label}`, disabled:linked || last ? "disabled" : null,
+      title:linked ? "Lessons use this group" : last ? "Remove the whole split instead" : "Remove this group",
+      onclick:() => { div.groups.splice(gi, 1); redraw(); } }, "×");
+    const subjects = [...new Set(used.map(subjectLabel))];
+    return D.el("div", { class:"chrx-divtree-group", "data-group":g.id },
+      D.el("div", { class:"chrx-split__row" }, name, count, remove),
+      D.el("small", { title:subjects.join(", ") },
+        subjects.length ? `Used by ${subjects.join(", ")}` : "No lessons yet"));
   }
 
   // Validate. Returns the first error message, or null if OK.
@@ -182,16 +131,10 @@ import "../entities/dialog_shell.js";
     return null;
   }
 
-  // Mount the tree against an in-memory draft array (caller controls commit).
-  //   host:     DOM node to render into
-  //   classRef: the class object (used for the root label only)
-  //   draft:    the in-memory divisions array we mutate in place
-  //   lessons:  the project's lessons (used to show per-group assignments)
-  //   onChange: optional callback fired on every edit
-  function mount(host, classRef, draft, lessons, onChange) {
+  function mount(host, classRef, draft, lessons, opts) {
     if (!host || !classRef || !Array.isArray(draft)) return;
     host._classRef = classRef;
-    render(host, draft, lessons, onChange);
+    render(host, draft, lessons, opts || {});
   }
 
   global.DivisionsTree = {

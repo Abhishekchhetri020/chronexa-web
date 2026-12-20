@@ -1,6 +1,7 @@
 import { parseTimetableXml } from "./parse_timetable_xml.js";
 
 import { formatCardPatterns } from "../solver/card_patterns.js";
+import { collectExtras } from "./chronexa_extras.js";
 
 const TABLE_OPTIONS = "canadd,export:silent";
 const DATABASE_OPTIONS = "idprefix:Chronexa,groupstype1,decimalseparatordot,lessonsincludeclasseswithoutstudents,handlestudentsafterlessons";
@@ -343,7 +344,7 @@ function updateCards(root, school, original) {
 }
 
 const RELATION_LISTS = ["subjectids", "subject2ids", "classids", "lessonids", "teacherids", "teacher2ids", "class2ids", "classroomids", "classroom2ids"];
-const RELATION_FIELDS = ["typ", "importance", "positions", "positions2", "param1", "param2", "totalPeriods", "combinations", "applyto", "filter", "filter2", "note", "optionsA", "optionsB"];
+const RELATION_FIELDS = ["typ", "importance", "positions", "positions2", "param1", "param2", "totalPeriods", "combinations", "applyto", "filter", "filter2", "note", "optionsA", "optionsB", "perClass", "dividedOnly"];
 
 function updateRelations(root, school, original) {
   const current = school.relations;
@@ -448,6 +449,17 @@ export function writeTimetableXml(school, sourceText) {
   updateCards(root, data, original);
   updateSettings(root, data, original);
   updateRelations(root, data, original);
-  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+  for (const element of Array.from(root.children)) {
+    if (element.localName === "extras" && element.namespaceURI === CX_NAMESPACE) element.remove();
+  }
+  const serialize = () => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
     new window.XMLSerializer().serializeToString(root) + "\n";
+  // Read the file back to see what it would lose, instead of guessing.
+  const output = serialize();
+  const extras = collectExtras(data, parseTimetableXml.parseText(output));
+  if (!extras) return output;
+  const block = root.ownerDocument.createElementNS(CX_NAMESPACE, "cx:extras");
+  block.textContent = JSON.stringify(extras);
+  root.appendChild(block);
+  return serialize();
 }

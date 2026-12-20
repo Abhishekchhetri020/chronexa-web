@@ -173,7 +173,7 @@ describe("constraint registry — helpers", () => {
     expect(isEnforced("teacher", "teachers_maxgapsday")).toBe(true);
     expect(isEnforced("teacher", "supervisionMinCount")).toBe(true); // Group D: duties now assigned
     expect(enforcedBy(findRow("teacher", "teachers_maxconsecutiveperiods"))).toEqual(["js", "wasm", "cloud"]);
-    expect(enforcedBy(findRow("teacher", "teachers_maxgapsweek"))).toEqual(["js", "cloud"]);
+    expect(enforcedBy(findRow("teacher", "teachers_maxgapsweek"))).toEqual(["js", "wasm", "cloud"]);
   });
 
   it("groups dead keys per entity", () => {

@@ -8,11 +8,23 @@ import "../state.js";
  *             (or separate firstname/lastname columns)
  *   class     class id, short or name
  *   subjects  subject list separated by ; or | (id, short or name)
- * Rows that cannot be resolved are reported, never silently dropped.
- * Imported enrollments REPLACE a student's previous choices.
+ * Supports comma or semicolon column delimiters and strips UTF-8 BOM.
+ * Ambiguous names, duplicate student IDs, and unresolved rows are reported
+ * clearly and never silently overwrite existing enrollments.
  */
 
-function splitCsvLine(line) {
+function detectDelimiter(headerLine) {
+  let commas = 0, semis = 0, inQ = false;
+  for (let i = 0; i < headerLine.length; i++) {
+    const ch = headerLine[i];
+    if (ch === '"') inQ = !inQ;
+    else if (!inQ && ch === ",") commas++;
+    else if (!inQ && ch === ";") semis++;
+  }
+  return semis > commas ? ";" : ",";
+}
+
+function splitCsvLine(line, delim = ",") {
   const out = [];
   let cur = "", inQ = false;
   for (let i = 0; i < line.length; i++) {
@@ -22,25 +34,33 @@ function splitCsvLine(line) {
         if (line[i + 1] === '"') { cur += '"'; i++; } else inQ = false;
       } else cur += ch;
     } else if (ch === '"') inQ = true;
-    else if (ch === ",") { out.push(cur); cur = ""; }
+    else if (ch === delim) { out.push(cur); cur = ""; }
     else cur += ch;
   }
   out.push(cur);
   return out.map((s) => s.trim());
 }
 
-function resolveByName(list, value, fields) {
-  if (!value) return null;
+function resolveUnique(list, value, fields) {
+  if (!value) return { match: null, ambiguous: false };
   const v = String(value).trim().toLowerCase();
-  return list.find((x) => fields.some((f) => String(x[f] || "").toLowerCase() === v)) || null;
+  // Exact ID match always wins unambiguously.
+  const byId = list.filter((x) => String(x.id || "").toLowerCase() === v);
+  if (byId.length === 1) return { match: byId[0], ambiguous: false };
+  const hits = list.filter((x) => fields.some((f) => String(x[f] || "").toLowerCase() === v));
+  if (hits.length === 1) return { match: hits[0], ambiguous: false };
+  if (hits.length > 1) return { match: null, ambiguous: true, candidates: hits.map((x) => x.name || x.id) };
+  return { match: null, ambiguous: false };
 }
 
 export function parseStudentsCsv(text, school) {
-  const lines = String(text || "").split(/\r?\n/).filter((l) => l.trim().length);
+  const cleaned = String(text || "").replace(/^\uFEFF/, "");
+  const lines = cleaned.split(/\r?\n/).filter((l) => l.trim().length);
   const errors = [];
   const parsed = [];
   if (!lines.length) return { students: [], enrollments: [], errors: ["The file is empty."] };
-  const header = splitCsvLine(lines[0]).map((h) => h.toLowerCase().replace(/[^a-z]/g, ""));
+  const delim = detectDelimiter(lines[0]);
+  const header = splitCsvLine(lines[0], delim).map((h) => h.toLowerCase().replace(/[^a-z]/g, ""));
   const col = (names) => {
     for (const n of names) { const i = header.indexOf(n); if (i >= 0) return i; }
     return -1;
@@ -56,13 +76,28 @@ export function parseStudentsCsv(text, school) {
   }
   const classes = school.classes || [];
   const subjects = school.subjects || [];
+  const seenIds = new Map();
+  const subjectSep = delim === ";" ? /\|/ : /[;|]/;
+
   lines.slice(1).forEach((line, rowIdx) => {
-    const cells = splitCsvLine(line);
+    const rowNum = rowIdx + 2;
+    const cells = splitCsvLine(line, delim);
     const get = (i) => (i >= 0 ? (cells[i] || "") : "");
     const id = get(cId);
-    if (!id) { errors.push(`Row ${rowIdx + 2}: missing student id.`); return; }
-    const cls = resolveByName(classes, get(cClass), ["id", "short", "name"]);
-    if (!cls) { errors.push(`Row ${rowIdx + 2}: unknown class "${get(cClass)}".`); return; }
+    if (!id) { errors.push(`Row ${rowNum}: missing student id.`); return; }
+    if (seenIds.has(id)) {
+      errors.push(`Row ${rowNum}: duplicate student id "${id}" (already seen on row ${seenIds.get(id)}).`);
+      return;
+    }
+    seenIds.set(id, rowNum);
+
+    const clsRes = resolveUnique(classes, get(cClass), ["id", "short", "name"]);
+    if (clsRes.ambiguous) {
+      errors.push(`Row ${rowNum}: ambiguous class "${get(cClass)}" (matches ${clsRes.candidates.join(", ")}) — use the exact class ID.`);
+      return;
+    }
+    if (!clsRes.match) { errors.push(`Row ${rowNum}: unknown class "${get(cClass)}".`); return; }
+
     let firstName = get(cFirst), lastName = get(cLast);
     if (!firstName && !lastName) {
       const full = get(cName);
@@ -72,19 +107,25 @@ export function parseStudentsCsv(text, school) {
     }
     const chosen = [];
     let subjectsBad = false;
-    for (const tok of get(cSubjects).split(/[;|]/).map((s) => s.trim()).filter(Boolean)) {
-      const subj = resolveByName(subjects, tok, ["id", "abbr", "name", "short"]);
-      if (!subj) { errors.push(`Row ${rowIdx + 2}: unknown subject "${tok}".`); subjectsBad = true; continue; }
-      if (!chosen.includes(subj.id)) chosen.push(subj.id);
+    const rawSubj = get(cSubjects);
+    for (const tok of rawSubj.split(subjectSep).map((s) => s.trim()).filter(Boolean)) {
+      const subjRes = resolveUnique(subjects, tok, ["id", "abbr", "name", "short"]);
+      if (subjRes.ambiguous) {
+        errors.push(`Row ${rowNum}: ambiguous subject "${tok}" (matches ${subjRes.candidates.join(", ")}) — use the exact subject ID.`);
+        subjectsBad = true;
+        continue;
+      }
+      if (!subjRes.match) { errors.push(`Row ${rowNum}: unknown subject "${tok}".`); subjectsBad = true; continue; }
+      if (!chosen.includes(subjRes.match.id)) chosen.push(subjRes.match.id);
     }
-    if (!get(cSubjects)) {
-      errors.push(`Row ${rowIdx + 2}: no subjects listed — existing choices kept.`);
+    if (!rawSubj) {
+      errors.push(`Row ${rowNum}: no subjects listed — existing choices kept.`);
       subjectsBad = true;
     }
     parsed.push({
-      student: { id, firstName, lastName, classId: cls.id },
+      student: { id, firstName, lastName, classId: clsRes.match.id },
       subjectIds: chosen,
-      // Rows with any unresolved/blank subjects must not REPLACE the
+      // Rows with any unresolved/ambiguous/blank subjects must not REPLACE the
       // student's existing enrollments with the partial parse.
       skipEnrollments: subjectsBad,
     });
@@ -114,13 +155,54 @@ export function applyStudentsCsv(school, parsed) {
     if (importedIds.has(enrollments[i].studentId)) enrollments.splice(i, 1);
   }
   let seq = 0;
+  let appliedChoices = 0;
   for (const e of parsed.enrollments || []) {
     if (e.skipEnrollments) continue;
     for (const subjectId of e.subjectIds) {
       enrollments.push({ id: `csv-${e.student.id}-${subjectId}-${seq++}`, studentId: e.student.id, subjectId });
+      appliedChoices++;
     }
   }
-  return { students: (parsed.students || []).length, enrollments: (parsed.enrollments || []).reduce((n, e) => n + e.subjectIds.length, 0) };
+  return { students: (parsed.students || []).length, enrollments: appliedChoices };
+}
+
+function commitImport(APP, parsed) {
+  let counts = { students: 0, enrollments: 0 };
+  const apply = () => { counts = applyStudentsCsv(APP.school, parsed); };
+  if (typeof APP.mutate === "function") APP.mutate("Import students CSV", apply);
+  else apply();
+  (window._chrxNotify || console.log)(
+    `Imported ${counts.students} students and ${counts.enrollments} choices`
+    + (parsed.errors.length ? `; ${parsed.errors.length} problem row(s) skipped.` : "."),
+    parsed.errors.length ? "warn" : "info");
+  window.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "students" } }));
+  return counts;
+}
+
+export function openCsvRecoverySheet(APP, parsed) {
+  const D = window.EntityDialog;
+  if (!D) {
+    if (!parsed.students.length) { (window._chrxNotify || console.log)(parsed.errors[0], "error"); return; }
+    commitImport(APP, parsed);
+    return;
+  }
+  const validChoices = (parsed.enrollments || []).filter((e) => !e.skipEnrollments).reduce((n, e) => n + e.subjectIds.length, 0);
+  const summary = D.el("p", { role: "status" },
+    `${parsed.students.length} valid student row(s) (${validChoices} elective choices ready) · ${parsed.errors.length} issue(s) found. `
+    + "Rows with unresolved or ambiguous subjects keep their existing choices. Undo reverses the import.");
+  const errList = D.el("ol", { style: "max-height:36vh;overflow:auto;font-size:12px" },
+    ...parsed.errors.slice(0, 40).map((e) => D.el("li", null, e)),
+    parsed.errors.length > 40 ? D.el("li", null, `… and ${parsed.errors.length - 40} more issues`) : null);
+  const applyBtn = D.el("button", {
+    type: "button",
+    class: "chrx-btn chrx-btn--primary",
+    onclick: () => { commitImport(APP, parsed); D.closeSheet(); },
+  }, `Import ${parsed.students.length} valid row(s)`);
+  applyBtn.disabled = !parsed.students.length;
+  D.openSheet(D.el("div", null, summary, errList,
+    D.el("div", { class: "chrx-ent-form__foot" },
+      D.el("button", { type: "button", class: "chrx-btn", onclick: D.closeSheet }, "Cancel"),
+      applyBtn)), { title: "Review students CSV issues" });
 }
 
 export async function pickAndImportStudentsCsv() {
@@ -139,19 +221,11 @@ export async function pickAndImportStudentsCsv() {
   if (!file) return;
   const text = await file.text();
   const parsed = parseStudentsCsv(text, APP.school);
-  if (parsed.errors.length && !parsed.students.length) {
-    (window._chrxNotify || console.log)(parsed.errors[0], "error");
+  if (parsed.errors.length) {
+    openCsvRecoverySheet(APP, parsed);
     return;
   }
-  let counts = { students: 0, enrollments: 0 };
-  const apply = () => { counts = applyStudentsCsv(APP.school, parsed); };
-  if (typeof APP.mutate === "function") APP.mutate("Import students CSV", apply);
-  else apply();
-  (window._chrxNotify || console.log)(
-    `Imported ${counts.students} students and ${counts.enrollments} choices`
-    + (parsed.errors.length ? `; ${parsed.errors.length} problem row(s): ${parsed.errors[0]}` : "") + ".",
-    parsed.errors.length ? "warn" : "info");
-  window.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "students" } }));
+  commitImport(APP, parsed);
 }
 
 if (typeof window !== "undefined") {
@@ -160,4 +234,5 @@ if (typeof window !== "undefined") {
   window.APP.io.importStudentsCsv = pickAndImportStudentsCsv;
   window.APP.io.parseStudentsCsv = parseStudentsCsv;
   window.APP.io.applyStudentsCsv = applyStudentsCsv;
+  window.APP.io.openCsvRecoverySheet = openCsvRecoverySheet;
 }

@@ -503,9 +503,11 @@ body:has(#chrx-curtain) #chrx-autosave-pill { top: 8px; bottom: auto !important;
 
 #chrx-compact-preview { display: none; }
 @media (min-width: 901px) {
-  #chrx-curtain[data-state="collapsed"] #chrx-compact-preview:not(:empty) {
+  /* Always takes its space, also when empty: otherwise hovering a card would
+     push the divider's handle out from under the pointer. */
+  #chrx-curtain[data-state="collapsed"] #chrx-compact-preview {
     display: flex; align-items: center; gap: 7px; min-width: 0;
-    flex: 1 1 50%; font: 600 11px/1.3 var(--chrx-font-sans);
+    flex: 0 0 40%; margin-right: auto; overflow: hidden; font: 600 11px/1.3 var(--chrx-font-sans);
   }
 }
 .chrx-preview-tile {
@@ -538,8 +540,10 @@ body:has(#chrx-curtain) #chrx-autosave-pill { top: 8px; bottom: auto !important;
     height: 100%; padding-block: 2px;
   }
   #chrx-compact-preview { order: -1; }
-  #chrx-compact-preview > div { min-width: 0; }
-  #chrx-compact-preview > div span { display: block; line-height: 13px; }
+  #chrx-curtain[data-state="collapsed"] .chrx-curtain__handle { flex: none; }
+  /* Two by two: four stacked lines were taller than the resting tray. */
+  #chrx-compact-preview > div { min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, auto)); gap: 2px 14px; }
+  #chrx-compact-preview > div span { display: block; line-height: 16px; }
   #chrx-compact-preview svg { display: inline; vertical-align: middle; margin-right: 4px; }
   #chrx-compact-preview > span:last-child { color: var(--chrx-fg-secondary); }
   /* The taller resting tray is fixed across the full width: keep the last
@@ -550,3 +554,20 @@ body:has(#chrx-curtain) #chrx-autosave-pill { top: 8px; bottom: auto !important;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   line-height: 24px;
 }
+
+#editor-root, #chrx-curtain, .chrx-vpro-handle, body.chrx-body--curtain-dragging * {
+  -webkit-user-select: none;
+  user-select: none;
+}
+#editor-root input, #chrx-curtain input { -webkit-user-select:text; user-select:text }
+#chrx-curtain .chrx-curtain__head { cursor:ns-resize;touch-action:none }
+#chrx-curtain::before {
+  width:76px; height:5px; top:3px; opacity:.85;
+  background:var(--chrx-accent,#126967);
+}
+#chrx-curtain-handle::before {
+  content:"";position:absolute;left:50%;top:-4px;
+  width:min(260px,40vw);height:20px;transform:translateX(-50%);z-index:2;
+}
+#chrx-curtain-handle {position:static}
+#chrx-curtain-handle:focus-visible {outline:2px solid var(--chrx-accent)}

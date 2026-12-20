@@ -169,20 +169,15 @@ import "./cell_style_dialog.js";
           return;
         }
         const reader = new FileReader();
+        const settings = APP.printSettings;
         reader.onload = () => {
+          if (settings !== APP.printSettings || !wrap.isConnected) return;
           const dataUrl = String(reader.result || "");
           APP.printSettings.logoUrl = dataUrl;
           APP.printSettings.showLogo = true;
           preview.src = dataUrl;
           preview.style.display = "";
-          try {
-            if (typeof APP.mutate === "function") {
-              APP.mutate("Set school logo", (sch) => { sch.logoUrl = dataUrl; });
-            } else if (APP.school) {
-              APP.school.logoUrl = dataUrl;
-            }
-          } catch {}
-          (window._chrxNotify || function () {})("Logo stored with this timetable", "success");
+          (window._chrxNotify || function () {})("Logo ready. Save to keep it in this timetable.", "info");
         };
         reader.readAsDataURL(f);
       } });
@@ -192,9 +187,6 @@ import "./cell_style_dialog.js";
         APP.printSettings.logoUrl = "";
         preview.src = "";
         preview.style.display = "none";
-        try {
-          if (typeof APP.mutate === "function") APP.mutate("Clear school logo", (sch) => { sch.logoUrl = ""; });
-        } catch {}
       },
     }, "Clear");
     wrap.append(preview, input, clear);
@@ -359,8 +351,11 @@ import "./cell_style_dialog.js";
 
   function open(activeTabId) {
     load();
+    const original = APP.printSettings;
+    APP.printSettings = structuredClone(original);
+    let committed = false;
     activeTabId = activeTabId || "sizes";
-    const tabBar = el("div", { style: "display:flex;gap:2px;margin-bottom:12px;border-bottom:1px solid #e2e8f0" });
+    const tabBar = el("div", { style: "display:flex;flex-wrap:wrap;gap:2px;margin-bottom:12px;border-bottom:1px solid #e2e8f0" });
     const body = el("div", { style: "min-height:160px;padding:4px 2px" });
     function showTab(id) {
       activeTabId = id;
@@ -384,12 +379,17 @@ import "./cell_style_dialog.js";
     const closeBtn = el("button", { class: "chrx-btn", type: "button",
       onclick: () => D.closeSheet() }, "Cancel");
     const saveBtn = el("button", { class: "chrx-btn chrx-btn--primary", type: "button",
-      onclick: () => { save(); D.closeSheet(); } }, "Save");
+      onclick: () => { if (APP.school && APP.printSettings.logoUrl !== original.logoUrl) {
+          const set = school => {school.logoUrl = APP.printSettings.logoUrl;};
+          if (APP.mutate) APP.mutate("Set school logo",set);
+          else set(APP.school);
+        }
+        committed = true; save(); D.closeSheet(); } }, "Save");
     const actions = el("div", { style: "display:flex;justify-content:flex-end;gap:8px;margin-top:14px;border-top:1px solid #e2e8f0;padding-top:10px" },
       closeBtn, saveBtn);
 
     const wrap = el("div", { style: "padding:6px 4px 0" }, tabBar, body, actions);
-    D.openSheet(wrap, { title: "Print settings" });
+    D.openSheet(wrap, { title: "Print settings", onClose() { if (!committed) APP.printSettings = original; } });
   }
 
   global.PrintSettingsDialog = { open, load };

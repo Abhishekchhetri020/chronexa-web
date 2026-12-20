@@ -77,7 +77,7 @@ import "./verification.js";
       keywords: ["division", "split", "group", "lab", "boys", "girls"],
       content: `
         <h3>Class divisions</h3>
-        <p>Open <em>Specification → Classes…</em>, select a class, click <em>Divisions</em>. Build a tree: division → groups. Quick-add takes a comma-separated list ("Boys, Girls" → 2 groups).</p>
+        <p>Open <em>Specification → Classes…</em>, select a class, click <em>Divisions</em>. Each row is one split of the class, cut into its groups. Add one with a ready-made pair such as Boys / Girls, or type your own group names separated by commas.</p>
         <p>Assign lessons to specific groups via the Lesson dialog's group picker.</p>`,
     },
     {
@@ -362,7 +362,7 @@ import "./verification.js";
 .chrx-help-root{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:flex-start;justify-content:center;padding:24px;z-index:10000;overflow:auto}
 .chrx-help-panel{background:#fff;border-radius:14px;width:min(960px,98vw);max-height:92vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.3);font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:#0f172a;overflow:hidden}
 .chrx-help-panel header{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid #e2e8f0}
-.chrx-help-panel h2{margin:0;font-size:16px;color:#1e3a8a}
+.chrx-help-panel h2{margin:0;font-size:16px;color:var(--chrx-fg,#0f172a)}
 .chrx-help-close{background:none;border:0;font-size:22px;cursor:pointer;color:#64748b}
 .chrx-help-search{margin:14px 18px;padding:10px 14px;border:2px solid #cbd5e1;border-radius:10px;font-size:14px;outline:none;transition:border .15s ease}
 .chrx-help-search:focus{border-color:#4f46e5}
@@ -372,7 +372,7 @@ import "./verification.js";
 .chrx-help-item:hover{background:#e0e7ff}
 .chrx-help-empty{padding:18px;text-align:center;color:#94a3b8;font-size:13px}
 .chrx-help-detail{padding:18px 24px;overflow-y:auto}
-.chrx-help-detail h3{margin:0 0 12px;color:#1e3a8a;font-size:16px}
+.chrx-help-detail h3{margin:0 0 12px;color:var(--chrx-fg,#0f172a);font-size:16px}
 .chrx-help-detail p,.chrx-help-detail li{font-size:13px;color:#334155;line-height:1.6}
 .chrx-help-detail ul,.chrx-help-detail ol{padding-left:22px}
 .chrx-help-detail kbd{background:#f1f5f9;border:1px solid #cbd5e1;padding:1px 5px;border-radius:4px;font-size:11px;font-family:Menlo,Monaco,monospace}

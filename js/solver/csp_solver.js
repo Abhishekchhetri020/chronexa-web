@@ -1,3 +1,5 @@
+import {teacherLimits} from "./teacher_limits.js";
+import { clockTable } from "./resource_clock.js";
 import { weekdayBell, resolveSolverBells } from "./weekday_bells.js";
 // SmartCspSolver — JS v1 port of the Kotlin solver.
 //
@@ -638,6 +640,7 @@ function buildModel(school, { relationTest = false } = {}) {
   // aSc question-marked cards: optional lessons plus a per-teacher cap on how
   // many of them may actually be placed (teacher.constraints.maxOnConditional).
   const lessonConditional      = new Uint8Array(lessonCount);
+  const teacherConditionalDaily = new Uint8Array(teacherIds.length);
   const teacherMaxOnConditional = new Int32Array(teacherIds.length).fill(-1);
 
   // Teacher misc caps
@@ -656,10 +659,12 @@ function buildModel(school, { relationTest = false } = {}) {
   for (let t = 0; t < school.teachers.length; t++) {
     const tt = school.teachers[t];
     teacherMaxPerDay[t]     = gFallback(tt.maxPerDay ?? tcons(tt, "lessonsPerDayMax"), "teacherMaxPerDay");
-    teacherMaxConsec[t]     = gFallback(tt.maxConsecutivePeriods ?? tcons(tt, "teachers_maxconsecutiveperiods"), "teacherMaxConsecutive");
+    const limits=teacherLimits(tt,school);
+    teacherMaxConsec[t] = limits.consecutive;
     teacherMaxLastPeriod[t] = gFallback(tt.maxLastPeriodOverflow, "teacherMaxLastPeriod");
-    teacherMaxGapsPerDay[t] = gFallback(tt.maxGapsPerDay ?? tcons(tt, "teachers_maxgapsday"), "teacherMaxGapsPerDay");
-    teacherMaxGapsPerWeek[t] = gFallback(tcons(tt, "teachers_maxgapsweek"), "teacherMaxGapsPerWeek");
+    teacherMaxGapsPerDay[t] = limits.daily;
+    teacherMaxGapsPerWeek[t] = limits.weekly;
+    teacherConditionalDaily[t] = tcons(tt,"conditionalScope")==="day" ? 1 : 0;
     const moc = tcons(tt, "maxOnConditional");
     // "*" and "i" mean "no cap" — parseInt("*") is NaN and NaN|0 is 0, which
     // would have meant "this teacher may place no question-marked cards".
@@ -1530,7 +1535,7 @@ function buildModel(school, { relationTest = false } = {}) {
     lessonN2Partners[i]  = null;
   }
   function gatherMatched(rel) {
-    const matches = relationLessonMatcher(rel);
+    const matches = relationLessonMatcher(rel,school);
     const out = [];
     for (let i = 0; i < lessonCount; i++) {
       if (matches(expanded[i])) out.push(i);
@@ -1973,8 +1978,8 @@ function buildModel(school, { relationTest = false } = {}) {
   const _neighborList = [];
   const _lessonNeighborStart = new Int32Array(lessonCount);
   const _lessonNeighborCount = new Int32Array(lessonCount);
+  const teacherBuckets = Array.from({ length: teacherIds.length }, () => []);
   {
-    const teacherBuckets = Array.from({ length: teacherIds.length }, () => []);
     const classBuckets = Array.from({ length: classIds.length }, () => []);
     for (let i = 0; i < lessonCount; i++) {
       const ts = lessonTeacherStart[i], tc = lessonTeacherCount[i];
@@ -2117,6 +2122,7 @@ function buildModel(school, { relationTest = false } = {}) {
     teacherIds, classIds, roomIds, subjectIds,
     warnings: modelWarnings,
     lessons: expanded,
+    clockSlots: clockTable(school,expanded,days,periodsPerDay), teacherBuckets,
     lessonClassStart, lessonClassCount, lessonClassFlat: Int32Array.from(lessonClassFlat),
     lessonClassGroupMask: Uint32Array.from(lessonClassGroupMask),
     classGroupCount, classFullGroupMask,
@@ -2168,7 +2174,7 @@ function buildModel(school, { relationTest = false } = {}) {
     teacherMaxGapsPerDay,
     teacherMaxGapsPerWeek,
     lessonConditional,
-    teacherMaxOnConditional,
+    teacherMaxOnConditional, teacherConditionalDaily,
     subjectMaxParallel,
     subjectMinParallel,
     subjectStartBan,
@@ -2628,6 +2634,38 @@ function blocksTouch(periodA, spanA, periodB, spanB) {
   return periodA + spanA === periodB || periodB + spanB === periodA;
 }
 
+// The ordinary bitsets are indexed by period, so staggered bells require
+// checking actual occupied intervals. Read assignment state directly so
+// undo, repair and the final conflict pass use the same resource checks.
+function clockConflict(m, state, i, slot, room, before = m.lessonCount) {
+  const day = m.slotDay[slot];
+  const mask = m.multiSlice ? m.lessonSliceMask[i] : 1;
+  function occupies(j, tick, slice) {
+    if (j >= before || j === i || !state.lessonAssigned[j]) return false;
+    const start = state.lessonAssignedSlot[j];
+    if (m.slotDay[start] !== day || (m.multiSlice && !(m.lessonSliceMask[j] & slice))) return false;
+    for (let off=0;off<m.lessonSpan[j];off++) if (m.clockSlots[j][start+off].includes(tick)) return true;
+    return false;
+  }
+  for (const tick of m.clockSlots[i][slot]) {
+    for (let k=0;k<m.lessonTeacherCount[i];k++) {
+      const teacher=m.lessonTeacherFlat[m.lessonTeacherStart[i]+k];
+      for (const j of m.teacherBuckets[teacher]) if (occupies(j,tick,mask)) return FAIL.TEACHER_CONFLICT;
+    }
+    if (room<0) continue;
+    for (let bits=mask;bits;bits &= bits-1) {
+      let count=1, students=m.lessonStudents[i];
+      for (const j of m.roomToLessons[room]) {
+        if (state.lessonAssignedRoom[j]!==room || !occupies(j,tick,bits & -bits)) continue;
+        if (++count>m.roomMaxLessons[room]) return FAIL.ROOM_CONFLICT;
+        students+=m.lessonStudents[j];
+        if (m.roomMaxStudents[room]>0 && students>m.roomMaxStudents[room]) return FAIL.ROOM_CAPACITY_EXCEEDED;
+      }
+    }
+  }
+  return null;
+}
+
 function canPlace(model, state, lessonIdx, slot, roomIdx) {
   if (model.lessonHardLock[lessonIdx] && model.lessonFixedSlot[lessonIdx] < 0) return FAIL.FIXED_SLOT_MISMATCH;
   const period = model.slotPeriod[slot];
@@ -2670,7 +2708,7 @@ function canPlace(model, state, lessonIdx, slot, roomIdx) {
     // The optional AssemblyScript accelerator predates n_9 and class-specific
     // edge masks, and its adjacency rules only know each block's first period.
     // Keep these lessons on the complete JS constraint path.
-    if (model.multiSlice || span > 2 || model.lessonMustFirstLast[lessonIdx]
+    if (model.clockSlots || model.multiSlice || span > 2 || model.lessonMustFirstLast[lessonIdx]
         || model.lessonN0Partners[lessonIdx] || model.lessonMustFollowAny[lessonIdx]
         || model.lessonMustFollowBefore[lessonIdx] || model.lessonMustFollowAfter[lessonIdx] || model.lessonOrderedBefore[lessonIdx] || model.lessonOrderedAfter[lessonIdx]
         || model.classOneBuildingPerDay || model.hasSharedCapacityRooms
@@ -2848,11 +2886,16 @@ function _canPlaceJS(model, state, lessonIdx, slot, roomIdx) {
     }
   }
 
+  if (model.clockSlots) {
+    const issue = clockConflict(model,state,lessonIdx,slot,roomIdx);
+    if (issue !== null) return issue;
+  }
   const sliceMask = model.multiSlice ? model.lessonSliceMask[lessonIdx] : 1;
   for (let k = 0; k < teacherCount; k++) {
     const t = model.lessonTeacherFlat[teacherStart + k];
     const td = t * model.days + d;
-    if (model.multiSlice) {
+    if (model.clockSlots) { /* checked above */ }
+    else if (model.multiSlice) {
       if ((state.teacherSliceOcc[t * model.totalSlots + slot] & sliceMask) !== 0) return FAIL.TEACHER_CONFLICT;
     } else if ((state.teacherOcc[td] & bit) !== 0) return FAIL.TEACHER_CONFLICT;
     if ((model.teacherAvailabilityMask[td] & bit) === 0) return FAIL.TEACHER_UNAVAILABLE;
@@ -2974,7 +3017,8 @@ function _canPlaceJS(model, state, lessonIdx, slot, roomIdx) {
     if (capStudents > 0 && model.lessonStudents && model.lessonStudents[lessonIdx] > capStudents) {
       return FAIL.ROOM_CAPACITY_EXCEEDED;
     }
-    if (maxConc > 1 && state.roomSlotCount) {
+    if (model.clockSlots) { /* checked above */ }
+    else if (maxConc > 1 && state.roomSlotCount) {
       const rIdx = roomIdx * model.totalSlots + slot;
       if (state.roomSlotCount[rIdx] >= maxConc) return FAIL.ROOM_CONFLICT;
       if (capStudents > 0 && state.roomSlotStudents[rIdx] + model.lessonStudents[lessonIdx] > capStudents) {
@@ -3204,11 +3248,16 @@ function canPlaceSecond(model, state, lessonIdx, slot, roomIdx, off) {
   const teacherStart = model.lessonTeacherStart[lessonIdx];
   const teacherCount = model.lessonTeacherCount[lessonIdx];
 
+  if (model.clockSlots) {
+    const issue = clockConflict(model,state,lessonIdx,slot,roomIdx);
+    if (issue !== null) return issue;
+  }
   const sliceMask = model.multiSlice ? model.lessonSliceMask[lessonIdx] : 1;
   for (let k = 0; k < teacherCount; k++) {
     const t = model.lessonTeacherFlat[teacherStart + k];
     const td = t * model.days + d;
-    if (model.multiSlice) {
+    if (model.clockSlots) { /* checked above */ }
+    else if (model.multiSlice) {
       if ((state.teacherSliceOcc[t * model.totalSlots + slot] & sliceMask) !== 0) return FAIL.TEACHER_CONFLICT;
     } else if ((state.teacherOcc[td] & bit) !== 0) return FAIL.TEACHER_CONFLICT;
     if ((model.teacherAvailabilityMask[td] & bit) === 0) return FAIL.TEACHER_UNAVAILABLE;
@@ -3273,7 +3322,8 @@ function canPlaceSecond(model, state, lessonIdx, slot, roomIdx, off) {
     if (capStudents > 0 && model.lessonStudents && model.lessonStudents[lessonIdx] > capStudents) {
       return FAIL.ROOM_CAPACITY_EXCEEDED;
     }
-    if (maxConc > 1 && state.roomSlotCount) {
+    if (model.clockSlots) { /* checked above */ }
+    else if (maxConc > 1 && state.roomSlotCount) {
       const rIdx = roomIdx * model.totalSlots + slot;
       if (state.roomSlotCount[rIdx] >= maxConc) return FAIL.ROOM_CONFLICT;
       if (capStudents > 0 && state.roomSlotStudents[rIdx] + model.lessonStudents[lessonIdx] > capStudents) {
@@ -3986,11 +4036,12 @@ function conditionalCapPenalty(model, state) {
     for (let k = 0; k < tc; k++) {
       const t = model.lessonTeacherFlat[ts + k];
       if (cap[t] < 0) continue;
-      perTeacher.set(t, (perTeacher.get(t) || 0) + 1);
+      const key=t*model.days+(model.teacherConditionalDaily[t]?model.slotDay[state.lessonAssignedSlot[i]]:0);
+      perTeacher.set(key,(perTeacher.get(key)||0)+1);
     }
   }
   let penalty = 0;
-  for (const [t, n] of perTeacher) if (n > cap[t]) penalty += n - cap[t];
+  for (const [key,n] of perTeacher) penalty+=Math.max(0,n-cap[Math.floor(key/model.days)]);
   return penalty;
 }
 
@@ -9556,6 +9607,9 @@ function solveFixedPatterns(school, options) {
     const classMask    = new Uint32Array(sc * classStride);
     const teacherTaken = new Uint32Array(model.teacherCount * model.totalSlots);
     const roomTaken    = new Uint32Array(model.roomCount    * model.totalSlots);
+    const kept = {lessonAssigned:globalBest.state.bestLessonAssigned,
+      lessonAssignedSlot:globalBest.state.bestLessonAssignedSlot,
+      lessonAssignedRoom:globalBest.state.bestLessonAssignedRoom};
     for (let i = 0; i < model.lessonCount; i++) {
       if (!globalBest.state.bestLessonAssigned[i]) continue;
       const slot = globalBest.state.bestLessonAssignedSlot[i];
@@ -9606,6 +9660,10 @@ function solveFixedPatterns(school, options) {
               else if (((lessonPacked >>> 16) & (occPacked >>> 16)) !== 0) conflict = true;
             }
           }
+        }
+        if (model.clockSlots) {
+          conflict = conflict || clockConflict(model,kept,i,cur,roomIdx,i) !== null;
+          continue;
         }
         for (let k = 0; k < teacherCount && !conflict; k++) {
           const t = model.lessonTeacherFlat[teacherStart + k];

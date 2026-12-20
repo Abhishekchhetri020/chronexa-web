@@ -19,6 +19,7 @@
  * (dist/viewer.js — see the `viewer` entry in vite.config.js) plus the
  * snapshot, and opens from file:// on a phone.
  */
+import { continuationRows } from "../../solver/card_patterns.js";
 import OFFLINE_VIEWER_SOURCE from "../../viewer/offline_viewer.js?raw";
 
 export const SNAPSHOT_FORMAT = "chronexa-published";
@@ -173,7 +174,10 @@ function publishedLessons(school, opts) {
   const keepTeachers = !!opts.teacherNames;
   const seen = new Set();
   const out = [];
+  // Imported doubles keep one row per period; publish the block once.
+  const tail = continuationRows(school.cards, Object.fromEntries((school.lessons || []).map(l => [l.id, l])));
   for (const card of school.cards || []) {
+    if (tail.has(card)) continue;
     const lesson = lessonById[card.lessonId];
     if (!lesson) continue;
     const classIds = (lesson.classIds || []).filter(id => classSet.has(id));

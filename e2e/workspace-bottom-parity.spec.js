@@ -1,0 +1,197 @@
+import { expect, test } from "@playwright/test";
+import { loadDemoSchool } from "./helpers.js";
+
+test.use({ viewport: { width: 1440, height: 900 } });
+test.beforeEach(async ({ page }) => loadDemoSchool(page, { view: null }));
+
+test("Related timetables supports Aligned day and Aligned week stacked views", async ({ page }) => {
+  await page.locator("#editor-root .chrx-vkarta").first().click();
+  await page.locator('#chrx-ribbon .chrx-menubar__item[data-menu="view"]').click();
+  await page.locator(".chrx-menu-item__label").filter({ hasText: /^Related timetables$/ }).first().click();
+  const dock = page.locator("#related-timetables");
+  await expect(dock).toBeVisible();
+
+  const layout = dock.getByLabel("Related view layout");
+  await expect(layout).toHaveValue("weekly");
+
+  await layout.selectOption("aligned-day");
+  const aligned = dock.locator("table.cx-related-aligned");
+  await expect(aligned).toBeVisible();
+  await expect(aligned.locator("tbody tr")).not.toHaveCount(0);
+  await expect(aligned.locator('td[aria-current="true"]').first()).toBeVisible();
+
+  await layout.selectOption("aligned-week");
+  await expect(aligned).toBeVisible();
+  const weekCols = await aligned.locator("thead th").count();
+  expect(weekCols).toBeGreaterThan(10);
+  // Every heading and lesson stays on one line; the table scrolls instead.
+  expect(await aligned.locator("th,td").evaluateAll(cells => cells.filter(c => {
+    const r = document.createRange(); r.selectNodeContents(c);
+    return new Set([...r.getClientRects()].map(b => Math.round(b.top))).size > 1;
+  }).length)).toBe(0);
+});
+
+test("Compare versions shows 1-indexed periods, readable names, Show on grid, and no-change state", async ({ page }) => {
+  await page.evaluate(() => {
+    const clone = JSON.parse(JSON.stringify(APP.school, (k, v) => k === "_idx" ? undefined : v));
+    APP.io.compareSchools(clone, { current: "Now", other: "Same" });
+  });
+  await expect(page.locator(".chrx-diff-empty")).toContainText("No differences found");
+  await expect(page.locator(".chrx-diff-summary")).toContainText("946 cards → 946 cards");
+  await page.locator(".chrx-diff-close").click();
+
+  await page.evaluate(() => {
+    const clone = JSON.parse(JSON.stringify(APP.school, (k, v) => k === "_idx" ? undefined : v));
+    const c = clone.cards.find(c => APP.school._idx.lessonById[c.lessonId].classIds.length === 1);
+    window.movedClass = APP.school._idx.lessonById[c.lessonId].classIds[0];
+    APP.editor.perspective = "teacher";
+    c.day = c.day === 0 ? 1 : 0;
+    c.period = c.period === 4 ? 5 : 4;
+    APP.io.compareSchools(clone, { current: "Now", other: "Moved" });
+  });
+  const panel = page.locator(".chrx-diff-panel");
+  await expect(panel).toBeVisible();
+  await expect(panel.locator("h3", { hasText: "Cards moved" })).toBeVisible();
+  await expect(panel.locator(".chrx-diff-jump").first()).toBeVisible();
+  await panel.locator(".chrx-diff-jump").first().click();
+  await expect(panel).toBeHidden();
+  expect(await page.evaluate(() => [APP.editor.perspective, APP.editor.focusRowByPerspective.class === movedClass])).toEqual(["class", true]);
+  const row = await page.evaluate(() => movedClass);
+  await expect(page.locator(`#editor-root .chrx-row[data-row="${row}"]`)).toBeInViewport();
+});
+
+test("Clipboard import opens in-app validation and preview table without native confirm", async ({ page }) => {
+  await page.evaluate(() => {
+    window.ImportClipboard.run("Teacher\tShort\nMs. Asha\tAS\nMr. Ravi\tRV");
+  });
+  const sheet = page.locator(".chrx-ent-sheet");
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByLabel("Target list")).toBeVisible();
+  await expect(sheet.locator("table tbody tr")).toHaveCount(2);
+  await expect(sheet.locator("[aria-live=polite]")).not.toContainText("null");
+  await expect(sheet.getByRole("status")).toContainText("may lose them");
+  await expect(sheet.getByRole("button", { name: "Replace list" })).toBeEnabled();
+
+  await sheet.getByLabel("Paste table").fill("Teacher\tShort\nMs. Asha");
+  await expect(sheet.getByRole("status")).toContainText("Row 2");
+  await expect(sheet.getByRole("button", { name: "Replace list" })).toBeDisabled();
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await expect(sheet).toBeHidden();
+});
+
+test("Constraint inventory shows school defaults and opens where they are set", async ({ page }) => {
+  await page.evaluate(() => {
+    APP.school.globals = { ...(APP.school.globals || {}), constraints: { teacherMaxConsecutive: 5 } };
+    window.dispatchEvent(new CustomEvent("app:list-constraints"));
+  });
+  const panel = page.locator(".chrx-cst-panel");
+  await expect(panel).toBeVisible();
+  await panel.locator(".chrx-cst-title", { hasText: "School default · max consecutive periods: 5" }).click();
+  await expect(panel).toBeHidden();
+  await expect(page.getByRole("dialog", { name: /solver parameters/i })).toBeVisible();
+});
+
+test("Scoped moves exposes explicit Locked cards policy selector", async ({ page }) => {
+  await page.locator('[data-menu="options"]').first().click();
+  await page.getByText("Tools", { exact: true }).first().click();
+  await page.getByText("Move lessons by class", { exact: true }).click();
+  const sheet = page.locator(".chrx-ent-sheet");
+  await expect(sheet).toBeVisible();
+  const lockSel = sheet.getByLabel("Locked cards");
+  await expect(lockSel).toHaveValue("block");
+  await lockSel.selectOption("skip");
+  await expect(lockSel).toHaveValue("skip");
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+});
+
+test("Timetable Advisor separates Leisure Activity, allows Mark teacher-optional + undo, and detects stale checks", async ({ page }) => {
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:advisor")));
+  const panel = page.locator(".chrx-adv-panel");
+  await expect(panel).toBeVisible();
+  await expect(panel.locator(".chrx-adv-freshness")).toContainText("946 placed cards");
+
+  // Demo school has Leisure Activity lessons with no teacher: should be low-severity with Mark teacher-optional
+  const optBtn = panel.getByRole("button", { name: "Mark teacher-optional" }).first();
+  await optBtn.click();
+  const optional = () => page.evaluate(() => APP.school.lessons.filter(l => l.allowNoTeacher).length);
+  expect(await optional()).toBeGreaterThan(0);
+  await expect(optBtn).toHaveCount(0);
+  // A real edit, announced the way the app announces it.
+  await page.evaluate(() => APP.mutate("Edit elsewhere", s => { s.schoolName += "!"; }));
+  await expect(panel.locator(".chrx-adv-freshness")).toContainText("Timetable changed");
+  await panel.getByRole("button", { name: "Refresh" }).click();
+  await expect(panel.locator(".chrx-adv-freshness")).toContainText("Checked");
+  await panel.locator(".chrx-adv-close").click();
+  await expect(panel).toBeHidden();
+});
+
+test("View menu exposes full 25-200% zoom presets, Zoom in/out, and Fit rows", async ({ page }) => {
+  const openView = () => page.locator('#chrx-ribbon .chrx-menubar__item[data-menu="view"]').click();
+  await openView();
+  await expect(page.locator(".chrx-menu-item__label", { hasText: /^25%$/ })).toBeVisible();
+  await expect(page.locator(".chrx-menu-item__label", { hasText: /^200%$/ })).toBeVisible();
+  await page.locator(".chrx-menu-item__label", { hasText: /^Zoom in$/ }).click();
+  expect(await page.evaluate(() => APP.ribbon.getZoom())).toBe(125);
+
+  await openView();
+  await page.locator(".chrx-menu-item__label", { hasText: /^Fit rows \(100%\)$/ }).click();
+  expect(await page.evaluate(() => APP.ribbon.getZoom())).toBe(100);
+});
+
+test("Students CSV recovery sheet flags problem rows and preserves existing choices on confirm", async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const cls = APP.school.classes[0];
+    const sub = APP.school.subjects[0];
+    const csv = [
+      "id,name,class,subjects",
+      `csv_e2e_1,Asha Roy,${cls.id},${sub.id}`,
+      `csv_e2e_1,Asha Dup,${cls.id},${sub.id}`,
+      `csv_e2e_2,Ravi Das,${cls.id},NON_EXISTENT_SUBJ`,
+    ].join("\n");
+    const parsed = APP.io.parseStudentsCsv(csv, APP.school);
+    APP.io.openCsvRecoverySheet(APP, parsed);
+    return { validCount: parsed.students.length, errCount: parsed.errors.length };
+  });
+  expect(result.validCount).toBe(2);
+  expect(result.errCount).toBeGreaterThanOrEqual(2);
+
+  const sheet = page.locator(".chrx-ent-sheet");
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("status")).toContainText("2 valid student row(s)");
+  await expect(sheet.locator("ol li")).not.toHaveCount(0);
+
+  await sheet.getByRole("button", { name: "Import 2 valid row(s)" }).click();
+  await expect(sheet).toBeHidden();
+
+  const enrolled = await page.evaluate(() => ({
+    s1: (APP.school.studentSubjects || []).filter(e => e.studentId === "csv_e2e_1").length,
+    s2: (APP.school.studentSubjects || []).filter(e => e.studentId === "csv_e2e_2").length,
+  }));
+  expect(enrolled.s1).toBe(1);
+  expect(enrolled.s2).toBe(0);
+});
+
+test("Contract overview template counts joint lessons once per teacher and tiles wide matrices", async ({ page }) => {
+  const summary = await page.evaluate(() => {
+    const tpl = APP.printTemplates.get("contract_overview");
+    const subjects = Array.from({ length: 20 }, (_, i) => ({ id: "s" + i, name: "Sub" + i, abbr: "S" + i }));
+    const school = {
+      schoolName: "Demo",
+      teachers: [{ id: "t1", name: "Ms. Nutan", abbr: "MN" }],
+      subjects,
+      lessons: [{ id: "l1", subjectId: "s0", classIds: ["c1", "c2", "c3"], teacherIds: ["t1"], periodsPerWeek: 2 }],
+      cards: [],
+    };
+    const pages = tpl.render(school);
+    return {
+      pageCount: pages.length,
+      p0Text: pages[0].textContent,
+      p1Text: pages[1].textContent,
+      firstTotal: pages[0].querySelector("tbody tr td")?.textContent,
+    };
+  });
+  expect(summary.pageCount).toBe(2);
+  expect(summary.p0Text).toContain("Contract overview (1/2)");
+  expect(summary.p1Text).toContain("Contract overview (2/2)");
+  expect(summary.p0Text).toContain("c1, c2, c3");
+});

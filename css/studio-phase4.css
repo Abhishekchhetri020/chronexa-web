@@ -1,22 +1,22 @@
 /* === Studio polish ===
- * - Crisp 4px left colour bar for multi-teacher / striped lessons
+ * - Teacher colour bands for multi-teacher / striped lessons
  * - Card hover lift
  * - Right-docked timetable assistant
  */
 
-/* 1. High-contrast 4px left color-bar for multi-teacher (striped) cards */
+/* 1. Keep the full teacher gradient behind dark labels */
 .chrx-shell .chrx-vkarta.chrx-vkarta--striped {
-  background: var(--chrx-bg-elev, #ffffff) !important;
-  color: var(--chrx-fg, #111827) !important;
-  border-left: 4px solid var(--chrx-accent, #0d4f54) !important;
+  background: var(--team-fill) !important;
+  color: #142432 !important;
+  border-left: 1px solid #18344c33 !important;
   box-shadow: inset 0 0 0 1px var(--chrx-line, rgba(15, 23, 42, 0.14));
-  padding-left: 5px;
+  padding-left: 0;
 }
 .chrx-shell .chrx-vkarta.chrx-vkarta--striped .chrx-vk-line1,
 .chrx-shell .chrx-vkarta.chrx-vkarta--striped .chrx-vk-line2 {
-  color: var(--chrx-fg, #111827) !important;
+  color: #142432 !important;
   text-shadow: none !important;
-  font-weight: 700;
+  /* Same weight as other cards: the label fit is measured once for both. */
 }
 
 /* 2. Hover lift. No will-change on the cards themselves: with thousands of

@@ -3,9 +3,10 @@ import "../../state.js";
 
 /* Contract overview — teacher × subject matrix showing periods/week.
  *
- * One A4 landscape page. Mirrors the Excel "Contracts" export but as a
- * printable matrix instead of a flat list, so HR can spot empty columns
- * (subjects without coverage) and overloaded rows visually.
+ * Counts each lesson's periodsPerWeek once per assigned teacher (never
+ * multiplied by joint class count), repeats Teacher + Total columns across
+ * horizontal page tiles and Subject headers across vertical page tiles so
+ * dense schools remain legible without clipping, and includes a School Total row.
  */
 (function () {
   "use strict";
@@ -13,53 +14,94 @@ import "../../state.js";
   if (!U) return;
   const { el, page, header, footer, emptyPage } = U;
 
-  function render(school /*, cards */) {
+  function chunk(arr, size) {
+    if (!size || size >= arr.length) return [arr];
+    const out = [];
+    for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+    return out;
+  }
+
+  function render(school, _cards, opts = {}) {
     if (!school) return [emptyPage("No school")];
     const teachers = school.teachers || [];
     const subjects = school.subjects || [];
     if (!teachers.length || !subjects.length) return [emptyPage("Need teachers and subjects")];
 
-    // matrix[teacherId][subjectId] = periods/week summed over classes
+    // matrix[teacherId][subjectId] = teaching periods/week (each joint lesson counted once per teacher)
     const m = {};
+    const teacherTotals = {};
+    const subjectTotals = {};
     for (const l of (school.lessons || [])) {
+      const pw = Number(l.periodsPerWeek || 0);
       for (const tid of (l.teacherIds || [])) {
         if (!m[tid]) m[tid] = {};
-        m[tid][l.subjectId] = (m[tid][l.subjectId] || 0) + (l.periodsPerWeek || 0) * (l.classIds?.length || 1);
+        m[tid][l.subjectId] = (m[tid][l.subjectId] || 0) + pw;
+        teacherTotals[tid] = (teacherTotals[tid] || 0) + pw;
+        subjectTotals[l.subjectId] = (subjectTotals[l.subjectId] || 0) + pw;
       }
     }
+    const grandTotal = Object.values(teacherTotals).reduce((a, b) => a + b, 0);
 
-    const p = page(true);
-    p.appendChild(header("Contract overview (teacher × subject)", (U.schoolTitle ? U.schoolTitle(school) : "")));
+    const colChunks = opts.fitWidth ? [subjects] : chunk(subjects, opts.maxColsPerPage || 16);
+    const rowChunks = opts.fitHeight ? [teachers] : chunk(teachers, opts.maxRowsPerPage || 28);
+    const totalPages = colChunks.length * rowChunks.length;
+    const pages = [];
+    let pageIdx = 0;
 
-    const tbl = el("table", { style: U.tableCSS() });
-    const tr0 = el("tr");
-    tr0.appendChild(el("th", { style: U.thCSS() }, "Teacher"));
-    tr0.appendChild(el("th", { style: U.thCSS() }, "Total"));
-    subjects.forEach(s => tr0.appendChild(el("th", { style: U.thCSS() }, s.abbr || s.name)));
-    tbl.appendChild(el("thead", null, tr0));
+    for (let ri = 0; ri < rowChunks.length; ri++) {
+      const tSlice = rowChunks[ri];
+      for (let ci = 0; ci < colChunks.length; ci++) {
+        const sSlice = colChunks[ci];
+        pageIdx++;
+        const p = page(true);
+        const subtitle = [
+          U.schoolTitle ? U.schoolTitle(school) : "",
+          totalPages > 1 ? `Page ${pageIdx}/${totalPages}` : "",
+        ].filter(Boolean).join(" · ");
+        p.appendChild(header("Contract overview (teacher × subject)", subtitle));
 
-    const body = el("tbody");
-    for (const t of teachers) {
-      const row = m[t.id] || {};
-      const tot = Object.values(row).reduce((a, b) => a + b, 0);
-      const tr = el("tr");
-      tr.appendChild(el("th", { style: U.thCSS() }, t.name + (t.abbr ? "  (" + t.abbr + ")" : "")));
-      tr.appendChild(el("td", { style: U.tdCSS() + ";text-align:right;font-weight:600" }, String(tot)));
-      for (const s of subjects) {
-        const n = row[s.id] || 0;
-        tr.appendChild(el("td", {
-          style: U.tdCSS() + ";text-align:right;" + (n ? "" : "color:#ccc"),
-        }, n ? String(n) : "·"));
+        const tbl = el("table", { style: U.tableCSS() });
+        const tr0 = el("tr");
+        tr0.appendChild(el("th", { style: U.thCSS() }, "Teacher"));
+        tr0.appendChild(el("th", { style: U.thCSS() }, "Total"));
+        sSlice.forEach(s => tr0.appendChild(el("th", { style: U.thCSS() }, s.abbr || s.name)));
+        tbl.appendChild(el("thead", null, tr0));
+
+        const body = el("tbody");
+        for (const t of tSlice) {
+          const row = m[t.id] || {};
+          const tot = teacherTotals[t.id] || 0;
+          const tr = el("tr");
+          tr.appendChild(el("th", { style: U.thCSS() }, t.name + (t.abbr ? "  (" + t.abbr + ")" : "")));
+          tr.appendChild(el("td", { style: U.tdCSS() + ";text-align:right;font-weight:600" }, String(tot)));
+          for (const s of sSlice) {
+            const n = row[s.id] || 0;
+            tr.appendChild(el("td", {
+              style: U.tdCSS() + ";text-align:right;" + (n ? "" : "color:#ccc"),
+            }, n ? String(n) : "·"));
+          }
+          body.appendChild(tr);
+        }
+        if (ri === rowChunks.length - 1) {
+          const sumTr = el("tr");
+          sumTr.appendChild(el("th", { style: U.thCSS() + ";font-weight:700" }, "School total"));
+          sumTr.appendChild(el("td", { style: U.tdCSS() + ";text-align:right;font-weight:700" }, String(grandTotal)));
+          for (const s of sSlice) {
+            const n = subjectTotals[s.id] || 0;
+            sumTr.appendChild(el("td", { style: U.tdCSS() + ";text-align:right;font-weight:600" }, n ? String(n) : "·"));
+          }
+          body.appendChild(sumTr);
+        }
+        tbl.appendChild(body);
+        p.appendChild(tbl);
+
+        p.appendChild(el("div", { style: "margin-top:10px;font-size:9px;color:#666" },
+          "Cell = teacher periods/week (joint classes counted once per teacher). Empty cell = not assigned."));
+        p.appendChild(footer());
+        pages.push(p);
       }
-      body.appendChild(tr);
     }
-    tbl.appendChild(body);
-    p.appendChild(tbl);
-
-    p.appendChild(el("div", { style: "margin-top:10px;font-size:9px;color:#666" },
-      "Cell = periods/week (lessons × classes). Empty cell = teacher not assigned to that subject."));
-    p.appendChild(footer());
-    return [p];
+    return pages;
   }
 
   window.APP.printTemplates.register("contract_overview", {

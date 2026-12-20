@@ -2255,7 +2255,7 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
   html[data-skin="classic"] .chrx-shell .chrx-overview-body .chrx-slot .chrx-vkarta:not(.chrx-vkarta--striped) {
     background-color: color-mix(in srgb, var(--chrx-card-solid) 46%, white);
     & :is(.chrx-vk-line1, .chrx-vk-line2) { color: #142538; }
-    border-radius: 0;
+    border-radius: 3px;
   }
   .chrx-shell .chrx-overview-body .chrx-h-day {
     background: #28465a; color: white; font-weight: 650;
@@ -2498,4 +2498,16 @@ html[data-grid-overflows-tray] .chrx-shell .chrx-overview-body .chrx-row:not(.ch
 .chrx-command-strip .chrx-save-more {
   align-self: stretch; display: inline-flex; align-items: center; justify-content: center;
   margin-inline-start: -4px; min-width: 20px; color: inherit; cursor: pointer;
+}
+
+.chrx-row:has(.chrx-vkarta:hover) .chrx-rowlabel,.chrx-rowlabel.is-inspected {box-shadow:inset 3px 0 var(--chrx-accent);background-color:color-mix(in srgb,var(--chrx-accent) 12%,var(--chrx-bg-sheet))}
+
+.chrx-command[data-open-entity], .chrx-command[data-entbar-action="app:generate-cloud"],
+.chrx-command[data-entbar-action="app:print-preview"], .chrx-command[data-entbar-action="app:verify"] {
+  --command-detail:color-mix(in srgb,var(--chrx-fg) 76%,var(--chrx-accent));
+}
+.chrx-command .chrx-ic { display:block; transition:transform 120ms ease-out }
+@media (prefers-reduced-motion:no-preference) {
+  .chrx-command:hover .chrx-ic { transform:translateY(-1px) }
+  .chrx-command:active .chrx-ic { transform:scale(.94) }
 }

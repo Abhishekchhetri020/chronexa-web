@@ -17,12 +17,12 @@
     {
       num: "3",
       title: "Define your weekly lessons",
-      body: "Choose “Lessons” in the sidebar, or choose “Lessons” in the top bar to open the class × subject matrix. Set how many periods per week each class takes with each teacher.",
+      body: "Choose “Lessons” for the detailed list, or the “Lesson grid” side tab for the class × subject matrix. Set how many periods per week each class takes with each teacher.",
     },
     {
       num: "4",
       title: "Click Generate to build the timetable",
-      body: "Choose “Generate” in the top bar, then “Build timetable”. Chronexa previews the result before changing your grid. You can undo with Ctrl+Z / Cmd+Z.",
+      body: "Choose “Test” to check the timetable without moving anything. Choose “Generate”, then “Build timetable”, to build on this device. “Generate in cloud” uses the online solver instead. Chronexa previews the result before changing your grid. You can undo with Ctrl+Z / Cmd+Z.",
     },
     {
       num: "5",
@@ -64,7 +64,7 @@
         <button type="button" class="chrx-tb-btn" id="chrx-help-guide-x" aria-label="Close" style="min-width:32px;padding:4px 8px;">×</button>
       </div>
       <p style="margin:0 0 14px;font-size:13.5px;color:var(--chrx-fg-secondary,#475569);">
-        Everything runs privately in your browser and saves automatically on this device. Follow these six steps to go from scratch to a ready-to-print timetable:
+        Open Guided setup to review this timetable or resume a stage. Follow these six steps to go from scratch to a ready-to-print timetable:
       </p>
       <ol style="list-style:none;margin:0 0 16px;padding:0;display:grid;gap:8px;">
         ${stepsHtml}
@@ -120,6 +120,13 @@
       close();
       window.dispatchEvent(new CustomEvent("app:open-demo"));
     };
+    if(window.APP?.school) {
+      const begin=document.createElement("button");
+      begin.className="chrx-btn chrx-btn--primary";
+      begin.textContent="Guided setup";
+      begin.onclick=()=>{ close(); window.WizardWalkthrough.start(); };
+      dlg.querySelector("ol").before(begin);
+    }
     dlg.scrollTop = 0;
     dlg.querySelector("#chrx-help-guide-title").focus({ preventScroll: true });
   }

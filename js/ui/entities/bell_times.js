@@ -1,3 +1,4 @@
+import { bellGuide } from "./bell_timeline.js";
 // Bell times editor — window.BellTimes.open({ onApplied }).
 //
 // One timeline of the school day: periods and breaks in time order, the way
@@ -276,7 +277,7 @@ import { saveDefaultPeriods } from "./school_grid.js";
     D.openSubSheet(el("div", { class: "chrx-bt" },
       el("p", { class: "chrx-bt-help" },
         "Periods and breaks in the order the day runs. Change a length and everything after it moves. "
-        + "Breaks print between period columns and never take lessons."),
+        + "Breaks print between period columns and never take lessons. Set named schedules in Specification → Bell times / Periods. "+bellGuide),
       quick, tbl,
       el("div", { class: "chrx-ent-row chrx-bt-rowbtns" }, addPeriod, removePeriod, summary),
       el("div", { class: "chrx-ent-form__foot" }, cancel, done)),

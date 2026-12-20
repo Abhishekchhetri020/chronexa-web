@@ -659,6 +659,10 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
   function runCloud(school, options, onFallback) {
     const sub = makeSubscribable();
     const baseUrl = (global.CHRONEXA_BACKEND_URL || "").replace(/\/+$/, "");
+    if (!baseUrl && options.cloudOnly) {
+      queueMicrotask(()=>sub.emit({type:"error",message:"Cloud solver is not configured."}));
+      return {mode:"cloud", subscribe:sub.subscribe, cancel(){}};
+    }
     if (!baseUrl) {
       if (onFallback) try { onFallback("CHRONEXA_BACKEND_URL not set"); } catch {}
       return runBrowser(school, options);
@@ -691,6 +695,10 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
     function fallbackToBrowser(err) {
       if (finished) return;
       const rawMsg = (err && err.message) || String(err);
+      if (options.cloudOnly) {
+        emit({ type:"error",message:"Online solve stopped. No local retry. " + rawMsg });
+        return;
+      }
       const isServiceDown = /503|502|504|Service Unavailable|Failed to fetch|NetworkError|Timeout|Abort/i.test(rawMsg);
       const plainMsg = rawMsg === "inconsistent-cloud-assignment"
         ? "Cloud placements did not match the lesson lengths. Running on your device."
@@ -726,7 +734,7 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
           fallbackToBrowser(err);
           return;
         }
-        if (onFallback) try { onFallback("backend has no /solve/start, using sync /solve"); } catch {}
+        if (!options.cloudOnly && onFallback) try { onFallback("backend has no /solve/start, using sync /solve"); } catch {}
         if (finished) return;
         active = runCloudSyncFallback(baseUrl, payload, solveOptions, events, t0);
         if (paused) active.pause();
@@ -734,7 +742,7 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
     }
 
     let cloudDraft = null;
-    let drafting = usePlacementDraft(school, options, 100);
+    let drafting = !options.cloudOnly && usePlacementDraft(school, options, 100);
     if (drafting) {
       active = startPlacementDraft(school, options);
       active.subscribe(ev => {

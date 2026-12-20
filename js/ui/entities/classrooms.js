@@ -36,7 +36,7 @@ import "../components/time_off_matrix.js";
     return ((window.APP.school?.classrooms) || []).map(rm => {
       const rowObj = {
         id: rm.id, name: rm.name || "", short: rm.abbr || rm.short || "",
-        building: rm.building || "", capacity: rm.capacity != null ? rm.capacity : "",
+        building: rm.building || "", capacity: rm.capacity ?? rm.constraints?.maxStudentsPos ?? "",
         count: roomCountMap[rm.id] || 0,
         color: rm.color || "",
         needsSupervision: rm.needsSupervision ? "Yes" : "",
@@ -293,11 +293,16 @@ import "../components/time_off_matrix.js";
         { id:"capacity", label:"Capacity",
           build:(onChange) => D.el("input", { type:"number", min:"0",
             oninput:(e)=>onChange(parseInt(e.target.value, 10) || 0) }) },
+        { id:"maxConcurrentLessons", label:"Max simultaneous lessons",
+          build:onChange=>D.el("input",{type:"number",min:"1",oninput:e=>onChange(e.target.valueAsNumber)}) },
         { id:"needsSupervision", label:"Needs supervision",
           build:(onChange) => D.el("input", { type:"checkbox",
             onchange:(e)=>onChange(!!e.target.checked) }) },
       ],
       onApply: (fieldId, value, ids) => {
+        if (fieldId === "maxConcurrentLessons" && (!Number.isInteger(value) || value < 1)) {
+          alert("Enter at least one simultaneous lesson."); return;
+        }
         const byId = {}; all.forEach(r => byId[r.id] = r._ref);
         window.APP.mutate("Batch edit classrooms", () => ids.forEach(id => {
           const ref = byId[id]; if (!ref) return;
@@ -305,6 +310,7 @@ import "../components/time_off_matrix.js";
           if (fieldId === "color")            ref.color = value || undefined;
           else if (fieldId === "building")    ref.building = value || undefined;
           else if (fieldId === "capacity")    ref.capacity = value;
+          else if (fieldId === "maxConcurrentLessons") ref.maxConcurrentLessons = value;
           else if (fieldId === "needsSupervision") ref.needsSupervision = !!value;
           window.APP.audit.append({ entity:"classrooms", op:"batch", field:fieldId, id, before, after:{...ref} });
         }));
@@ -315,7 +321,33 @@ import "../components/time_off_matrix.js";
 
   function openConstraints(r) {
     const ref = r._ref;
-    const c = Object.assign({ maxCardsPos:1, maxStudentsPos:"" }, ref.constraints || {});
+    const c = {...ref.constraints,
+      maxCardsPos:ref.maxConcurrentLessons ?? ref.constraints?.maxCardsPos ?? (ref.isShared ? 99 : 1),
+      maxStudentsPos:ref.capacity ?? ref.constraints?.maxStudentsPos ?? ""};
+    function limit(input, key, field, label) {
+      return D.el("div",{class:"chrx-ent-row--withlink"},input,D.buildSetForMoreLink(()=>{
+        if (!input.reportValidity() || input.value === "") return;
+        const value = input.valueAsNumber;
+        const rooms = window.APP.school.classrooms.filter(room=>room.id!==ref.id);
+        D.openPickEntitiesPopover({
+          title:"Apply " + label + " to other rooms",
+          help:label + " · " + value + ". This overwrites this limit in all selected rooms.",
+          items:rooms.map(room=>({id:room.id,label:room.name || room.id})),
+          onConfirm(ids) {
+            if (!ids.length) return;
+            window.APP.mutate("Set classroom limits",()=>{
+              for (const room of rooms.filter(r=>ids.includes(r.id))) {
+                const before = {...room};
+                room[field] = value;
+                room.constraints = {...room.constraints,[key]:value};
+                window.APP.audit.append({entity:"classrooms",op:"update",id:room.id,before,after:{...room}});
+              }
+            });
+            D.refresh(rows());
+          }
+        });
+      }));
+    }
     const f1 = D.el("input", { type:"number", min:"1", value:c.maxCardsPos,
       oninput:(e)=> c.maxCardsPos = parseInt(e.target.value, 10) || 1 });
     const f2 = D.el("input", { type:"number", min:"0", value:c.maxStudentsPos,
@@ -323,13 +355,16 @@ import "../components/time_off_matrix.js";
     D.buildEditSheet({
       title:`Constraints — ${ref.name}`,
       fields:[
-        { label:"Max simultaneous lessons", control:f1 },
-        { label:"Max students",            control:f2 },
+        { label:"Max simultaneous lessons", control:limit(f1,"maxCardsPos","maxConcurrentLessons","Max simultaneous lessons") },
+        { label:"Max students",            control:limit(f2,"maxStudentsPos","capacity","Max students"),helpText:"Room capacity. Zero allows unlimited students." },
       ],
       onSave:()=>{
         window.APP.mutate("Edit classroom constraints", () => {
-          const before = ref.constraints; ref.constraints = c;
-          window.APP.audit.append({ entity:"classrooms", op:"constraints", id:ref.id, before, after:c });
+          const before = {...ref};
+          ref.maxConcurrentLessons = c.maxCardsPos;
+          ref.capacity = c.maxStudentsPos === "" ? undefined : Number(c.maxStudentsPos);
+          ref.constraints = c;
+          window.APP.audit.append({ entity:"classrooms", op:"update", id:ref.id, before, after:{...ref} });
         });
         D.closeSheet(); D.refresh(rows());
       },
@@ -338,14 +373,15 @@ import "../components/time_off_matrix.js";
 
   function open(opts) {
     opts = opts || {};
-    const focusId = opts.focusTimeoff || opts.focusConstraintId;
+    const focusId = opts.selectId || opts.focusTimeoff || opts.focusConstraintId || opts.focusEdit;
     D.open({
       entity:"classrooms", title:"Classrooms",
       columns:columns(), rows:rows(),
       getRows: rows, getColumns: columns,
       initialSelectedId: focusId,
-      initialAction: opts.focusTimeoff ? "timeoff" : (opts.focusConstraintId ? "constraints" : null),
+      initialAction: opts.focusTimeoff ? "timeoff" : (opts.focusConstraintId ? "constraints" : opts.focusEdit ? "edit" : null),
       extras:[
+        { id:"lessons", label:"Lessons" },
         { id:"timeoff",     label:"Time off" },
         { id:"constraints", label:"Constraints" },
         { id:"copy",        label:"Copy" },
@@ -353,6 +389,7 @@ import "../components/time_off_matrix.js";
         { id:"customfields", label:"Custom fields…", needRow:false },
       ],
       onAction:(cmd, row) => {
+        if (cmd === "lessons" && row) return window.EntityLessons.open({ scopeKey:"classroomId", filterId: row.id, returnTo:"classrooms" });
         if (cmd === "new")  return openEdit(null);
         if (cmd === "edit" && row) return openEdit(row);
         if (cmd === "customfields") {

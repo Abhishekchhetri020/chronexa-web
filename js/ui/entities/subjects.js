@@ -197,161 +197,22 @@ import "../components/time_off_matrix.js";
     function openSetForMore(fieldKey, fieldLabel, getValue) {
       const allSubjects = (window.APP.school && window.APP.school.subjects) || [];
       const others = allSubjects.filter(s => s.id !== ref.id);
-      const chosen = new Set();                 // ids in right pane
-
-      const overlay = D.el("div", {
-        style: "position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;z-index:10100;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif"
-      });
-      const dialog = D.el("div", {
-        style: "background:#fff;border-radius:12px;box-shadow:0 24px 64px rgba(15,23,42,.28);width:min(720px,95vw);max-height:85vh;display:flex;flex-direction:column;overflow:hidden"
-      });
-
-      // Title bar
-      const titleBar = D.el("div", {
-        style: "display:flex;align-items:center;justify-content:space-between;padding:14px 18px;background:#1e6b5a;color:#fff;font-size:14px;font-weight:600"
-      });
-      titleBar.appendChild(D.el("span", null, "Subjects"));
-      const closeBtn = D.el("button", { type: "button",
-        style: "background:none;border:0;color:#fff;font-size:18px;cursor:pointer;line-height:1;padding:0 4px",
-        onclick: () => overlay.remove() }, "✕");
-      titleBar.appendChild(closeBtn);
-      dialog.appendChild(titleBar);
-
-      // Body: two panes side by side
-      const body = D.el("div", {
-        style: "display:flex;flex:1;overflow:hidden;min-height:360px"
-      });
-
-      // ─── Left pane (all subjects) ───
-      const leftPane = D.el("div", { style: "flex:1;display:flex;flex-direction:column;border-right:1px solid #e2e8f0" });
-      const leftHead = D.el("div", { style: "display:flex;gap:4px;padding:8px 12px;background:#f8fafc;border-bottom:1px solid #e2e8f0;font-size:11px;font-weight:600;color:#475569" });
-      leftHead.appendChild(D.el("span", { style: "width:28px" }, ""));  // checkmark col
-      leftHead.appendChild(D.el("span", { style: "width:100px" }, "Abbreviation"));
-      leftHead.appendChild(D.el("span", null, "Name"));
-      leftPane.appendChild(leftHead);
-      const leftList = D.el("div", { style: "flex:1;overflow-y:auto" });
-      leftPane.appendChild(leftList);
-      body.appendChild(leftPane);
-
-      // ─── Center: ↔ indicator (decorative, like Classic) ───
-      const center = D.el("div", {
-        style: "display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 6px;gap:6px"
-      });
-      center.appendChild(D.el("span", {
-        style: "font-size:20px;color:#0f766e;user-select:none"
-      }, "↔"));
-      body.appendChild(center);
-
-      // ─── Right pane (chosen subjects) ───
-      const rightPane = D.el("div", { style: "flex:1;display:flex;flex-direction:column" });
-      const rightHead = D.el("div", { style: "display:flex;gap:4px;padding:8px 12px;background:#f8fafc;border-bottom:1px solid #e2e8f0;font-size:11px;font-weight:600;color:#475569" });
-      rightHead.appendChild(D.el("span", { style: "width:28px" }, ""));
-      rightHead.appendChild(D.el("span", { style: "width:100px" }, "Abbreviation"));
-      rightHead.appendChild(D.el("span", null, "Name"));
-      rightPane.appendChild(rightHead);
-      const rightList = D.el("div", { style: "flex:1;overflow-y:auto" });
-      rightPane.appendChild(rightList);
-      body.appendChild(rightPane);
-      dialog.appendChild(body);
-
-      // ─── Render helpers ───
-      function renderBoth() { renderLeft(); renderRight(); }
-
-      function renderLeft() {
-        leftList.innerHTML = "";
-        for (const s of others) {
-          const isChosen = chosen.has(s.id);
-          const row = D.el("div", {
-            style: `display:flex;align-items:center;gap:4px;padding:6px 12px;cursor:pointer;font-size:12px;border-bottom:1px solid #f1f5f9;transition:background .15s;${isChosen ? "background:#ecfdf5" : ""}`,
-            "data-id": s.id,
-          });
-          row.onmouseenter = () => { if (!chosen.has(s.id)) row.style.background = "#f1f5f9"; };
-          row.onmouseleave = () => { row.style.background = chosen.has(s.id) ? "#ecfdf5" : ""; };
-          row.onclick = () => {
-            if (chosen.has(s.id)) chosen.delete(s.id);
-            else chosen.add(s.id);
-            renderBoth();
-          };
-          // Green checkmark column
-          const tick = D.el("span", {
-            style: `width:22px;text-align:center;font-size:15px;color:#16a34a;${isChosen ? "" : "visibility:hidden"}`
-          }, "✓");
-          row.appendChild(tick);
-          row.appendChild(D.el("span", { style: "width:100px;font-weight:500" }, s.abbr || s.short || ""));
-          row.appendChild(D.el("span", null, s.name || ""));
-          leftList.appendChild(row);
-        }
-      }
-
-      function renderRight() {
-        rightList.innerHTML = "";
-        for (const s of others) {
-          if (!chosen.has(s.id)) continue;
-          const row = D.el("div", {
-            style: "display:flex;align-items:center;gap:4px;padding:6px 12px;cursor:pointer;font-size:12px;border-bottom:1px solid #f1f5f9;background:#f0fdf4;transition:background .15s",
-            "data-id": s.id,
-          });
-          row.onmouseenter = () => row.style.background = "#fef2f2";
-          row.onmouseleave = () => row.style.background = "#f0fdf4";
-          row.onclick = () => {
-            chosen.delete(s.id);
-            renderBoth();
-          };
-          const tick = D.el("span", {
-            style: "width:22px;text-align:center;font-size:15px;color:#16a34a"
-          }, "✓");
-          row.appendChild(tick);
-          row.appendChild(D.el("span", { style: "width:100px;font-weight:500" }, s.abbr || s.short || ""));
-          row.appendChild(D.el("span", null, s.name || ""));
-          rightList.appendChild(row);
-        }
-      }
-
-      // ─── Footer ───
-      const footer = D.el("div", {
-        style: "display:flex;align-items:center;justify-content:space-between;padding:10px 18px;border-top:1px solid #e2e8f0;background:#f8fafc"
-      });
-      const leftActions = D.el("div", { style: "display:flex;gap:8px" });
-      leftActions.appendChild(D.el("button", { type: "button",
-        style: "padding:6px 14px;font-size:12px;border:1px solid #cbd5e1;background:#fff;border-radius:6px;cursor:pointer",
-        onclick: () => {
-          for (const s of others) chosen.add(s.id);
-          renderBoth();
-        }
-      }, "Select all"));
-      leftActions.appendChild(D.el("button", { type: "button",
-        style: "padding:6px 14px;font-size:12px;border:1px solid #cbd5e1;background:#fff;border-radius:6px;cursor:pointer",
-        onclick: () => { chosen.clear(); renderBoth(); }
-      }, "Clear selection"));
-      footer.appendChild(leftActions);
-
-      const okBtn = D.el("button", { type: "button",
-        style: "padding:6px 20px;font-size:13px;font-weight:600;border:0;background:#16a34a;color:#fff;border-radius:6px;cursor:pointer",
-        onclick: () => {
-          const val = getValue();
-          const allS = (window.APP.school && window.APP.school.subjects) || [];
+      const value = getValue();
+      D.openPickEntitiesPopover({
+        title:"Apply " + fieldLabel + " to other subjects",
+        help:fieldLabel + " · " + (String(value ?? "") || "Default") + ". This overwrites the same field on all selected subjects.",
+        items:others.map(s=>({id:s.id,label:s.name || s.id})),
+        onConfirm(ids) {
+          if (!ids.length) return;
           window.APP.mutate("Set subject constraints for multiple", () => {
-            for (const sid of chosen) {
-              const subj = allS.find(s => s.id === sid);
-              if (!subj) continue;
-              const before = subj.constraints ? { ...subj.constraints } : null;
-              subj.constraints = Object.assign({}, subj.constraints || {});
-              subj.constraints[fieldKey] = val;
-              window.APP.audit.append({ entity: "subjects", op: "constraints", id: sid, before, after: { ...subj.constraints } });
+            for (const subj of others.filter(s=>ids.includes(s.id))) {
+              const before = subj.constraints;
+              subj.constraints = {...before,[fieldKey]:structuredClone(value)};
+              window.APP.audit.append({entity:"subjects",op:"constraints",id:subj.id,before,after:{...subj.constraints}});
             }
           });
-          overlay.remove();
-          const notify = window._chrxNotify || console.log;
-          notify("Applied " + fieldLabel + " to " + chosen.size + " subjects", "info");
         }
-      }, "OK");
-      footer.appendChild(okBtn);
-      dialog.appendChild(footer);
-
-      overlay.appendChild(dialog);
-      overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
-      document.body.appendChild(overlay);
-      renderBoth();
+      });
     }
 
     // Helper: build a "Set for more" link
@@ -549,15 +410,7 @@ import "../components/time_off_matrix.js";
     });
   }
 
-  function openLessonsOf(r) {
-    const lessons = ((window.APP.school && window.APP.school.lessons) || [])
-      .filter(l => l.subjectId === r._ref.id);
-    const list = D.el("ul", { class:"chrx-ent-list" });
-    if (!lessons.length) list.appendChild(D.el("li", null, "No lessons for this subject."));
-    lessons.forEach(l => list.appendChild(D.el("li", null,
-      `${l.periodsPerWeek}× — classes ${l.classIds.length}, teachers ${l.teacherIds.length}`)));
-    D.openSheet(list, { title: `Lessons of ${r._ref.name} (${lessons.length})` });
-  }
+
 
   // Settings copied by "To another…" / "Apply to multiple…" (not name/id/abbr).
   const COPYABLE_KEYS = ["color", "contractWeight", "pictureUrl", "timeOff", "constraints"];
@@ -640,7 +493,7 @@ import "../components/time_off_matrix.js";
 
   function open(opts) {
     opts = opts || {};
-    const focusId = opts.focusTimeoff || opts.focusConstraintId || opts.focusEdit;
+    const focusId = opts.selectId || opts.focusTimeoff || opts.focusConstraintId || opts.focusEdit;
     D.open({
       entity:"subjects", title:"Subjects",
       columns: columns(), rows: rows(),
@@ -679,7 +532,7 @@ import "../components/time_off_matrix.js";
         }
         if (cmd === "timeoff" && row) return openTimeOff(row);
         if (cmd === "constraints" && row) return openConstraints(row);
-        if (cmd === "lessons" && row) return openLessonsOf(row);
+        if (cmd === "lessons" && row) return window.EntityLessons.open({ scopeKey:"subjectId", filterId: row.id, returnTo:"subjects" });
         if (cmd === "copy" && row) return openCopy(row);
         if (cmd === "batch") return openBatch();
       },
