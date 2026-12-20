@@ -1787,13 +1787,16 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
 /* Bottom: the collapsed tray handle (32px, an overlay — curtain.js) gets its
    own band, so no view's last row sits under it. */
 .chrx-shell.is-fullscreen #chrx-main { padding: 3px 3px 34px !important; }
-/* When even the smallest rows cannot fit above a raised tray (very small
-   windows), add matching scroll room after the grid so every class row can
-   be scrolled clear of it. grid_canvas.js sets the attribute only then. */
-html[data-grid-overflows-tray] .chrx-shell.is-fullscreen #chrx-main::after {
+/* Only the space after the grid grows. Reserve the scrollbar gutter
+   before the first lesson is parked to keep period columns aligned. */
+.chrx-shell.is-fullscreen #chrx-main:has(.chrx-overview-body) {
+  scrollbar-gutter: stable;
+}
+.chrx-shell.is-fullscreen #chrx-main:has(.chrx-overview-body)::after {
   content: "";
   display: block;
-  height: max(0px, calc(var(--chrx-curtain-live-h, 58px) - 58px));
+  flex: none;
+  height: var(--chrx-tray-space, 0px);
 }
 .chrx-shell.is-fullscreen #chrx-main > main { padding: 0 !important; max-width: none; }
 .chrx-shell.is-fullscreen .chrx-overview-bar { top: 0; margin: 0; border-radius: 6px; }

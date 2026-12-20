@@ -152,24 +152,40 @@ test.describe("bottom curtain", () => {
     }
   });
 
-  test("class rows shrink to fit above the curtain, so every class shows without scrolling", async ({ page }) => {
-    // aSc behaviour: raising the tray squeezes the rows instead of hiding
-    // the last classes (IX, X) under it; lowering it lets them grow back.
+  test("tray drag and release keep all row and period coordinates fixed, including after scrolling", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await loadDemoSchool(page, { view: null });
-    const heights = {};
-    for (const state of ["collapsed", "peek", "expanded"]) {
-      await setCurtainState(page, state);
-      await expect.poll(() => page.evaluate(() => {
-        const rows = document.querySelectorAll("#editor-root .chrx-row[data-row]:not(.chrx-row-head)");
-        return document.querySelector("#chrx-curtain").getBoundingClientRect().top
-          - rows[rows.length - 1].getBoundingClientRect().bottom;
-      }), { message: `last row hidden under the ${state} curtain` }).toBeGreaterThanOrEqual(0);
-      heights[state] = await page.evaluate(() =>
-        document.querySelector("#editor-root .chrx-row[data-row]:not(.chrx-row-head)").getBoundingClientRect().height);
-      expect(await page.evaluate(() => document.querySelector(".chrx-main").scrollTop)).toBe(0);
+    await setCurtainState(page, "collapsed");
+    const geometry = () => page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return Array.from(document.querySelectorAll("#editor-root .chrx-row, #editor-root .chrx-h-period, #editor-root .chrx-slot"), el => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return [x, y, width, height];
+      });
+    });
+    const before = await geometry();
+    expect(before.length).toBeGreaterThan(1000);
+    const [x, y] = await page.locator(HANDLE).evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return [r.x + r.width / 2, r.y + r.height / 2];
+    });
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (const next of [630, 400, 720, 470]) {
+      await page.mouse.move(x, next, { steps: 5 });
+      expect(await geometry()).toEqual(before);
     }
-    expect(heights.expanded).toBeLessThan(heights.collapsed);
+    await page.mouse.up();
+    await expect(page.locator(CURTAIN)).toHaveAttribute("data-state", "expanded");
+    expect(await geometry()).toEqual(before);
+    await page.locator("#chrx-main").evaluate(el => { el.scrollTop = el.scrollHeight; });
+    const scrolled = await geometry();
+    expect(await mainScrollTop(page)).toBeGreaterThan(0);
+    await setCurtainState(page, "collapsed");
+    expect(await geometry()).toEqual(scrolled);
+    await page.locator("#chrx-main").evaluate(el => { el.scrollTop = 0; });
+    expect(await geometry()).toEqual(before);
   });
 
   test("zooming in still enlarges fitted rows, and the last class stays reachable", async ({ page }) => {

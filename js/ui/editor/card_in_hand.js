@@ -29,7 +29,7 @@ import { groupBlocks } from "./bulk_ops.js";
   let lastExtraSlots = [];                  // block-footprint cells painted with the hovered slot
   let pickupSnap = null;                    // S.cards snapshot from pickup — drives cell-diff patching
   let scrollEl = null, scrollRect = null, scrollRectAt = 0, scrollVX = 0, scrollVY = 0;  // edge auto-scroll
-  let trayTop = Infinity, rowsFit = false;   // cached with scrollRect
+  let trayTop = Infinity, targetsAbove = false, targetsBelow = false;   // cached with scrollRect
   const VALIDATE_MS = 16;
   const REDUCED_MOTION = typeof matchMedia === "function" &&
     matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -601,13 +601,15 @@ import { groupBlocks } from "./bulk_ops.js";
     if (!scrollRect || now - scrollRectAt > 250) {   // the rect is stable; re-read cheaply
       scrollRect = scrollEl.getBoundingClientRect();
       scrollRectAt = now;
-      // Rows below the tray's edge are hidden, so the usable bottom is the
-      // tray. With every row already above it there is nothing to reveal, and
-      // scrolling would only slide the grid away while a card heads for the tray.
+      // Do not scroll away from a visible class while its lesson crosses
+      // the bottom edge on the way to the tray. Room view can target any row.
       const tray = document.getElementById("chrx-curtain");
       trayTop = tray && tray.offsetHeight ? tray.getBoundingClientRect().top : Infinity;
-      const lastRow = scrollEl.querySelector(".chrx-row[data-row]:last-child");
-      rowsFit = !!lastRow && lastRow.getBoundingClientRect().bottom <= Math.min(trayTop, scrollRect.bottom + 2);
+      const targets = scrollEl.querySelectorAll(".chrx-row[data-drop-target]");
+      const top = Math.max(scrollRect.top, scrollEl.closest("#chrx-main")?.getBoundingClientRect().top || 0);
+      const bottom = Math.min(trayTop, scrollRect.bottom + 2);
+      targetsAbove = !targets.length || targets[0].getBoundingClientRect().top < top;
+      targetsBelow = !targets.length || targets[targets.length - 1].getBoundingClientRect().bottom > bottom;
     }
     if (py >= trayTop) return;
     // OUT: tiny forgiveness just past the scroller's edge. Keep it small —
@@ -622,8 +624,8 @@ import { groupBlocks } from "./bulk_ops.js";
     const ramp = depth => MAX * Math.pow(Math.max(0, Math.min(1, depth / ZONE)), 1.4);
     if (inX) {
       const dTop = py - r.top, dBot = bottom - py;
-      if (dTop < ZONE && py > r.top - OUT) scrollVY = -ramp(ZONE - dTop);
-      else if (!rowsFit && dBot < ZONE && py < bottom + OUT) scrollVY = ramp(ZONE - dBot);
+      if (targetsAbove && dTop < ZONE && py > r.top - OUT) scrollVY = -ramp(ZONE - dTop);
+      else if (targetsBelow && dBot < ZONE && py < bottom + OUT) scrollVY = ramp(ZONE - dBot);
     }
     if (inY) {
       const dLeft = px - r.left, dRight = r.right - px;
@@ -818,7 +820,7 @@ import { groupBlocks } from "./bulk_ops.js";
       } else {
         remove(S);
       }
-      detail = { cardId: hand.cardId, lessonId: hand.lessonId, unplaced: true };
+      detail = { cardId: hand.cardId, lessonId: hand.lessonId, originDay: hand.originDay, originPeriod: hand.originPeriod, unplaced: true };
     }
     if (window.APP.editor) window.APP.editor.cardInHand = null;
     cleanup();
