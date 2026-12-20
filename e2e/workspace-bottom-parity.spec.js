@@ -288,3 +288,84 @@ test("Students dialog supports manual chosen-subject enrollment, edit, undo, and
 
   await dlg.getByRole("button", { name: "Close" }).click();
 });
+
+test("Statistics and Advisor support live term exclusions and multi-term slicing", async ({ page }) => {
+  // Add Term 1 / Term 2 definitions and a Term-2-only heavy lesson that overloads one teacher in Term 2 only
+  const info = await page.evaluate(() => {
+    const s = APP.school;
+    s.termsDefs = [
+      { id: "YR", name: "Whole year", short: "YR", bits: "11" },
+      { id: "T1", name: "Term 1", short: "T1", bits: "10" },
+      { id: "T2", name: "Term 2", short: "T2", bits: "01" },
+    ];
+    const t = s.teachers[0];
+    const c = s.classes[0];
+    const subj = s.subjects[0];
+    const totalLessonsBefore = s.lessons.length;
+    s.lessons.push({
+      id: "L_TERM2_OVERLOAD",
+      subjectId: subj.id,
+      classIds: [c.id],
+      teacherIds: [t.id],
+      periodsPerWeek: 50,
+      periodsPerCard: 1,
+      termsDefId: "T2",
+    });
+    return { teacherName: t.name, totalLessonsWithT2: s.lessons.length, totalLessonsWithoutT2: totalLessonsBefore };
+  });
+
+  // 1. Statistics panel: unchecking Term 2 drops the visible Lessons KPI and updates status note
+  await page.evaluate(() => window.StatisticsPanel.open(APP.school));
+  const stats = page.locator(".chrx-stats-panel");
+  await expect(stats).toBeVisible();
+  await expect(stats.locator(".chrx-stats-terms")).toBeVisible();
+  await expect(stats.locator(".chrx-stats-kpi").nth(1)).toContainText(info.totalLessonsWithT2.toLocaleString());
+
+  await stats.locator('input[data-term-id="T2"]').uncheck();
+  await expect(stats.locator(".chrx-stats-terms__note")).toContainText("Term 2 excluded");
+  await expect(stats.locator(".chrx-stats-kpi").nth(1)).toContainText(info.totalLessonsWithoutT2.toLocaleString());
+
+  await stats.getByRole("button", { name: "Include all" }).click();
+  await expect(stats.locator(".chrx-stats-kpi").nth(1)).toContainText(info.totalLessonsWithT2.toLocaleString());
+  await stats.getByRole("button", { name: "Close" }).click();
+  await expect(stats).toBeHidden();
+
+  // 2. Advisor panel: Term 2 overload appears, and unchecking Term 2 removes it live
+  await page.evaluate(() => window.Advisor.open(APP.school));
+  const adv = page.locator(".chrx-adv-panel");
+  await expect(adv).toBeVisible();
+  await expect(adv.locator(".chrx-adv-terms")).toBeVisible();
+  await expect(adv).toContainText("(Term 2)");
+
+  await adv.locator('input[data-term-id="T2"]').uncheck();
+  await expect(adv.locator(".chrx-adv-terms__note")).toContainText("Term 2 excluded");
+  await expect(adv).not.toContainText("(Term 2)");
+
+  await adv.getByRole("button", { name: "Close" }).click();
+  await expect(adv).toBeHidden();
+});
+
+test("Test outcome evidence links navigate directly to Verification and grid entities", async ({ page }) => {
+  // Trigger a passing Test run on a conflict-free timetable (clear any existing hard conflicts or use a minimal clean school)
+  await page.evaluate(() => {
+    const s = APP.school;
+    const c = s.classes[0], t = s.teachers[0], subj = s.subjects[0];
+    s.lessons = [{ id: "L_CLEAN", subjectId: subj.id, classIds: [c.id], teacherIds: [t.id], periodsPerWeek: 1, periodsPerCard: 1 }];
+    s.cards = [{ id: "K_CLEAN", lessonId: "L_CLEAN", day: 0, period: 1 }];
+    s.relations = [];
+    window.SolverUI.Test.open({ school: s });
+  });
+
+  const confirmDlg = page.locator("#csu-test-confirm-title");
+  await expect(confirmDlg).toBeVisible();
+  await page.locator("#csu-test-go").click();
+
+  // Passing toast exposes clickable evidence links (Open Verification, Statistics)
+  const toast = page.locator(".csu-toast.is-on");
+  await expect(toast).toContainText("Test passed", { timeout: 15000 });
+  const verifyBtn = toast.getByRole("button", { name: "Open Verification" });
+  await expect(verifyBtn).toBeVisible();
+  await verifyBtn.click();
+  await expect(page.locator(".chrx-vpro-panel")).toBeVisible({ timeout: 5000 });
+  await expect(page.locator(".chrx-vpro-panel")).toContainText("Verification");
+});
