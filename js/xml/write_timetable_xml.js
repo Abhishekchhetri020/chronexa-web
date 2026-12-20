@@ -1,6 +1,6 @@
 import { parseTimetableXml } from "./parse_timetable_xml.js";
 
-import { formatCardPatterns } from "../solver/card_patterns.js";
+import { formatCardPatterns, cardPeriodReader } from "../solver/card_patterns.js";
 import { collectExtras } from "./chronexa_extras.js";
 
 const TABLE_OPTIONS = "canadd,export:silent";
@@ -431,7 +431,27 @@ function updateSchoolName(root, schoolName) {
   addColumns(table, ["name"]);
 }
 
+/**
+ * aSc writes a long lesson as one card row per period. Generate stores one row
+ * for the whole block, so without this the file lost its later periods.
+ * Rows read from a file stay as the file had them, and lessons with their own
+ * card lengths keep their row and its durationperiods.
+ */
+function rowPerPeriod(school) {
+  if (!school.cards) return school;
+  const lessons = new Map((school.lessons || []).map((l) => [l.id, l]));
+  const periodsOf = cardPeriodReader(school.cards);
+  return { ...school, cards: school.cards.flatMap((card) => {
+    const lesson = lessons.get(card.lessonId);
+    if (!lesson || card._xmlRow !== undefined || lesson.cardPatterns?.length || card.day == null || card.period == null) return [card];
+    const periods = periodsOf(lesson, card);
+    if (periods.length === 1) return [card];
+    return periods.map((period, i) => ({ ...card, period, span: undefined, ...(i ? { id: undefined } : {}) }));
+  }) };
+}
+
 export function writeTimetableXml(school, sourceText) {
+  school = rowPerPeriod(school);
   const parser = new DOMParser();
   const source = sourceText && parser.parseFromString(sourceText, "application/xml");
   const template = source?.documentElement?.tagName === "timetable" ? source : null;
