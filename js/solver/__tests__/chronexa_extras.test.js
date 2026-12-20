@@ -65,3 +65,33 @@ test("removing a setting removes it from the file, and damaged or unknown extras
   const foreign = parse(withBell.replace(/(<cx:extras[^>]*>)[^<]*/, (_, open) => open + JSON.stringify({ classes: { [id]: { id: "hijack", name: "X", bellId: "b3" } } })));
   expect(foreign.classes[0]).toMatchObject({ id, name: s.classes[0].name, bellId: "b3" });
 });
+
+test("a preferred room stays a preference, and a card left without a room stays without one", () => {
+  const parse = x => parseTimetableXml.parseText(x, "f.xml");
+  const s = parse(readFileSync("docs/demo_sample-school.xml", "utf8"));
+  const placed = id => s.cards.filter(c => c.lessonId === id && !c.classroomId);
+  const lesson = s.lessons.find(l => !l.preferredRoomId && !l.requiredRoomIds?.length && placed(l.id).length > 1);
+  const room = s.classrooms[0].id;
+  lesson.preferredRoomId = room;
+  const [withRoom, without] = placed(lesson.id);
+  withRoom.classroomId = room;
+  withRoom._cardRoomIds = [room];
+  let file = s;
+  for (let round = 1; round <= 2; round++) {
+    const back = parse(window.APP.io.exportFromTemplate(file));
+    const same = back.lessons.find(l => l.id === lesson.id);
+    expect(same.preferredRoomId).toBe(room);
+    expect(same.requiredRoomIds ?? []).toEqual([]);
+    const at = c => back.cards.find(x => x.lessonId === c.lessonId && x.day === c.day && x.period === c.period);
+    expect(at(withRoom).classroomId, `round ${round}`).toBe(room);
+    expect(at(without).classroomId, `round ${round}`).toBeUndefined();
+    const inRoom = c => (back._idx.cardsByRoom[room] || []).some(e => e.lessonId === c.lessonId && e.day === c.day && e.period === c.period);
+    expect([inRoom(withRoom), inRoom(without)]).toEqual([true, false]);
+    file = back;
+  }
+});
+
+test("an untouched file gets no extra block", () => {
+  const s = parseTimetableXml.parseText(readFileSync("docs/demo_sample-school.xml", "utf8"), "f.xml");
+  expect(window.APP.io.exportFromTemplate(s)).not.toContain("cx:extras");
+});

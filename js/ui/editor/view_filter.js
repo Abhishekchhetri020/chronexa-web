@@ -373,7 +373,7 @@ function renderPanel() {
     <label class="block mb-2"><span class="text-xs text-slate-500">Weeks</span>${selectHtml("week", d.week)}</label>
     <label class="block mb-2"><span class="text-xs text-slate-500">Terms</span>${selectHtml("term", d.term)}</label>
     <p id="chrx-vf-summary" class="text-xs text-slate-500 m-0 mb-2" aria-live="polite">${d.summary}</p>
-    ${anyPatterns ? "" : `<p id="chrx-vf-hint" class="text-xs text-slate-400 m-0 mb-2">This timetable defines only "All weeks" / "Whole year". Add week or term patterns in the ribbon's Weeks / Terms lists to scope lessons.</p>`}
+    ${anyPatterns ? "" : `<p id="chrx-vf-hint" class="text-xs text-slate-500 m-0 mb-2">This timetable defines only "All weeks" / "Whole year". Add week or term patterns in the ribbon's Weeks / Terms lists to scope lessons.</p>`}
     <div class="flex items-center justify-between gap-2">
       <button type="button" id="chrx-vf-reset" class="px-2 py-1 border border-slate-300 rounded text-xs text-slate-700 hover:bg-slate-50">Show all weeks &amp; terms</button>
       <button type="button" id="chrx-vf-done" class="chrx-btn chrx-btn--primary text-xs">Done</button>
@@ -398,7 +398,7 @@ function openPanel() {
   panelEl.innerHTML = `
     <div class="flex items-center justify-between mb-2">
       <span class="font-semibold text-slate-800">Week &amp; term filter</span>
-      <button type="button" id="chrx-vf-close" class="text-slate-400 hover:text-slate-600 font-bold px-1" aria-label="Close filter">✕</button>
+      <button type="button" id="chrx-vf-close" class="text-slate-500 hover:text-slate-600 font-bold px-1" aria-label="Close filter">✕</button>
     </div>
     <div class="chrx-view-filter__body"></div>
   `;

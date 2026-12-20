@@ -16,6 +16,15 @@ export function showTimetableImportSummary(school, status) {
     const more = warnings.length > 1 ? ` (${warnings.length} lessons affected)` : "";
     window._chrxNotify?.(warnings[0] + more, "warn");
   }
+  // The start screen, and the line above, is gone once the editor opens.
+  if (warnings.length && status && window.EntityDialog) {
+    const { el, openSheet } = window.EntityDialog;
+    openSheet(el("div", { class: "chrx-import-notes" },
+      el("p", null, "The timetable is open, but some parts of the file could not be used as they are. Your file has not been changed."),
+      el("ul", null, ...warnings.map(text => el("li", null, text))),
+      el("p", null, "If this is unexpected, export the file again from the program that made it.")), { title: "Check this file" });
+    return;
+  }
   const report = school._meta?.parallelSubgroups;
   if (!report) return;
   const summary = `${report.created} parallel-subgroup ${report.created === 1 ? "set" : "sets"} created`;

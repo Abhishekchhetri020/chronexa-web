@@ -732,7 +732,7 @@
 .csu-dialog .chrx-preset-sub { font-size: 11px; color: var(--chrx-fg-secondary, rgba(0,0,0,0.55)); line-height: 1.35; }
 .csu-dialog .chrx-preset-badge {
   position: absolute; top: -8px; right: 8px;
-  background: var(--chrx-green, #34c759); color: #fff;
+  background: #047857; color: #fff;
   font-size: 9px; padding: 2px 7px; border-radius: 999px;
   font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
 }
@@ -957,7 +957,7 @@
 .csu-backdrop > .csu-prelaunch .chrx-preset-card.is-selected .chrx-preset-label { color: var(--csu-acc); }
 .csu-backdrop > .csu-prelaunch .chrx-preset-sub { font-size: 12px; color: var(--csu-ink-3); }
 .csu-backdrop > .csu-prelaunch .chrx-preset-badge {
-  top: 10px; right: 10px; background: var(--csu-acc-soft); color: var(--csu-acc);
+  top: 10px; right: 10px; background: var(--csu-acc); color: #fff;
   font-size: 10px; letter-spacing: 0.04em; padding: 2px 7px;
 }
 .csu-backdrop > .csu-prelaunch .csu-cc-row { gap: 0 18px; margin-top: 0; }

@@ -317,7 +317,7 @@ import "../state.js";
     let sortKey = defaultSort.key;
     let sortDir = defaultSort.dir;
 
-    const wrapper = el("div", { class: "chrx-stats-table-wrap" });
+    const wrapper = el("div", { class: "chrx-stats-table-wrap", tabindex: "0" });
     const tbl = el("table", { class: "chrx-stats-table" });
     const thead = el("thead");
     const tbody = el("tbody");
@@ -446,7 +446,7 @@ import "../state.js";
     const termBar = el("div", { class: "chrx-stats-terms", hidden: data.terms.selectable.length ? null : "hidden" });
     panel.appendChild(termBar);
 
-    const body = el("div", { class: "chrx-stats-body" });
+    const body = el("div", { class: "chrx-stats-body", tabindex: "0" });
     let tables = [];
 
     function applyNameFilter() {

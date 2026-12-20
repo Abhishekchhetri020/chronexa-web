@@ -60,7 +60,7 @@ test("Verification jumps to a seeded conflict on a different day and board on a 
 test("row and card Verification scan current placements within their scope", async ({ page }) => {
   await loadDemoSchool(page, { view: "overview" });
   const conflict = await seedConflict(page);
-  const label = page.locator(`#editor-root [data-row="${conflict.classId}"] > .chrx-rowlabel`);
+  const label = page.locator(`#editor-root [data-row="${conflict.classId}"] .chrx-rowlabel`);
   await label.click({ button: "right" });
   await page.locator("#chrx-row-ctx").getByRole("button", { name: "Verification" }).click();
   const panel = page.getByRole("dialog", { name: /Verification and suggested fixes/ });

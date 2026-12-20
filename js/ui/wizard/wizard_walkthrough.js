@@ -276,7 +276,7 @@ import "../entities/lessons.js";
           Step ${active + 1} of ${STEPS.length}
         </div>
         <button type="button" id="chrx-wiz-x" aria-label="Close wizard"
-                class="text-slate-400 hover:text-slate-700 text-2xl leading-none">×</button>
+                class="text-slate-500 hover:text-slate-700 text-2xl leading-none">×</button>
       </div>
       <div class="flex items-center gap-3">
         <div class="text-3xl">${window.ChrxIcons?.commandSvg(step.icon)||""}</div>
@@ -354,7 +354,7 @@ import "../entities/lessons.js";
       empty.innerHTML = `
         <div class="text-4xl mb-2">${window.ChrxIcons?.commandSvg(step.icon)||""}</div>
         <div class="text-sm text-slate-600">${escapeHtml(step.hint)}</div>
-        <div class="text-xs text-slate-400 mt-3">Or click <em>Skip</em> below — you can come back to this anytime.</div>
+        <div class="text-xs text-slate-500 mt-3">Or click <em>Skip</em> below — you can come back to this anytime.</div>
       `;
       body.appendChild(empty);
     } else {
@@ -492,7 +492,7 @@ import "../entities/lessons.js";
       <div class="flex items-center justify-between gap-3 mb-2">
         <div class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Review</div>
         <button type="button" id="chrx-wiz-x" aria-label="Close wizard"
-                class="text-slate-400 hover:text-slate-700 text-2xl leading-none">×</button>
+                class="text-slate-500 hover:text-slate-700 text-2xl leading-none">×</button>
       </div>
       <h2 class="text-2xl font-bold text-slate-900">Review setup</h2>
     `;
