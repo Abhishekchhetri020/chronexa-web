@@ -1211,6 +1211,12 @@ test("Batch 11C (Line 86): Saved views transfer across files via JSON and render
   const jsonText = await mgr.getByLabel("Saved views JSON").inputValue();
   expect(jsonText).toContain("LowZoom50");
 
+  // Text that cannot be imported stays there to be corrected
+  await mgr.getByLabel("Saved views JSON").fill("{ broken");
+  await mgr.getByRole("button", { name: "Import JSON" }).click();
+  await expect(mgr.getByRole("status")).toContainText("Invalid JSON");
+  await expect(mgr.getByLabel("Saved views JSON")).toHaveValue("{ broken");
+
   // Apply the low-zoom saved view and verify zero vertical clipping on grid cards
   await mgr.getByRole("button", { name: "Apply" }).first().click();
   await expect(mgr).toBeHidden();

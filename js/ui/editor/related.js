@@ -6,9 +6,8 @@ let relatedFilter = "all";  // "all" | "teacher" | "class" | "room"
 const DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
 const dock = () => document.getElementById("related-timetables");
 const roomsOf = (card, lesson) => {
-  if (Array.isArray(card?.classroomIds) && card.classroomIds.length) return [...new Set(card.classroomIds.filter(Boolean))];
-  const r = card?.classroomId || lesson?.preferredRoomId;
-  return r ? [r] : [];
+  const first = card?.classroomId || lesson?.preferredRoomId;
+  return [...new Set([first, ...(card?._cardRoomIds || [])].filter(Boolean))];
 };
 const classesOf = l => l.classIds?.length ? l.classIds : (l.classId ? [l.classId] : []);
 

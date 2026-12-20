@@ -124,9 +124,8 @@ import "../entities/dialog_shell.js";
       return cids.includes(id) || c.classId === id;
     }
     if (kind === "classrooms") {
-      if (Array.isArray(c.classroomIds) && c.classroomIds.includes(id)) return true;
-      const room = c.classroomId || lesson?.preferredRoomId;
-      return room === id;
+      // Only rooms the card is really in: a lesson's preferred room is a wish.
+      return c.classroomId === id || Boolean(c._cardRoomIds?.includes(id));
     }
     if (kind === "subjects") {
       const sid = c.subjectId || lesson?.subjectId || (lesson?.subjectIds && lesson.subjectIds[0]);
@@ -188,7 +187,7 @@ import "../entities/dialog_shell.js";
     }
 
     // ---- grid ----
-    const grid = el("div", { class: "chrx-ent-tomatrix", role: "grid", "aria-label": "Time off matrix" });
+    const grid = el("div", { class: "chrx-ent-tomatrix", role: "group", "aria-label": "Time off, days by periods" });
     grid.style.gridTemplateColumns = `64px repeat(${nPeriods}, minmax(26px, 1fr))`;
 
     grid.addEventListener("keydown", (e) => {

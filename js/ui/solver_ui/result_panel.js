@@ -773,7 +773,8 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     } else {
       refs.title.textContent = `Needs attention — ${fmt(placedNum)} of ${fmt(totalLessons)} placed`;
     }
-    const durSec = (state.result.stats && state.result.stats.durationMs) ? Math.max(1, Math.round(state.result.stats.durationMs / 1000)) : 0;
+    const durMs = state.result.wallMs || state.result.stats?.durationMs;
+    const durSec = durMs ? Math.max(1, Math.round(durMs / 1000)) : 0;
     let priorConflicts = typeof opts.priorConflicts === "number" ? opts.priorConflicts : -1;
     if (priorConflicts < 0 && state.school) {
       try {

@@ -46,7 +46,7 @@ import "../entities/dialog_shell.js";
       const byName = items.find(x => String(x.name || "").trim().toLowerCase() === want);
       if (byName) return byName;
     }
-    return items[0] || null;
+    return null;
   }
 
   function entityNameFor(school, perspective, id) {
@@ -215,7 +215,8 @@ import "../entities/dialog_shell.js";
 
     if ((target.selectedEntityId || target.selectedEntityName) && target.perspective) {
       const resolved = findEntityByIdOrName(school, target.perspective, target.selectedEntityId, target.selectedEntityName);
-      const finalId = resolved ? resolved.id : target.selectedEntityId;
+      // Not in this timetable: leave the current row rather than jump to another.
+      const finalId = resolved ? resolved.id : null;
       APP.editor.focusRowByPerspective = APP.editor.focusRowByPerspective || {};
       if (finalId != null) {
         APP.editor.focusRowByPerspective[target.perspective] = finalId;
@@ -246,6 +247,8 @@ import "../entities/dialog_shell.js";
     return JSON.stringify({ format: "chronexa.savedViews.v1", views: list() }, null, 2);
   }
 
+  const oneOf = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
+
   /** Import saved views from portable JSON (merges by name, preserves valid fields). */
   function importJSON(raw) {
     let parsed;
@@ -261,13 +264,13 @@ import "../entities/dialog_shell.js";
       .map(v => ({
         id: v.id || ("view_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6)),
         name: v.name.trim(),
-        perspective: v.perspective || "class",
-        viewMode: v.viewMode || "overview",
-        zoom: v.zoom || "mid",
-        ribbonZoom: Number(v.ribbonZoom) || 100,
-        gridZoom: Number(v.gridZoom) || ((Number(v.ribbonZoom) || 100) / 100),
-        density: v.density || "compact",
-        colorBy: v.colorBy || "subject",
+        perspective: oneOf(v.perspective, ["class", "teacher", "room", "subject", "student", "supervision"], "class"),
+        viewMode: oneOf(v.viewMode, ["focus", "overview"], "overview"),
+        zoom: oneOf(v.zoom, ["far", "mid", "near"], "mid"),
+        ribbonZoom: Math.max(25, Math.min(200, Number(v.ribbonZoom) || 100)),
+        gridZoom: Math.max(0.25, Math.min(2, Number(v.gridZoom) || (Number(v.ribbonZoom) || 100) / 100)),
+        density: oneOf(v.density, ["compact", "comfortable"], "compact"),
+        colorBy: oneOf(v.colorBy, ["subject", "teacher", "class", "room"], "subject"),
         weekFilter: v.weekFilter || "all",
         termFilter: v.termFilter || "all",
         selectedClassId: v.selectedClassId ?? null,
@@ -284,8 +287,11 @@ import "../entities/dialog_shell.js";
       school.savedViews = Array.isArray(school.savedViews) ? school.savedViews : [];
       for (const incoming of valid) {
         const idx = school.savedViews.findIndex(existing => existing.name === incoming.name);
-        if (idx >= 0) school.savedViews[idx] = incoming;
-        else school.savedViews.push(incoming);
+        // Rename and Delete find a view by id, so two views must never share one.
+        const taken = school.savedViews.some((existing, i) => i !== idx && existing.id === incoming.id);
+        const view = taken ? { ...incoming, id: "view_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8) } : incoming;
+        if (idx >= 0) school.savedViews[idx] = view;
+        else school.savedViews.push(view);
       }
       return valid.length;
     };
@@ -409,6 +415,7 @@ import "../entities/dialog_shell.js";
     let confirmingDeleteId = null;
     let showTransfer = false;
     let transferStatus = "";
+    let transferDraft = null; // pasted text stays until it has been imported
 
     const closeDialog = () => {
       if (global.EntityDialog && typeof global.EntityDialog.closeSheet === "function") {
@@ -474,7 +481,7 @@ import "../entities/dialog_shell.js";
       transferToggle.type = "button";
       transferToggle.className = "chrx-btn text-xs";
       transferToggle.textContent = showTransfer ? "Hide transfer" : "Transfer views…";
-      transferToggle.onclick = () => { showTransfer = !showTransfer; transferStatus = ""; renderManager(editing); };
+      transferToggle.onclick = () => { showTransfer = !showTransfer; transferStatus = ""; transferDraft = null; renderManager(editing); };
       listHeader.append(countSpan, transferToggle);
       listBox.appendChild(listHeader);
 
@@ -488,7 +495,8 @@ import "../entities/dialog_shell.js";
         ta.rows = 4;
         ta.className = "w-full p-2 border border-slate-300 rounded font-mono text-xs bg-white";
         ta.setAttribute("aria-label", "Saved views JSON");
-        ta.value = exportJSON();
+        ta.value = transferDraft ?? exportJSON();
+        ta.oninput = () => { transferDraft = ta.value; };
         const xActions = document.createElement("div");
         xActions.className = "flex items-center gap-2 flex-wrap";
         const copyBtn = document.createElement("button");
@@ -497,7 +505,8 @@ import "../entities/dialog_shell.js";
         copyBtn.textContent = "Copy JSON";
         copyBtn.onclick = async () => {
           try {
-            await navigator.clipboard?.writeText(ta.value);
+            if (!navigator.clipboard) throw new Error("No clipboard");
+            await navigator.clipboard.writeText(ta.value);
             transferStatus = "Copied saved views JSON.";
           } catch (_) {
             ta.select();
@@ -511,6 +520,7 @@ import "../entities/dialog_shell.js";
         impBtn.textContent = "Import JSON";
         impBtn.onclick = () => {
           const res = importJSON(ta.value);
+          if (res.ok) transferDraft = null;
           transferStatus = res.ok ? `Imported ${res.imported} view(s).` : (res.error || "Import failed.");
           renderManager(editing);
         };

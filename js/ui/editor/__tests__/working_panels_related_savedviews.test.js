@@ -13,7 +13,7 @@ describe("Batch 11: Time off placed indications & mixed bulk merge", () => {
         { id: "l1", subjectId: "s1", classIds: ["c1", "c2"], teacherIds: ["t1"], duration: 2 },
       ],
       cards: [
-        { lessonId: "l1", day: 1, period: 3, span: 2, classroomIds: ["r1", "r2"] },
+        { lessonId: "l1", day: 1, period: 3, span: 2, classroomId: "r1", _cardRoomIds: ["r1", "r2"] },
       ],
     };
     const tPlaced = window.TimeOffMatrix.getPlacedSlots({ id: "t1" }, "teachers", 6, 8, school);
@@ -116,4 +116,32 @@ describe("Batch 11: Saved views cross-file resolution & JSON transfer", () => {
     expect(window.APP.editor.gridZoom).toBe(0.5);
     expect(window.APP.editor.selectedClassId).toBe("fileB_c2");
   });
+
+  it("keeps the current row when a view's class is not in this timetable", () => {
+    const V = window.SavedViews;
+    window.APP.editor.selectedClassId = "fileB_c2";
+    V.apply({ name: "none", perspective: "class", selectedClassId: null });
+    expect(window.APP.editor.selectedClassId).toBeNull();
+    window.APP.editor.focusRowByPerspective = { class: "fileB_c2" };
+    V.apply({ name: "gone", perspective: "class", selectedEntityId: "fileA_x", selectedEntityName: "XII-Z" });
+    expect(window.APP.editor.focusRowByPerspective.class).toBe("fileB_c2");
+  });
+
+  it("gives imported views their own id and drops values the editor does not know", () => {
+    const V = window.SavedViews, mine = V.save("Mine", { perspective: "teacher", viewMode: "overview" });
+    V.importJSON(JSON.stringify({ views: [{ id: mine.id, name: "Theirs", perspective: "x\" onload=", viewMode: "?", zoom: "huge", ribbonZoom: 9999, colorBy: {} }] }));
+    const [a, b] = ["Mine", "Theirs"].map((n) => V.list().find((v) => v.name === n));
+    expect(b.id).not.toBe(a.id);
+    expect(b).toMatchObject({ perspective: "class", viewMode: "overview", zoom: "mid", ribbonZoom: 200, colorBy: "subject" });
+    V.delete(b.id);
+    expect(V.list().map((v) => v.name)).toEqual(["Mine"]);
+  });
 });
+
+describe("rooms in Time off", () => {
+  it("does not mark a room that the lesson only prefers", () => {
+    const school = { lessons: [{ id: "l1", classIds: ["c1"], teacherIds: [], preferredRoomId: "r1" }], cards: [{ lessonId: "l1", day: 0, period: 1 }] };
+    expect(window.TimeOffMatrix.getPlacedSlots({ id: "r1" }, "classrooms", 1, 2, school)).toEqual([[false, false]]);
+  });
+});
+
