@@ -1,6 +1,6 @@
 import { classesNoGapsOn } from "../../solver/constraints.js";
 import { schedulingView } from "../../solver/weekday_bells.js";
-import { cloudSessionResult, preferDraft, verifiedComplete, scheduleCost, workloadMetrics } from "./result_checks.js";
+import { cloudSessionResult, preferDraft, verifiedComplete, scheduleCost, workloadMetrics, startingPoint } from "./result_checks.js";
 /* Chronexa Solver — Backend client + browser-worker adapter.
  *
  * Public API:
@@ -382,7 +382,7 @@ import { betterPatternResult, expectedCardCount, generatorCardModes, blockSchool
       }
       // Machine drafts are occurrence starts and are only hints. Keep actual
       // user locks separate and let CP-SAT validate even a full JS draft.
-      let seeded = { ...lockedCardInput(school), solverDraft: draft?.assignment || [] };
+      let seeded = { ...lockedCardInput(school), solverDraft: startingPoint(school, draft) };
       if (!useDraft) {
         const origLocked = new Set(seeded.cards.map(c => `${String(c.lessonId).replace(/#\d+$/, "")}|${c.day}|${c.period}`));
         const { addUnplaced: isAddUnplaced } = generatorCardModes(options);
@@ -752,7 +752,7 @@ import { betterPatternResult, expectedCardCount, generatorCardModes, blockSchool
         if (cloudDraft?.capacityIssues?.length) { emit(ev); return; }
         const payload = {
           ...lockedCardInput(school),
-          solverDraft: ev.result?.assignment || [],
+          solverDraft: startingPoint(school, ev.result),
         };
         const remaining = (options.timeLimitSec || 60) - (performance.now() - t0) / 1000 - 3;
         launch(payload, { ...options, timeLimitSec: Math.max(1, remaining) });
