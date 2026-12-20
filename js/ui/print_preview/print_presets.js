@@ -958,7 +958,8 @@ import { entityLabel } from "../../util/entity_label.js";
       colItems = colItems.filter(c => rowItems.some(r => isRotated ? has(c, r) : has(r, c)));
     }
 
-    // Respect APP.printSettings paper size, orientation, and margins so PDF output never clips.
+    // Lay out for the chosen paper, orientation and margins. The page may grow past
+    // the paper but never hides rows: print_preview.js then shrinks it or warns.
     const ps = APP.printSettings || {};
     const PAPER = { A4: [210, 297], A3: [297, 420], A5: [148, 210],
       Letter: [215.9, 279.4], Legal: [215.9, 355.6], Tabloid: [279.4, 431.8] };
@@ -982,8 +983,28 @@ import { entityLabel } from "../../util/entity_label.js";
     }
     const pages = [];
     const rowChunks = [];
-    for (let start = 0; start < Math.max(rowItems.length, 1); start += perPage) {
-      rowChunks.push(rowItems.slice(start, start + perPage));
+    if (report?.fitHeight ?? fit) rowChunks.push(rowItems);
+    else {
+      // Long class lists wrap, so a row's height depends on its text. Estimate it
+      // (8px text: about 1.6mm a letter, 3.3mm a line) and start a new page in time.
+      const colMm = (areaW - 46) / Math.max(1, Math.min(colsPerPage, colItems.length));
+      const perLine = Math.max(1, Math.floor(colMm / 1.6));
+      const rowMm = (r) => Math.max(cellHeight, ...colItems.map(c => {
+        const cell = isRotated ? matrix.get(c.id)?.get(r.id) : matrix.get(r.id)?.get(c.id);
+        if (!cell || mode !== "contract-classes") return 0;
+        const text = [...cell.classes].map(id => entityLabel(classes.get(id), "abbreviation") || id).join(", ");
+        return Math.ceil(text.length / perLine) * 3.3 + 1;
+      }));
+      const longest = Math.max(1, ...colItems.map(c => (entityLabel(c, "abbreviation") || c.name || "").length));
+      const budget = areaH - 44 - Math.ceil(longest / perLine) * 3.5;
+      let current = [], used = 0;
+      for (const r of rowItems) {
+        const h = rowMm(r);
+        if (current.length && (current.length >= perPage || used + h > budget)) { rowChunks.push(current); current = []; used = 0; }
+        current.push(r);
+        used += h;
+      }
+      if (current.length || !rowChunks.length) rowChunks.push(current);
     }
     const totalParts = rowChunks.length * colChunks.length;
     const rowHeaderTitle = isRotated ? "Subject" : "Teacher";
@@ -997,7 +1018,7 @@ import { entityLabel } from "../../util/entity_label.js";
         const p = el("div", {
           class: "chrx-preview-page chrx-print-page chrx-pivot-page",
           "data-contract-rotated": isRotated ? "1" : "0",
-          style: `background:#fff;color:#111;width:${areaW}mm;height:${areaH}mm;max-height:${areaH}mm;padding:8mm 10mm;box-sizing:border-box;font-family:system-ui;display:flex;flex-direction:column;gap:4px;overflow:hidden`,
+          style: `background:#fff;color:#111;width:${areaW}mm;min-height:${areaH}mm;padding:8mm 10mm;box-sizing:border-box;font-family:system-ui;display:flex;flex-direction:column;gap:4px`,
         });
         const schoolName = safeSchoolTitle(school);
         if (schoolName) p.appendChild(el("div", {

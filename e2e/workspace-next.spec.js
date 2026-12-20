@@ -125,7 +125,7 @@ test("guided setup jumps to a stage and resumes without running generation",asyn
   await page.locator("#chrx-wizard-card").getByText("Open Classes").click();
   await expect(page.locator(".chrx-ent-panel")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(nav.locator("[aria-current]")).toHaveText("Classes");
+  await expect(nav.locator("[aria-current]")).toHaveText(/^Classes \(\d+\)$/);
   await page.locator("#chrx-wiz-x").click();
   await open();
   await expect(nav.locator("[aria-current]")).toHaveText("Classes");

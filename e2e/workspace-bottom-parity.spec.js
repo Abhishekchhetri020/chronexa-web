@@ -174,6 +174,7 @@ test("Students CSV recovery sheet flags problem rows and preserves existing choi
 test("Contract overview template counts joint lessons once per teacher and tiles wide matrices", async ({ page }) => {
   const summary = await page.evaluate(() => {
     const tpl = APP.printTemplates.get("contract_overview");
+    APP.printSettings = { ...APP.printSettings, pageSize: "A4", orientation: "landscape" };
     const subjects = Array.from({ length: 20 }, (_, i) => ({ id: "s" + i, name: "Sub" + i, abbr: "S" + i }));
     const school = {
       schoolName: "Demo",
@@ -1021,4 +1022,37 @@ test("Batch 10B: Customization variants verify merged vs split multi-card printi
   }
   expect(result.onHasColonTime).toBe(true);
   expect(result.offHasColonTime).toBe(false);
+});
+
+test("Contract overview never hides a row, whatever the paper, and tiles fit the paper", async ({ page }) => {
+  const layouts = await page.evaluate(() => {
+    const out = [], periods = APP.school.bell.periods, base = { A4: [210, 297], A3: [297, 420], A5: [148, 210] };
+    const host = document.createElement("div");
+    host.style.cssText = "position:fixed;left:0;top:0";
+    document.body.append(host);
+    for (const rotated of [false, true]) for (const pageSize of ["A4", "A3", "A5"]) for (const orientation of ["landscape", "portrait"])
+      for (const fit of [false, true]) for (const marginMM of [10, 25]) {
+        const r = JSON.parse(JSON.stringify(APP.PrintPresets.get("contract_overview")));
+        Object.assign(r, { _presetId: "contract_overview", fitWidth: fit, fitHeight: fit }, rotated ? { rows: ["subject"], cols: ["teacher"], pages: [] } : {});
+        APP.activePrintReport = r;
+        APP.printSettings = { ...APP.printSettings, pageSize, orientation, marginMM };
+        host.replaceChildren(...APP.printTemplates.get("contract_overview").render(APP.school, periods));
+        const paper = (base[pageSize][orientation === "landscape" ? 0 : 1] - 2 * marginMM) * 96 / 25.4;
+        const names = new Set();
+        let hidden = 0, tooTall = 0;
+        for (const sheet of host.children) {
+          const box = sheet.getBoundingClientRect();
+          if (box.height > paper + 2) tooTall++;
+          for (const tr of sheet.querySelectorAll("tbody tr")) {
+            names.add(tr.firstElementChild.textContent);
+            if (tr.getBoundingClientRect().bottom > box.bottom + 1) hidden++;
+          }
+        }
+        out.push({ layout: [rotated, pageSize, orientation, fit, marginMM].join(" "), hidden, tooTall: fit ? 0 : tooTall, missing: (rotated ? APP.school.subjects : APP.school.teachers).filter((x) => !names.has(x.name)).length });
+      }
+    host.remove();
+    return out;
+  });
+  expect(layouts).toHaveLength(48);
+  expect(layouts.filter((l) => l.hidden || l.tooTall || l.missing)).toEqual([]);
 });
