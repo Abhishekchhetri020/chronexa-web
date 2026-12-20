@@ -173,7 +173,8 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
     const timePct = Number.isFinite(ph.timeSize) ? ph.timeSize : 17;
     const anchor = ph.anchor || "top-center";
     const align = anchor.endsWith("left") ? "left" : anchor.endsWith("right") ? "right" : "center";
-    const showTimes = settings && settings.showBellTimes === false
+    const schoolHideTimes = APP?.school?.settings?.printShowBellTimes === false;
+    const showTimes = (settings && settings.showBellTimes === false) || schoolHideTimes
       ? false
       : ph.showTimeIntervals !== false;
     return {
@@ -447,8 +448,8 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
     if (!key) return entities;
     const allow = filters[key];
     if (!allow || allow.length === 0) return entities;
-    const byId = new Map(entities.map(e=>[e.id,e]));
-    return [...new Set(allow)].map(id=>byId.get(id)).filter(Boolean);
+    const byId = new Map(entities.map(e=>[String(e.id),e]));
+    return [...new Set(allow.map(id=>String(id)))].map(id=>byId.get(id)).filter(Boolean);
   }
 
   // ────────────────────────────────────────────────────────────────────

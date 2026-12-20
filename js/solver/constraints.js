@@ -620,8 +620,18 @@ export function statedSubjectDailyCap(school, classId, subjectId, span = 1) {
   const pair = school.subjectDailyLimit?.[classId]?.[subjectId];
   if (pair === "i" || pair === "*" || pair === -1) return null;
   if (typeof pair === "number" && Number.isFinite(pair)) return Math.max(0, pair | 0);
-  const global = school.constraints?.subjectDailyLimit;
-  return typeof global === "number" ? Math.max(global, span) : null;
+  const subj = school._idx?.subjectById?.[subjectId] || (school.subjects || []).find(s => s && s.id === subjectId);
+  const rawSubj = subj?.constraints?.maxPerDay ?? subj?.maxPerDay;
+  if (rawSubj !== undefined && rawSubj !== null && rawSubj !== "" && rawSubj !== "*" && rawSubj !== "i") {
+    const n = Number(rawSubj);
+    if (Number.isFinite(n) && n > 0) return Math.max(n | 0, span);
+  }
+  const rawGlobal = school.globals?.constraints?.subjectDailyLimit ?? school.constraints?.subjectDailyLimit;
+  if (rawGlobal !== undefined && rawGlobal !== null && rawGlobal !== "" && rawGlobal !== "*" && rawGlobal !== "i") {
+    const g = Number(rawGlobal);
+    if (Number.isFinite(g) && g > 0) return Math.max(g | 0, span);
+  }
+  return null;
 }
 
 /** Weekday bitmask from the lesson's aSc day pattern; 0 = every day. */

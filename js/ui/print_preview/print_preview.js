@@ -737,6 +737,9 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     try {
       const checked = printSet.map((p) => ({ page: p, res: checkPage(p, APP.printSettings || {}) }))
         .filter((x) => x.res && !x.res.ok);
+      // The same shrink as the preview: the paper must match the screen.
+      for (const { page, res } of checked) applyFitToPage(page, res);
+      warnTooBig(checked);
       if (checked.length && !(APP.printSettings || {}).fitToPage) {
         const worst = checked.slice(0, 3).map(({ page, res }) => {
           // Prefer the page's scope ("IX B", "Ms. Rao") over the school header,
@@ -819,8 +822,10 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     try { stampContext(); } catch {}
     // Warn before the paper is spent: count pages that overflow the printable area.
     try {
-      const bad = collected.map((p) => checkPage(p, APP.printSettings || {})).filter((r) => r && !r.ok);
-      if (bad.length) {
+      const bad = collected.map((p) => ({ page: p, res: checkPage(p, APP.printSettings || {}) })).filter((x) => x.res && !x.res.ok);
+      for (const { page, res } of bad) applyFitToPage(page, res);
+      warnTooBig(bad);
+      if (bad.length && !(APP.printSettings || {}).fitToPage) {
         (window._chrxNotify || function () {})(
           bad.length + " page" + (bad.length > 1 ? "s" : "") + " are larger than the printable area and may be clipped.",
           "warn");
@@ -856,6 +861,15 @@ import { supportsSupervisionSection } from "./supervision_section.js";
    * the margins? A page that spills would otherwise only reveal itself after the
    * paper is spent.
    */
+  /** Smaller than half size is not readable on paper, so shrinking stops there. */
+  const MIN_FIT = 0.5;
+  const tooBigToFit = (res) => !!res && !res.ok && res.scale < MIN_FIT;
+  function warnTooBig(checked) {
+    const n = (APP.printSettings || {}).fitToPage ? checked.filter((x) => tooBigToFit(x.res)).length : 0;
+    if (n) (window._chrxNotify || function () {})(
+      `${n} page${n > 1 ? "s are" : " is"} too big for one sheet even at 50%, so ${n > 1 ? "they continue" : "it continues"} on more sheets. Use bigger paper or filter the report.`, "warn");
+  }
+
   /** Scale a page down to the printable area when "fit to page" is on. */
   function applyFitToPage(page, res) {
     if (!page || !res) return null;
@@ -863,7 +877,7 @@ import { supportsSupervisionSection } from "./supervision_section.js";
       page.style.zoom = "1";
       return null;
     }
-    const scale = Math.max(0.5, Math.min(1, res.scale || 1));
+    const scale = Math.max(MIN_FIT, Math.min(1, res.scale || 1));
     page.style.zoom = String(scale);
     return scale;
   }
@@ -882,6 +896,10 @@ import { supportsSupervisionSection } from "./supervision_section.js";
       badge.textContent = "Fits " + paper;
       badge.style.color = "#047857";
       badge.title = "Content fits the printable area of this paper.";
+    } else if (appliedScale && tooBigToFit(res)) {
+      badge.textContent = "⚠ too big for " + paper + " even at 50%";
+      badge.style.color = "#b91c1c";
+      badge.title = "Shrinking stops at 50% so the text stays readable. This page prints on more than one sheet. Use bigger paper or filter the report.";
     } else if (appliedScale && appliedScale < 1) {
       badge.textContent = "Scaled to " + Math.round(appliedScale * 100) + "% for " + paper;
       badge.style.color = "#b45309";

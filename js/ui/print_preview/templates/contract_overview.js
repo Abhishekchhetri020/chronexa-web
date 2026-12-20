@@ -23,8 +23,13 @@ import "../../state.js";
 
   function render(school, _cards, opts = {}) {
     if (!school) return [emptyPage("No school")];
-    const teachers = school.teachers || [];
-    const subjects = school.subjects || [];
+    const f = opts.filters || {};
+    const teachers = f.teachers?.length
+      ? (school.teachers || []).filter(t => f.teachers.includes(t.id))
+      : (school.teachers || []);
+    const subjects = f.subjects?.length
+      ? (school.subjects || []).filter(s => f.subjects.includes(s.id))
+      : (school.subjects || []);
     if (!teachers.length || !subjects.length) return [emptyPage("Need teachers and subjects")];
 
     // matrix[teacherId][subjectId] = teaching periods/week (each joint lesson counted once per teacher)
@@ -42,40 +47,42 @@ import "../../state.js";
     }
     const grandTotal = Object.values(teacherTotals).reduce((a, b) => a + b, 0);
 
-    const colChunks = opts.fitWidth ? [subjects] : chunk(subjects, opts.maxColsPerPage || 16);
-    const rowChunks = opts.fitHeight ? [teachers] : chunk(teachers, opts.maxRowsPerPage || 28);
+    const rotated = !!opts.rotate;
+    const rowEntities = rotated ? subjects : teachers;
+    const colEntities = rotated ? teachers : subjects;
+    const colChunks = opts.fitWidth ? [colEntities] : chunk(colEntities, opts.maxColsPerPage || 16);
+    const rowChunks = opts.fitHeight ? [rowEntities] : chunk(rowEntities, opts.maxRowsPerPage || 28);
     const totalPages = colChunks.length * rowChunks.length;
     const pages = [];
     let pageIdx = 0;
 
     for (let ri = 0; ri < rowChunks.length; ri++) {
-      const tSlice = rowChunks[ri];
+      const rSlice = rowChunks[ri];
       for (let ci = 0; ci < colChunks.length; ci++) {
-        const sSlice = colChunks[ci];
+        const cSlice = colChunks[ci];
         pageIdx++;
         const p = page(true);
         const subtitle = [
           U.schoolTitle ? U.schoolTitle(school) : "",
           totalPages > 1 ? `Page ${pageIdx}/${totalPages}` : "",
         ].filter(Boolean).join(" · ");
-        p.appendChild(header("Contract overview (teacher × subject)", subtitle));
+        p.appendChild(header(rotated ? "Contract overview (subject × teacher)" : "Contract overview (teacher × subject)", subtitle));
 
         const tbl = el("table", { style: U.tableCSS() });
         const tr0 = el("tr");
-        tr0.appendChild(el("th", { style: U.thCSS() }, "Teacher"));
+        tr0.appendChild(el("th", { style: U.thCSS() }, rotated ? "Subject" : "Teacher"));
         tr0.appendChild(el("th", { style: U.thCSS() }, "Total"));
-        sSlice.forEach(s => tr0.appendChild(el("th", { style: U.thCSS() }, s.abbr || s.name)));
+        cSlice.forEach(c => tr0.appendChild(el("th", { style: U.thCSS() }, c.abbr || c.name)));
         tbl.appendChild(el("thead", null, tr0));
 
         const body = el("tbody");
-        for (const t of tSlice) {
-          const row = m[t.id] || {};
-          const tot = teacherTotals[t.id] || 0;
+        for (const r of rSlice) {
+          const tot = rotated ? (subjectTotals[r.id] || 0) : (teacherTotals[r.id] || 0);
           const tr = el("tr");
-          tr.appendChild(el("th", { style: U.thCSS() }, t.name + (t.abbr ? "  (" + t.abbr + ")" : "")));
+          tr.appendChild(el("th", { style: U.thCSS() }, r.name + (r.abbr ? "  (" + r.abbr + ")" : "")));
           tr.appendChild(el("td", { style: U.tdCSS() + ";text-align:right;font-weight:600" }, String(tot)));
-          for (const s of sSlice) {
-            const n = row[s.id] || 0;
+          for (const c of cSlice) {
+            const n = rotated ? ((m[c.id] && m[c.id][r.id]) || 0) : ((m[r.id] && m[r.id][c.id]) || 0);
             tr.appendChild(el("td", {
               style: U.tdCSS() + ";text-align:right;" + (n ? "" : "color:#ccc"),
             }, n ? String(n) : "·"));
@@ -86,8 +93,8 @@ import "../../state.js";
           const sumTr = el("tr");
           sumTr.appendChild(el("th", { style: U.thCSS() + ";font-weight:700" }, "School total"));
           sumTr.appendChild(el("td", { style: U.tdCSS() + ";text-align:right;font-weight:700" }, String(grandTotal)));
-          for (const s of sSlice) {
-            const n = subjectTotals[s.id] || 0;
+          for (const c of cSlice) {
+            const n = rotated ? (teacherTotals[c.id] || 0) : (subjectTotals[c.id] || 0);
             sumTr.appendChild(el("td", { style: U.tdCSS() + ";text-align:right;font-weight:600" }, n ? String(n) : "·"));
           }
           body.appendChild(sumTr);

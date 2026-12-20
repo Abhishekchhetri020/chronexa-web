@@ -24,7 +24,7 @@ function _defaultApplyTo(typ) {
     : ADV_GLOBAL_DEFAULT_TYPS.has(typ) ? "global" : typ === "a_84" ? "teachers" : "classes";
 }
 function _bucketsForOccurrence(school, rel, occ) {
-  const scope = rel.applyto || _defaultApplyTo(rel.typ || "");
+  const scope = rel.applyto || rel.applyTo || _defaultApplyTo(rel.typ || "");
   const lesson = occ.lesson;
   const classIdsOf = lesson.classIds || [];
   const teachersOf = (lesson.teacherIds || []).filter(t => !(rel.teacherids || []).length || rel.teacherids.includes(t));

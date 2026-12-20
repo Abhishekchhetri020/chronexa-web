@@ -203,13 +203,31 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
     // representation of untouched lessons when another cell is edited.
     for (const l of lessons) limit[l.id] = draft.originalCounts?.get(l.id) <= positiveCount(l)
       ? Infinity : expectedSessionCount(l);
-    const seen = Object.create(null);
-    const cards = [];
-    for (const card of (draft.cards || [])) {
+    const allCards = draft.cards || [];
+    const byLesson = new Map();
+    for (const card of allCards) {
       if (limit[card.lessonId] == null) continue;
-      seen[card.lessonId] = (seen[card.lessonId] || 0) + 1;
-      if (seen[card.lessonId] <= limit[card.lessonId]) cards.push(card);
+      if (!byLesson.has(card.lessonId)) byLesson.set(card.lessonId, []);
+      byLesson.get(card.lessonId).push(card);
     }
+    const keepSet = new Set();
+    const priority = (c) => {
+      const placed = c.day != null && c.period != null;
+      if (placed && c.locked) return 0;
+      if (placed) return 1;
+      return 2;
+    };
+    for (const [lid, list] of byLesson) {
+      const cap = limit[lid];
+      if (list.length <= cap) {
+        for (const c of list) keepSet.add(c);
+      } else {
+        const ranked = list.map((c, i) => ({ c, p: priority(c), i }))
+          .sort((a, b) => a.p - b.p || a.i - b.i);
+        for (let k = 0; k < cap; k++) keepSet.add(ranked[k].c);
+      }
+    }
+    const cards = allCards.filter(c => keepSet.has(c));
     return { lessons, cards };
   }
 
@@ -396,13 +414,18 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
       root.remove();
     };
 
-    if(opts.restore){
-      const {classId,origin,query,top,left}=opts.restore;
-      search.value=query;
+    if (opts.restore) {
+      const { classId, origin, query, top, left } = opts.restore;
+      search.value = query || "";
       applyFilter();
-      const cell=root.querySelector('.chrx-matrix-cell[data-class="'+CSS.escape(classId)+'"][data-subject="'+CSS.escape(origin || "")+'"] input');
-      cell?.focus({preventScroll:true});
-      wrap.scrollTo(left,top);
+      const targetClass = classes.some(c => c.id === classId) ? classId : classes[0]?.id;
+      const targetSubject = (origin && subjects.some(s => s.id === origin)) ? origin : subjects[0]?.id;
+      if (targetClass && targetSubject) {
+        selectCell(targetClass, targetSubject);
+        const cell = cellMap.get(targetClass + "_" + targetSubject)?.input;
+        cell?.focus({ preventScroll: true });
+      }
+      wrap.scrollTo(left || 0, top || 0);
     }
 
     function tryClose() {
@@ -758,12 +781,35 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
       }
       items.push({label:"Add division…",run:()=>openEntity({kind:"classes",focusDivision:classId})});
       items.push({ heading: "Classroom" });
-      [["home", "Home classroom"], ["teacher", "Teacher's classrooms"], ["subject", "Subject's classrooms"], ["shared", "Shared rooms"], ["", "No classroom preference"]]
+      [["home", "Home classroom"], ["teacher", "Teacher's classrooms"], ["subject", "Subject's classrooms"], ["shared", "Shared rooms"], ["", "Remove all classrooms"]]
         .forEach(([mode, label]) => items.push({ label, disabled: !streams.length,
           run: () => { for (const l of streams) setRoomMode(l, mode ? "expand:" + mode : ""); markDirty(); refreshAll(); } }));
-      items.push({label:"Other classrooms…",disabled:!streams.length,run:()=>{
+      items.push({ label: "Other classrooms…", disabled: !streams.length || !classrooms.length, run: () => {
+        if (global.EntityDialog?.openPickEntitiesPopover && classrooms.length) {
+          global.EntityDialog.openPickEntitiesPopover({
+            title: "Choose classroom",
+            help: "Assign a specific classroom to every stream in this cell.",
+            items: classrooms.map(r => ({
+              id: r.id,
+              label: [r.name || r.short || r.id, r.capacity ? `cap ${r.capacity}` : ""].filter(Boolean).join(" · "),
+            })),
+            multi: false,
+            confirmLabel: "Apply",
+            onConfirm: (ids) => {
+              const rid = ids && ids[0];
+              if (!rid) return;
+              for (const l of streams) setRoomMode(l, "room:" + rid);
+              markDirty(); refreshAll();
+            },
+          });
+          const sheets = document.querySelectorAll(".chrx-ent-sheet");
+          let topLayer = sheets[sheets.length - 1];
+          while (topLayer && topLayer.parentElement && topLayer.parentElement !== document.body) topLayer = topLayer.parentElement;
+          if (topLayer) topLayer.style.zIndex = "1200";
+          return;
+        }
         const room = inspector.querySelector('option[value^="room:"]')?.parentElement;
-        if (room) { room.focus(); room.scrollIntoView({block:"nearest"}); }
+        if (room) { room.focus(); room.scrollIntoView({ block: "nearest" }); }
         else notify("No classroom choices for this stream.");
       }});
       items.push({ sep: true });
@@ -966,6 +1012,10 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
       lesson.classroomIdsExpansion = undefined;
       lesson.classroomIdsExpanded = undefined;
       lesson.classroomIdsByCard = undefined;
+      lesson.requiredRoomIds = undefined;
+      lesson._lessonRoomIds = undefined;
+      lesson.allowedRoomIds = undefined;
+      lesson.classroomIds = undefined;
       if (value.startsWith("room:")) lesson.preferredRoomId = value.slice(5);
       else if (value.startsWith("expand:")) {
         const mode = value.slice(7);
@@ -981,7 +1031,7 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
     }
 
     function expandRooms(mode, lesson) {
-      if (mode === "shared") return classrooms.filter(r => r.isShared).map(r => r.id);
+      if (mode === "shared") return classrooms.filter(r => r.isShared || (Number(r.maxConcurrentLessons ?? r.constraints?.maxCardsPos) || 1) > 1).map(r => r.id);
       if (mode === "subject") return classrooms.filter(r => (r.allowedSubjectIds || []).includes(lesson.subjectId)).map(r => r.id);
       if (mode === "teacher") {
         const ids = new Set();
@@ -1346,6 +1396,7 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
   });
 
   global.LessonsGridMatrix = {
+    cleanDraft,
     open,
     __test: {
       lessonsForCell,

@@ -267,6 +267,28 @@ def _side_matchers_py(school, rel):
                  rel.get("classroom2ids"), rel.get("optionsB")))
 
 
+def _follow_matchers_py(school, rel):
+    """Port of relation_enforcer.followSideMatchers: (isA, isB, has side-B filters)."""
+    s1, s2 = rel.get("subjectids") or [], rel.get("subject2ids") or []
+    has_b = bool(rel.get("class2ids") or rel.get("teacher2ids") or rel.get("classroom2ids")
+                 or rel.get("optionsB"))
+    side_a, side_b = _side_matchers_py(school, {
+        **rel,
+        "subjectids": s1 if s2 else s1[:1],
+        "subject2ids": s2 or s1[1:2],
+        "class2ids": rel.get("class2ids") or rel.get("classids"),
+        "teacher2ids": rel.get("teacher2ids") if has_b else rel.get("teacherids"),
+        "classroom2ids": rel.get("classroom2ids") if has_b else rel.get("classroomids"),
+    })
+    whole = {g.get("id") for g in school.get("groups") or []
+             if g.get("entireClass") or g.get("entireclass")} if rel.get("dividedOnly") else None
+
+    def divided(lesson):
+        return whole is None or any(g not in whole for g in lesson.get("groupIds") or [])
+
+    return (lambda L: divided(L) and side_a(L), lambda L: divided(L) and side_b(L), has_b)
+
+
 _APPLYTO_KEYS = {
     "teachers", "classes", "global", "subjects_classes", "classrooms", "students",
     "grades", "groups", "teachers_classes", "teachers_grades", "subjects",
@@ -1478,14 +1500,18 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
             return None
         return n if n > 0 else None
 
+    # School-wide defaults, used where a teacher, class or subject has no limit.
+    _defaults = (school.get("globals") or {}).get("constraints") or {}
     teacher_max_per_day = {}
     for t in (school.get("teachers") or []):
         cons = t.get("constraints") or {}
-        teacher_max_per_day[t["id"]] = _cap(t.get("maxPerDay")) or _cap(cons.get("lessonsPerDayMax"))
+        teacher_max_per_day[t["id"]] = _cap(t.get("maxPerDay")) or _cap(cons.get("lessonsPerDayMax")) \
+            or _cap(_defaults.get("teacherMaxPerDay"))
     class_max_per_day = {}
     for c in (school.get("classes") or []):
         cons = c.get("constraints") or {}
-        class_max_per_day[c["id"]] = _cap(c.get("maxPerDay")) or _cap(cons.get("maxperiodsday"))
+        class_max_per_day[c["id"]] = _cap(c.get("maxPerDay")) or _cap(cons.get("maxperiodsday")) \
+            or _cap(_defaults.get("classMaxPerDay"))
 
     # Limits are in periods, so a double counts as two.
     teacher_day_vars = defaultdict(list)   # (t, day) -> [(periods, var, locked)]
@@ -1614,11 +1640,17 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                 csd_periods[(c, card["subject"], start[0])].append((card["length"], avar, card["is_locked"]))
 
     # A subject daily cap is hard only when the school states one
-    # (school-wide constraints.subjectDailyLimit or a per-pair override).
+    # (a per-pair override, the subject's own limit, or the school-wide default).
     # Unstated => the ideal spread stays a soft penalty, never an invented
     # hard cap (M4 parity with the JS CSP genesis gate).
-    _sdl_global = (school.get("constraints") or {}).get("subjectDailyLimit")
-    _sdl_global = _sdl_global if isinstance(_sdl_global, (int, float)) and not isinstance(_sdl_global, bool) else None
+    _sdl_global = _defaults.get("subjectDailyLimit")
+    if _sdl_global is None:
+        _sdl_global = (school.get("constraints") or {}).get("subjectDailyLimit")
+    _sdl_global = _cap(_sdl_global)
+    _sdl_subject = {}
+    for s_ in school.get("subjects") or []:
+        own = (s_.get("constraints") or {}).get("maxPerDay")
+        _sdl_subject[s_.get("id")] = _cap(s_.get("maxPerDay") if own is None else own)
     _sdl_pairs = school.get("subjectDailyLimit") if isinstance(school.get("subjectDailyLimit"), dict) else {}
 
     def _stated_daily_cap(c_, subj_, longest):
@@ -1627,8 +1659,9 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
             return float("inf")
         if isinstance(per, (int, float)) and not isinstance(per, bool):
             return max(0, int(per))
-        # The school-wide default still lets one whole double fit, as in the browser.
-        return None if _sdl_global is None else max(_sdl_global, longest)
+        # These still let one whole double fit, as in the browser.
+        stated_ = _sdl_subject.get(subj_) or _sdl_global
+        return None if stated_ is None else max(stated_, longest)
 
     under_vars = []
     over_vars = []
@@ -1793,6 +1826,9 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
 
     def n_match(rel):
         """relationLessonMatcher port: subjects A|B, classes, teachers, rooms."""
+        if rel.get("typ") in ("n_5", "n_6"):
+            is_a, is_b, _has_b = _follow_matchers_py(school, rel)
+            return [L for L in school.get("lessons") or [] if is_a(L) or is_b(L)]
         subjects = {x for x in (rel.get("subjectids") or []) if x} | \
                    {x for x in (rel.get("subject2ids") or []) if x}
         classes = {x for x in (rel.get("classids") or []) if x}
@@ -1975,9 +2011,14 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                             if ba is not None and bb is not None:
                                 m.Add(ba + bb <= 1)
         elif typ == "n_5":
+            is_a, is_b, has_b = _follow_matchers_py(school, rel)
+            sided = has_b or bool(rel.get("subject2ids"))
             for a in range(n):
                 for b in range(a + 1, n):
-                    if A[a].get("subjectId") == A[b].get("subjectId"):
+                    if sided:
+                        if not (is_a(A[a]) and is_b(A[b])) and not (is_a(A[b]) and is_b(A[a])):
+                            continue
+                    elif A[a].get("subjectId") == A[b].get("subjectId"):
                         continue
                     # Each block needs the other lesson directly before or after it.
                     for one, other in ((A[a]["id"], A[b]["id"]), (A[b]["id"], A[a]["id"])):
@@ -1990,19 +2031,18 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                                     + lesson_starts.get((other, d, _next_p[last]), [])
                                 m.Add(sum(vs) - sum(beside) <= 0)
         elif typ == "n_6":
-            a_sub = (rel.get("subjectids") or [None])[0]
-            b_sub = (rel.get("subject2ids") or [None] * 2)[0] or \
-                    ((rel.get("subjectids") or [None, None])[1] if len(rel.get("subjectids") or []) > 1 else None)
-            if a_sub and b_sub:
-                a_lessons = [L for L in matched if L.get("subjectId") == a_sub]
-                b_lessons = [L for L in matched if L.get("subjectId") == b_sub]
+            first = rel.get("subjectids") or []
+            if first and (rel.get("subject2ids") or len(first) > 1):
+                is_a, is_b, _has_b = _follow_matchers_py(school, rel)
+                a_lessons = [L for L in matched if is_a(L)]
+                b_lessons = [L for L in matched if is_b(L)]
                 for AL in a_lessons:
                     for d in days:
                         by_end = defaultdict(list)
                         for _first, last, v in lesson_blocks.get((AL["id"], d), []):
                             by_end[last].append(v)
                         for last, vs in by_end.items():
-                            after = [v for BL in b_lessons
+                            after = [v for BL in b_lessons if BL is not AL
                                      for v in lesson_starts.get((BL["id"], d, _next_p[last]), [])]
                             m.Add(sum(vs) - sum(after) <= 0)
         elif typ == "n_7":

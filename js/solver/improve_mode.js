@@ -208,14 +208,10 @@ import { lessonSliceIndexes } from "./time_off.js";
     return !lesson.isLabDouble && Math.max(lesson.lessonLength || 1, lesson.periodsPerCard || 1) === 1;
   }
 
-  function run(school, opts) {
-    school = school || (window.APP && window.APP.school);
-    opts = Object.assign({}, DEFAULTS, opts || {});
-    if (!school || !school.cards || school.cards.length < 2) {
-      return { status: "NOTHING_TO_IMPROVE", before: 0, after: 0, improved: 0, swaps: 0, relocations: 0 };
-    }
+  function createSession(school, opts) {
     const t0 = performance.now();
     const deadline = t0 + Math.min(MAX_SEC, opts.timeLimitSec) * 1000;
+    const isCancelled = () => Boolean(opts.signal?.aborted || (typeof opts.shouldCancel === "function" && opts.shouldCancel()));
     const lessonById = getLessonMap(school);
     const lessonOf = new Map(school.cards.map(card => [card, resolveLesson(lessonById, card)]));
     const busy = occupancy(school, lessonById);
@@ -239,6 +235,7 @@ import { lessonSliceIndexes } from "./time_off.js";
     };
     const start = measure();
     const gapsBefore = busy.gaps();
+    const stackBefore = busy.repeats();
     const snapshot = school.cards.map(card => ({ card, day: card.day, period: card.period }));
     const movable = school.cards.filter(card => card.day != null && card.period != null && isMovable(card, lessonOf.get(card)));
     const byClass = new Map(), byTeacher = new Map();
@@ -251,7 +248,7 @@ import { lessonSliceIndexes } from "./time_off.js";
         }
       }
     }
-    let swapsMade = 0, relocationsMade = 0, attempts = 0;
+    let swapsMade = 0, relocationsMade = 0, attempts = 0, cancelled = false;
 
     const place = (card, day, period) => {
       const lesson = lessonOf.get(card);
@@ -275,7 +272,12 @@ import { lessonSliceIndexes } from "./time_off.js";
       return { delta, clash, worse, undo: () => apply(back) };
     };
 
+    const restoreSnapshot = () => {
+      for (const row of snapshot) { row.card.day = row.day; row.card.period = row.period; }
+    };
+
     const improveCard = (card) => {
+      if (isCancelled()) { cancelled = true; return false; }
       const lesson = lessonOf.get(card);
       const options = [];
       const consider = (moves) => {
@@ -302,6 +304,7 @@ import { lessonSliceIndexes } from "./time_off.js";
       }
       options.sort((a, b) => a.delta - b.delta);
       for (const { moves } of options.slice(0, CHECKS_PER_CARD)) {
+        if (isCancelled()) { cancelled = true; return false; }
         if (attempts >= opts.maxSwapsTried || performance.now() > deadline) return false;
         attempts++;
         const cards = moves.map(([c]) => c);
@@ -322,50 +325,121 @@ import { lessonSliceIndexes } from "./time_off.js";
       return false;
     };
 
-    let end = start;
-    const improve = () => {
-      for (let round = 0; round < opts.maxRounds; round++) {
-        movable.sort((a, b) => issues.get(b).score - issues.get(a).score);
-        let improved = 0;
-        for (const card of movable) {
-          if (attempts >= opts.maxSwapsTried || performance.now() > deadline) break;
-          if (improveCard(card)) improved++;
-        }
-        if (!improved) break;
+    const finalize = () => {
+      if (cancelled || isCancelled()) {
+        restoreSnapshot();
+        return {
+          status: "CANCELLED",
+          before: start.score,
+          after: start.score,
+          improved: 0,
+          swaps: 0,
+          relocations: 0,
+          gapsBefore,
+          gapsAfter: gapsBefore,
+          stackBefore,
+          stackAfter: stackBefore,
+          durationMs: Math.round(performance.now() - t0),
+        };
       }
+      let end = start;
       if (swapsMade + relocationsMade) end = measure();
       if (end.score > start.score || end.hard > start.hard) {
         // A move can hurt a third card. Undo everything in the same user
         // transaction, so Improve is never two history steps.
-        for (const row of snapshot) { row.card.day = row.day; row.card.period = row.period; }
+        restoreSnapshot();
         end = start;
         swapsMade = 0;
         relocationsMade = 0;
       }
+      const improved = start.score - end.score;
+      const gapsAfter = countTeacherGaps(school);
+      const stackAfter = countSubjectStacking(school);
+      if (!opts.preview && window.APP?.audit?.append) {
+        window.APP.audit.append({
+          entity: "cards", op: "improve",
+          before: start.score, after: end.score, improved,
+          swaps: swapsMade, relocations: relocationsMade,
+        });
+      }
+      return {
+        status: improved > 0 ? "IMPROVED" : "NO_IMPROVEMENT",
+        before: start.score,
+        after: end.score,
+        improved,
+        swaps: swapsMade,
+        relocations: relocationsMade,
+        gapsBefore,
+        gapsAfter,
+        stackBefore,
+        stackAfter,
+        durationMs: Math.round(performance.now() - t0),
+      };
     };
-    if (window.APP?.mutate && school === window.APP.school) window.APP.mutate("Improve timetable", improve);
-    else improve();
 
-    const improved = start.score - end.score;
-    const gapsAfter = countTeacherGaps(school);
-    if (!opts.preview && window.APP?.audit?.append) {
-      window.APP.audit.append({
-        entity: "cards", op: "improve",
-        before: start.score, after: end.score, improved,
-        swaps: swapsMade, relocations: relocationsMade,
-      });
-    }
     return {
-      status: improved > 0 ? "IMPROVED" : "NO_IMPROVEMENT",
-      before: start.score,
-      after: end.score,
-      improved,
-      swaps: swapsMade,
-      relocations: relocationsMade,
-      gapsBefore,
-      gapsAfter,
-      durationMs: Math.round(performance.now() - t0),
+      t0, deadline, isCancelled, movable, issues, improveCard, finalize,
+      markCancelled() { cancelled = true; },
+      budgetExhausted: () => attempts >= opts.maxSwapsTried || performance.now() > deadline,
+      getAttempts: () => attempts,
     };
+  }
+
+  function run(school, opts) {
+    school = school || (window.APP && window.APP.school);
+    opts = Object.assign({}, DEFAULTS, opts || {});
+    if (!school || !school.cards || school.cards.length < 2) {
+      return { status: "NOTHING_TO_IMPROVE", before: 0, after: 0, improved: 0, swaps: 0, relocations: 0, gapsBefore: 0, gapsAfter: 0, stackBefore: 0, stackAfter: 0 };
+    }
+    const session = createSession(school, opts);
+    let result = null;
+    const improve = () => {
+      for (let round = 0; round < opts.maxRounds; round++) {
+        if (session.isCancelled()) { session.markCancelled(); break; }
+        session.movable.sort((a, b) => session.issues.get(b).score - session.issues.get(a).score);
+        let improved = 0;
+        for (const card of session.movable) {
+          if (session.isCancelled()) { session.markCancelled(); break; }
+          if (session.budgetExhausted()) break;
+          if (session.improveCard(card)) improved++;
+        }
+        if (!improved || session.isCancelled()) break;
+      }
+      result = session.finalize();
+    };
+    if (window.APP?.mutate && school === window.APP.school && !opts.preview) window.APP.mutate("Improve timetable", improve);
+    else improve();
+    return result;
+  }
+
+  async function runAsync(school, opts) {
+    school = school || (window.APP && window.APP.school);
+    opts = Object.assign({}, DEFAULTS, opts || {});
+    if (!school || !school.cards || school.cards.length < 2) {
+      return { status: "NOTHING_TO_IMPROVE", before: 0, after: 0, improved: 0, swaps: 0, relocations: 0, gapsBefore: 0, gapsAfter: 0, stackBefore: 0, stackAfter: 0 };
+    }
+    const yieldEvery = Math.max(1, Number(opts.yieldEvery) || 20);
+    const yieldTick = () => new Promise(resolve => setTimeout(resolve, 0));
+    const session = createSession(school, opts);
+    for (let round = 0; round < opts.maxRounds; round++) {
+      if (session.isCancelled()) { session.markCancelled(); break; }
+      session.movable.sort((a, b) => session.issues.get(b).score - session.issues.get(a).score);
+      let improved = 0;
+      let sinceYield = 0;
+      for (const card of session.movable) {
+        if (session.isCancelled()) { session.markCancelled(); break; }
+        if (session.budgetExhausted()) break;
+        if (session.improveCard(card)) improved++;
+        sinceYield++;
+        if (sinceYield >= yieldEvery) {
+          sinceYield = 0;
+          await yieldTick();
+        }
+      }
+      if (!improved || session.isCancelled() || session.budgetExhausted()) break;
+      await yieldTick();
+    }
+    return session.finalize();
   }
 
   window.addEventListener("app:improve", () => {
@@ -376,7 +450,7 @@ import { lessonSliceIndexes } from "./time_off.js";
     (window._chrxNotify || console.log)(msg);
   });
 
-  global.ImproveMode = { run, countTeacherGaps, countSubjectStacking };
+  global.ImproveMode = { run, runAsync, countTeacherGaps, countSubjectStacking };
 })(window);
 
 export const ImproveMode = window.ImproveMode;

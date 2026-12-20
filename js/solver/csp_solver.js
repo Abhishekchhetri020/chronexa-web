@@ -1184,6 +1184,38 @@ function buildModel(school, { relationTest = false } = {}) {
   // Each can be absent, a numeric cap, or an unlimited sentinel. Explicit
   // unlimited is stored as a large sentinel (365) so canPlace skips the cap.
   const SDL_UNLIMITED = 365;
+  // Per-subject daily cap (`subject.constraints.maxPerDay` / `subject.maxPerDay`)
+  // overrides school default and auto-tighten, while per-(class, subject) overrides below take precedence.
+  for (let sIdx = 0; sIdx < subjectIds.length; sIdx++) {
+    const sj = school.subjects && school.subjects[sIdx];
+    const raw = sj?.constraints?.maxPerDay ?? sj?.maxPerDay;
+    if (raw === undefined || raw === null || raw === "" || raw === "*" || raw === "i") continue;
+    const cap = Number(raw);
+    if (!Number.isFinite(cap) || cap <= 0) continue;
+    const intCap = Math.max(1, cap | 0);
+    for (let cIdx = 0; cIdx < classIds.length; cIdx++) {
+      const base = (cIdx * subjectIds.length + sIdx) * days;
+      for (let d = 0; d < days; d++) {
+        subjectDailyLimit[base + d] = intCap;
+        sdlIsAutoGenesis[base + d] = 0;
+      }
+    }
+  }
+  // A cap below the block length would make a double or triple impossible to
+  // place. statedSubjectDailyCap, used by the checks and CP-SAT, does the same.
+  for (const l of school.lessons || []) {
+    const span = Math.max(l.lessonLength || 1, l.periodsPerCard || 1, l.isLabDouble ? 2 : 1);
+    const sIdx = span > 1 ? subjectIds.indexOf(l.subjectId) : -1;
+    if (sIdx < 0) continue;
+    for (const cid of l.classIds || []) {
+      const cIdx = classIds.indexOf(cid);
+      if (cIdx < 0) continue;
+      const base = (cIdx * subjectIds.length + sIdx) * days;
+      for (let d = 0; d < days; d++) {
+        if (subjectDailyLimit[base + d] >= 0 && subjectDailyLimit[base + d] < span) subjectDailyLimit[base + d] = span;
+      }
+    }
+  }
   const _explicitSDL = (school && school.subjectDailyLimit) || null;
   if (_explicitSDL && typeof _explicitSDL === "object") {
     for (const cId of Object.keys(_explicitSDL)) {
@@ -9610,6 +9642,9 @@ function solveFixedPatterns(school, options) {
     const classMask    = new Uint32Array(sc * classStride);
     const teacherTaken = new Uint32Array(model.teacherCount * model.totalSlots);
     const roomTaken    = new Uint32Array(model.roomCount    * model.totalSlots);
+    const roomStride   = model.roomCount * model.totalSlots;
+    const roomCountTaken    = model.hasSharedCapacityRooms ? new Uint16Array(sc * roomStride) : null;
+    const roomStudentsTaken = model.hasSharedCapacityRooms ? new Uint32Array(sc * roomStride) : null;
     const kept = {lessonAssigned:globalBest.state.bestLessonAssigned,
       lessonAssignedSlot:globalBest.state.bestLessonAssignedSlot,
       lessonAssignedRoom:globalBest.state.bestLessonAssignedRoom};
@@ -9672,8 +9707,21 @@ function solveFixedPatterns(school, options) {
           const t = model.lessonTeacherFlat[teacherStart + k];
           if ((teacherTaken[t * model.totalSlots + cur] & sliceMask) !== 0) conflict = true;
         }
-        if (!conflict && roomIdx >= 0 && (roomTaken[roomIdx * model.totalSlots + cur] & sliceMask) !== 0) {
-          conflict = true;
+        if (!conflict && roomIdx >= 0) {
+          const maxConc = model.roomMaxLessons ? model.roomMaxLessons[roomIdx] : 1;
+          const capStudents = model.roomMaxStudents ? model.roomMaxStudents[roomIdx] : 0;
+          if (maxConc <= 1 && capStudents === 0) {
+            if ((roomTaken[roomIdx * model.totalSlots + cur] & sliceMask) !== 0) conflict = true;
+          } else if (roomCountTaken) {
+            const stud = model.lessonStudents ? model.lessonStudents[i] : 0;
+            const rBase = roomIdx * model.totalSlots + cur;
+            for (let sl = 0; sl < sc && !conflict; sl++) {
+              if (((sliceMask >>> sl) & 1) === 0) continue;
+              const rIdx = sl * roomStride + rBase;
+              if (roomCountTaken[rIdx] + 1 > maxConc) conflict = true;
+              else if (capStudents > 0 && roomStudentsTaken[rIdx] + stud > capStudents) conflict = true;
+            }
+          }
         }
       }
 
@@ -9711,7 +9759,17 @@ function solveFixedPatterns(school, options) {
           teacherTaken[t * model.totalSlots + cur] = (teacherTaken[t * model.totalSlots + cur] | sliceMask) >>> 0;
         }
         if (roomIdx >= 0) {
-          roomTaken[roomIdx * model.totalSlots + cur] = (roomTaken[roomIdx * model.totalSlots + cur] | sliceMask) >>> 0;
+          const rBase = roomIdx * model.totalSlots + cur;
+          roomTaken[rBase] = (roomTaken[rBase] | sliceMask) >>> 0;
+          if (roomCountTaken) {
+            const stud = model.lessonStudents ? model.lessonStudents[i] : 0;
+            for (let sl = 0; sl < sc; sl++) {
+              if (((sliceMask >>> sl) & 1) === 0) continue;
+              const rIdx = sl * roomStride + rBase;
+              roomCountTaken[rIdx] += 1;
+              roomStudentsTaken[rIdx] += stud;
+            }
+          }
         }
       }
     }

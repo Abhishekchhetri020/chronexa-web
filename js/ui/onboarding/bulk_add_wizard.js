@@ -87,12 +87,27 @@ import "../wizard/create_new.js";
     const info = labels[kind];
     if (!info) return;
 
-    const root = el("div", { class: "chrx-bulk-root", onclick: e => { if (e.target === root) root.remove(); } });
-    const panel = el("div", { class: "chrx-bulk-panel" });
+    const dismiss = () => {
+      if (root.dataset.unsaved === "true") {
+        if (!window.confirm("Discard unsaved bulk list? Choose Cancel to keep editing.")) return;
+      }
+      delete root.dataset.unsaved;
+      document.removeEventListener("keydown", onKey, true);
+      root.remove();
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        dismiss();
+      }
+    };
+    const root = el("div", { class: "chrx-bulk-root", onclick: e => { if (e.target === root) dismiss(); } });
+    const panel = el("div", { class: "chrx-bulk-panel", role: "dialog", "aria-modal": "true", "aria-label": `Bulk add ${info.plural}` });
 
     panel.appendChild(el("header", null,
       el("h2", null, `📋 Bulk add ${info.plural}`),
-      el("button", { class: "chrx-bulk-close", "aria-label": "Close", onclick: () => root.remove() }, "×")
+      el("button", { class: "chrx-bulk-close", "aria-label": "Close", onclick: dismiss }, "×")
     ));
     panel.appendChild(el("p", { class: "chrx-bulk-sub" },
       `Paste a list of ${info.plural} — one per line, comma-separated, OR a full TSV/CSV with a header row (we'll auto-pick the "name" column). We'll auto-create them with default colors.`));
@@ -113,6 +128,8 @@ import "../wizard/create_new.js";
     let parsedItems = [];
     ta.addEventListener("input", () => {
       parsedItems = parse(ta.value);
+      if (ta.value.trim().length > 0) root.dataset.unsaved = "true";
+      else delete root.dataset.unsaved;
       previewEl.textContent = parsedItems.length
         ? `${parsedItems.length} ${info.plural} will be created.`
         : "Type names above to preview.";
@@ -121,7 +138,7 @@ import "../wizard/create_new.js";
     const useColorTaxonomy = window.ColorTaxonomy && window.ColorTaxonomy.colorForId;
 
     panel.appendChild(el("footer", null,
-      el("button", { class: "chrx-bulk-cancel", onclick: () => root.remove() }, "Cancel"),
+      el("button", { class: "chrx-bulk-cancel", onclick: dismiss }, "Cancel"),
       el("button", { class: "chrx-bulk-go", onclick: () => {
         if (!parsedItems.length) return;
         let added = 0;
@@ -139,13 +156,17 @@ import "../wizard/create_new.js";
           global.APP.audit.append({ entity: kind, op: "bulk-add", added });
         }
         window.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: kind, count: added } }));
+        document.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: kind, count: added } }));
         (global._chrxNotify || console.log)(`✓ Added ${added} ${info.plural}`);
+        delete root.dataset.unsaved;
+        document.removeEventListener("keydown", onKey, true);
         root.remove();
       } }, "Add all")
     ));
 
     root.appendChild(panel);
     document.body.appendChild(root);
+    document.addEventListener("keydown", onKey, true);
     ta.focus();
   }
 

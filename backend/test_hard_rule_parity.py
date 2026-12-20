@@ -121,3 +121,30 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             test()
             print("ok", name)
+
+
+def test_follow_rules_split_by_side():
+    two_a = school([lesson(1), lesson(2), lesson(3)],
+                   relations=[{"typ": "n_5", "subjectids": ["S1", "S3"], "subject2ids": ["S2"]}])
+    assert solve(two_a)[0] == 3
+    for typ, gap in (("n_5", 0), ("n_6", 1)):
+        for period, want in ((2, 2), (3, gap)):
+            shared = {"subjectId": "S1", "classIds": ["C1"], "fixedDay": 0}
+            data = school([lesson(1, **shared, fixedPeriod=1), lesson(2, **shared, fixedPeriod=period)],
+                          relations=[{"typ": typ, "subjectids": ["S1"], "teacherids": ["T1"],
+                                      "subject2ids": ["S1"], "teacher2ids": ["T2"]}])
+            assert solve(data)[0] == want, (typ, period)
+    unfinished = school([lesson(1), lesson(2)], relations=[{"typ": "n_6", "subjectids": ["S1"]}])
+    assert solve(unfinished)[0] == 2
+
+
+def test_school_wide_and_subject_daily_limits():
+    data = school([lesson(1, 4)], periods=6)
+    for key in ("teacherMaxPerDay", "classMaxPerDay", "subjectDailyLimit"):
+        assert solve({**data, "globals": {"constraints": {key: 2}}})[0] == 2, key
+    own = {**data, "globals": {"constraints": {"teacherMaxPerDay": 2, "subjectDailyLimit": 1}},
+           "teachers": [{"id": "T1", "maxPerDay": 3}], "subjects": [{"id": "S1", "constraints": {"maxPerDay": "3"}}]}
+    assert solve(own)[0] == 3
+    double = school([lesson(1, 4, 2)], periods=6, subjects=[{"id": "S1", "constraints": {"maxPerDay": "1"}}])
+    assert solve(double)[0] == 1
+

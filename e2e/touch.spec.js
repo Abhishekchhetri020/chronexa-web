@@ -7,7 +7,14 @@ async function finger(page) {
   const send = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y]) => ({ x, y })) });
   return async (from, to, steps = 10) => {
     await send("touchStart", [from]);
-    for (let i = 1; i <= steps; i++) await send("touchMove", [[from[0] + (to[0] - from[0]) * i / steps, from[1] + (to[1] - from[1]) * i / steps]]);
+    for (let i = 1; i <= steps; i++) {
+      await send("touchMove", [[from[0] + (to[0] - from[0]) * i / steps, from[1] + (to[1] - from[1]) * i / steps]]);
+      await page.waitForTimeout(16);
+    }
+    // Come to rest like a person. Lifting at full speed is a flick, and Chrome
+    // spends the next tap on stopping it.
+    await page.waitForTimeout(150);
+    await send("touchMove", [to]);
     await send("touchEnd", []);
   };
 }
@@ -66,9 +73,7 @@ for (const [name, width, height] of [["tablet", 1180, 820], ["phone", 390, 844]]
     expect(box.y).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(width);
     expect(box.y + box.height).toBeLessThanOrEqual(height);
-    // Chrome on Linux drops a tap within about 50 ms of a drag ending, faster
-    // than any finger. Pause like a person; the first tap must then work.
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(300);
     await sheet.getByRole("button", { name: "Cancel" }).tap();
     await expect(sheet).toHaveCount(0);
   });

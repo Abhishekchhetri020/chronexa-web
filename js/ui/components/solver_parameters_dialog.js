@@ -163,12 +163,18 @@ import "../entities/dialog_shell.js";
     if(APP.school) {
       const section=document.createElement("fieldset");
       section.style.cssText="border:1px solid #cbd5e1;border-radius:8px;padding:8px 12px;margin-block:12px";
-      section.innerHTML=`<legend>Teacher defaults · this timetable</legend>
-        <p class="chrx-ent-help">Soft targets in periods. Individual limits take priority. Gaps count empty periods between lessons each day. Leave blank to remove a school target. Search may still prefer shorter runs.</p>`;
-      for(const [key,label,min] of [
-        ["teacherMaxGapsPerDay","Max gaps per day",0],
-        ["teacherMaxGapsPerWeek","Max gaps per week",0],
-        ["teacherMaxConsecutive","Max consecutive periods",1]
+      section.innerHTML=`<legend>School defaults · this timetable</legend>
+        <p class="chrx-ent-help">In periods, for every teacher, class or subject without its own limit. Hard defaults are never broken by Generate; soft ones are targets. Gaps count empty periods between lessons each day. Leave blank to remove a school target. Search may still prefer shorter runs.</p>`;
+      for(const [key,label,min,hint] of [
+        ["teacherMaxPerDay","Teachers — max lessons per day",1,"Hard default (overridden by individual teacher limit)"],
+        ["teacherMaxGapsPerDay","Max gaps per day",0,"Soft default"],
+        ["teacherMaxGapsPerWeek","Max gaps per week",0,"Soft default"],
+        ["teacherMaxConsecutive","Max consecutive periods",1,"Soft default"],
+        ["teacherMaxLastPeriod","Teachers — last-period cap",0,"Soft default"],
+        ["classMaxPerDay","Classes — max lessons per day",1,"Hard default (overridden by individual class limit)"],
+        ["classMaxConsecutive","Classes — max consecutive",1,"Soft default"],
+        ["classMaxGapsPerDay","Classes — max gaps per day",0,"Soft default"],
+        ["subjectDailyLimit","Subjects — per-day limit",1,"Hard default (overridden by subject or class-subject cap)"]
       ]){
         const input=document.createElement("input");
         input.type="number";
@@ -176,9 +182,9 @@ import "../entities/dialog_shell.js";
         input.placeholder="Unset";
         input.style.width="90px";
         const value=APP.school.globals?.constraints?.[key];
-        if(value!=null && value!=="" && Number(value)>=min) input.value=value;
+        if(value!=null && value!=="" && value!=="*" && value!=="i" && Number(value)>=min) input.value=value;
         input.oninput=()=>defaultEdits.set(key,input);
-        section.append(row(label,input));
+        section.append(row(label,input,hint));
       }
       body.append(section);
     }
