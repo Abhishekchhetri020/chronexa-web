@@ -24,10 +24,10 @@ for (const typ of EXAMPLE_TYPES) test("the pictures for " + typ + " match the ru
     const ex = relationExample({ typ, param1, positions });
     if (!ex) continue;
     seen++;
-    const pair = /^(n_[5689]|a_(11|21|30|34|37|40|41|42|49|76))$/.test(typ);
+    const pair = /^(n_[5689]|a_(1|11|21|22|30|34|37|40|41|42|49|76|82|83))$/.test(typ);
     const rel = { typ, param1: param1 ?? 0, positions, importance: "strict", classids: [],
       subjectids: pair ? ["A"] : ["n_0", "n_1"].includes(typ) ? ["A", "B"] : ["A"], subject2ids: pair ? ["B"] : [],
-      applyto: ["a_21", "a_15"].includes(typ) ? "global" : typ.startsWith("a_") ? "classes" : undefined };
+      applyto: ["a_21", "a_15", "a_16", "a_36"].includes(typ) ? "global" : typ.startsWith("a_") ? "classes" : undefined };
     const byClass = ex.rows[0] === "Class 1";
     expect(broken(rel, ex.ok, byClass), "allowed picture, limit " + param1).toBe(false);
     expect(broken(rel, ex.no, byClass), "forbidden picture, limit " + param1).toBe(true);

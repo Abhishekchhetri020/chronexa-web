@@ -131,3 +131,17 @@ test("constraints are named in words, every classroom column fits, and Publish c
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:publish-timetable")));
   await expect(page.getByText(/946 lessons/)).toBeVisible();
 });
+
+test("a constraint opens its timetable and returns to the same place in the list", async ({ page }) => {
+  await page.evaluate(() => InputtedConstraintsDialog.open());
+  const search = page.getByLabel("Search constraints");
+  await search.fill("Language Room");
+  const target = await page.locator(".chrx-cst-item .chrx-cst-title").first().innerText();
+  await page.getByRole("button", { name: "Show timetable: " + target }).first().click();
+  await expect(page.locator(".chrx-cst-panel")).toHaveCount(0);
+  const name = target.split(" · ").at(-1);
+  await expect(page.locator("#editor-root .chrx-rowlabel", { hasText: name }).first()).toBeInViewport();
+  await page.getByRole("button", { name: "← Back to constraints" }).click();
+  await expect(search).toHaveValue("Language Room");
+  await expect(page.locator(".chrx-cst-back")).toHaveCount(0);
+});

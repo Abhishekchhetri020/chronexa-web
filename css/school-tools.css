@@ -78,3 +78,9 @@
 
 .chrx-stats-days {display:inline-grid;grid-auto-flow:column;grid-auto-columns:18px;justify-items:end;font-variant-numeric:tabular-nums}
 .chrx-stats-days i {font-style:normal}
+
+.chrx-cst-item {display:flex;align-items:center;gap:6px}
+.chrx-cst-item .chrx-cst-row {flex:1;min-width:0}
+.chrx-cst-show {flex:none;padding:6px 10px;border:1px solid var(--chrx-line);border-radius:var(--chrx-radius-sm);background:var(--chrx-bg-sheet);color:var(--chrx-fg);font:500 12px/1.2 var(--chrx-font-sans);cursor:pointer}
+.chrx-cst-show:hover,.chrx-cst-show:focus-visible {border-color:var(--chrx-accent);color:var(--chrx-accent)}
+.chrx-cst-back {position:fixed;left:50%;bottom:74px;transform:translateX(-50%);z-index:70;box-shadow:var(--chrx-shadow-sheet)}

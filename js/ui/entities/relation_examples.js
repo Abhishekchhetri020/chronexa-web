@@ -28,6 +28,7 @@ const FIXED = {
   a_41: [[[0, 4, "A"], [2, 1, "B"]], [[0, 4, "B"], [2, 1, "A"]], "All A earlier in the week", "B comes first in the week"],
   a_42: [[[0, 4, "A"], [2, 1, "B"]], [[0, 4, "B"], [2, 1, "A"]], "A days before B days", "A B day comes first"],
   a_49: [[[0, 1, "A"], [0, 2, "B"], [0, 3, "A"]], [[0, 1, "A"], [0, 3, "A"], [0, 5, "B"]], "B fills the gap", "The gap is empty"],
+  a_55: [run(3), run(4), "Three singles in a row", "Four singles in a row"],
   a_76: [[[0, 1, "A"], [0, 3, "B"]], [[0, 1, "A"], [0, 2, "B"]], "They do not touch", "They touch"],
 };
 const atMost = (make, max, text) => n => n > 0 && n < max && [make(n), make(n + 1), text(n), text(n + 1)];
@@ -38,7 +39,21 @@ const gaps = n => n + 3 <= PERIODS && [two(1, n + 2), two(1, n + 3), `${n} free 
 const freeDaysMax = n => n + 2 < DAYS.length && [[[0, 2, "A"], [n + 1, 2, "A"]], [[0, 2, "A"], [n + 2, 2, "A"]], `${s(n, "free day")} between`, `${s(n + 1, "free day")} between`];
 const lateStart = n => n + 2 <= PERIODS && [[[0, n + 1, "A"]], [[0, n + 2, "A"]], `Starts after ${s(n, "free period")}`, `Starts after ${s(n + 1, "free period")}`];
 const earlyEnd = n => n + 2 <= PERIODS && [[[0, PERIODS - n, "A"]], [[0, PERIODS - n - 1, "A"]], `Ends with ${s(n, "free period")}`, `Ends with ${s(n + 1, "free period")}`];
+const sameDay = n => Array.from({ length: n }, (_, i) => [[i, 1, "A"], [i, 4, "B"]]).flat();
+const reversed = n => Array.from({ length: n }, (_, i) => [[i, 1, "B"], [i, 4, "A"]]).flat();
+// "Allowed exceptions": the forbidden picture needs one more than allowed.
+const orderedDay = n => n < DAYS.length && [[[0, 1, "A"], [0, 4, "B"]], reversed(n + 1), "A comes before B", n ? `B first on ${n + 1} days` : "B comes first"];
+const together = n => n > 1 && n <= DAYS.length && [classes(n).map((_, i) => [i, 2, "A"]),
+  classes(n).map((_, i) => [i, i < n - 1 ? 2 : 4, "A"]), `${n} at the same time`, n === 2 ? "Never at the same time" : `Only ${n - 1} at the same time`, classes(n)];
 const LIMIT = {
+  a_1: n => n < DAYS.length && [n ? sameDay(n) : [[0, 1, "A"], [1, 4, "B"]], sameDay(n + 1), n ? `Share ${s(n, "day")}` : "Different days", `Share ${s(n + 1, "day")}`],
+  a_16: together, a_36: together,
+  // The engine asks for more than n empty periods between A and B.
+  a_22: n => n + 3 <= PERIODS && [[[0, 1, "A"], [0, n + 3, "B"]], [[0, 1, "A"], [0, n + 2, "B"]],
+    `${s(n + 1, "empty period")} between`, n ? `Only ${s(n, "empty period")} between` : "B comes straight after A"],
+  a_61: n => n > 0 && n < DAYS.length && [classes(n).map((_, i) => [i, i + 1, "A"]), classes(n + 1).map((_, i) => [i, i + 1, "A"]),
+    `Taught in ${n} ${n === 1 ? "class" : "classes"}`, `Taught in ${n + 1} classes`, classes(n + 1)],
+  a_82: orderedDay, a_83: orderedDay,
   a_3: atLeast(run, PERIODS, n => `${n} in the day`),
   a_5: gaps, a_28: gaps,
   a_7: atMost(days, DAYS.length, n => `Period 2 on ${s(n, "day")}`),
