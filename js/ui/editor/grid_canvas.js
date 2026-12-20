@@ -1334,7 +1334,7 @@ window.Editor = (function () {
         lessonFilter: lesson => lessonMatchesFilter(lesson, filter, S)
       });
       for (const label of grid.querySelectorAll(".chrx-rowlabel[role=button]")) {
-        const count = counts[label.parentElement.dataset.row] || 0;
+        const count = counts[label.closest(".chrx-row").dataset.row] || 0;
         const name = label.querySelector(".chrx-rowlabel-main").textContent;
         if (count) label.dataset.unplacedCount = String(count);
         else delete label.dataset.unplacedCount;
