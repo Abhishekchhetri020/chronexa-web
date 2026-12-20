@@ -9,7 +9,7 @@
  *
  * Run: npx vitest run js/ui/editor/__tests__/lane2_status_truthfulness.test.js
  */
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { checkPlacement } from "../../../solver/constraints.js";
 import "../../components/verification_panel_pro.js";
 
@@ -99,6 +99,28 @@ describe("B9 — explicit suggest-fix + recount", () => {
     expect(summary()).toMatch(/0 violation\(s\) found/);
     expect(summary()).toMatch(/0 hard/);
     expect(root.querySelector(".chrx-vpro-empty")).toBeTruthy();
+  });
+
+  it("keeps the recounted header after a fix when scans are slow", () => {
+    vi.useFakeTimers();
+    let now = 0;   // every scan appears to take 200 ms
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => (now += 200));
+    try {
+      const root = VPro().open(clashSchool());
+      const summary = () => root.querySelector(".chrx-vpro-summary").textContent;
+      const fixBtn = root.querySelector(".chrx-vpro-fix");
+      fixBtn.click();
+      fixBtn.click();
+      vi.advanceTimersByTime(1000);
+      expect(summary()).toMatch(/0 hard/);
+      // An edit made elsewhere still says that the list is old.
+      window.dispatchEvent(new CustomEvent("entity:changed"));
+      vi.advanceTimersByTime(1000);
+      expect(summary()).toMatch(/Press Re-scan/);
+    } finally {
+      clock.mockRestore();
+      vi.useRealTimers();
+    }
   });
 
   it("no feasible slot is an explicit dead-end, not a silent relabel", () => {

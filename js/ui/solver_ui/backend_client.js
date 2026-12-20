@@ -1,6 +1,6 @@
 import { classesNoGapsOn } from "../../solver/constraints.js";
 import { schedulingView } from "../../solver/weekday_bells.js";
-import { cloudSessionResult, preferDraft, verifiedComplete, scheduleCost } from "./result_checks.js";
+import { cloudSessionResult, preferDraft, verifiedComplete, scheduleCost, workloadMetrics } from "./result_checks.js";
 /* Chronexa Solver — Backend client + browser-worker adapter.
  *
  * Public API:
@@ -324,7 +324,7 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
     const compact = totalCards <= 500 && classesNoGapsOn(school);
     const t1 = hasWarmCards
       ? Math.min(15, budget)
-      : compact ? Math.min(8, budget / 2) : Math.min(5, Math.max(1, Math.round(totalCards / 500)));
+      : compact ? (options.preset !== "fast" && budget >= 15 ? Math.min(4, budget / 4) : Math.min(8, budget / 2)) : Math.min(5, Math.max(1, Math.round(totalCards / 500)));
     let draft = null;
 
     // Brief validating tick so the UI shows the breadcrumb moving. The actual
@@ -353,9 +353,14 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
       if (ev.type !== "done" && ev.type !== "error") return;
       draft = ev.result;
       const draftComplete = verifiedComplete(school, draft, global.VerificationPro || global.VerificationPanelPro);
-      // Short runs already use a bounded JS quality pass. Longer Best
-      // runs give CP-SAT the remaining budget, even on complete drafts.
-      const polish = options.mode === "best" && budget >= 45;
+      // Quick returns its complete draft. Longer Best runs give CP-SAT the
+      // remaining budget, and so do small schools whose teacher workload still
+      // has room to improve.
+      const dm = draftComplete && Array.isArray(draft?.assignment) ? workloadMetrics(school, draft.assignment) : null;
+      const needsWorkloadPolish = !!(dm && totalCards <= 500 && budget >= 15 &&
+        (dm.overLimitDays > 0 || dm.teachersWithMultiGaps > 0 || dm.teacherIdle > 4));
+      const polish = (options.mode === "best" && budget >= 45) ||
+        (options.preset !== "fast" && needsWorkloadPolish);
       if (draft?.capacityIssues?.length || (draftComplete && !polish && (!useDraft || draft.stats.strategy === "recurring"))) {
         sub.emit({ type: "phase", phase: "applying" });
         sub.emit({ type: "done", result: draft });
@@ -379,14 +384,14 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
       // Stage 1 finished → transition to "polishing" before kicking off stage 2.
       sub.emit({ type: "phase", phase: "polishing" });
       // Charge actual worker startup and draft time to the same budget.
-      const remaining = Math.max(1, budget - (performance.now() - started) / 1000 - 3);
+      const remaining = Math.max(1, budget - (performance.now() - started) / 1000 - (totalCards <= 500 ? 1.5 : 3));
       stage2 = runWasm(seeded, { ...options, ...(!useDraft ? { improve: true } : {}), timeLimitSec: remaining });
       stage2.subscribe((ev2) => {
         if (cancelled) return;
         if (ev2.type === "progress") { sub.emit({ ...ev2, stage: 2 }); }
         else if (ev2.type === "done") {
           sub.emit({ type: "phase", phase: "applying" });
-          const polished = ev2.result;
+          const polished = cloudSessionResult(school, ev2.result) || ev2.result;
           if (draftComplete) {
             const chosen = preferDraft(school, draft, polished, global.VerificationPro || global.VerificationPanelPro)
               ? draft : polished;
