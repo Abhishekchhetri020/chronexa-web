@@ -1,4 +1,4 @@
-import { cardFills, cardPeriodReader } from "../../solver/card_patterns.js";
+import { cardFills, cardPeriodReader, cardRooms } from "../../solver/card_patterns.js";
 import { weekdayClosed, classPeriodClosed } from "../../solver/weekday_bells.js";
 import { resourceClock } from "../../solver/resource_clock.js";
 import { roomMaxConcurrentLessons, roomMaxStudents, lessonStudentCount } from "../../solver/constraints.js";
@@ -87,11 +87,16 @@ import "../components/bell_resolver.js";
       if (!clock) return [sameSlot];
       const mine = clock(lesson.classIds, day, period);
       const byTick = new Map(mine.keys.map(t => [t, []]));
-      for (const c of S.cards || []) {
-        if (c.day !== day) continue;
+      // The caller leaves out the card being moved or swapped, and may add cards
+      // that are only planned here. Keep to its list in this slot.
+      const placed = S.cards || [];
+      const planned = new Set((prefilteredCards || []).filter(c => !placed.includes(c)));
+      const leftOut = c => prefilteredCards && !prefilteredCards.includes(c) && cardFills(placed, idx.lessonById, c, day, period);
+      for (const c of [...placed, ...planned]) {
+        if (c.day !== day || leftOut(c)) continue;
         const other = idx.lessonById[c.lessonId];
         if (!other) continue;
-        for (const q of periodsOf(other, c)) {
+        for (const q of planned.has(c) ? [period] : periodsOf(other, c)) {
           for (const t of clock(other.classIds, day, q).keys) {
             const arr = byTick.get(t);
             if (arr && !arr.includes(c)) arr.push(c);
@@ -132,8 +137,8 @@ import "../components/bell_resolver.js";
       const myStud = lessonStudentCount(S, lesson);
       for (const batch of physicalBatches) {
         const concurrent = batch.filter(c => {
-          const otherRid = c.classroomId || idx.lessonById[c.lessonId]?.preferredRoomId;
-          return otherRid === rid || (Array.isArray(c._cardRoomIds) && c._cardRoomIds.includes(rid));
+          const rooms = cardRooms(c);
+          return rooms.length ? rooms.includes(rid) : idx.lessonById[c.lessonId]?.preferredRoomId === rid;
         });
         if (concurrent.length >= maxConc) {
           flag(2, `room ${room ? room.name : rid} busy`);

@@ -1244,7 +1244,7 @@ test("Batch 11C (Line 86): Saved views transfer across files via JSON and render
 });
 
 
-test("Batch 12A: Print ordering, header colors, design header/footer, dual colors & placement across pivot, custom templates & PDF", async ({ page }) => {
+test("Batch 12A: Print ordering, header colors, design header/footer, dual colors & placement across pivot, custom templates & PDF", async ({ page, browserName }) => {
   // Open Print Preview
   await page.evaluate(() => {
     window.dispatchEvent(new Event("app:print-preview"));
@@ -1378,7 +1378,9 @@ test("Batch 12A: Print ordering, header colors, design header/footer, dual color
   expect(customChecks.helperHeader).toBe(true);
   expect(customChecks.helperFooter).toBe(true);
 
-  // 3. Real Chromium PDF generation with printBackground: true produces non-empty valid PDF bytes
+  // 3. Real PDF generation with printBackground: true produces non-empty valid PDF bytes.
+  // Playwright can make a PDF in Chromium only; everything above runs in Safari's engine too.
+  if (browserName !== "chromium") return;
   const pdfBytes = await page.pdf({ format: "A4", landscape: true, printBackground: true });
   expect(pdfBytes.length).toBeGreaterThan(2000);
   expect(pdfBytes.subarray(0, 5).toString("ascii")).toBe("%PDF-");

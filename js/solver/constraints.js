@@ -10,7 +10,7 @@ import { weekdayClosed, resolveSolverBells, parseClassTeacherGrid, classTeacherI
 // optimization. What we export here is the catalog: names, IDs, weights,
 // and human-readable descriptions.
 
-import { cardPeriods, occurrenceSpan, remainingCardSpans, formatCardPatterns } from "./card_patterns.js";
+import { cardPeriods, cardRooms, occurrenceSpan, remainingCardSpans, formatCardPatterns } from "./card_patterns.js";
 import { lessonBells } from './relation_enforcer.js';
 import { holidayBlockedCells, lessonSliceIndexes, timeOffState, UNAVAILABLE, CONDITIONAL } from './time_off.js';
 
@@ -878,7 +878,7 @@ export function roomCapacityViolations(school) {
   const expanded = cardPeriods(school.cards, c => lessonById.get(c.lessonId));
   for (const { card: c, lesson } of expanded) {
     if (!lesson || c.day == null || c.period == null) continue;
-    const roomIds = Array.from(new Set([c.classroomId, ...(c._cardRoomIds || [])].filter(Boolean)));
+    const roomIds = cardRooms(c);
     if (!roomIds.length) continue;
     const slices = sliced ? _cardSlices(school, lesson, c) : [0];
     const pPos = posOf.has(c.period) ? posOf.get(c.period) : (c.period - 1);
