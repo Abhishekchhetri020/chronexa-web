@@ -128,7 +128,7 @@ test("guided setup jumps to a stage and resumes without running generation",asyn
   await expect(nav.locator("[aria-current]")).toHaveText(/^Classes \(\d+\)$/);
   await page.locator("#chrx-wiz-x").click();
   await open();
-  await expect(nav.locator("[aria-current]")).toHaveText("Classes");
+  await expect(nav.locator("[aria-current]")).toHaveText(/^Classes \(\d+\)$/);
   await nav.getByText("Review").click();
   await expect(page.getByText("Generation options",{exact:true})).toBeVisible();
   await page.locator('[data-action="open-editor"]').first().click();
