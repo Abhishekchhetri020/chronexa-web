@@ -758,7 +758,8 @@ import { betterPatternResult, expectedCardCount, generatorCardModes, blockSchool
         launch(payload, { ...options, timeLimitSec: Math.max(1, remaining) });
       });
     } else {
-      launch(school, options);
+      // No draft was made here, so the timetable on screen is the starting hint.
+      launch({ ...school, solverDraft: startingPoint(school, null) }, options);
     }
 
     return {

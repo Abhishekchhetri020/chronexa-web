@@ -144,3 +144,25 @@ it.each([
 ])("Quick on a large school %s", async (_name, attempts, cpsat, expected, total) => {
   expect(await quickLarge(attempts, cpsat, total)).toEqual({ type: "done", ...expected });
 });
+
+// "Generate in cloud" makes no draft of its own, so it must send the timetable on screen.
+it("a cloud-only run sends the timetable on screen as its starting hint", async () => {
+  const cloudUrl = "https://mock-cloud-start.example";
+  vi.stubGlobal("CHRONEXA_BACKEND_URL", cloudUrl);
+  let sent;
+  const started = new Promise(resolve => vi.stubGlobal("fetch", vi.fn(async (url, init) => {
+    if (url.endsWith("/solve/start")) { sent = JSON.parse(init.body).school; resolve(); }
+    return { ok: true, json: async () => url.endsWith("/solve/start") ? { jobId: "j" } : { state: "running" } };
+  })));
+  const school = {
+    lessons: [{ id: "A", periodsPerWeek: 1 }, { id: "D", periodsPerWeek: 2, lessonLength: 2 }],
+    cards: [{ lessonId: "A", day: 0, period: 1, locked: true }, { lessonId: "D", day: 1, period: 3 }, { lessonId: "D", day: 1, period: 4 }],
+  };
+  const source = SolverUI.run({ school, algorithm: "cloud", options: { cloudOnly: true, timeLimitSec: 60 } });
+  source.subscribe(() => {});
+  await started;
+  source.cancel();
+  expect(sent.solverDraft).toEqual([{ lessonId: "A", day: 0, period: 1 }, { lessonId: "D", day: 1, period: 3 }]);
+  // Locks still travel with the cards, not with the hints.
+  expect(sent.cards.map(c => [c.lessonId, c.period, !!c.locked])).toEqual([["A", 1, true], ["D", 3, false]]);
+});
