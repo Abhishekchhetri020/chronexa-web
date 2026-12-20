@@ -10,7 +10,7 @@ import { weekdayClosed, resolveSolverBells, parseClassTeacherGrid, classTeacherI
 // optimization. What we export here is the catalog: names, IDs, weights,
 // and human-readable descriptions.
 
-import { occurrenceSpan, remainingCardSpans, formatCardPatterns } from "./card_patterns.js";
+import { cardPeriods, occurrenceSpan, remainingCardSpans, formatCardPatterns } from "./card_patterns.js";
 import { lessonBells } from './relation_enforcer.js';
 import { holidayBlockedCells, lessonSliceIndexes, timeOffState, UNAVAILABLE, CONDITIONAL } from './time_off.js';
 
@@ -866,34 +866,32 @@ export function buildingTransferViolations(school) {
   return out;
 }
 
-/** Rooms over their concurrent-lesson or student capacity at some slot. */
+/** Rooms over their concurrent-lesson or student capacity at some slot (physical-clock aware). */
 export function roomCapacityViolations(school) {
   const out = [];
   const lessonById = new Map((school.lessons || []).map(l => [l.id, l]));
   const periods = ((school.bell && school.bell.periods) || []).slice().sort((a, b) => (a.index || 0) - (b.index || 0));
   const posOf = new Map(periods.map((p, i) => [p.index, i]));
+  const clock = resourceClock(school);
   const perSlot = new Map();
   const sliced = _hasSlices(school);
-  for (const c of (school.cards || [])) {
-    const lesson = lessonById.get(c.lessonId);
-    if (!lesson || !c.classroomId) continue;
+  const expanded = cardPeriods(school.cards, c => lessonById.get(c.lessonId));
+  for (const { card: c, lesson } of expanded) {
+    if (!lesson || c.day == null || c.period == null) continue;
+    const roomIds = Array.from(new Set([c.classroomId, ...(c._cardRoomIds || [])].filter(Boolean)));
+    if (!roomIds.length) continue;
     const slices = sliced ? _cardSlices(school, lesson, c) : [0];
-    const startPos = posOf.get(c.period);
-    if (startPos == null) continue;
-    const span = occurrenceSpan(lesson, c);
-    // Per-period rows (imported doubles) already occupy each slot once;
-    // a lone row of a multi-period lesson spans all its slots.
-    const sameDayRows = (school.cards || []).filter(x => x.lessonId === c.lessonId && x.day === c.day).length;
-    const positions = (span > 1 && (c.span || sameDayRows === 1))
-      ? Array.from({ length: span }, (_, k) => startPos + k)
-      : [startPos];
-    for (const p of positions) for (const slice of slices) {
-      const key = `${c.classroomId}|${c.day}|${p}|${slice}`;
-      if (!perSlot.has(key)) perSlot.set(key, { count: 0, students: 0, lessons: new Set() });
-      const rec = perSlot.get(key);
-      rec.count++;
-      rec.students += lessonStudentCount(school, lesson);
-      rec.lessons.add(lesson.id);
+    const pPos = posOf.has(c.period) ? posOf.get(c.period) : (c.period - 1);
+    const ticks = clock ? clock(lesson.classIds, c.day, c.period).keys : [pPos];
+    for (const rid of roomIds) {
+      for (const tick of ticks) for (const slice of slices) {
+        const key = `${rid}|${c.day}|${tick}|${slice}`;
+        if (!perSlot.has(key)) perSlot.set(key, { count: 0, students: 0, period: pPos, lessons: new Set() });
+        const rec = perSlot.get(key);
+        rec.count++;
+        rec.students += lessonStudentCount(school, lesson);
+        rec.lessons.add(lesson.id);
+      }
     }
   }
   const roomById = new Map((school.classrooms || []).map(r => [r.id, r]));
@@ -904,7 +902,7 @@ export function roomCapacityViolations(school) {
     if (!reported.has(key)) { reported.add(key); out.push(row); }
   };
   for (const [key, rec] of perSlot) {
-    const [roomId, d, p] = key.split("|");
+    const [roomId, d] = key.split("|");
     const room = roomById.get(roomId);
     if (!room) continue;
     const maxConc = roomMaxConcurrentLessons(room);
@@ -913,14 +911,14 @@ export function roomCapacityViolations(school) {
       report({
         kind: "room", rule: "Max concurrent lessons", entity: "room", id: roomId,
         name: room.name || roomId, limit: maxConc, actual: rec.count,
-        where: Number(d), period: Number(p), importance: "normal", lessonIds: [...rec.lessons],
+        where: Number(d), period: rec.period, importance: "normal", lessonIds: [...rec.lessons],
       });
     }
     if (cap > 0 && rec.students > cap) {
       report({
         kind: "room", rule: "Room capacity", entity: "room", id: roomId,
         name: room.name || roomId, limit: cap, actual: rec.students,
-        where: Number(d), period: Number(p), importance: "normal", lessonIds: [...rec.lessons],
+        where: Number(d), period: rec.period, importance: "normal", lessonIds: [...rec.lessons],
       });
     }
   }

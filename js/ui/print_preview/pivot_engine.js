@@ -219,6 +219,22 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
    * (reg_name / m_strPrintHeaderText); the XML `displayname` is often a
    * placeholder like "aSc Timetables 2012 XML", so that must never win.
    */
+  /** Inline CSS for row/column header colors when enabled in report.colors. */
+  function headerColorCss(colors, axis, index) {
+    if (!colors) return "";
+    if (axis === "col" && colors.colHeaderOn) {
+      const bg = (index % 2 === 1 && colors.colBg2) ? colors.colBg2 : (colors.colBg1 || "#e8eef5");
+      const fg = colors.colFont ? (";color:" + colors.colFont) : "";
+      return ";background:" + bg + fg + ";print-color-adjust:exact;-webkit-print-color-adjust:exact";
+    }
+    if (axis === "row" && colors.rowHeaderOn) {
+      const bg = (index % 2 === 1 && colors.rowBg2) ? colors.rowBg2 : (colors.rowBg1 || "#e8eef5");
+      const fg = colors.rowFont ? (";color:" + colors.rowFont) : "";
+      return ";background:" + bg + fg + ";print-color-adjust:exact;-webkit-print-color-adjust:exact";
+    }
+    return "";
+  }
+
   function printTitle(school, settings) {
     const bad = /aSc Timetables|Chron\.?exa/i;
     const candidates = [
@@ -429,7 +445,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
       case "class":     return Array.isArray(card.classIds) && card.classIds.includes(entity.id);
       case "teacher":   return Array.isArray(card.teacherIds) && card.teacherIds.includes(entity.id);
       case "subject":   return card.subjectId === entity.id;
-      case "classroom": return (card.roomId === entity.id) || (Array.isArray(card.roomIds) && card.roomIds.includes(entity.id));
+      case "classroom": return (card.roomId === entity.id) || (Array.isArray(card.roomIds) && card.roomIds.includes(entity.id)) || (Array.isArray(card._cardRoomIds) && card._cardRoomIds.includes(entity.id));
       case "student":   return Array.isArray(card.studentIds) && card.studentIds.includes(entity.id);
       case "week":      return true;
       case "term":      return true;
@@ -452,7 +468,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
     if (!filters) return entities;
     const key = {
       "class":"classes", "teacher":"teachers", "classroom":"rooms",
-      "subject":"subjects", "period":"periods", "day":"days",
+      "subject":"subjects", "period":"periods", "day":"days", "student":"students",
     }[dim];
     if (!key) return entities;
     const allow = filters[key];
@@ -498,6 +514,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
       headerRow.appendChild(el("th", {
         style: "border:1px solid #111;padding:3px;background:#fff;width:" + layout.rowHeaderWidthPx + "px",
       }, ""));
+      let _colColorIdx = 0;
       for (const col of summaryCols) {
         if (col.kind === "break") {
           const b = col.breakItem || {};
@@ -522,7 +539,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
             (HS.italic ? "font-style:italic;" : "") +
             (HS.underline ? "text-decoration:underline;" : "") +
             "font-size:" + HS.labelPx + "px;text-align:" + HS.align + ";font-family:" + HS.font +
-            ";width:" + periodColWidthPx + "px",
+            ";width:" + periodColWidthPx + "px" + headerColorCss(report.colors, "col", _colColorIdx++),
         }, labels.join(" · ")));
       }
       thead.appendChild(headerRow);
@@ -535,12 +552,12 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
       style: "border:1px solid #111;padding:3px;background:#fff;width:" + layout.rowHeaderWidthPx + "px",
     }, ""));
 
-    for (const run of runs) {
+    runs.forEach((run, rIdx) => {
       headerRow.appendChild(el("th", {
         colspan: String(run.colCount || 0),
-        style: "border:1px solid #111;padding:3px 2px;background:#fff;font-weight:700;font-size:" + report._layout.headerFontPx + "px;text-align:center;font-family:system-ui",
+        style: "border:1px solid #111;padding:3px 2px;background:#fff;font-weight:700;font-size:" + report._layout.headerFontPx + "px;text-align:center;font-family:system-ui" + headerColorCss(report.colors, "col", rIdx),
       }, run.name));
-    }
+    });
     thead.appendChild(headerRow);
 
     // No leading row-header <th> here: the day-group row above carries a
@@ -548,6 +565,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
     // Adding another would shift every period label one column right of the
     // body cells (the "1st period shows under 2nd" off-by-one).
     const periodRow = el("tr");
+    let _pColIdx = 0;
     for (const col of summaryCols) {
       if (col.kind === "break") {
         periodRow.appendChild(el("th", {
@@ -566,7 +584,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
         }
       }
       periodRow.appendChild(el("th", {
-        style: "border:1px solid #111;padding:2px;background:#fff;font-weight:700;font-size:" + report._layout.headerFontPx + "px;text-align:center;font-family:system-ui;width:" + periodColWidthPx + "px",
+        style: "border:1px solid #111;padding:2px;background:#fff;font-weight:700;font-size:" + report._layout.headerFontPx + "px;text-align:center;font-family:system-ui;width:" + periodColWidthPx + "px" + headerColorCss(report.colors, "col", _pColIdx++),
       }, labels.join(" · ")));
     }
     thead.appendChild(periodRow);
@@ -650,7 +668,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
     const PS = APP.printSettings || {};
     const schoolName = printTitle(school, PS);
     // Logo, top-left, like aSc — only when the user asked for it.
-    const logoUrl = PS.showLogo ? (PS.logoUrl || school.logoUrl || school.logo || "") : "";
+    const logoUrl = report.design?.logoEnabled === false ? "" : (report.design?.logoDataUrl || (PS.showLogo ? (PS.logoUrl || school.logoUrl || school.logo || "") : ""));
     if (logoUrl) {
       page.appendChild(el("div", { style: "position:relative;height:0" },
         el("img", { src: logoUrl, alt: "",
@@ -729,7 +747,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
             "font-weight:" + (HS.bold ? "700" : "400") + ";" +
             (HS.italic ? "font-style:italic;" : "") +
             (HS.underline ? "text-decoration:underline;" : "") +
-            "font-size:" + HS.labelPx + "px;text-align:" + HS.align + ";font-family:" + HS.font,
+            "font-size:" + HS.labelPx + "px;text-align:" + HS.align + ";font-family:" + HS.font + headerColorCss(report.colors, "col", ci),
         });
         th.appendChild(el("div", { style: "font-weight:" + (HS.bold ? "700" : "400") }, labels.join(" · ")));
         if (HS.showTimes && startMin != null && endMin != null) {
@@ -772,7 +790,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
           (rowIsDay
             ? "font-family:" + DHS.dayFont + ";font-size:" + (compactLevel ? DHS.dayPx : Math.round(DHS.dayPx * 1.55)) + "px;font-weight:" + (DHS.dayBold ? "700" : "400") + ";" +
               (DHS.dayItalic ? "font-style:italic;" : "")
-            : "font-weight:600;font-family:'Fraunces',serif;font-size:" + report._layout.rowFontPx + "px;"),
+            : "font-weight:600;font-family:'Fraunces',serif;font-size:" + report._layout.rowFontPx + "px;") + headerColorCss(report.colors, "row", ri),
       }, rowLabels.join(" · ")));
       const summaryCols = (report.cells === "summary-class-day-period" || isDayPeriodGrid)
         ? report._layout.summaryDayColumns
@@ -827,6 +845,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
           if (rendered && rendered._bgColor) {
             cellNode.style.background = rendered._bgColor;
             cellNode.style.printColorAdjust = "exact";
+            cellNode.style.webkitPrintColorAdjust = "exact";
           }
           cellNode.appendChild(rendered);
         } else if (cellCards.length > 0) {
@@ -1020,7 +1039,8 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
       room: pageHomeRoom,
       report: report.name || "",
     };
-    const fLeft = renderFooterTokens(PS.footerLeft != null ? PS.footerLeft : "{date}", footerCtx);
+    const fLeftTpl = (report.design?.footerText && String(report.design.footerText).trim()) || (PS.footerLeft != null ? PS.footerLeft : (PS.footerText || "{date}"));
+    const fLeft = renderFooterTokens(fLeftTpl, footerCtx);
     const fMid = renderFooterTokens(PS.footerCenter || "", footerCtx);
     const fRight = renderFooterTokens(PS.footerRight != null ? PS.footerRight : "Chronexa", footerCtx);
     page.appendChild(el("div", {
@@ -1204,5 +1224,5 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
     return renderReport(report, school, periods);
   }
 
-  APP.PrintPivot = { renderReport, renderPreset, axisCombinations, entitiesFor, periodHeaderStyle, printTitle, printDateLine, renderFooterTokens };
+  APP.PrintPivot = { renderReport, renderPreset, axisCombinations, entitiesFor, periodHeaderStyle, printTitle, printDateLine, renderFooterTokens, headerColorCss };
 })();

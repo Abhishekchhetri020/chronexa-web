@@ -11,7 +11,7 @@ const RECORD_FIELDS = {
   classrooms: ["color", "constraints", "maxConcurrentLessons", "needsSupervision", "roomType", "customValues"],
   subjects: ["color", "constraints", "contractWeight", "allowNoTeacher", "customValues"],
 };
-const SCHOOL_FIELDS = ["bells", "classroomsupervisions", "globals", "students", "seminars", "studentSubjects", "studentsubjects", "coursegroups",
+const SCHOOL_FIELDS = ["bells", "weekdayBellIds", "classroomsupervisions", "globals", "students", "seminars", "studentSubjects", "studentsubjects", "coursegroups",
   "optionBlocks", "holidays", "tags", "grades", "customFields", "savedViews", "settings"];
 
 // The standard lesson row has one room list, read back as required rooms. Where

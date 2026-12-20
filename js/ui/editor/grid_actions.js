@@ -1,3 +1,6 @@
+import { cardPeriodReader } from "../../solver/card_patterns.js";
+import { resourceClock } from "../../solver/resource_clock.js";
+import { roomMaxConcurrentLessons, roomMaxStudents, lessonStudentCount } from "../../solver/constraints.js";
 // Grid actions from aSc's editor menus that Chronexa lacked:
 //   "Remove timetable — unlocked cards", "remove only classrooms",
 //   "Empty the classroom", "Merge 2 singles into double".
@@ -107,16 +110,38 @@ export function allowedRooms(lesson) {
  */
 export function assignClassrooms(school, { mode = "add", roomsFor = allowedRooms, accepts = () => true } = {}) {
   const byId = Object.fromEntries((school.lessons || []).map((l) => [l.id, l]));
+  const roomById = Object.fromEntries((school.classrooms || []).map((r) => [r.id, r]));
   const lessonOf = (c) => byId[c.lessonId] || byId[baseId(c.lessonId)];
-  const span = (c) => Math.max(1, c.span || (lessonOf(c) || {}).lessonLength || (lessonOf(c) || {}).periodsPerCard || ((lessonOf(c) || {}).isLabDouble ? 2 : 1));
-  const busy = new Set();
+  const periodsOf = cardPeriodReader(school.cards);
+  const clock = resourceClock(school);
+  const slotKeys = (room, c) => {
+    const l = lessonOf(c);
+    const periods = periodsOf(l, c);
+    if (!clock) return periods.map((p) => `${room}|${c.day}|p:${p}`);
+    const ticks = new Set();
+    for (const p of periods) for (const t of clock(l?.classIds, c.day, p).keys) ticks.add(t);
+    return [...ticks].map((t) => `${room}|${c.day}|t:${t}`);
+  };
+  const occCount = new Map();
+  const occStudents = new Map();
   const use = new Map();
   const occupy = (room, c) => {
-    for (let k = 0; k < span(c); k++) busy.add(`${room}|${c.day}|${c.period + k}`);
+    const stud = lessonStudentCount(school, lessonOf(c));
+    for (const k of slotKeys(room, c)) {
+      occCount.set(k, (occCount.get(k) || 0) + 1);
+      occStudents.set(k, (occStudents.get(k) || 0) + stud);
+    }
     use.set(room, (use.get(room) || 0) + 1);
   };
   const free = (room, c) => {
-    for (let k = 0; k < span(c); k++) if (busy.has(`${room}|${c.day}|${c.period + k}`)) return false;
+    const rm = roomById[room];
+    const maxConc = roomMaxConcurrentLessons(rm);
+    const cap = roomMaxStudents(rm);
+    const stud = lessonStudentCount(school, lessonOf(c));
+    for (const k of slotKeys(room, c)) {
+      if ((occCount.get(k) || 0) >= maxConc) return false;
+      if (cap > 0 && (occStudents.get(k) || 0) + stud > cap) return false;
+    }
     return true;
   };
   const todo = [];

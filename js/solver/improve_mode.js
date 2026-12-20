@@ -18,6 +18,8 @@
 import { cardPeriodReader } from "./card_patterns.js";
 import { classPeriodClosed, classTeacherIdOf, parseClassTeacherGrid, schedulingView } from "./weekday_bells.js";
 import { lessonSliceIndexes } from "./time_off.js";
+import { checkPlacement as directCheckPlacement } from "./constraints.js";
+import { check as directCheckRelations } from "./relation_enforcer.js";
 
 (function (global) {
   "use strict";
@@ -48,12 +50,13 @@ import { lessonSliceIndexes } from "./time_off.js";
   function cardIssues(school, card) {
     let hard = 0, soft = 0;
     const add = (r) => { hard += (r.hard || []).length; soft += (r.soft || []).length; };
-    if (window.SolverConstraints?.checkPlacement) {
-      add(window.SolverConstraints.checkPlacement(
-        school, card.lessonId, card.day, card.period, card.classroomId || null, card));
+    const checkP = (typeof window !== "undefined" && window.SolverConstraints?.checkPlacement) || directCheckPlacement;
+    if (checkP) {
+      add(checkP(school, card.lessonId, card.day, card.period, card.classroomId || null, card));
     }
-    if (window.RelationEnforcer?.check) {
-      add(window.RelationEnforcer.check(school, card.lessonId, card.day, card.period, card));
+    const checkR = (typeof window !== "undefined" && window.RelationEnforcer?.check) || directCheckRelations;
+    if (checkR) {
+      add(checkR(school, card.lessonId, card.day, card.period, card));
     }
     return { hard, score: hard * 100 + soft * 5 };
   }

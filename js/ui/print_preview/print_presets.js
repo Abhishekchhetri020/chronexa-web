@@ -308,8 +308,59 @@ import { entityLabel } from "../../util/entity_label.js";
     return /aSc Timetables|Chron\.?exa/i.test(raw) ? "" : raw;
   }
 
+  function activeReportFor(presetId) {
+    const r = APP.activePrintReport;
+    return (r && r._presetId === presetId) ? r : null;
+  }
+  function orderedItems(items, ids) {
+    if (!Array.isArray(ids) || !ids.length) return items || [];
+    const byId = new Map((items || []).map(item => [String(item.id), item]));
+    return [...new Set(ids.map(id => String(id)))].map(id => byId.get(id)).filter(Boolean);
+  }
+  function orderedDays(daysCount, ids) {
+    const all = Array.from({ length: daysCount }, (_, i) => i);
+    if (!Array.isArray(ids) || !ids.length) return all;
+    const allowed = new Set(all.map(String));
+    return [...new Set(ids.map(id => String(id)))].filter(id => allowed.has(id)).map(Number);
+  }
+  function orderedPeriods(periods, ids) {
+    if (!Array.isArray(ids) || !ids.length) return periods || [];
+    const byIdx = new Map((periods || []).map((per, i) => [String(per.index ?? (i + 1)), per]));
+    return [...new Set(ids.map(id => String(id)))].map(id => byIdx.get(id)).filter(Boolean);
+  }
+  function hdrColor(report, axis, idx) {
+    return APP.PrintPivot?.headerColorCss?.(report?.colors, axis, idx) || "";
+  }
+  function cardBgCss(cards, report, school) {
+    if (!report?.colors?.cardOn || !cards || !cards.length) return "";
+    const bg = APP.PrintCellRenderer?.getCardBgColor?.(cards, report, school);
+    return bg ? (";background:" + bg + ";print-color-adjust:exact;-webkit-print-color-adjust:exact") : "";
+  }
+  function designTopHeader(report, school) {
+    return (report?.design?.headerText && String(report.design.headerText).trim()) || safeSchoolTitle(school);
+  }
+  function designLogoEl(report, school) {
+    if (report?.design?.logoEnabled === false) return null;
+    const PS = APP.printSettings || {};
+    const url = report?.design?.logoDataUrl || (PS.showLogo ? (PS.logoUrl || school?.logoUrl || school?.logo || "") : "");
+    if (!url) return null;
+    return el("div", { style: "position:relative;height:0" },
+      el("img", { src: url, alt: "", style: "position:absolute;left:0;top:-2px;max-height:14mm;max-width:28mm;width:auto;height:auto;object-fit:contain" }));
+  }
+  function designFooterLeft(report, school, fallback) {
+    const custom = report?.design?.footerText && String(report.design.footerText).trim();
+    if (!custom) return fallback;
+    const fn = APP.PrintPivot?.renderFooterTokens;
+    return fn ? fn(custom, {
+      school: safeSchoolTitle(school),
+      date: APP.PrintPivot?.printDateLine?.(school) || "",
+      report: report?.name || "",
+    }) : custom;
+  }
+
   function renderClassList(school) {
-    const classes = school?.classes || [];
+    const report = activeReportFor("list_of_classes");
+    const classes = orderedItems(school?.classes || [], report?.filters?.classes);
     const perPage = 17;
     const pages = [];
     for (let start = 0; start < Math.max(classes.length, 1); start += perPage) {
@@ -318,7 +369,9 @@ import { entityLabel } from "../../util/entity_label.js";
         class: "chrx-preview-page chrx-print-page chrx-pivot-page",
         style: "background:#fff;color:#111;width:297mm;min-height:210mm;padding:10mm 12mm;box-sizing:border-box;font-family:system-ui",
       });
-      const schoolName = safeSchoolTitle(school);
+      const schoolName = designTopHeader(report, school);
+      const logoNode = designLogoEl(report, school);
+      if (logoNode) p.appendChild(logoNode);
       if (schoolName) p.appendChild(el("div", {
         style: "text-align:center;font-weight:600;font-size:13px;margin-bottom:3px",
       }, schoolName));
@@ -336,7 +389,7 @@ import { entityLabel } from "../../util/entity_label.js";
       const head = el("tr");
       ["Class", "Class teacher", "Home classroom"].forEach((h, i) => {
         head.appendChild(el("th", {
-          style: "border:1px solid #999;background:#fafafa;padding:7px 8px;text-align:" + (i === 0 ? "left" : "center") + ";font-size:17px;font-weight:500",
+          style: "border:1px solid #999;background:#fafafa;padding:7px 8px;text-align:" + (i === 0 ? "left" : "center") + ";font-size:17px;font-weight:500" + hdrColor(report, "col", i),
         }, h));
       });
       tbl.appendChild(el("thead", null, head));
@@ -346,9 +399,9 @@ import { entityLabel } from "../../util/entity_label.js";
         tr.appendChild(el("td", { colspan: "3", style: "border:1px solid #ccc;padding:8px;color:#777;text-align:center" }, "No classes"));
         body.appendChild(tr);
       }
-      chunk.forEach(cls => {
+      chunk.forEach((cls, ri) => {
         const tr = el("tr");
-        tr.appendChild(el("td", { style: "border:1px solid #ccc;padding:6px 8px;font-weight:600" }, cls.name || cls.id || ""));
+        tr.appendChild(el("td", { style: "border:1px solid #ccc;padding:6px 8px;font-weight:600" + hdrColor(report, "row", ri) }, cls.name || cls.id || ""));
         tr.appendChild(el("td", { style: "border:1px solid #ccc;padding:6px 8px" }, pickTeacherName(school, cls)));
         tr.appendChild(el("td", { style: "border:1px solid #ccc;padding:6px 8px" }, pickHomeRoomName(school, cls)));
         body.appendChild(tr);
@@ -357,7 +410,7 @@ import { entityLabel } from "../../util/entity_label.js";
       p.appendChild(tbl);
       p.appendChild(el("div", {
         style: "display:flex;justify-content:space-between;font-size:10px;color:#666;font-family:'JetBrains Mono',ui-monospace,monospace;border-top:1px solid #eee;padding-top:6px;margin-top:8px",
-      }, el("span", null, "Timetable generated: " + new Date().toLocaleDateString("en-GB")),
+      }, el("span", null, designFooterLeft(report, school, "Timetable generated: " + new Date().toLocaleDateString("en-GB"))),
          el("span", null, "Chronexa Web")));
       pages.push(p);
     }
@@ -374,8 +427,10 @@ import { entityLabel } from "../../util/entity_label.js";
   }
 
   function renderTeacherList(school) {
-    const teachers = (school?.teachers || []).slice().sort((a, b) =>
+    const report = activeReportFor("list_of_teachers");
+    const sortedTeachers = (school?.teachers || []).slice().sort((a, b) =>
       entityLabel(a, "abbreviation").localeCompare(entityLabel(b, "abbreviation")));
+    const teachers = orderedItems(sortedTeachers, report?.filters?.teachers);
     const perPage = 17;
     const pages = [];
     for (let start = 0; start < Math.max(teachers.length, 1); start += perPage) {
@@ -384,7 +439,9 @@ import { entityLabel } from "../../util/entity_label.js";
         class: "chrx-preview-page chrx-print-page chrx-pivot-page",
         style: "background:#fff;color:#111;width:297mm;min-height:210mm;padding:10mm 12mm;box-sizing:border-box;font-family:system-ui",
       });
-      const schoolName = safeSchoolTitle(school);
+      const schoolName = designTopHeader(report, school);
+      const logoNode = designLogoEl(report, school);
+      if (logoNode) p.appendChild(logoNode);
       if (schoolName) p.appendChild(el("div", {
         style: "text-align:center;font-weight:600;font-size:13px;margin-bottom:3px",
       }, schoolName));
@@ -402,7 +459,7 @@ import { entityLabel } from "../../util/entity_label.js";
       const head = el("tr");
       ["Teacher", "Class teacher for the class"].forEach((h, i) => {
         head.appendChild(el("th", {
-          style: "border:1px solid #999;background:#fafafa;padding:7px 8px;text-align:" + (i === 0 ? "left" : "center") + ";font-size:17px;font-weight:500",
+          style: "border:1px solid #999;background:#fafafa;padding:7px 8px;text-align:" + (i === 0 ? "left" : "center") + ";font-size:17px;font-weight:500" + hdrColor(report, "col", i),
         }, h));
       });
       tbl.appendChild(el("thead", null, head));
@@ -412,10 +469,10 @@ import { entityLabel } from "../../util/entity_label.js";
         tr.appendChild(el("td", { colspan: "2", style: "border:1px solid #ccc;padding:8px;color:#777;text-align:center" }, "No teachers"));
         body.appendChild(tr);
       }
-      chunk.forEach(t => {
+      chunk.forEach((t, ri) => {
         const classes = classesForTeacher(school, t.id);
         const tr = el("tr");
-        tr.appendChild(el("td", { style: "border:1px solid #ccc;padding:6px 8px;font-weight:600" }, t.name || entityLabel(t, "abbreviation") || t.id || ""));
+        tr.appendChild(el("td", { style: "border:1px solid #ccc;padding:6px 8px;font-weight:600" + hdrColor(report, "row", ri) }, t.name || entityLabel(t, "abbreviation") || t.id || ""));
         tr.appendChild(el("td", { style: "border:1px solid #ccc;padding:6px 8px" }, classes.join(", ")));
         body.appendChild(tr);
       });
@@ -423,7 +480,7 @@ import { entityLabel } from "../../util/entity_label.js";
       p.appendChild(tbl);
       p.appendChild(el("div", {
         style: "display:flex;justify-content:space-between;font-size:10px;color:#666;font-family:'JetBrains Mono',ui-monospace,monospace;border-top:1px solid #eee;padding-top:6px;margin-top:8px",
-      }, el("span", null, "Timetable generated: " + new Date().toLocaleDateString("en-GB")),
+      }, el("span", null, designFooterLeft(report, school, "Timetable generated: " + new Date().toLocaleDateString("en-GB"))),
          el("span", null, "Chronexa Web")));
       pages.push(p);
     }
@@ -447,8 +504,9 @@ import { entityLabel } from "../../util/entity_label.js";
   }
 
   function renderLessonGrid(school) {
-    const classes = school?.classes || [];
-    const subjects = school?.subjects || [];
+    const report = activeReportFor("lesson_grid");
+    const classes = orderedItems(school?.classes || [], report?.filters?.classes);
+    const subjects = orderedItems(school?.subjects || [], report?.filters?.subjects);
     const perPage = 15;
     const pages = [];
     for (let start = 0; start < Math.max(classes.length, 1); start += perPage) {
@@ -457,7 +515,9 @@ import { entityLabel } from "../../util/entity_label.js";
         class: "chrx-preview-page chrx-print-page chrx-pivot-page",
         style: "background:#fff;color:#111;width:297mm;min-height:210mm;padding:12mm;box-sizing:border-box;font-family:system-ui;display:flex;flex-direction:column;gap:6px",
       });
-      const schoolName = safeSchoolTitle(school);
+      const schoolName = designTopHeader(report, school);
+      const logoNode = designLogoEl(report, school);
+      if (logoNode) p.appendChild(logoNode);
       if (schoolName) p.appendChild(el("div", {
         style: "text-align:center;font-weight:600;font-size:12px",
       }, schoolName));
@@ -476,17 +536,17 @@ import { entityLabel } from "../../util/entity_label.js";
       head.appendChild(el("th", {
         style: "border:1px solid #999;background:#fafafa;width:70px;padding:4px;text-align:center;font-size:11px;font-weight:600",
       }, "Class"));
-      for (const subj of subjects) {
+      subjects.forEach((subj, si) => {
         const text = entityLabel(subj, "abbreviation") || "";
         const th = el("th", {
-          style: "border:1px solid #999;background:#fafafa;padding:6px 2px;text-align:center;vertical-align:bottom;height:72px;max-height:72px",
+          style: "border:1px solid #999;background:#fafafa;padding:6px 2px;text-align:center;vertical-align:bottom;height:72px;max-height:72px" + hdrColor(report, "col", si),
         });
         const inner = el("div", {
           style: "writing-mode:vertical-lr;transform:rotate(180deg);font-size:9.5px;font-weight:600;white-space:nowrap;letter-spacing:0.02em;margin:0 auto;max-height:68px;overflow:hidden;text-overflow:ellipsis",
         }, text);
         th.appendChild(inner);
         head.appendChild(th);
-      }
+      });
       // Total column header
       const thTotal = el("th", {
         style: "border:1px solid #999;background:#f0f0f0;padding:6px 2px;text-align:center;vertical-align:bottom;height:72px;width:36px",
@@ -547,7 +607,7 @@ import { entityLabel } from "../../util/entity_label.js";
       p.appendChild(tbl);
       p.appendChild(el("div", {
         style: "display:flex;justify-content:space-between;font-size:10px;color:#666;font-family:'JetBrains Mono',ui-monospace,monospace;border-top:1px solid #eee;padding-top:6px",
-      }, el("span", null, "Timetable generated: " + new Date().toLocaleDateString("en-GB")),
+      }, el("span", null, designFooterLeft(report, school, "Timetable generated: " + new Date().toLocaleDateString("en-GB"))),
          el("span", null, "Chronexa Web")));
       pages.push(p);
     }
@@ -556,7 +616,7 @@ import { entityLabel } from "../../util/entity_label.js";
 
   function lessonCardsForClassroomSlot(school, roomId, day, period) {
     return periodCards(school).map(card => {
-      const roomIds = [card.classroomId, card.roomId].concat(card.roomIds || []).filter(Boolean);
+      const roomIds = [card.classroomId, card.roomId].concat(card.roomIds || [], card._cardRoomIds || []).filter(Boolean);
       if (!roomIds.includes(roomId) || card.day !== day || card.period !== period) return null;
       const lesson = lessonForCard(school, card);
       const subj = (school.subjects || []).find(s => s.id === lesson?.subjectId);
@@ -569,6 +629,11 @@ import { entityLabel } from "../../util/entity_label.js";
         subject: entityLabel(subj, "abbreviation") || lesson?.subjectId || "",
         teacher,
         className: classNames.join("/"),
+        subjectId: lesson?.subjectId,
+        teacherIds: lesson?.teacherIds || [],
+        classIds: lesson?.classIds || [],
+        groupIds: lesson?.groupIds || [],
+        roomId: roomId,
       };
     }).filter(Boolean);
   }
@@ -585,9 +650,9 @@ import { entityLabel } from "../../util/entity_label.js";
     return slots;
   }
 
-  function renderPosterLessonCell(cards) {
+  function renderPosterLessonCell(cards, report, school) {
     const cell = el("td", {
-      style: "border:1px solid #bbb;padding:3px 2px;height:14mm;vertical-align:middle;text-align:center;overflow:hidden",
+      style: "border:1px solid #bbb;padding:3px 2px;height:14mm;vertical-align:middle;text-align:center;overflow:hidden" + cardBgCss(cards, report, school),
     });
     if (!cards.length) {
       cell.appendChild(el("span", { style: "color:#ccc;font-size:10px" }, "—"));
@@ -616,19 +681,23 @@ import { entityLabel } from "../../util/entity_label.js";
   }
 
   function renderWallPosterClassrooms(school, periodsArg) {
-    const rooms = school?.classrooms || [];
-    const periods = periodsArg || school?.bell?.periods || [];
+    const report = activeReportFor("wall_poster_classrooms");
+    const rooms = orderedItems(school?.classrooms || [], report?.filters?.rooms);
+    const periods = orderedPeriods(periodsArg || school?.bell?.periods || [], report?.filters?.periods);
     const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
     const days = Math.max(1, Math.min(6, school?.daysPerWeek || 6));
+    const dayList = orderedDays(days, report?.filters?.days);
     const pages = [];
 
-    for (let day = 0; day < days; day++) {
+    dayList.forEach((day, pageIdx) => {
       const dayName = dayNames[day] || ("Day " + (day + 1));
       const p = el("div", {
         class: "chrx-preview-page chrx-print-page chrx-pivot-page",
         style: "background:#fff;color:#111;width:297mm;min-height:210mm;padding:12mm;box-sizing:border-box;font-family:system-ui;display:flex;flex-direction:column;gap:6px",
       });
-      const schoolName = safeSchoolTitle(school);
+      const schoolName = designTopHeader(report, school);
+      const logoNode = designLogoEl(report, school);
+      if (logoNode) p.appendChild(logoNode);
       if (schoolName) p.appendChild(el("div", {
         style: "text-align:center;font-weight:600;font-size:12px",
       }, schoolName));
@@ -649,16 +718,16 @@ import { entityLabel } from "../../util/entity_label.js";
         style: "border:1px solid #999;background:#fafafa;width:110px;padding:5px;text-align:center;font-size:12px;font-weight:700",
       }, "Classroom"));
 
-      for (const per of periods) {
+      periods.forEach((per, pi) => {
         const th = el("th", {
-          style: "border:1px solid #999;background:#fafafa;padding:4px 2px;text-align:center;font-size:12px;font-weight:600",
+          style: "border:1px solid #999;background:#fafafa;padding:4px 2px;text-align:center;font-size:12px;font-weight:600" + hdrColor(report, "col", pi),
         });
         th.appendChild(el("div", null, String(per.label || per.index)));
         if (per.startMin != null && per.endMin != null) {
           th.appendChild(el("div", { style: "font-size:7.5px;font-weight:400;color:#555" }, fmtMin(per.startMin) + "–" + fmtMin(per.endMin)));
         }
         headRow.appendChild(th);
-      }
+      });
       thead.appendChild(headRow);
       tbl.appendChild(thead);
 
@@ -668,25 +737,25 @@ import { entityLabel } from "../../util/entity_label.js";
         tr.appendChild(el("td", { colspan: String(periods.length + 1), style: "border:1px solid #ccc;padding:8px;color:#777;text-align:center" }, "No classrooms"));
         body.appendChild(tr);
       }
-      for (const room of rooms) {
+      rooms.forEach((room, ri) => {
         const tr = el("tr");
         tr.appendChild(el("th", {
-          style: "border:1px solid #999;background:#fafafa;padding:4px 6px;text-align:left;font-size:11px;font-weight:600;overflow-wrap:anywhere",
+          style: "border:1px solid #999;background:#fafafa;padding:4px 6px;text-align:left;font-size:11px;font-weight:600;overflow-wrap:anywhere" + hdrColor(report, "row", ri),
         }, room.name || entityLabel(room, "abbreviation") || room.id || ""));
         for (const per of periods) {
           const cards = lessonCardsForClassroomSlot(school, room.id, day, per.index);
-          tr.appendChild(renderPosterLessonCell(cards));
+          tr.appendChild(renderPosterLessonCell(cards, report, school));
         }
         body.appendChild(tr);
-      }
+      });
       tbl.appendChild(body);
       p.appendChild(tbl);
       p.appendChild(el("div", {
         style: "display:flex;justify-content:space-between;font-size:10px;color:#666;font-family:'JetBrains Mono',ui-monospace,monospace;border-top:1px solid #eee;padding-top:6px",
-      }, el("span", null, "Timetable generated: " + new Date().toLocaleDateString("en-GB")),
-         el("span", null, "Chronexa Web  ·  Page " + (day + 1) + " of " + days)));
+      }, el("span", null, designFooterLeft(report, school, "Timetable generated: " + new Date().toLocaleDateString("en-GB"))),
+         el("span", null, "Chronexa Web  ·  Page " + (pageIdx + 1) + " of " + dayList.length)));
       pages.push(p);
-    }
+    });
     return pages;
   }
 
@@ -712,6 +781,11 @@ import { entityLabel } from "../../util/entity_label.js";
         period: card.period,
         subject: entityLabel(subj, "abbreviation") || lesson.subjectId || "",
         teacher: teacherNameForLesson(school, lesson),
+        subjectId: lesson.subjectId,
+        teacherIds: lesson.teacherIds || [],
+        classIds: lesson.classIds || [],
+        groupIds: lesson.groupIds || [],
+        roomId: card.classroomId || card.roomId || lesson.preferredRoomId || null,
       };
     }).filter(Boolean);
   }
@@ -734,18 +808,23 @@ import { entityLabel } from "../../util/entity_label.js";
         period: card.period,
         subject: entityLabel(subj, "abbreviation") || lesson.subjectId || "",
         classes: classLabelsForLesson(school, lesson),
+        subjectId: lesson.subjectId,
+        teacherIds: lesson.teacherIds || [],
+        classIds: lesson.classIds || [],
+        groupIds: lesson.groupIds || [],
+        roomId: card.classroomId || card.roomId || lesson.preferredRoomId || null,
       };
     }).filter(Boolean);
   }
 
-  function renderDailySlip(school, cls, day, periods) {
+  function renderDailySlip(school, cls, day, periods, report) {
     const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
     const slip = el("div", {
       style: "border:1px solid #999;display:flex;flex-direction:column;min-height:86mm;background:#fff;page-break-inside:avoid",
     });
     slip.appendChild(el("div", {
       style: "text-align:center;font-weight:600;font-size:11px;padding-top:4px",
-    }, safeSchoolTitle(school)));
+    }, designTopHeader(report, school)));
     slip.appendChild(el("div", {
       style: "text-align:center;font-weight:700;font-size:22px;font-family:'Fraunces',serif;font-style:italic;line-height:1.1;padding-bottom:4px",
     }, (dayNames[day] || "Day") + " - " + (cls.name || cls.id || "")));
@@ -756,16 +835,16 @@ import { entityLabel } from "../../util/entity_label.js";
     });
     const head = el("tr");
     head.appendChild(el("th", { style: "border:1px solid #999;background:#fafafa;width:34px;padding:2px" }, ""));
-    for (const per of periods) {
+    periods.forEach((per, pi) => {
       const h = el("th", {
-        style: "border:1px solid #999;background:#fafafa;padding:2px;text-align:center;font-weight:700",
+        style: "border:1px solid #999;background:#fafafa;padding:2px;text-align:center;font-weight:700" + hdrColor(report, "col", pi),
       });
       h.appendChild(el("div", null, String(per.label || per.index)));
       if (per.startMin != null && per.endMin != null) {
         h.appendChild(el("div", { style: "font-size:6.5px;font-weight:400;color:#555" }, fmtMin(per.startMin) + "-" + fmtMin(per.endMin)));
       }
       head.appendChild(h);
-    }
+    });
     tbl.appendChild(el("thead", null, head));
 
     const body = el("tbody");
@@ -777,7 +856,7 @@ import { entityLabel } from "../../util/entity_label.js";
     for (const per of periods) {
       const card = byPeriod.get(per.index);
       const cell = el("td", {
-        style: "border:1px solid #bbb;padding:3px 2px;height:30mm;vertical-align:top;text-align:center;overflow:hidden",
+        style: "border:1px solid #bbb;padding:3px 2px;height:30mm;vertical-align:top;text-align:center;overflow:hidden" + (card ? cardBgCss([card], report, school) : ""),
       });
       if (card) {
         cell.appendChild(el("div", { style: "font-size:15px;font-weight:700;line-height:1.05;overflow-wrap:anywhere" }, card.subject));
@@ -795,19 +874,19 @@ import { entityLabel } from "../../util/entity_label.js";
     tbl.appendChild(body);
     slip.appendChild(tbl);
     slip.appendChild(el("div", { style: "display:flex;justify-content:space-between;font-size:8px;color:#666;padding:3px 5px" },
-      el("span", null, "Timetable generated: " + new Date().toLocaleDateString("en-GB")),
+      el("span", null, designFooterLeft(report, school, "Timetable generated: " + new Date().toLocaleDateString("en-GB"))),
       el("span", null, "Chronexa Web")));
     return slip;
   }
 
-  function renderTeacherSlip(school, teacher, periods, days) {
+  function renderTeacherSlip(school, teacher, periods, dayList, report) {
     const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
     const slip = el("div", {
       style: "border:1px solid #999;display:flex;flex-direction:column;min-height:86mm;background:#fff;page-break-inside:avoid",
     });
     slip.appendChild(el("div", {
       style: "text-align:center;font-weight:600;font-size:11px;padding-top:4px",
-    }, safeSchoolTitle(school)));
+    }, designTopHeader(report, school)));
     slip.appendChild(el("div", {
       style: "text-align:center;font-weight:700;font-size:22px;font-family:'Fraunces',serif;font-style:italic;line-height:1.1;padding-bottom:4px",
     }, teacher.name || entityLabel(teacher, "abbreviation") || teacher.id || ""));
@@ -818,29 +897,29 @@ import { entityLabel } from "../../util/entity_label.js";
     });
     const head = el("tr");
     head.appendChild(el("th", { style: "border:1px solid #999;background:#fafafa;width:52px;padding:2px" }, ""));
-    for (const per of periods) {
+    periods.forEach((per, pi) => {
       const h = el("th", {
-        style: "border:1px solid #999;background:#fafafa;padding:2px;text-align:center;font-weight:700",
+        style: "border:1px solid #999;background:#fafafa;padding:2px;text-align:center;font-weight:700" + hdrColor(report, "col", pi),
       });
       h.appendChild(el("div", null, String(per.label || per.index)));
       if (per.startMin != null && per.endMin != null) {
         h.appendChild(el("div", { style: "font-size:6.5px;font-weight:400;color:#555" }, fmtMin(per.startMin) + "-" + fmtMin(per.endMin)));
       }
       head.appendChild(h);
-    }
+    });
     tbl.appendChild(el("thead", null, head));
 
     const body = el("tbody");
-    for (let day = 0; day < days; day++) {
+    dayList.forEach((day, ri) => {
       const byPeriod = new Map(cardsForTeacherDay(school, teacher.id, day).map(c => [c.period, c]));
       const tr = el("tr");
       tr.appendChild(el("th", {
-        style: "border:1px solid #999;background:#fafafa;padding:2px 4px;text-align:left;font-size:8px;font-weight:600",
+        style: "border:1px solid #999;background:#fafafa;padding:2px 4px;text-align:left;font-size:8px;font-weight:600" + hdrColor(report, "row", ri),
       }, dayNames[day] || ("Day " + (day + 1))));
       for (const per of periods) {
         const card = byPeriod.get(per.index);
         const cell = el("td", {
-          style: "border:1px solid #bbb;padding:3px 2px;height:12mm;vertical-align:top;text-align:center;overflow:hidden",
+          style: "border:1px solid #bbb;padding:3px 2px;height:12mm;vertical-align:top;text-align:center;overflow:hidden" + (card ? cardBgCss([card], report, school) : ""),
         });
         if (card) {
           cell.appendChild(el("div", { style: "font-size:12px;font-weight:700;line-height:1.05;overflow-wrap:anywhere" }, card.subject));
@@ -849,20 +928,23 @@ import { entityLabel } from "../../util/entity_label.js";
         tr.appendChild(cell);
       }
       body.appendChild(tr);
-    }
+    });
     tbl.appendChild(body);
     slip.appendChild(tbl);
     slip.appendChild(el("div", { style: "display:flex;justify-content:space-between;font-size:8px;color:#666;padding:3px 5px" },
-      el("span", null, "Timetable generated: " + new Date().toLocaleDateString("en-GB")),
+      el("span", null, designFooterLeft(report, school, "Timetable generated: " + new Date().toLocaleDateString("en-GB"))),
       el("span", null, "Chronexa Web")));
     return slip;
   }
 
   function renderTeacherExtra(school, periodsArg) {
-    const teachers = (school?.teachers || []).slice().sort((a, b) =>
+    const report = activeReportFor("teacherwise_extra");
+    const sortedTeachers = (school?.teachers || []).slice().sort((a, b) =>
       entityLabel(a, "abbreviation").localeCompare(entityLabel(b, "abbreviation")));
-    const periods = periodsArg || school?.bell?.periods || [];
+    const teachers = orderedItems(sortedTeachers, report?.filters?.teachers);
+    const periods = orderedPeriods(periodsArg || school?.bell?.periods || [], report?.filters?.periods);
     const days = Math.max(1, Math.min(6, school?.daysPerWeek || 6));
+    const dayList = orderedDays(days, report?.filters?.days);
     const pages = [];
     const perPage = APP.printSettings?.orientation === "portrait" ? 2 : 1;
     for (let i = 0; i < Math.max(teachers.length, 1); i += perPage) {
@@ -874,7 +956,7 @@ import { entityLabel } from "../../util/entity_label.js";
       if (!chunk.length) {
         p.appendChild(el("div", { style: "text-align:center;color:#777" }, "No teachers"));
       }
-      for (const teacher of chunk) p.appendChild(renderTeacherSlip(school, teacher, periods, days));
+      for (const teacher of chunk) p.appendChild(renderTeacherSlip(school, teacher, periods, dayList, report));
       pages.push(p);
     }
     return pages;
@@ -886,11 +968,13 @@ import { entityLabel } from "../../util/entity_label.js";
   }
 
   function renderDailyAttendance(school) {
-    const classes = school?.classes || [];
-    const periods = school?.bell?.periods || [];
+    const report = activeReportFor("daily_attendance");
+    const classes = orderedItems(school?.classes || [], report?.filters?.classes);
+    const periods = orderedPeriods(school?.bell?.periods || [], report?.filters?.periods);
     const days = Math.max(1, Math.min(6, school?.daysPerWeek || 6));
+    const dayList = orderedDays(days, report?.filters?.days);
     const pages = [];
-    for (let day = 0; day < days; day++) {
+    for (const day of dayList) {
       for (let i = 0; i < Math.max(classes.length, 1); i += 2) {
         const p = el("div", {
           class: "chrx-preview-page chrx-print-page chrx-pivot-page",
@@ -900,7 +984,7 @@ import { entityLabel } from "../../util/entity_label.js";
         if (!chunk.length) {
           p.appendChild(el("div", { style: "grid-column:1 / -1;text-align:center;color:#777" }, "No classes"));
         }
-        for (const cls of chunk) p.appendChild(renderDailySlip(school, cls, day, periods));
+        for (const cls of chunk) p.appendChild(renderDailySlip(school, cls, day, periods, report));
         pages.push(p);
       }
     }
@@ -1023,7 +1107,9 @@ import { entityLabel } from "../../util/entity_label.js";
           "data-contract-rotated": isRotated ? "1" : "0",
           style: `background:#fff;color:#111;width:${areaW}mm;min-height:${areaH}mm;padding:8mm 10mm;box-sizing:border-box;font-family:system-ui;display:flex;flex-direction:column;gap:4px`,
         });
-        const schoolName = safeSchoolTitle(school);
+        const schoolName = designTopHeader(report, school);
+        const logoNode = designLogoEl(report, school);
+        if (logoNode) p.appendChild(logoNode);
         if (schoolName) p.appendChild(el("div", {
           style: "text-align:center;font-weight:600;font-size:12px",
         }, schoolName));
@@ -1043,11 +1129,11 @@ import { entityLabel } from "../../util/entity_label.js";
         head.appendChild(el("th", {
           style: "border:1px solid #999;background:#fafafa;width:96px;padding:3px 4px;text-align:left",
         }, rowHeaderTitle));
-        for (const colEnt of colChunk) {
+        colChunk.forEach((colEnt, ci) => {
           head.appendChild(el("th", {
-            style: "border:1px solid #999;background:#fafafa;padding:3px 2px;text-align:center;font-weight:600;overflow-wrap:anywhere;font-size:8.5px",
+            style: "border:1px solid #999;background:#fafafa;padding:3px 2px;text-align:center;font-weight:600;overflow-wrap:anywhere;font-size:8.5px" + hdrColor(report, "col", ci),
           }, entityLabel(colEnt, "abbreviation") || colEnt.name || ""));
-        }
+        });
         tbl.appendChild(el("thead", null, head));
 
         const body = el("tbody");
@@ -1056,10 +1142,10 @@ import { entityLabel } from "../../util/entity_label.js";
           tr.appendChild(el("td", { colspan: String(colChunk.length + 1), style: "border:1px solid #ccc;padding:8px;color:#777;text-align:center" }, emptyMsg));
           body.appendChild(tr);
         }
-        for (const rowEnt of chunk) {
+        chunk.forEach((rowEnt, ri) => {
           const tr = el("tr");
           tr.appendChild(el("th", {
-            style: "border:1px solid #999;background:#fafafa;padding:2px 4px;text-align:left;font-size:9.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis",
+            style: "border:1px solid #999;background:#fafafa;padding:2px 4px;text-align:left;font-size:9.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" + hdrColor(report, "row", ri),
           }, rowEnt.name || entityLabel(rowEnt, "abbreviation") || rowEnt.id || ""));
           for (const colEnt of colChunk) {
             const cell = isRotated
@@ -1073,12 +1159,12 @@ import { entityLabel } from "../../util/entity_label.js";
             }, labels.length ? labels.join(", ") : ""));
           }
           body.appendChild(tr);
-        }
+        });
         tbl.appendChild(body);
         p.appendChild(tbl);
         p.appendChild(el("div", {
           style: "display:flex;justify-content:space-between;font-size:9.5px;color:#666;font-family:'JetBrains Mono',ui-monospace,monospace;border-top:1px solid #eee;padding-top:4px;margin-top:auto",
-        }, el("span", null, ""),
+        }, el("span", null, designFooterLeft(report, school, "")),
            el("span", null, "Chronexa Web")));
         pages.push(p);
       }

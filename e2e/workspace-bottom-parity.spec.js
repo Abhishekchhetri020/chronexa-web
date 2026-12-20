@@ -1242,3 +1242,244 @@ test("Batch 11C (Line 86): Saved views transfer across files via JSON and render
   expect(metrics.clipped).toBe(0);
   expect(metrics.minRowH).toBeGreaterThanOrEqual(17.5);
 });
+
+
+test("Batch 12A: Print ordering, header colors, design header/footer, dual colors & placement across pivot, custom templates & PDF", async ({ page }) => {
+  // Open Print Preview
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("app:print-preview"));
+  });
+  await expect(page.locator(".chrx-preview-doc .chrx-preview-page").first()).toBeVisible({ timeout: 10000 });
+
+  // 1. Pivot template (class_individual): test day/period ordering, row/col header colors, design header/footer, dual colors & placement (full, left, triangle)
+  const pivotChecks = await page.evaluate(() => {
+    const APP = window.APP;
+    const S = APP.school;
+    const r = APP.PrintReportSchema.create(); APP.PrintReportSchema.applyPreset(r, APP.PrintPresets.get("class")); r._presetId = "class";
+    // Reverse first two days and first two periods via filter order
+    r.filters.days = [1, 0, 2, 3, 4];
+    r.filters.periods = [2, 1, 3, 4, 5, 6, 7];
+    r.colors.colHeaderOn = true;
+    r.colors.colBg1 = "#112233";
+    r.colors.colBg2 = "#223344";
+    r.colors.colFont = "#ffffff";
+    r.colors.rowHeaderOn = true;
+    r.colors.rowBg1 = "#445566";
+    r.colors.rowBg2 = "#556677";
+    r.colors.rowFont = "#ffeeaa";
+    r.colors.cardOn = true;
+    r.colors.cardKey = "subject";
+    r.colors.secondaryKey = "teacher";
+    r.design.headerText = "Custom Batch12 Header";
+    r.design.footerText = "Custom Batch12 Footer";
+    r.design.logoEnabled = true;
+    r.design.logoDataUrl = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
+    const placements = {};
+    for (const pl of ["full", "left", "triangle"]) {
+      r.colors.placement = pl;
+      APP.activePrintReport = r;
+      APP.printPreview.render("class");
+      const firstPage = document.querySelector(".chrx-preview-doc .chrx-preview-page");
+      const styledCells = [...(firstPage?.querySelectorAll(".chrx-pivot-cell") || [])].filter((el) => {
+        const bg = el.style.background || el.style.backgroundColor || "";
+        return bg.includes("gradient") || bg.includes("rgb") || bg.includes("#");
+      });
+      placements[pl] = {
+        styledCount: styledCells.length,
+        hasGradient: styledCells.some((el) => (el.style.background || "").includes("gradient")),
+      };
+    }
+
+    const firstPage = document.querySelector(".chrx-preview-doc .chrx-preview-page");
+    const colHdrs = [...(firstPage?.querySelectorAll("thead th") || [])];
+    const rowHdrs = [...(firstPage?.querySelectorAll("tbody tr > :first-child") || [])];
+    const colBgApplied = colHdrs.some((th) => th.style.backgroundColor === "rgb(17, 34, 51)" || th.style.backgroundColor === "rgb(34, 51, 68)");
+    const rowBgApplied = rowHdrs.some((th) => th.style.backgroundColor === "rgb(68, 85, 102)" || th.style.backgroundColor === "rgb(85, 102, 119)");
+    const rowLabels = rowHdrs.slice(0, 2).map((th) => th.textContent.trim());
+    const colLabels = colHdrs.slice(1, 3).map((th) => th.textContent.trim());
+    const pageText = firstPage?.textContent || "";
+    const hasLogo = Boolean(firstPage?.querySelector("img[src^=\"data:image/gif\"]"));
+
+    return {
+      placements,
+      colBgApplied,
+      rowBgApplied,
+      rowLabels,
+      colLabels,
+      hasHeader: pageText.includes("Custom Batch12 Header"),
+      hasFooter: pageText.includes("Custom Batch12 Footer"),
+      hasLogo,
+    };
+  });
+
+  expect(pivotChecks.colBgApplied).toBe(true);
+  expect(pivotChecks.rowBgApplied).toBe(true);
+  expect(pivotChecks.hasHeader).toBe(true);
+  expect(pivotChecks.hasFooter).toBe(true);
+  expect(pivotChecks.hasLogo).toBe(true);
+  expect(pivotChecks.placements.full.styledCount).toBeGreaterThan(0);
+  expect(pivotChecks.placements.left.hasGradient).toBe(true);
+  expect(pivotChecks.placements.triangle.hasGradient).toBe(true);
+  // Day 1 (Tue) precedes Day 0 (Mon), and Period 2 precedes Period 1
+  expect(pivotChecks.rowLabels[0]).toMatch(/Tue|Tu|2/i);
+  expect(pivotChecks.colLabels[0]).toContain("2");
+
+  // 2. Custom PrintPresets renderer (wall_poster_classrooms + teacher_list) honors ordering, headers, design & dual colors
+  const customChecks = await page.evaluate(() => {
+    const APP = window.APP;
+    const S = APP.school;
+    const r = APP.PrintReportSchema.create(); APP.PrintReportSchema.applyPreset(r, APP.PrintPresets.get("wall_poster_classrooms")); r._presetId = "wall_poster_classrooms";
+    const rooms = (S.classrooms || []).slice(0, 3);
+    const revRoomIds = rooms.map((x) => x.id).reverse();
+    r.filters.rooms = revRoomIds;
+    r.colors.colHeaderOn = true;
+    r.colors.colBg1 = "#112233";
+    r.colors.rowHeaderOn = true;
+    r.colors.rowBg1 = "#445566";
+    r.colors.cardOn = true;
+    r.colors.cardKey = "subject";
+    r.colors.secondaryKey = "teacher";
+    r.colors.placement = "left";
+    r.design.headerText = "Poster Custom Header";
+    r.design.footerText = "Poster Custom Footer";
+    APP.activePrintReport = r;
+    APP.printPreview.render("wall_poster_classrooms");
+    const firstPage = document.querySelector(".chrx-preview-doc .chrx-preview-page");
+    const txt = firstPage?.textContent || "";
+    const rowThs = [...(firstPage?.querySelectorAll("tbody tr > :first-child") || [])];
+    const hasCustomRowBg = rowThs.some((th) => th.style.backgroundColor === "rgb(68, 85, 102)");
+    const hasGradientCard = [...(firstPage?.querySelectorAll("td, .pp-card, div") || [])].some((el) =>
+      (el.style.background || "").includes("gradient")
+    );
+    // Also check template using _helpers.js (available_teachers) respects activePrintReport.design
+    APP.activePrintReport = Object.assign(APP.PrintReportSchema.create(), { _presetId: "available_teachers",
+      design: { headerText: "Helper Header X", footerText: "Helper Footer Y", logoEnabled: false },
+    });
+    APP.printPreview.render("available_teachers");
+    const helperText = document.querySelector(".chrx-preview-doc .chrx-preview-page")?.textContent || "";
+
+    return {
+      posterHeader: txt.includes("Poster Custom Header"),
+      posterFooter: txt.includes("Poster Custom Footer"),
+      firstRoomName: rooms[rooms.length - 1]?.abbr || rooms[rooms.length - 1]?.name || "",
+      firstRowText: rowThs[0]?.textContent || "",
+      hasCustomRowBg,
+      hasGradientCard,
+      helperHeader: helperText.includes("Helper Header X"),
+      helperFooter: helperText.includes("Helper Footer Y"),
+    };
+  });
+
+  expect(customChecks.posterHeader).toBe(true);
+  expect(customChecks.posterFooter).toBe(true);
+  expect(customChecks.hasCustomRowBg).toBe(true);
+  expect(customChecks.hasGradientCard).toBe(true);
+  expect(customChecks.helperHeader).toBe(true);
+  expect(customChecks.helperFooter).toBe(true);
+
+  // 3. Real Chromium PDF generation with printBackground: true produces non-empty valid PDF bytes
+  const pdfBytes = await page.pdf({ format: "A4", landscape: true, printBackground: true });
+  expect(pdfBytes.length).toBeGreaterThan(2000);
+  expect(pdfBytes.subarray(0, 5).toString("ascii")).toBe("%PDF-");
+});
+
+test("Batch 12B: Staggered class bells, class-specific closures, shared room capacity & XML round-trip in browser", async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const APP = window.APP;
+    const early = {
+      id: "b_early",
+      name: "Early Bell",
+      periods: [
+        { index: 1, label: "1", startMin: 480, endMin: 540, isTeaching: true },
+        { index: 2, label: "2", startMin: 540, endMin: 600, isTeaching: true },
+        { index: 3, label: "Break", startMin: 600, endMin: 660, isTeaching: false },
+      ],
+    };
+    const late = {
+      id: "b_late",
+      name: "Late Bell",
+      periods: [
+        { index: 1, label: "1", startMin: 510, endMin: 570, isTeaching: true },
+        { index: 2, label: "2", startMin: 570, endMin: 630, isTeaching: true },
+        { index: 3, label: "3", startMin: 630, endMin: 690, isTeaching: true },
+      ],
+    };
+    const halfDay = {
+      id: "b_half",
+      name: "Half Day",
+      periods: [{ index: 1, label: "1", startMin: 480, endMin: 540, isTeaching: true }],
+    };
+    const s = {
+      name: "Browser Bell Test",
+      daysPerWeek: 2,
+      bell: late,
+      bells: [early, late, halfDay],
+      weekdayBellIds: { 1: "b_half" },
+      classes: [
+        { id: "c1", name: "1A", abbr: "1A", bellId: "b_early", studentCount: 20 },
+        { id: "c2", name: "2A", abbr: "2A", bellId: "b_late", studentCount: 20 },
+        { id: "c3", name: "3A", abbr: "3A", bellId: "b_early", studentCount: 20 },
+      ],
+      teachers: [
+        { id: "t1", name: "T1", abbr: "T1" },
+        { id: "t2", name: "T2", abbr: "T2" },
+        { id: "t3", name: "T3", abbr: "T3" },
+      ],
+      subjects: [{ id: "s1", name: "PE", abbr: "PE" }],
+      classrooms: [
+        { id: "r_gym", name: "Gym", abbr: "GYM", isShared: true, maxConcurrentLessons: 2, capacity: 50 },
+      ],
+      lessons: [
+        { id: "l1", classIds: ["c1"], teacherIds: ["t1"], subjectId: "s1", periodsPerWeek: 1, classroomIdsExpanded: ["r_gym"], preferredRoomId: "r_gym" },
+        { id: "l2", classIds: ["c2"], teacherIds: ["t2"], subjectId: "s1", periodsPerWeek: 1, classroomIdsExpanded: ["r_gym"], preferredRoomId: "r_gym" },
+        { id: "l3", classIds: ["c3"], teacherIds: ["t3"], subjectId: "s1", periodsPerWeek: 1, classroomIdsExpanded: ["r_gym"], preferredRoomId: "r_gym" },
+      ],
+      cards: [
+        { lessonId: "l1", day: 0, period: 2, classroomId: "r_gym" },
+      ],
+      relations: [],
+    };
+
+    const prevSchool = APP.school;
+    s._idx = {
+      lessonById: Object.fromEntries(s.lessons.map((x) => [x.id, x])),
+      classById: Object.fromEntries(s.classes.map((x) => [x.id, x])),
+      teacherById: Object.fromEntries(s.teachers.map((x) => [x.id, x])),
+      subjectById: Object.fromEntries(s.subjects.map((x) => [x.id, x])),
+      roomById: Object.fromEntries(s.classrooms.map((x) => [x.id, x])),
+      classroomById: Object.fromEntries(s.classrooms.map((x) => [x.id, x])),
+    };
+    APP.school = s;
+    // 1. Class-specific closure on c1 P3 (isTeaching: false) must be red/blocked in Placement.classify
+    const closedCheck = window.Placement.classify("l1", 0, 3, "r_gym");
+    // 2. Shared room (cap 2, 50 students): l2 (Late P1 08:30-09:30) overlaps l1 (Early P2 09:00-10:00) -> 2 lessons, 40 students -> allowed!
+    const sharedOk = window.Placement.classify("l2", 0, 1, "r_gym");
+    // 3. Adding l2, then checking l3 (Early P2 09:00-10:00) in r_gym -> 3 lessons (>2) & 60 students (>50) -> blocked!
+    s.cards.push({ lessonId: "l2", day: 0, period: 1, classroomId: "r_gym" });
+    const sharedOver = window.Placement.classify("l3", 0, 2, "r_gym");
+    APP.school = prevSchool;
+
+    // 4. XML export + re-import preserves weekdayBellIds and class bellId
+    const base = prevSchool;
+    base.bells = [...(base.bells || []), early, halfDay];
+    base.weekdayBellIds = { 4: "b_half" };
+    base.classes[0].bellId = "b_early";
+    const xml = APP.io.exportFromTemplate(base);
+    const reparsed = window.parseTimetableXml.parseText(xml, "roundtrip.xml");
+
+    return {
+      closedStatus: closedCheck.validity,
+      sharedOkStatus: sharedOk.validity,
+      sharedOverStatus: sharedOver.validity,
+      weekdayBellIds: reparsed.weekdayBellIds,
+      classBellId: reparsed.classes.find((c) => c.id === base.classes[0].id)?.bellId,
+    };
+  });
+
+  expect(result.closedStatus).toBe("red");
+  expect(result.sharedOkStatus).not.toBe("red");
+  expect(result.sharedOverStatus).toBe("red");
+  expect(result.weekdayBellIds).toEqual({ 4: "b_half" });
+  expect(result.classBellId).toBe("b_early");
+});
