@@ -24,6 +24,7 @@ test("everything set in Chronexa survives export and import, twice", () => {
     ["supervision duties", s, "classroomsupervisions", [{ id: "d1", teacherid: T[0], classroomid: R[0], day: 1, period: 2, break: true }]],
     ["school limits", s, "globals", { ...(s.globals || {}), constraints: { teacherMaxGapsPerDay: 2 } }],
     ["students", s, "students", [{ id: "p1", name: "A", classId: C[0], subjectIds: [S[0]] }]], ["seminars", s, "seminars", [{ id: "q1", subjectId: S[0] }]],
+    ["student choices", s, "studentSubjects", [{ id: "e1", studentId: "p1", subjectId: S[0] }]],
   ];
   const rel = [
     { typ: "n_12", importance: "strict", perClass: false, subjectids: [S[0]], classids: [] },

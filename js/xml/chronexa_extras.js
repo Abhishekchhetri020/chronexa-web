@@ -10,7 +10,7 @@ const RECORD_FIELDS = {
   classrooms: ["color", "constraints", "maxConcurrentLessons", "needsSupervision", "roomType", "customValues"],
   subjects: ["color", "constraints", "contractWeight", "allowNoTeacher", "customValues"],
 };
-const SCHOOL_FIELDS = ["bells", "classroomsupervisions", "globals", "students", "seminars", "studentsubjects", "coursegroups",
+const SCHOOL_FIELDS = ["bells", "classroomsupervisions", "globals", "students", "seminars", "studentSubjects", "studentsubjects", "coursegroups",
   "optionBlocks", "holidays", "tags", "grades", "customFields", "savedViews", "settings"];
 
 const isEmpty = v => v == null || v === "" || (typeof v === "object" && !Object.keys(v).length);

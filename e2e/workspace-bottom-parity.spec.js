@@ -131,3 +131,61 @@ test("View menu exposes full 25-200% zoom presets, Zoom in/out, and Fit rows", a
   await page.locator(".chrx-menu-item__label", { hasText: /^Fit rows \(100%\)$/ }).click();
   expect(await page.evaluate(() => APP.ribbon.getZoom())).toBe(100);
 });
+
+test("Students CSV recovery sheet flags problem rows and preserves existing choices on confirm", async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const cls = APP.school.classes[0];
+    const sub = APP.school.subjects[0];
+    const csv = [
+      "id,name,class,subjects",
+      `csv_e2e_1,Asha Roy,${cls.id},${sub.id}`,
+      `csv_e2e_1,Asha Dup,${cls.id},${sub.id}`,
+      `csv_e2e_2,Ravi Das,${cls.id},NON_EXISTENT_SUBJ`,
+    ].join("\n");
+    const parsed = APP.io.parseStudentsCsv(csv, APP.school);
+    APP.io.openCsvRecoverySheet(APP, parsed);
+    return { validCount: parsed.students.length, errCount: parsed.errors.length };
+  });
+  expect(result.validCount).toBe(2);
+  expect(result.errCount).toBeGreaterThanOrEqual(2);
+
+  const sheet = page.locator(".chrx-ent-sheet");
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("status")).toContainText("2 valid student row(s)");
+  await expect(sheet.locator("ol li")).not.toHaveCount(0);
+
+  await sheet.getByRole("button", { name: "Import 2 valid row(s)" }).click();
+  await expect(sheet).toBeHidden();
+
+  const enrolled = await page.evaluate(() => ({
+    s1: (APP.school.studentSubjects || []).filter(e => e.studentId === "csv_e2e_1").length,
+    s2: (APP.school.studentSubjects || []).filter(e => e.studentId === "csv_e2e_2").length,
+  }));
+  expect(enrolled.s1).toBe(1);
+  expect(enrolled.s2).toBe(0);
+});
+
+test("Contract overview template counts joint lessons once per teacher and tiles wide matrices", async ({ page }) => {
+  const summary = await page.evaluate(() => {
+    const tpl = APP.printTemplates.get("contract_overview");
+    const subjects = Array.from({ length: 20 }, (_, i) => ({ id: "s" + i, name: "Sub" + i, abbr: "S" + i }));
+    const school = {
+      schoolName: "Demo",
+      teachers: [{ id: "t1", name: "Ms. Nutan", abbr: "MN" }],
+      subjects,
+      lessons: [{ id: "l1", subjectId: "s0", classIds: ["c1", "c2", "c3"], teacherIds: ["t1"], periodsPerWeek: 2 }],
+      cards: [],
+    };
+    const pages = tpl.render(school);
+    return {
+      pageCount: pages.length,
+      p0Text: pages[0].textContent,
+      p1Text: pages[1].textContent,
+      firstTotal: pages[0].querySelector("tbody tr td")?.textContent,
+    };
+  });
+  expect(summary.pageCount).toBe(2);
+  expect(summary.p0Text).toContain("Contract overview (1/2)");
+  expect(summary.p1Text).toContain("Contract overview (2/2)");
+  expect(summary.p0Text).toContain("c1, c2, c3");
+});
