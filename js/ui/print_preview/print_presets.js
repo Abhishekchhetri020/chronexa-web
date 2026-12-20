@@ -986,17 +986,19 @@ import { entityLabel } from "../../util/entity_label.js";
     if (report?.fitHeight ?? fit) rowChunks.push(rowItems);
     else {
       // Long class lists wrap, so a row's height depends on its text. Estimate it
-      // (8px text: about 1.6mm a letter, 3.3mm a line) and start a new page in time.
-      const colMm = (areaW - 46) / Math.max(1, Math.min(colsPerPage, colItems.length));
-      const perLine = Math.max(1, Math.floor(colMm / 1.6));
+      // (8px text: about 1.8mm a letter, 3.5mm a line, with room for wider fonts)
+      // and start a new page in time. The tiled width is used even when the report
+      // is fitted to one page wide, so the two fit settings stay independent.
+      const colMm = (areaW - 46) / Math.max(1, Math.min(defaultColsPerPage, colItems.length));
+      const perLine = Math.max(1, Math.floor(colMm / 1.8));
       const rowMm = (r) => Math.max(cellHeight, ...colItems.map(c => {
         const cell = isRotated ? matrix.get(c.id)?.get(r.id) : matrix.get(r.id)?.get(c.id);
         if (!cell || mode !== "contract-classes") return 0;
         const text = [...cell.classes].map(id => entityLabel(classes.get(id), "abbreviation") || id).join(", ");
-        return Math.ceil(text.length / perLine) * 3.3 + 1;
+        return Math.ceil(text.length / perLine) * 3.5 + 1;
       }));
       const longest = Math.max(1, ...colItems.map(c => (entityLabel(c, "abbreviation") || c.name || "").length));
-      const budget = areaH - 44 - Math.ceil(longest / perLine) * 3.5;
+      const budget = areaH - 48 - Math.ceil(longest / perLine) * 3.5;
       let current = [], used = 0;
       for (const r of rowItems) {
         const h = rowMm(r);
