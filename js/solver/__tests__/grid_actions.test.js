@@ -105,4 +105,15 @@ describe("assign classrooms without moving lessons", () => {
     expect(s.cards[2].classroomId).toBe("r2");
     expect(r.changed).toBeGreaterThan(0);
   });
+
+  it("optimize never gives away a room that its card has to keep", () => {
+    const s = sch();
+    // Two lessons of different classes at the same time, and one room between them.
+    for (const l of s.lessons) Object.assign(l, { classroomIdsExpanded: ["lab"], _lessonRoomIds: undefined, preferredRoomId: undefined, lessonLength: 1, periodsPerCard: 1, isLabDouble: undefined });
+    const [a, b] = s.lessons;
+    s.cards = [{ lessonId: a.id, day: 0, period: 1, classroomId: null }, { lessonId: b.id, day: 0, period: 1, classroomId: "lab" }];
+    const r = assignClassrooms(s, { mode: "optimize" });
+    expect(s.cards.map((c) => c.classroomId)).toEqual([null, "lab"]);
+    expect(r.failed).toEqual([s.cards[0]]);
+  });
 });
