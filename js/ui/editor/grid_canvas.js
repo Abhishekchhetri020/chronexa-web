@@ -1,4 +1,4 @@
-import {displayFor, cardDisplay} from "../components/view_display.js";
+import {displayFor, cardDisplay, resolveDisplayRowIds} from "../components/view_display.js";
 import { classBellTime } from "../../solver/weekday_bells.js";
 import { weekdayBell, weekdayClosed, weekdayTime } from "../../solver/weekday_bells.js";
 import { cardsByLesson, continuationRows, unplacedCardCount } from "../../solver/card_patterns.js";
@@ -79,6 +79,7 @@ window.Editor = (function () {
     const grid = document.querySelector("#editor-root .chrx-grid");
     if (grid) {
       grid.style.setProperty("--chrx-grid-zoom", String(scale));
+      grid.classList.toggle("chrx-grid--low-zoom", scale < 0.85);
       const rootEl = document.getElementById("editor-root");
       fitRowsToHeight(rootEl);
       autoFitSubjectCodes(rootEl);
@@ -178,10 +179,12 @@ window.Editor = (function () {
     highlightToday(rootEl, S);
     enableLiftOnHover(rootEl);
 
-    // Re-apply any pinch-zoom level to the freshly built grid (Plan C).
-    if (window.APP.editor.gridZoom && window.APP.editor.gridZoom !== 1) {
-      const g = rootEl.querySelector(".chrx-grid");
-      if (g) g.style.setProperty("--chrx-grid-zoom", String(window.APP.editor.gridZoom));
+    // Re-apply any pinch/ribbon zoom level to the freshly built grid (Plan C).
+    const activeScale = Number(window.APP.editor.gridZoom) || 1;
+    const g = rootEl.querySelector(".chrx-grid");
+    if (g) {
+      if (activeScale !== 1) g.style.setProperty("--chrx-grid-zoom", String(activeScale));
+      g.classList.toggle("chrx-grid--low-zoom", activeScale < 0.85);
     }
 
     wire(rootEl);
@@ -970,10 +973,10 @@ window.Editor = (function () {
 
   function rowsFor(S, perspective) {
     const rows = baseRowsFor(S,perspective);
-    const ids = displayFor(S)?.rows?.[perspective];
+    const ids = resolveDisplayRowIds(S, displayFor(S), perspective);
     if(!Array.isArray(ids) || !ids.length) return rows;
-    const allowed=new Set(ids);
-    const subset=rows.filter(row=>allowed.has(row.key));
+    const allowed=new Set(ids.map(String));
+    const subset=rows.filter(row=>allowed.has(String(row.key)));
     return subset.length ? subset : rows;
   }
 
@@ -2173,7 +2176,8 @@ window.Editor = (function () {
       if(background) stripeBg=background;
     }
     // Zoom reaches the card so CSS never has to infer it from the density flag.
-    const zoomClass = inFocus ? "" : " chrx-vkarta--zoom-" + zoom;
+    const hasCustomFields = Boolean(display?.fields?.some?.(Boolean));
+    const zoomClass = (inFocus ? "" : " chrx-vkarta--zoom-" + zoom) + (hasCustomFields ? " chrx-vkarta--custom-display" : "");
 
     // No native title attribute — ConstraintExplainer renders the single
     // rich hover tooltip (info header + violations). A title here made the
@@ -2279,6 +2283,7 @@ window.Editor = (function () {
         const g = rootEl.querySelector(".chrx-grid");
         if (g) {
           g.style.setProperty("--chrx-grid-zoom", z.toFixed(3));
+          g.classList.toggle("chrx-grid--low-zoom", z < 0.85);
           fitRowsToHeight(rootEl);
         }
       }, { passive: false });

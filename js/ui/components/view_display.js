@@ -7,6 +7,46 @@ export function setDisplay(school, display) {
   else active.delete(school);
 }
 const axes = {class:"classes",teacher:"teachers",room:"classrooms",subject:"subjects"};
+
+export function resolveDisplayRowIds(school, display, perspective) {
+  if (!school || !display) return null;
+  const plural = axes[perspective];
+  const entities = (plural && Array.isArray(school[plural])) ? school[plural] : [];
+  const rawIds = display.rows?.[perspective];
+  const rawNames = display.rowNames?.[perspective];
+  const hasIds = Array.isArray(rawIds) && rawIds.length > 0;
+  const hasNames = Array.isArray(rawNames) && rawNames.length > 0;
+  if (!hasIds && !hasNames) return null;
+
+  const entityIdSet = new Set(entities.map(e => String(e.id)));
+  const matched = [];
+  const seen = new Set();
+  if (hasIds) {
+    for (const id of rawIds) {
+      if (entityIdSet.has(String(id)) && !seen.has(String(id))) {
+        seen.add(String(id));
+        matched.push(id);
+      }
+    }
+  }
+  // Cross-file / cross-device fallback: when IDs were regenerated in another
+  // timetable file, match saved entity names case-insensitively.
+  if (!matched.length && hasNames) {
+    const wanted = new Set(rawNames.map(n => String(n || "").trim().toLowerCase()).filter(Boolean));
+    for (const e of entities) {
+      const nm = String(e.name || "").trim().toLowerCase();
+      const ab = String(e.abbr || "").trim().toLowerCase();
+      if ((nm && wanted.has(nm)) || (ab && wanted.has(ab))) {
+        if (!seen.has(String(e.id))) {
+          seen.add(String(e.id));
+          matched.push(e.id);
+        }
+      }
+    }
+  }
+  return matched.length ? matched : null;
+}
+
 export function cardDisplay(school, lesson, card, display) {
   const entities = {
     subject:[lesson.subjectId], class:lesson.classIds || [], teacher:lesson.teacherIds || [],
@@ -54,7 +94,8 @@ export function displayEditor(school, initial) {
   const selected={};
   for (const [key,plural] of Object.entries(axes)) {
     axis.add(new Option(plural[0].toUpperCase()+plural.slice(1),key));
-    selected[key]=new Set((school[plural]||[]).filter(x=>initial?.rows?.[key]?.includes?.(x.id)).map(x=>x.id));
+    const resolved = resolveDisplayRowIds(school, initial, key) || [];
+    selected[key]=new Set(resolved);
   }
   const choices={subject:"Subject",teacher:"Teacher",class:"Class",room:"Classroom",group:"Group"};
   function controls(group,n,label,options) {
@@ -74,8 +115,15 @@ export function displayEditor(school, initial) {
   const colors=controls("colors",2,"Color",choices);
   function read(){
     const rows=Object.fromEntries(Object.entries(selected).filter(([,set])=>set.size).map(([key,set])=>[key,[...set]]));
+    const rowNames={};
+    for (const [key, ids] of Object.entries(rows)) {
+      const plural = axes[key];
+      const listForAxis = school[plural] || [];
+      const names = ids.map(id => listForAxis.find(x => x.id === id)?.name).filter(Boolean);
+      if (names.length) rowNames[key] = names;
+    }
     if(!Object.keys(rows).length && ![...fields,...colors].some(s=>s.value)) return undefined;
-    return {rows,fields:fields.map(s=>s.value),colors:colors.map(s=>s.value)};
+    return {rows, rowNames, fields:fields.map(s=>s.value), colors:colors.map(s=>s.value)};
   }
   function preview(){
     const out=details.querySelector("output");

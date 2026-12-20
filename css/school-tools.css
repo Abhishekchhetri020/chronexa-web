@@ -20,10 +20,17 @@
 .chrx-classroom-menu button:disabled { opacity: .6; }
 .chrx-classroom-menu button:enabled:hover { background: var(--chrx-bg-tile); }
 #related-timetables:not([hidden]) {
-  flex: none; display: flex; gap: 14px; align-items: flex-start;
+  flex: none; display: flex; flex-direction: column; gap: 6px; align-items: stretch;
   max-height: 31vh; overflow: auto; padding: 8px; font-size: 11px;
 }
-#related-timetables button { position: sticky; left: 0; top: 0; background: var(--chrx-bg-elev); font-size: 18px; padding: 0 6px; }
+#related-timetables .cx-related-bar { position: sticky; top: 0; left: 0; z-index: 2; background: var(--chrx-bg-elev); padding-bottom: 4px; }
+#related-timetables .cx-related-close { margin-left: auto; background: var(--chrx-bg-elev); font-size: 18px; padding: 0 6px; border: 1px solid var(--chrx-line); border-radius: 5px; cursor: pointer; }
+#related-timetables .cx-related-badge { font-size: 11px; font-weight: 600; color: var(--chrx-accent); background: var(--chrx-accent-bg, #e6f4f1); padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
+#related-timetables .cx-related-filters { display: flex; flex-wrap: wrap; gap: 4px; }
+#related-timetables .cx-related-chip { font-size: 11px; padding: 2px 7px; border: 1px solid var(--chrx-line); border-radius: 999px; background: var(--chrx-bg-sheet); color: var(--chrx-fg); cursor: pointer; }
+#related-timetables .cx-related-chip.is-active { background: var(--chrx-accent); color: #fff; border-color: var(--chrx-accent); }
+#related-timetables .cx-related-grids { display: flex; gap: 14px; align-items: flex-start; overflow-x: auto; max-width: 100%; }
+#related-timetables .cx-related-aligned-wrap { overflow-x: auto; max-width: 100%; }
 #related-timetables caption { text-align: left; font-weight: 600; margin-bottom: 4px; }
 #related-timetables :is(th,td) {
   border: 1px solid var(--chrx-line); padding: 2px 4px; text-align: center;
@@ -90,3 +97,13 @@
 #related-timetables .cx-related-aligned :is(td,th) {white-space:nowrap;overflow-wrap:normal;padding:4px 7px}
 #related-timetables .cx-related-aligned tr > th:first-child {position:sticky;left:0;z-index:1;background:var(--chrx-bg-sheet);text-align:left}
 .chrx-btn:disabled {opacity:.45;cursor:not-allowed;box-shadow:none}
+
+.cx-comparison { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.cx-comparison .cx-tiles { flex: 1 1 auto; min-height: 0; }
+@media (max-width: 640px) {
+  #related-timetables table { flex: 1 0 min(320px, 88vw); min-width: 280px; }
+  #related-timetables .cx-related-aligned tr > th:first-child { max-width: 115px; overflow: hidden; text-overflow: ellipsis; }
+  .cx-comparison .cx-tile-actions { gap: 6px; }
+  .cx-tiles section { min-width: 0; padding: 6px; }
+  .cx-tiles table { min-width: 280px; font-size: 11px; }
+}
