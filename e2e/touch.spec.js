@@ -66,6 +66,9 @@ for (const [name, width, height] of [["tablet", 1180, 820], ["phone", 390, 844]]
     expect(box.y).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(width);
     expect(box.y + box.height).toBeLessThanOrEqual(height);
+    // Chrome on Linux drops a tap within about 50 ms of a drag ending, faster
+    // than any finger. Pause like a person; the first tap must then work.
+    await page.waitForTimeout(1000);
     await sheet.getByRole("button", { name: "Cancel" }).tap();
     await expect(sheet).toHaveCount(0);
   });
