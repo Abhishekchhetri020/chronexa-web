@@ -102,8 +102,7 @@ import "../ribbon/topbar.js";
       for (const per of periods) {
         const row = ["P" + per.index + (per.label ? " (" + per.label + ")" : "")];
         for (let di = 0; di < DAYS.length; di++) {
-          const card = list.find(c => c.day === di && c.period === per.index) || null;
-          row.push(cellText(card));
+          row.push(list.filter(c => c.day === di && c.period === per.index).map(cellText).join("\n"));
         }
         rows.push(row);
       }

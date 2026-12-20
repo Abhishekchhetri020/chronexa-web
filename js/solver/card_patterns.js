@@ -67,6 +67,12 @@ export function cardPeriods(cards, lessonOf) {
   });
 }
 
+/** The school's cards with one row for every period they fill, for lists, exports and prints. */
+export function periodCards(school) {
+  const byId = new Map((school?.lessons || []).map((l) => [l.id, l]));
+  return cardPeriods(school?.cards, (c) => byId.get(c.lessonId) || byId.get(String(c.lessonId).replace(/#\d+$/, ""))).map((row) => ({ ...row.card, span: undefined }));
+}
+
 /** cardsByClass, cardsByTeacher and cardsByRoom, with names, one entry per period. */
 export function indexCards(cards, { lessonById, subjectById, teacherById, classById, classroomById }) {
   const cardsByClass = Object.create(null), cardsByTeacher = Object.create(null), cardsByRoom = Object.create(null);

@@ -25,6 +25,9 @@ import "../components/bell_resolver.js";
 (function () {
   "use strict";
 
+  // A double placed by Generate is one row with a span.
+  const fills = (c, day, period) => c.day === day && c.period <= period && period < c.period + (c.span || 1);
+
   function classify(lessonId, day, period, classroomId, prefilteredCards) {
     const S = window.APP && window.APP.school;
     if (!S) return { validity: "green", reasons: [] };
@@ -67,7 +70,7 @@ import "../components/bell_resolver.js";
     // Build a per-(day,period) occupancy view from S.cards. Cheap enough at
     // editor sizes (≤ ~2000 cards); avoids the cost of maintaining a live
     // index that lessons/edit dialogs would have to keep in sync.
-    const sameSlot = prefilteredCards || S.cards.filter(c => c.day === day && c.period === period);
+    const sameSlot = prefilteredCards || S.cards.filter(c => fills(c, day, period));
 
     // 3. Class conflicts (hard).
     const myClasses = new Set(lesson.classIds || []);
@@ -141,7 +144,7 @@ import "../components/bell_resolver.js";
       if (!next || next.isTeaching === false) {
         flag(2, "lab needs consecutive period");
       } else {
-        const next2 = S.cards.filter(c => c.day === day && c.period === period + 1);
+        const next2 = S.cards.filter(c => fills(c, day, period + 1));
         // Re-check class/teacher/room conflict at period+1 (only the strict trio).
         const labClassBusy = next2.some(c =>
           (idx.lessonById[c.lessonId]?.classIds || []).some(cid => myClasses.has(cid)));

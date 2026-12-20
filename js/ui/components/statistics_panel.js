@@ -1,3 +1,4 @@
+import { periodCards } from "../../solver/card_patterns.js";
 import { supervisionSlots } from "../editor/supervision_view.js";
 import { placementSummary } from "../editor/unplaced_counts.js";
 import { scopeByTerms, selectableTerms } from "../editor/term_scope.js";
@@ -58,6 +59,7 @@ import "../state.js";
     const periodBase = (school.cards || []).some(c => c.period === 0) ? 0 : 1;
 
     const cards = scoped.cards;
+    const rows = periodCards(scoped);
     const lessons = scoped.lessons;
     const teachers = school.teachers || [];
     const classes = school.classes || [];
@@ -70,7 +72,7 @@ import "../state.js";
     const classDayPeriods = new Map();
     const roomDayPeriods = new Map();
 
-    for (const c of cards) {
+    for (const c of rows) {
       const lesson = lessonById[c.lessonId];
       if (!lesson) continue;
       const key = `${c.day}:${c.period}`;
@@ -243,7 +245,7 @@ import "../state.js";
     // 0-based periods in some fixtures; a card at period 0 means 0-based.
     const periodLoad = new Array(periods).fill(0);
     const dayPeriodLoad = Array.from({ length: days }, () => new Array(periods).fill(0));
-    for (const c of cards) {
+    for (const c of rows) {
       const p = c.period - periodBase;
       if (p >= 0 && p < periods) {
         periodLoad[p] = (periodLoad[p] || 0) + 1;
