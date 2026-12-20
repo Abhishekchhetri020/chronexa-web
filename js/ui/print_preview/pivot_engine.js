@@ -145,10 +145,13 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
     // Shrink label/time type to fit the column (stacked two-line header)
     // instead of rotating — rotation made the header row tall enough to
     // overflow the page height.
-    const fitFontSize = Math.max(5.5, Math.min(fontSize, (colW - 4) / Math.max(1, labelLen * 0.62)));
-    const fitTimeSize = timeLen
-      ? Math.max(5, Math.min(6.5, (colW - 4) / Math.max(1, timeLen * 0.62)))
-      : 6.5;
+    // Bold capitals are much wider than the 0.62em average letter.
+    const letter = BS.breakUpper || bLabel === String(bLabel).toUpperCase() ? 0.8 : 0.66;
+    const fitFontSize = Math.min(fontSize, (colW - 4) / Math.max(1, labelLen * letter));
+    const fitTimeSize = timeLen ? Math.min(6.5, (colW - 4) / Math.max(1, timeLen * 0.62)) : 0;
+    // Too narrow to read: leave it out rather than cut it. The upright label in
+    // the column below still names the break.
+    const showLabel = fitFontSize >= 5, showTime = fitTimeSize >= 4.5;
     const rotate = !layoutW && labelWantW > colW;
     const base = "border:1px solid #111;padding:1px;background:#fff;width:" + colW + "px;" +
       "font-size:" + fontSize + "px;line-height:1.05;text-align:center;overflow:hidden;" +
@@ -160,11 +163,16 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
           (BS.breakUpper ? "text-transform:uppercase;" : "") + "letter-spacing:.06em" },
           bLabel + (bTime ? " · " + bTime : "")));
     }
-    return el("th", { style: base },
-      el("div", { style: "font-weight:" + (BS.breakBold ? "700" : "400") + ";" +
+    return el("th", { style: base, title: bLabel + (bTime ? " · " + bTime : "") },
+      !showLabel ? null : el("div", { style: "font-weight:" + (BS.breakBold ? "700" : "400") + ";" +
         "font-size:" + fitFontSize + "px;" +
         (BS.breakUpper ? "text-transform:uppercase;" : "") }, bLabel),
-      bTime ? el("div", { style: "font-size:" + fitTimeSize + "px;font-weight:400" }, bTime) : null);
+      showTime ? el("div", { style: "font-size:" + fitTimeSize + "px;font-weight:400" }, bTime) : null);
+  }
+
+  /** An upright label is one line high, so that line must fit the column's width. */
+  function uprightBreakPx(BS, colW) {
+    return Math.max(5, Math.min(BS.breakPx, (colW - 6) / 1.25));
   }
 
   function periodHeaderStyle(report, settings) {
@@ -781,7 +789,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
             const BS = periodHeaderStyle(report, APP.printSettings);
             const brkInner = el("div", {
               style: "writing-mode:vertical-lr;transform:rotate(180deg);margin:0 auto;" +
-                "font-weight:" + (BS.breakBold ? "700" : "400") + ";font-size:" + BS.breakPx + "px;" +
+                "font-weight:" + (BS.breakBold ? "700" : "400") + ";font-size:" + uprightBreakPx(BS, report._layout?.summaryDayBreakColWidthPx || 28) + "px;line-height:1;" +
                 (BS.breakUpper ? "text-transform:uppercase;" : "") +
                 "letter-spacing:.1em;color:#555",
             }, brkText);
@@ -867,7 +875,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
             const BS = periodHeaderStyle(report, APP.printSettings);
             const brkInner = el("div", {
               style: "writing-mode:vertical-lr;transform:rotate(180deg);margin:0 auto;" +
-                "font-weight:" + (BS.breakBold ? "700" : "400") + ";font-size:" + BS.breakPx + "px;" +
+                "font-weight:" + (BS.breakBold ? "700" : "400") + ";font-size:" + uprightBreakPx(BS, report._layout?.summaryDayBreakColWidthPx || 28) + "px;line-height:1;" +
                 (BS.breakUpper ? "text-transform:uppercase;" : "") +
                 "letter-spacing:.1em;color:#555",
             }, brkText);

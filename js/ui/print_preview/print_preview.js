@@ -1069,7 +1069,32 @@ import { supportsSupervisionSection } from "./supervision_section.js";
       for (const item of shrinking) item[overflowing(item) ? "hi" : "lo"] = (item.lo + item.hi) / 2;
     }
     for (const item of shrinking) scale(item, item.lo);
+    keepWordsWhole(candidates);
     moveLongListsToNotes(pageEl, grid, shrinking);
+  }
+
+  /* "Conversation" in a narrow column was printed as "Conversat-ion". Make just
+   * that label smaller, as long as it stays readable. */
+  function keepWordsWhole(items) {
+    const range = document.createRange();
+    const cutWord = (t) => {
+      const node = t.firstChild;
+      if (node?.nodeType !== 3 || t.childNodes.length > 1) return false;
+      return [...node.data.matchAll(/\S{5,}/g)].some((m) => {
+        range.setStart(node, m.index);
+        range.setEnd(node, m.index + m[0].length);
+        const lines = [...range.getClientRects()];
+        return lines.length > 1 && lines.at(-1).top > lines[0].top + 1;
+      });
+    };
+    let cut = items.flatMap((item) => item.texts).filter((t) => t.dataset.chrxEl && cutWord(t))
+      .map((t) => ({ t, px: parseFloat(getComputedStyle(t).fontSize) || 9, was: t.style.fontSize }));
+    while (cut.length) {
+      for (const c of cut) c.t.style.fontSize = (c.px *= 0.94).toFixed(2) + "px";
+      const still = cut.filter((c) => cutWord(c.t));
+      for (const c of still) if (c.px * 0.94 < READABLE_PX) c.t.style.fontSize = c.was; // no readable size fits
+      cut = still.filter((c) => c.px * 0.94 >= READABLE_PX);
+    }
   }
 
   /* A lesson shared by many teachers can only fit its names at a size nobody
