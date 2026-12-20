@@ -1,4 +1,4 @@
-import { cardPeriodReader } from "../../solver/card_patterns.js";
+import { cardPeriodReader, occurrenceSpan } from "../../solver/card_patterns.js";
 // Bulk grid operations (gaps #6/#7) — pure transforms over school.cards.
 //
 // A "block" is one occurrence of a lesson: a double stored as one card per
@@ -49,7 +49,8 @@ export function groupBlocks(cards, lessonsById) {
         lessonId, lesson,
         day: Number(day),
         start,
-        span: sorted[i].span || blockRows.length,
+        // A lone row is a whole block placed by Generate, so it has its lesson's length.
+        span: sorted[i].span || (blockRows.length > 1 ? blockRows.length : occurrenceSpan(lesson, sorted[i])),
         rows: blockRows,
         locked: blockRows.some((r) => r.locked),
       });

@@ -286,7 +286,7 @@ import { allowedRooms, mergeSinglesToDouble } from "./grid_actions.js";
       item.disabled = busy.has(room.id) || room.id === current;
       item.onclick = () => {
         close();
-        window.APP.mutate("Change classroom", () => { card.classroomId = room.id; });
+        window.APP.mutate("Change classroom", () => { for (const row of blockOf(school, card)) row.classroomId = room.id; });
         rerender();
       };
       sub.append(item);
@@ -302,7 +302,7 @@ import { allowedRooms, mergeSinglesToDouble } from "./grid_actions.js";
         !!(fallback && busy.has(fallback));
       clear.onclick = () => {
         close();
-        window.APP.mutate("Reset card classroom", () => { delete card.classroomId; });
+        window.APP.mutate("Reset card classroom", () => { for (const row of blockOf(school, card)) delete row.classroomId; });
         rerender();
       };
       sub.prepend(clear);
