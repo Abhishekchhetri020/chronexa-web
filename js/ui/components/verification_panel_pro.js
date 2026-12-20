@@ -392,7 +392,13 @@ import { rowMatcher } from "../editor/grid_actions.js";
     ensureStyles();
     const matches = scope.card ? card => card === scope.card
       : rowMatcher(school, scope.perspective, scope.rowId);
-    const scan = () => collectViolations(school, matches);
+    let liveTimer = null;
+    // A fresh scan already covers earlier edits: drop their delayed update.
+    const scan = () => {
+      clearTimeout(liveTimer);
+      liveTimer = null;
+      return collectViolations(school, matches);
+    };
     // Non-blocking dock: Show card scrolls/highlights WITHOUT closing, so
     // the violation list stays live while the grid is inspected/fixed.
     const showCard = school === global.APP?.school ? card => {
@@ -504,7 +510,6 @@ import { rowMatcher } from "../editor/grid_actions.js";
     // the page after every edit, so there only say that the list is old.
     const LIVE_SCAN_MS = 120;
     let scanMs = firstScanMs;
-    let liveTimer = null;
     const onLiveChange = () => {
       if (!root.isConnected) return;
       if (liveTimer) clearTimeout(liveTimer);
