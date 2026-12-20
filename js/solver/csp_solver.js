@@ -26,6 +26,7 @@ import {
   DEFAULT_SOFT_WEIGHTS, FAIL, FAIL_NAME, Weight,
   lessonStudentCount, roomMaxConcurrentLessons, roomMaxStudents as roomMaxStudentsCap, expandRoomTiers,
   buildingsAffectSolver, transferRequiredPeriods, transferBreakPrefixFor, classesNoGapsOn, roomFitsType,
+  roomsPerCard,
 } from "./constraints.js";
 
 // aSc advanced conditions (a_*) that Chronexa now enforces, scored because they
@@ -354,6 +355,7 @@ function buildModel(school, { relationTest = false } = {}) {
     const reps = spans.length;
     const locks = lockedCardsByLesson[l.id] || [];
     const lockedCards = l.cardPatterns?.length ? matchCardSpans(spans, locks) : locks;
+    const ownRooms = roomsPerCard(l, reps, lockedCards);
     for (let i = 0; i < reps; i++) {
       const periodsPerCard = spans[i];
       // Allowed-room set, in priority order:
@@ -366,8 +368,11 @@ function buildModel(school, { relationTest = false } = {}) {
       //   2. _lessonRoomIds — XML's lesson-level classroomids list (Top 30 #6).
       //   3. preferredRoomId — single-room fallback.
       //   4. empty → no-room (homeroom) sentinel.
+      // "Per-card classrooms" names the rooms of this very card, so it goes first.
       let allowedRoomIds = [];
-      if (Array.isArray(l.requiredRoomIds) && l.requiredRoomIds.length) {
+      if (ownRooms) {
+        allowedRoomIds = ownRooms[i].slice();
+      } else if (Array.isArray(l.requiredRoomIds) && l.requiredRoomIds.length) {
         allowedRoomIds = l.requiredRoomIds.slice();
       } else if (Array.isArray(l.classroomIdsExpanded) && l.classroomIdsExpanded.length) {
         allowedRoomIds = l.classroomIdsExpanded.slice();
@@ -403,14 +408,14 @@ function buildModel(school, { relationTest = false } = {}) {
         groupIds: l.groupIds || [],
         subjectId: l.subjectId,
         requiredRoomType: l.requiredRoomType || null,
-        preferredRoomId: l.preferredRoomId || null,
-        requiredRoomIds: (Array.isArray(l.requiredRoomIds) && l.requiredRoomIds.length) ? l.requiredRoomIds.slice() : undefined,
+        preferredRoomId: ownRooms ? ownRooms[i][0] || null : l.preferredRoomId || null,
+        requiredRoomIds: !ownRooms && (Array.isArray(l.requiredRoomIds) && l.requiredRoomIds.length) ? l.requiredRoomIds.slice() : undefined,
         roomTiers: (() => {
           // Tier-sorted candidates: merge tier-named rooms into the
           // allowed set so a room named only in roomTiers is eligible —
           // unless a hard requiredRoomIds pin already fixed the set.
           const tm = expandRoomTiers(school, _srcLessonById.get(l.srcId) || l);
-          if (!(Array.isArray(l.requiredRoomIds) && l.requiredRoomIds.length)) {
+          if (!ownRooms && !(Array.isArray(l.requiredRoomIds) && l.requiredRoomIds.length)) {
             for (const rid of tm.keys()) if (!allowedRoomIds.includes(rid)) allowedRoomIds.push(rid);
           }
           return Object.fromEntries(tm);

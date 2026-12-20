@@ -148,3 +148,11 @@ def test_school_wide_and_subject_daily_limits():
     double = school([lesson(1, 4, 2)], periods=6, subjects=[{"id": "S1", "constraints": {"maxPerDay": "1"}}])
     assert solve(double)[0] == 1
 
+
+def test_rooms_per_card():
+    data = school([lesson(1, 2, classroomIdsByCard=[["R1"], ["R2"]]),
+                   lesson(2, requiredRoomIds=["R1"], fixedDay=0, fixedPeriod=1)],
+                  periods=2, classrooms=[{"id": r, "name": r} for r in ("R1", "R2")])
+    placed, rows = solve(data)
+    assert placed == 3
+    assert sorted((r["period"], r["classroomId"]) for r in rows if r["lessonId"] == "L1") == [(1, "R2"), (2, "R1")]

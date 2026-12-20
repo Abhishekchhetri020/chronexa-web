@@ -1029,6 +1029,22 @@ def _lesson_rooms(lesson, rooms_by_id):
     return [r for r in rooms if (rooms_by_id.get(r) or {}).get("roomType") in (None, "", wanted)], True
 
 
+def _rooms_per_card(lesson, sessions, locked):
+    """Port of constraints.roomsPerCard: each session's own rooms, or None."""
+    lists = lesson.get("classroomIdsByCard")
+    if not isinstance(lists, list) or not any(lists):
+        return None
+    left = [[r for r in (rooms or []) if r] for rooms in lists]
+    out = [None] * sessions
+    for i, card in enumerate(locked[:sessions]):
+        room = (card or {}).get("classroomId")
+        if not room:
+            continue
+        at = next((n for n, rooms in enumerate(left) if room in rooms), None)
+        out[i] = [room] if at is None else left.pop(at)
+    return [rooms if rooms is not None else (left.pop(0) if left else []) for rooms in out]
+
+
 def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                           progress_fn, cancel_check, soft, gaps, progress_total_fn):
     started = time.monotonic()
@@ -1143,6 +1159,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
         locked_list = locked_cards_by_lesson.get(L["id"], [])
         if explicit_span:
             locked_list = _match_card_spans(spans, locked_list)
+        own_rooms = _rooms_per_card(L, len(spans), locked_list)
         for k, length in enumerate(spans):
             is_locked = False
             preserve_card = False
@@ -1161,7 +1178,10 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                 card_rooms = [fixed_room]       # the lock's own room wins
             elif is_locked and not fixed_room and needs_room and not listed:
                 card_rooms, must_have_room = [], False  # locked without a room: keep it so
+            if own_rooms is not None:
+                card_rooms, must_have_room = own_rooms[k], False
             cards.append({
+                "own_rooms": own_rooms is not None,
                 "lesson_id": L["id"], "subject": subject, "length": length,
                 "explicit_span": explicit_span,
                 "teachers": teachers, "classes": classes, "cls_occ": cls_occ,
@@ -1709,6 +1729,9 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
             # whole model INFEASIBLE (`NOSLOT < NOSLOT` is false). That turned
             # any tight instance — relations, per-day caps, a busy teacher —
             # into "0 placed" instead of "these cards could not be placed".
+            # Cards with rooms of their own are not interchangeable.
+            if cards[a]["own_rooms"] and cards[a]["rooms"] != cards[b]["rooms"]:
+                continue
             if cards[a]["explicit_span"] and (cards[a]["length"] != cards[b]["length"]
                     or any(cards[i][key] is not None for i in (a, b) for key in ("fixed_day", "fixed_period"))):
                 continue
