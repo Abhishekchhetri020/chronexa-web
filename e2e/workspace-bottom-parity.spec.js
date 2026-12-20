@@ -1056,3 +1056,189 @@ test("Contract overview never hides a row, whatever the paper, and tiles fit the
   expect(layouts).toHaveLength(48);
   expect(layouts.filter((l) => l.hidden || l.tooTall || l.missing)).toEqual([]);
 });
+
+test("Batch 11A (Lines 23, 29, 39): Time off placed spans, nested subsheet focus, mixed bulk merge, and mobile reflow", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const setup = await page.evaluate(() => {
+    const s = APP.school;
+    const t0 = s.teachers[0];
+    const t1 = s.teachers[1];
+    // Give t1 an existing block on Mon P1 (day 0, period 0)
+    t1.timeOff = Array.from({ length: 6 }, () => new Array(8).fill(0));
+    t1.timeOff[0][0] = 2;
+    // Give t0 a double-period card on Tue P2-P3 (day 1, period 2, span 2)
+    const doubleLesson = {
+      id: "b11_double_lesson",
+      subjectId: s.subjects[0].id,
+      classIds: [s.classes[0].id],
+      teacherIds: [t0.id],
+      duration: 2,
+      periodsPerWeek: 2,
+    };
+    s.lessons.push(doubleLesson);
+    s._idx.lessonById[doubleLesson.id] = doubleLesson;
+    s.cards.push({ lessonId: doubleLesson.id, day: 1, period: 2, span: 2 });
+    window.TimeOffMatrix.open(t0, "teachers", (next) => { t0.timeOff = next; });
+    return { t0Id: t0.id, t1Id: t1.id, t1Name: t1.name };
+  });
+
+  const sheet = page.locator(".chrx-ent-sheet").first();
+  await expect(sheet).toBeVisible();
+
+  // Verify mobile reflow: sheet fits within 375px viewport
+  const sheetBox = await sheet.boundingBox();
+  expect(sheetBox.x).toBeGreaterThanOrEqual(0);
+  expect(sheetBox.x + sheetBox.width).toBeLessThanOrEqual(377);
+
+  // Verify both periods of the double-period card are marked placed
+  const p2 = page.locator('.chrx-ent-tomatrix__c[data-d="1"][data-p="1"]');
+  const p3 = page.locator('.chrx-ent-tomatrix__c[data-d="1"][data-p="2"]');
+  await expect(p2).toHaveAttribute("data-placed", "true");
+  await expect(p3).toHaveAttribute("data-placed", "true");
+  await expect(p2).toHaveAttribute("aria-label", /lesson placed here/);
+  await expect(page.locator(".chrx-ent-tomatrix__lg.is-placed")).toBeVisible();
+
+  // Cycle Tue P2 twice (Available -> Conditional -> Blocked) and verify conflict status
+  await p2.click();
+  await p2.click();
+  await expect(page.locator(".chrx-ent-tomatrix__status")).toContainText("1 blocked slot has a placed lesson");
+
+  // Switch to Merge blocks mode and open nested "Set for more…" sub-sheet
+  await page.locator(".chrx-ent-tomatrix__mode").selectOption("merge");
+  const setMoreBtn = page.getByRole("button", { name: "Set for more…" });
+  await setMoreBtn.click();
+
+  const subSheet = page.locator(".chrx-ent-subsheet-scrim .chrx-ent-sheet");
+  await expect(subSheet).toBeVisible();
+  // Select t1 and confirm merge
+  await subSheet.getByText(setup.t1Name, { exact: false }).first().click();
+  await subSheet.getByRole("button", { name: "Merge slots" }).click();
+  await expect(subSheet).toBeHidden();
+
+  // Verify t1 kept its existing Mon P1 block AND gained t0's Tue P2 block
+  const t1Result = await page.evaluate((id) => {
+    const t = APP.school.teachers.find((x) => x.id === id);
+    return { monP1: t.timeOff?.[0]?.[0], tueP2: t.timeOff?.[1]?.[1] };
+  }, setup.t1Id);
+  expect(t1Result.monP1).toBe(2);
+  expect(t1Result.tueP2).toBe(2);
+
+  // Close Time off sheet cleanly
+  await page.getByRole("button", { name: "Cancel" }).click();
+});
+
+test("Batch 11B (Lines 84, 88): Related & Comparison handle joint selections cleanly on small screens", async ({ page }) => {
+  await page.evaluate(() => {
+    const s = APP.school;
+    const joint = {
+      id: "b11_joint_lesson",
+      subjectId: s.subjects[0].id,
+      classIds: [s.classes[0].id, s.classes[1].id],
+      teacherIds: [s.teachers[0].id, s.teachers[1].id],
+      preferredRoomId: s.classrooms[0]?.id,
+      duration: 1,
+      periodsPerWeek: 1,
+    };
+    s.lessons.push(joint);
+    s._idx.lessonById[joint.id] = joint;
+    const card = { lessonId: joint.id, day: 0, period: 1, classroomId: s.classrooms[0]?.id };
+    s.cards.push(card);
+    const key = window.CardSelection.cardKey(card);
+    APP.editor.selectionAnchorCardId = key;
+    APP.editor.selectedCardIds = [key];
+    document.dispatchEvent(new CustomEvent("editor:selection", { detail: { cardId: key } }));
+  });
+
+  // Open Related Timetables dock via the View menu, then test on 375x667 mobile viewport
+  await page.locator('#chrx-ribbon .chrx-menubar__item[data-menu="view"]').click();
+  await page.locator(".chrx-menu-item__label").filter({ hasText: /^Related timetables$/ }).first().click();
+  await page.setViewportSize({ width: 375, height: 667 });
+  const dock = page.locator("#related-timetables");
+  await expect(dock).toBeVisible();
+  await expect(dock.locator(".cx-related-badge")).toContainText("Joint · 2 classes · 2 teachers");
+
+  // Filter chips narrow visible grids on small screen
+  await dock.getByRole("button", { name: /Classes \(2\)/ }).click();
+  await expect(dock.locator(".cx-related-grids table")).toHaveCount(2);
+
+  // Open Compare Timetables via the View menu, resize to 375x667, and click "Add selected card"
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator('#chrx-ribbon .chrx-menubar__item[data-menu="view"]').click();
+  await page.locator(".chrx-menu-item__label").filter({ hasText: /^Compare timetables/ }).first().click();
+  await page.setViewportSize({ width: 375, height: 667 });
+  const comp = page.locator(".cx-comparison");
+  await expect(comp).toBeVisible();
+  await comp.getByRole("button", { name: "Add selected card" }).click();
+  await expect(comp.locator(".cx-tiles section")).toHaveCount(5);
+
+  // Request 3 columns on 375px viewport -> clamped to 1 column with no horizontal overflow
+  await comp.getByLabel("Columns").selectOption("3");
+  const overflow = await comp.locator(".cx-tiles").evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(2);
+
+  await comp.getByRole("button", { name: "Done" }).click();
+});
+
+test("Batch 11C (Line 86): Saved views transfer across files via JSON and render without clipping at 50% zoom", async ({ page }) => {
+  await page.evaluate(() => {
+    APP.editor.perspective = "class";
+    APP.editor.viewMode = "overview";
+    APP.editor.zoom = "far";
+    APP.ribbon?.setZoom?.(50);
+    window.SavedViews.save("LowZoomView", {
+      perspective: "class",
+      viewMode: "overview",
+      zoom: "far",
+      ribbonZoom: 50,
+      gridZoom: 0.5,
+      display: { fields: ["subject", "teacher", "room"], colors: ["subject", ""] },
+    });
+    window.SavedViews.openManager();
+  });
+
+  const mgr = page.locator(".chrx-saved-views-manager");
+  await expect(mgr).toBeVisible();
+
+  // Inline rename (no native prompt)
+  await mgr.getByRole("button", { name: "Rename" }).first().click();
+  const renInput = mgr.getByLabel(/New name for LowZoomView/);
+  await renInput.fill("LowZoom50");
+  await renInput.press("Enter");
+  await expect(mgr).toContainText("LowZoom50");
+
+  // Transfer views panel shows valid JSON
+  await mgr.getByRole("button", { name: "Transfer views…" }).click();
+  const jsonText = await mgr.getByLabel("Saved views JSON").inputValue();
+  expect(jsonText).toContain("LowZoom50");
+
+  // Text that cannot be imported stays there to be corrected
+  await mgr.getByLabel("Saved views JSON").fill("{ broken");
+  await mgr.getByRole("button", { name: "Import JSON" }).click();
+  await expect(mgr.getByRole("status")).toContainText("Invalid JSON");
+  await expect(mgr.getByLabel("Saved views JSON")).toHaveValue("{ broken");
+
+  // Apply the low-zoom saved view and verify zero vertical clipping on grid cards
+  await mgr.getByRole("button", { name: "Apply" }).first().click();
+  await expect(mgr).toBeHidden();
+
+  const metrics = await page.evaluate(() => {
+    const grid = document.querySelector("#editor-root .chrx-grid");
+    const cards = [...document.querySelectorAll("#editor-root .chrx-vkarta")].slice(0, 12);
+    const clipped = cards.filter((c) => {
+      const l1 = c.querySelector(".chrx-vk-line1");
+      if (!l1) return false;
+      return l1.scrollHeight > l1.clientHeight + 2;
+    }).length;
+    const minRowH = Math.min(...[...document.querySelectorAll("#editor-root .chrx-row:not(.chrx-row-head)")].slice(0, 5).map((r) => r.getBoundingClientRect().height));
+    return {
+      lowZoomClass: Boolean(grid?.classList.contains("chrx-grid--low-zoom")),
+      cardCount: cards.length,
+      clipped,
+      minRowH,
+    };
+  });
+  expect(metrics.lowZoomClass).toBe(true);
+  expect(metrics.cardCount).toBeGreaterThan(0);
+  expect(metrics.clipped).toBe(0);
+  expect(metrics.minRowH).toBeGreaterThanOrEqual(17.5);
+});

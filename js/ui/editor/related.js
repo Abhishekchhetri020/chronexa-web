@@ -2,10 +2,22 @@ import { cardPeriodReader } from "../../solver/card_patterns.js";
 
 let selectedId;
 let relatedMode = "weekly"; // "weekly" | "aligned-day" | "aligned-week"
+let relatedFilter = "all";  // "all" | "teacher" | "class" | "room"
 const DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
 const dock = () => document.getElementById("related-timetables");
-const roomOf = (card, lesson) => card.classroomId || lesson.preferredRoomId;
-const classesOf = l => l.classIds?.length ? l.classIds : [l.classId];
+const roomsOf = (card, lesson) => {
+  const first = card?.classroomId || lesson?.preferredRoomId;
+  return [...new Set([first, ...(card?._cardRoomIds || [])].filter(Boolean))];
+};
+const classesOf = l => l.classIds?.length ? l.classIds : (l.classId ? [l.classId] : []);
+
+export function effectiveCompareColumns(requested, viewportWidth) {
+  const vw = Number(viewportWidth) || 1024;
+  const maxCols = Math.max(1, Math.floor((vw - 48) / 300));
+  if (requested === "Auto") return null;
+  const n = Math.max(1, Number(requested) || 1);
+  return Math.min(n, maxCols);
+}
 
 function cellDetail(school, card, subject) {
   const lesson = school._idx.lessonById[card.lessonId];
@@ -13,7 +25,7 @@ function cellDetail(school, card, subject) {
     subject?.name,
     ...classesOf(lesson).map(id => school._idx.classById[id]?.name),
     ...(lesson.teacherIds || []).map(id => school._idx.teacherById[id]?.name),
-    school._idx.classroomById[roomOf(card, lesson)]?.name,
+    ...roomsOf(card, lesson).map(id => school._idx.classroomById[id]?.name),
   ].filter(Boolean).join(" · ");
 }
 
@@ -124,6 +136,7 @@ export function alignedTable(school, selected, rowsSpec, { allDays = false } = {
     const row = body.insertRow();
     const th = document.createElement("th");
     th.textContent = spec.title;
+    th.title = spec.title;
     row.append(th);
     for (const { d, period } of columns) {
       const cell = row.insertCell();
@@ -146,16 +159,33 @@ export function alignedTable(school, selected, rowsSpec, { allDays = false } = {
   return table;
 }
 
+function collectRelatedSpecs(school, card, lesson) {
+  const rowsSpec = [];
+  for (const id of lesson.teacherIds || []) {
+    const entity = school._idx.teacherById[id];
+    if (entity) rowsSpec.push({ kind: "teacher", key: "Teacher:" + id, title: "Teacher · " + entity.name, matches: (_, l) => l.teacherIds?.includes(id) });
+  }
+  for (const id of classesOf(lesson)) {
+    const entity = school._idx.classById[id];
+    if (entity) rowsSpec.push({ kind: "class", key: "Class:" + id, title: "Class · " + entity.name, matches: (_, l) => classesOf(l).includes(id) });
+  }
+  for (const room of roomsOf(card, lesson)) {
+    const entity = school._idx.classroomById[room];
+    if (entity) rowsSpec.push({ kind: "room", key: "Room:" + room, title: "Room · " + entity.name, matches: (c, l) => roomsOf(c, l).includes(room) });
+  }
+  return rowsSpec;
+}
+
 function refresh() {
   const panel = dock();
   if (!panel || panel.hidden) return;
   const school = window.APP.school;
-  const card = school?.cards.find(c => window.CardSelection.cardKey(c) === selectedId);
+  const activeKey = selectedId || window.APP?.editor?.selectionAnchorCardId || window.APP?.editor?.selectedCardIds?.[0];
+  const card = activeKey ? school?.cards.find(c => window.CardSelection.cardKey(c) === activeKey) : null;
   const lesson = card && school._idx.lessonById[card.lessonId];
   panel.replaceChildren();
   const bar = document.createElement("div");
-  bar.className = "cx-tile-actions";
-  bar.style.cssText = "display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap";
+  bar.className = "cx-tile-actions cx-related-bar";
   const modeSel = document.createElement("select");
   modeSel.setAttribute("aria-label", "Related view layout");
   for (const [val, txt] of [["weekly", "Weekly grids"], ["aligned-day", "Aligned day"], ["aligned-week", "Aligned week"]]) {
@@ -164,34 +194,70 @@ function refresh() {
   modeSel.onchange = () => { relatedMode = modeSel.value; refresh(); };
   const close = document.createElement("button");
   close.type = "button";
+  close.className = "cx-related-close";
   close.textContent = "×";
   close.setAttribute("aria-label", "Close related timetables");
   close.onclick = toggleRelated;
-  bar.append(modeSel, close);
-  panel.append(bar);
+  bar.append(modeSel);
+
   if (!lesson) {
-    panel.append("Select a card to see related timetables.");
+    bar.append(close);
+    panel.append(bar, "Select a card to see related timetables.");
     return;
   }
-  const rowsSpec = [];
-  for (const id of lesson.teacherIds || []) {
-    const entity = school._idx.teacherById[id];
-    if (entity) rowsSpec.push({ title: "Teacher · " + entity.name, matches: (_, l) => l.teacherIds?.includes(id) });
+
+  const rowsSpec = collectRelatedSpecs(school, card, lesson);
+  const counts = { teacher: 0, class: 0, room: 0 };
+  for (const s of rowsSpec) counts[s.kind] = (counts[s.kind] || 0) + 1;
+  const isJoint = counts.class > 1 || counts.teacher > 1 || counts.room > 1;
+  if (isJoint) {
+    const badge = document.createElement("span");
+    badge.className = "cx-related-badge";
+    const parts = [];
+    if (counts.class) parts.push(`${counts.class} ${counts.class === 1 ? "class" : "classes"}`);
+    if (counts.teacher) parts.push(`${counts.teacher} ${counts.teacher === 1 ? "teacher" : "teachers"}`);
+    if (counts.room) parts.push(`${counts.room} ${counts.room === 1 ? "room" : "rooms"}`);
+    badge.textContent = `Joint · ${parts.join(" · ")}`;
+    bar.append(badge);
   }
-  for (const id of classesOf(lesson)) {
-    const entity = school._idx.classById[id];
-    if (entity) rowsSpec.push({ title: "Class · " + entity.name, matches: (_, l) => classesOf(l).includes(id) });
+
+  if (relatedFilter !== "all" && !rowsSpec.some(s => s.kind === relatedFilter)) {
+    relatedFilter = "all";
   }
-  const room = roomOf(card, lesson);
-  if (school._idx.classroomById[room]) {
-    rowsSpec.push({ title: "Room · " + school._idx.classroomById[room].name, matches: (c, l) => roomOf(c, l) === room });
+  if (isJoint) {
+    const filters = document.createElement("div");
+    filters.className = "cx-related-filters";
+    filters.setAttribute("role", "group");
+    filters.setAttribute("aria-label", "Filter related schedules");
+    const opts = [["all", `All (${rowsSpec.length})`]];
+    if (counts.class) opts.push(["class", `Classes (${counts.class})`]);
+    if (counts.teacher) opts.push(["teacher", `Teachers (${counts.teacher})`]);
+    if (counts.room) opts.push(["room", `Rooms (${counts.room})`]);
+    for (const [val, lbl] of opts) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "cx-related-chip" + (relatedFilter === val ? " is-active" : "");
+      btn.setAttribute("aria-pressed", String(relatedFilter === val));
+      btn.textContent = lbl;
+      btn.onclick = () => { relatedFilter = val; refresh(); };
+      filters.append(btn);
+    }
+    bar.append(filters);
   }
+
+  bar.append(close);
+  panel.append(bar);
+
+  const visibleSpecs = relatedFilter === "all" ? rowsSpec : rowsSpec.filter(s => s.kind === relatedFilter);
   if (relatedMode === "weekly") {
-    for (const spec of rowsSpec) panel.append(miniGrid(spec.title, school, card, spec.matches));
+    const gridsWrap = document.createElement("div");
+    gridsWrap.className = "cx-related-grids";
+    for (const spec of visibleSpecs) gridsWrap.append(miniGrid(spec.title, school, card, spec.matches));
+    panel.append(gridsWrap);
   } else {
     const wrap = document.createElement("div");
-    wrap.style.overflowX = "auto";
-    wrap.append(alignedTable(school, card, rowsSpec, { allDays: relatedMode === "aligned-week" }));
+    wrap.className = "cx-related-aligned-wrap";
+    wrap.append(alignedTable(school, card, visibleSpecs, { allDays: relatedMode === "aligned-week" }));
     panel.append(wrap);
   }
 }
@@ -230,7 +296,7 @@ export function compareTimetables() {
   const sources=[
     ["Class",school.classes, (id,c,l)=>classesOf(l).includes(id)],
     ["Teacher",school.teachers,(id,c,l)=>l.teacherIds?.includes(id)],
-    ["Room",school.classrooms,(id,c,l)=>roomOf(c,l)===id]
+    ["Room",school.classrooms,(id,c,l)=>roomsOf(c,l).includes(id)]
   ];
   const entries=sources.flatMap(([kind,entities,match])=>
     [...entities].sort((a,b)=>String(a.name).localeCompare(b.name,undefined,{numeric:true})).map(e=>({
@@ -246,6 +312,23 @@ export function compareTimetables() {
   rows.value="2";
   const tiles=el("div",{class:"cx-tiles"});
   const summary=el("p",{role:"status"});
+
+  const activeKey = selectedId || window.APP?.editor?.selectionAnchorCardId || window.APP?.editor?.selectedCardIds?.[0];
+  const selCard = activeKey && school?.cards?.find(c => window.CardSelection?.cardKey(c) === activeKey);
+  const selLesson = selCard && school._idx?.lessonById?.[selCard.lessonId];
+  const addSelectedBtn = selLesson ? button("Add selected card", () => {
+    const specs = collectRelatedSpecs(school, selCard, selLesson);
+    let added = 0;
+    for (const sp of specs) {
+      const match = entries.find(e => e.key === sp.key);
+      if (match && !chosen.includes(match)) {
+        chosen.push(match);
+        added++;
+      }
+    }
+    if (added > 0) render();
+  }) : null;
+
   function refreshPicker(){
     const options=entries.filter(e=>!chosen.includes(e) && e.label.toLowerCase().includes(search.value.toLowerCase().trim()));
     picker.replaceChildren(...options.map(e=>new Option(e.label,e.key)));
@@ -254,9 +337,12 @@ export function compareTimetables() {
   }
   function render(){
     refreshPicker();
-    tiles.style.gridTemplateColumns=columns.value==="Auto"
-      ?"repeat(auto-fit,minmax(min(100%,420px),1fr))"
-      :"repeat("+columns.value+",minmax(min(100%,300px),1fr))";
+    const effCols = effectiveCompareColumns(columns.value, window.innerWidth);
+    tiles.style.gridTemplateColumns = effCols == null
+      ? "repeat(auto-fit,minmax(min(100%,420px),1fr))"
+      : effCols === 1
+        ? "minmax(0,1fr)"
+        : "repeat("+effCols+",minmax(min(100%,300px),1fr))";
     tiles.style.gridAutoRows="minmax(205px,"+(64/Number(rows.value))+"vh)";
     tiles.replaceChildren();
     chosen.forEach((entry,i)=>{
@@ -274,9 +360,19 @@ export function compareTimetables() {
     });
   }
   search.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();add.click()}};
-  const root=el("div",{class:"cx-comparison"},el("div",{class:"cx-tile-actions"},search,picker,add,
-    el("label",null,"Columns ",columns),el("label",null,"Rows ",rows),button("Done",closeSheet)),summary,tiles);
-  openSheet(root,{title:"Compare timetables"});
+  const barNodes = [search, picker, add];
+  if (addSelectedBtn) barNodes.push(addSelectedBtn);
+  barNodes.push(el("label",null,"Columns ",columns), el("label",null,"Rows ",rows), button("Done",closeSheet));
+  const root=el("div",{class:"cx-comparison"},el("div",{class:"cx-tile-actions"},...barNodes),summary,tiles);
+  const onResize = () => {
+    if (!root.isConnected) {
+      window.removeEventListener("resize", onResize);
+      return;
+    }
+    render();
+  };
+  window.addEventListener("resize", onResize);
+  openSheet(root,{title:"Compare timetables", onClose: () => window.removeEventListener("resize", onResize)});
   render();
   search.focus();
 }

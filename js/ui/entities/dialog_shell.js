@@ -271,13 +271,16 @@ import "../components/help_tooltip.js";
   // openSubSheet — overlay an additional sheet ON TOP of the existing sheet
   // (e.g. "Set for more" picker opened from inside a constraints dialog).
   // The underlying sheet stays in the DOM so its draft state survives.
+  let subSheetOpener = null;
   function openSubSheet(node, opts) {
     closeSubSheet();
+    subSheetOpener = document.activeElement;
+    const titleId = opts?.title ? uid("chrx-subsheet-title") : null;
     subSheet = el("div", { class:"chrx-ent-sheet-scrim chrx-ent-subsheet-scrim",
       onclick:(e)=>{ if (e.target === subSheet) closeSubSheet(); } },
-      el("div", { class:"chrx-ent-sheet", role:"dialog", "aria-modal":"true" },
+      el("div", { class:"chrx-ent-sheet", role:"dialog", "aria-modal":"true", "aria-labelledby":titleId, tabindex:"-1" },
         opts && opts.title ? el("header", { class:"chrx-ent-sheet__head" },
-          el("h3", null, opts.title),
+          el("h3", { id:titleId }, opts.title),
           el("button", { class:"chrx-ent-sheet__x", "aria-label":"Close", onclick:closeSubSheet }, "×"),
         ) : null,
         el("div", { class:"chrx-ent-sheet__body" }, node),
@@ -286,8 +289,16 @@ import "../components/help_tooltip.js";
     workingWindow(subSheet.firstElementChild, subSheet.querySelector("header"));
     const targetHost = host || standaloneHost || document.body;
     targetHost.appendChild(subSheet);
+    const focusTarget = subSheet.querySelector("input,select,textarea,button:not(.cx-window-control):not(.chrx-ent-sheet__x)") || subSheet.firstElementChild;
+    try { focusTarget?.focus(); } catch (_) {}
   }
-  function closeSubSheet() { if (subSheet) { subSheet.remove(); subSheet = null; } }
+  function closeSubSheet() {
+    if (subSheet) { subSheet.remove(); subSheet = null; }
+    if (subSheetOpener && subSheetOpener.isConnected && typeof subSheetOpener.focus === "function") {
+      try { subSheetOpener.focus(); } catch (_) {}
+    }
+    subSheetOpener = null;
+  }
 
   // ---- shell --------------------------------------------------------------
   function buildRail() {

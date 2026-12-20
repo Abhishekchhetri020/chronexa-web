@@ -435,7 +435,7 @@ import "./backend_client.js";
     refs.tSoft.textContent = "—";
     setNotice("");
     stopElapsedTicker();
-    const openStartedAt = Date.now();
+    const openStartedAt = state.startedAt = Date.now();
     refs.tElapsed.textContent = "0:00";
     elapsedTicker = setInterval(() => {
       if (!state || !refs || !refs.tElapsed) { stopElapsedTicker(); return; }
@@ -595,6 +595,8 @@ import "./backend_client.js";
       refs.bar1Fill.style.width = "100%";
       refs.bar2Fill.style.width = "100%";
       updateRing(1, 1);
+      // A run can have several stages; each stage only knows its own time.
+      if (ev.result && state.startedAt) ev.result.wallMs = Date.now() - state.startedAt;
       closeAndCallback(ev.result, "done");
     } else if (ev.type === "error") {
       refs.sub.textContent = "Error — " + (ev.message || "unknown");

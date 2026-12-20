@@ -11,6 +11,7 @@ const windows = {
   "Advisor": ["Advisor.open(APP.school)"],
   "Statistics": ["StatisticsPanel.open(APP.school)"],
   "Parameters": ['window.dispatchEvent(new CustomEvent("app:solver-params"))'],
+  "Time off": ['TimeOffMatrix.open(APP.school.teachers[0], "teachers", () => {})'],
   "Limits": ["TeacherConstraintsDialog.open(APP.school.teachers[0], () => {})"],
   "Lists": ["EntityTeachers.open()", "LessonsGridMatrix.open(APP.school)"],
 };

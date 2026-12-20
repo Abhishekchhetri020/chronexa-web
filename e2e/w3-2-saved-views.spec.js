@@ -124,21 +124,17 @@ test.describe("W3-2 Named views manager", () => {
     expect(countAfterSecond).toBe(2);
 
     // 8. Test rename in manager dialog
-    page.once("dialog", async (dialog) => {
-      await dialog.accept("Renamed First View");
-    });
     const renameBtn = manager.locator('li:has-text("Staff Overview Far") button:has-text("Rename")');
     await renameBtn.click();
-    await page.waitForTimeout(200);
+    await manager.getByLabel("New name for Staff Overview Far").fill("Renamed First View");
+    await manager.getByLabel("New name for Staff Overview Far").press("Enter");
     await expect(manager.locator('text="Renamed First View"')).toBeVisible();
 
     // 9. Test delete in manager dialog
-    page.once("dialog", async (dialog) => {
-      await dialog.accept(); // confirm delete
-    });
     const deleteBtn = manager.locator('li:has-text("Second View") button:has-text("Delete")');
     await deleteBtn.click();
-    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => window.APP.school.savedViews.length)).toBe(2); // asks first
+    await manager.getByRole("button", { name: "Confirm delete" }).click();
 
     // Verify second view was deleted
     const countAfterDelete = await page.evaluate(() => window.APP.school.savedViews.length);

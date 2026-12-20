@@ -9,16 +9,19 @@ import "../entities/dialog_shell.js";
  * Captures, persists, and restores editor views:
  *   1. Perspective (class / teacher / room / subject)
  *   2. View mode (focus vs overview)
- *   3. Zoom level (far / mid / near) + ribbon zoom
+ *   3. Zoom level (far / mid / near) + ribbon/grid zoom
  *   4. Colour mode (subject / teacher / class / room)
- *   5. Selected class / teacher / entity
+ *   5. Selected class / teacher / entity (with cross-file name fallback)
  *   6. Week / term view filter ("All weeks" or a specific pattern, lane W3b-7)
  *
  * Persisted in APP.school.savedViews via APP.mutate so changes travel with
- * the school file, are undoable, and survive file save/publish.
+ * the school file, are undoable, and survive file save/publish. Also supports
+ * JSON export/import for transferring views across files and devices.
  */
 (function (global) {
   "use strict";
+
+  const AXIS_PLURAL = { class: "classes", teacher: "teachers", room: "classrooms", subject: "subjects" };
 
   function getApp() {
     return global.APP || {};
@@ -30,18 +33,44 @@ import "../entities/dialog_shell.js";
     }
   }
 
+  function findEntityByIdOrName(school, perspective, id, fallbackName) {
+    const plural = AXIS_PLURAL[perspective];
+    const items = (school && plural && Array.isArray(school[plural])) ? school[plural] : [];
+    if (!items.length) return null;
+    if (id != null) {
+      const exact = items.find(x => String(x.id) === String(id));
+      if (exact) return exact;
+    }
+    if (fallbackName) {
+      const want = String(fallbackName).trim().toLowerCase();
+      const byName = items.find(x => String(x.name || "").trim().toLowerCase() === want);
+      if (byName) return byName;
+    }
+    return null;
+  }
+
+  function entityNameFor(school, perspective, id) {
+    const plural = AXIS_PLURAL[perspective];
+    const items = (school && plural && Array.isArray(school[plural])) ? school[plural] : [];
+    return items.find(x => String(x.id) === String(id))?.name || null;
+  }
+
   function capture() {
     const APP = getApp();
     const ed = APP.editor || {};
     const perspective = ed.perspective || (APP.ribbon && typeof APP.ribbon.getPerspective === "function" ? APP.ribbon.getPerspective() : "class");
     const viewMode = ed.viewMode || "focus";
     const zoom = ed.zoom || (typeof document !== "undefined" && document.documentElement && document.documentElement.getAttribute("data-density") === "comfortable" ? "near" : "mid");
-    const ribbonZoom = APP.ribbon && typeof APP.ribbon.getZoom === "function" ? APP.ribbon.getZoom() : 100;
+    const ribbonZoom = APP.ribbon && typeof APP.ribbon.getZoom === "function" ? APP.ribbon.getZoom() : Math.round((ed.gridZoom || 1) * 100);
+    const gridZoom = Number.isFinite(Number(ed.gridZoom)) && Number(ed.gridZoom) > 0
+      ? Number(ed.gridZoom)
+      : Math.max(0.25, Math.min(2, (Number(ribbonZoom) || 100) / 100));
     const density = (typeof document !== "undefined" && document.documentElement && document.documentElement.getAttribute("data-density")) || "comfortable";
     const colorBy = ed.colorBy || "subject";
     const selectedClassId = ed.selectedClassId !== undefined ? ed.selectedClassId : null;
     const focusRowByPerspective = ed.focusRowByPerspective ? Object.assign({}, ed.focusRowByPerspective) : {};
     const selectedEntityId = (focusRowByPerspective && focusRowByPerspective[perspective]) || selectedClassId || null;
+    const selectedEntityName = selectedEntityId ? entityNameFor(APP.school, perspective, selectedEntityId) : null;
     // View filters are captured too, so a "Week B" view really comes back as
     // Week B. Defaults keep a view saved before this field existed working.
     const weekFilter = ed.weekFilter || "all";
@@ -53,12 +82,14 @@ import "../entities/dialog_shell.js";
       viewMode,
       zoom,
       ribbonZoom,
+      gridZoom,
       density,
       colorBy,
       weekFilter,
       termFilter,
       selectedClassId,
       selectedEntityId,
+      selectedEntityName,
       focusRowByPerspective,
     };
   }
@@ -108,17 +139,17 @@ import "../entities/dialog_shell.js";
   }
 
   function apply(v) {
-   if (!v) return false;
-   let target = v;
-   if (typeof v === "string") {
-     const all = list();
-     target = all.find((item) => item.name === v || item.id === v);
-     if (!target) return false;
-   }
+    if (!v) return false;
+    let target = v;
+    if (typeof v === "string") {
+      const all = list();
+      target = all.find((item) => item.name === v || item.id === v);
+      if (!target) return false;
+    }
 
-   const APP = getApp();
-   APP.editor = APP.editor || {};
-   setDisplay(APP.school,target.display);
+    const APP = getApp();
+    APP.editor = APP.editor || {};
+    setDisplay(APP.school, target.display);
 
     if (typeof global.showStep === "function" && APP.step !== 6) {
       try { global.showStep(6); } catch (_) {}
@@ -141,8 +172,12 @@ import "../entities/dialog_shell.js";
       try { localStorage.setItem("chronexa.editor.zoom", target.zoom); } catch (_) {}
     }
 
-    if (target.ribbonZoom && APP.ribbon && typeof APP.ribbon.setZoom === "function") {
-      try { APP.ribbon.setZoom(target.ribbonZoom); } catch (_) {}
+    const targetRibbonZoom = Number(target.ribbonZoom) || (Number(target.gridZoom) ? Math.round(Number(target.gridZoom) * 100) : null);
+    if (targetRibbonZoom && Number.isFinite(targetRibbonZoom)) {
+      APP.editor.gridZoom = Math.max(0.25, Math.min(2, targetRibbonZoom / 100));
+      if (APP.ribbon && typeof APP.ribbon.setZoom === "function") {
+        try { APP.ribbon.setZoom(targetRibbonZoom); } catch (_) {}
+      }
     }
 
     if (target.density) {
@@ -172,15 +207,22 @@ import "../entities/dialog_shell.js";
       APP.editor.termFilter = target.termFilter || "all";
     }
 
+    const school = APP.school;
     if (target.selectedClassId !== undefined) {
-      APP.editor.selectedClassId = target.selectedClassId;
+      const resolvedClass = findEntityByIdOrName(school, "class", target.selectedClassId, target.perspective === "class" ? target.selectedEntityName : null);
+      APP.editor.selectedClassId = resolvedClass ? resolvedClass.id : target.selectedClassId;
     }
 
-    if (target.selectedEntityId && target.perspective) {
+    if ((target.selectedEntityId || target.selectedEntityName) && target.perspective) {
+      const resolved = findEntityByIdOrName(school, target.perspective, target.selectedEntityId, target.selectedEntityName);
+      // Not in this timetable: leave the current row rather than jump to another.
+      const finalId = resolved ? resolved.id : null;
       APP.editor.focusRowByPerspective = APP.editor.focusRowByPerspective || {};
-      APP.editor.focusRowByPerspective[target.perspective] = target.selectedEntityId;
-      if (target.perspective === "class") {
-        APP.editor.selectedClassId = target.selectedEntityId;
+      if (finalId != null) {
+        APP.editor.focusRowByPerspective[target.perspective] = finalId;
+        if (target.perspective === "class") {
+          APP.editor.selectedClassId = finalId;
+        }
       }
     }
 
@@ -198,6 +240,66 @@ import "../entities/dialog_shell.js";
 
     notify(`Applied view '${target.name || "custom"}'`);
     return true;
+  }
+
+  /** Export saved views as portable JSON for transfer across files and devices. */
+  function exportJSON() {
+    return JSON.stringify({ format: "chronexa.savedViews.v1", views: list() }, null, 2);
+  }
+
+  const oneOf = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
+
+  /** Import saved views from portable JSON (merges by name, preserves valid fields). */
+  function importJSON(raw) {
+    let parsed;
+    try {
+      parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+    } catch (_) {
+      return { ok: false, imported: 0, error: "Invalid JSON." };
+    }
+    const items = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.views) ? parsed.views : null);
+    if (!items) return { ok: false, imported: 0, error: "Expected a list of saved views." };
+    const valid = items
+      .filter(v => v && typeof v === "object" && typeof v.name === "string" && v.name.trim())
+      .map(v => ({
+        id: v.id || ("view_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6)),
+        name: v.name.trim(),
+        perspective: oneOf(v.perspective, ["class", "teacher", "room", "subject", "student", "supervision"], "class"),
+        viewMode: oneOf(v.viewMode, ["focus", "overview"], "overview"),
+        zoom: oneOf(v.zoom, ["far", "mid", "near"], "mid"),
+        ribbonZoom: Math.max(25, Math.min(200, Number(v.ribbonZoom) || 100)),
+        gridZoom: Math.max(0.25, Math.min(2, Number(v.gridZoom) || (Number(v.ribbonZoom) || 100) / 100)),
+        density: oneOf(v.density, ["compact", "comfortable"], "compact"),
+        colorBy: oneOf(v.colorBy, ["subject", "teacher", "class", "room"], "subject"),
+        weekFilter: v.weekFilter || "all",
+        termFilter: v.termFilter || "all",
+        selectedClassId: v.selectedClassId ?? null,
+        selectedEntityId: v.selectedEntityId ?? null,
+        selectedEntityName: v.selectedEntityName ?? null,
+        focusRowByPerspective: v.focusRowByPerspective && typeof v.focusRowByPerspective === "object" ? Object.assign({}, v.focusRowByPerspective) : {},
+        display: v.display && typeof v.display === "object" ? JSON.parse(JSON.stringify(v.display)) : undefined,
+        updatedAt: v.updatedAt || new Date().toISOString(),
+      }));
+    if (!valid.length) return { ok: false, imported: 0, error: "No valid saved views found." };
+
+    const APP = getApp();
+    const mutator = (school) => {
+      school.savedViews = Array.isArray(school.savedViews) ? school.savedViews : [];
+      for (const incoming of valid) {
+        const idx = school.savedViews.findIndex(existing => existing.name === incoming.name);
+        // Rename and Delete find a view by id, so two views must never share one.
+        const taken = school.savedViews.some((existing, i) => i !== idx && existing.id === incoming.id);
+        const view = taken ? { ...incoming, id: "view_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8) } : incoming;
+        if (idx >= 0) school.savedViews[idx] = view;
+        else school.savedViews.push(view);
+      }
+      return valid.length;
+    };
+    if (typeof APP.mutate === "function") APP.mutate("Import saved views", mutator);
+    else if (APP.school) mutator(APP.school);
+
+    notify(`Imported ${valid.length} saved ${valid.length === 1 ? "view" : "views"}`);
+    return { ok: true, imported: valid.length };
   }
 
   /** "All weeks & terms" or the active patterns — shown in the manager list. */
@@ -309,6 +411,12 @@ import "../entities/dialog_shell.js";
     if (typeof document === "undefined") return;
 
     let standalone = null;
+    let renamingId = null;
+    let confirmingDeleteId = null;
+    let showTransfer = false;
+    let transferStatus = "";
+    let transferDraft = null; // pasted text stays until it has been imported
+
     const closeDialog = () => {
       if (global.EntityDialog && typeof global.EntityDialog.closeSheet === "function") {
         global.EntityDialog.closeSheet();
@@ -338,22 +446,22 @@ import "../entities/dialog_shell.js";
           <button type="button" id="chrx-sv-save-btn" class="chrx-btn chrx-btn--primary text-xs">Save</button>
         </div>
       `;
-      const editor = displayEditor(getApp().school || {},editing ? editing.display : displayFor(getApp().school));
-      saveBox.insertBefore(editor.details,saveBox.lastElementChild);
+      const editor = displayEditor(getApp().school || {}, editing ? editing.display : displayFor(getApp().school));
+      saveBox.insertBefore(editor.details, saveBox.lastElementChild);
       container.appendChild(saveBox);
 
       const input = saveBox.querySelector("#chrx-sv-name-input");
       const saveBtn = saveBox.querySelector("#chrx-sv-save-btn");
-      if(editing){
-        input.value=editing.name;
-        editor.details.open=true;
-        saveBox.firstElementChild.textContent="Edit saved display · "+editing.name;
+      if (editing) {
+        input.value = editing.name;
+        editor.details.open = true;
+        saveBox.firstElementChild.textContent = "Edit saved display · " + editing.name;
         input.focus();
       }
       const doSave = () => {
         const val = (input.value || "").trim();
         if (val) {
-          save(val,{...editing,display:editor.read()});
+          save(val, { ...editing, display: editor.read() });
           renderManager();
         }
       };
@@ -362,13 +470,71 @@ import "../entities/dialog_shell.js";
         if (e.key === "Enter") doSave();
       };
 
-      // Section 2: List of saved views
+      // Section 2: List of saved views + Transfer across files/devices
       const listBox = document.createElement("div");
       listBox.className = "space-y-2";
       const listHeader = document.createElement("div");
-      listHeader.className = "font-semibold text-slate-800 flex items-center justify-between";
-      listHeader.innerHTML = `<span>Saved views (${views.length})</span>`;
+      listHeader.className = "font-semibold text-slate-800 flex items-center justify-between gap-2 flex-wrap";
+      const countSpan = document.createElement("span");
+      countSpan.textContent = `Saved views (${views.length})`;
+      const transferToggle = document.createElement("button");
+      transferToggle.type = "button";
+      transferToggle.className = "chrx-btn text-xs";
+      transferToggle.textContent = showTransfer ? "Hide transfer" : "Transfer views…";
+      transferToggle.onclick = () => { showTransfer = !showTransfer; transferStatus = ""; transferDraft = null; renderManager(editing); };
+      listHeader.append(countSpan, transferToggle);
       listBox.appendChild(listHeader);
+
+      if (showTransfer) {
+        const xfer = document.createElement("div");
+        xfer.className = "p-2.5 rounded-lg border border-slate-200 bg-slate-50 space-y-2 text-xs";
+        const help = document.createElement("div");
+        help.className = "text-slate-600";
+        help.textContent = "Copy JSON to reuse saved views in another timetable file or on another device, or paste JSON below to import.";
+        const ta = document.createElement("textarea");
+        ta.rows = 4;
+        ta.className = "w-full p-2 border border-slate-300 rounded font-mono text-xs bg-white";
+        ta.setAttribute("aria-label", "Saved views JSON");
+        ta.value = transferDraft ?? exportJSON();
+        ta.oninput = () => { transferDraft = ta.value; };
+        const xActions = document.createElement("div");
+        xActions.className = "flex items-center gap-2 flex-wrap";
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "chrx-btn text-xs";
+        copyBtn.textContent = "Copy JSON";
+        copyBtn.onclick = async () => {
+          try {
+            if (!navigator.clipboard) throw new Error("No clipboard");
+            await navigator.clipboard.writeText(ta.value);
+            transferStatus = "Copied saved views JSON.";
+          } catch (_) {
+            ta.select();
+            transferStatus = "Selected JSON — press Ctrl/Cmd+C to copy.";
+          }
+          renderManager(editing);
+        };
+        const impBtn = document.createElement("button");
+        impBtn.type = "button";
+        impBtn.className = "chrx-btn chrx-btn--primary text-xs";
+        impBtn.textContent = "Import JSON";
+        impBtn.onclick = () => {
+          const res = importJSON(ta.value);
+          if (res.ok) transferDraft = null;
+          transferStatus = res.ok ? `Imported ${res.imported} view(s).` : (res.error || "Import failed.");
+          renderManager(editing);
+        };
+        xActions.append(copyBtn, impBtn);
+        xfer.append(help, ta, xActions);
+        if (transferStatus) {
+          const st = document.createElement("div");
+          st.setAttribute("role", "status");
+          st.className = "text-slate-700 font-medium";
+          st.textContent = transferStatus;
+          xfer.append(st);
+        }
+        listBox.appendChild(xfer);
+      }
 
       if (views.length === 0) {
         const empty = document.createElement("div");
@@ -379,21 +545,57 @@ import "../entities/dialog_shell.js";
         const ul = document.createElement("ul");
         ul.className = "space-y-2";
         views.forEach((v) => {
+          const vid = v.id || v.name;
           const li = document.createElement("li");
-          li.className = "p-2.5 rounded-lg border border-slate-200 bg-white shadow-sm flex items-center justify-between gap-3";
-          
+          li.className = "p-2.5 rounded-lg border border-slate-200 bg-white shadow-sm flex items-center justify-between gap-3 flex-wrap";
+
           const info = document.createElement("div");
           info.className = "min-w-0 flex-1";
-          const title=document.createElement("strong"), description=document.createElement("div");
-          title.textContent=v.name;
-          description.className="text-xs text-slate-500";
-          description.textContent=[v.perspective || "class",v.viewMode || "focus",v.zoom || "mid",v.colorBy || "subject",viewFilterLabel(v),
-            ...Object.entries(v.display?.rows || {}).map(([key,ids])=>key+" × "+ids.length)].join(" · ");
-          info.append(title,description);
+          if (renamingId === vid) {
+            const renWrap = document.createElement("div");
+            renWrap.className = "flex items-center gap-1.5";
+            const renInp = document.createElement("input");
+            renInp.type = "text";
+            renInp.value = v.name;
+            renInp.className = "flex-1 px-2 py-1 border border-slate-300 rounded text-xs";
+            renInp.setAttribute("aria-label", `New name for ${v.name}`);
+            const commitRename = () => {
+              const nextName = (renInp.value || "").trim();
+              renamingId = null;
+              if (nextName && nextName !== v.name) rename(vid, nextName);
+              renderManager();
+            };
+            renInp.onkeydown = (e) => {
+              if (e.key === "Enter") commitRename();
+              else if (e.key === "Escape") { renamingId = null; renderManager(); }
+            };
+            const okBtn = document.createElement("button");
+            okBtn.type = "button";
+            okBtn.className = "chrx-btn chrx-btn--primary text-xs";
+            okBtn.textContent = "Save";
+            okBtn.onclick = commitRename;
+            const cancelBtn = document.createElement("button");
+            cancelBtn.type = "button";
+            cancelBtn.className = "chrx-btn text-xs";
+            cancelBtn.textContent = "Cancel";
+            cancelBtn.onclick = () => { renamingId = null; renderManager(); };
+            renWrap.append(renInp, okBtn, cancelBtn);
+            info.append(renWrap);
+            setTimeout(() => renInp.focus(), 0);
+          } else {
+            const title = document.createElement("strong");
+            const description = document.createElement("div");
+            title.textContent = v.name;
+            description.className = "text-xs text-slate-500";
+            const zoomLabel = v.ribbonZoom && v.ribbonZoom !== 100 ? `${v.zoom || "mid"} (${v.ribbonZoom}%)` : (v.zoom || "mid");
+            description.textContent = [v.perspective || "class", v.viewMode || "focus", zoomLabel, v.colorBy || "subject", viewFilterLabel(v),
+              ...Object.entries(v.display?.rows || {}).map(([key, ids]) => key + " × " + ids.length)].join(" · ");
+            info.append(title, description);
+          }
           li.appendChild(info);
 
           const actions = document.createElement("div");
-          actions.className = "flex items-center gap-1.5 shrink-0";
+          actions.className = "flex items-center gap-1.5 shrink-0 flex-wrap";
 
           const applyBtn = document.createElement("button");
           applyBtn.type = "button";
@@ -405,35 +607,52 @@ import "../entities/dialog_shell.js";
           };
           actions.appendChild(applyBtn);
 
-          const editBtn=document.createElement("button");
-          editBtn.type="button";
-          editBtn.textContent="Edit display";
-          editBtn.onclick=()=>renderManager(v);
+          const editBtn = document.createElement("button");
+          editBtn.type = "button";
+          editBtn.className = "px-2 py-1 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded text-xs";
+          editBtn.textContent = "Edit display";
+          editBtn.onclick = () => renderManager(v);
           actions.append(editBtn);
+
           const renameBtn = document.createElement("button");
           renameBtn.type = "button";
           renameBtn.className = "px-2 py-1 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded text-xs";
           renameBtn.textContent = "Rename";
           renameBtn.onclick = () => {
-            const nextName = (global.prompt(`Rename view "${v.name}":`, v.name) || "").trim();
-            if (nextName && nextName !== v.name) {
-              rename(v.id || v.name, nextName);
-              renderManager();
-            }
+            renamingId = vid;
+            confirmingDeleteId = null;
+            renderManager();
           };
           actions.appendChild(renameBtn);
 
-          const delBtn = document.createElement("button");
-          delBtn.type = "button";
-          delBtn.className = "px-2 py-1 border border-red-200 text-red-600 hover:bg-red-50 rounded text-xs";
-          delBtn.textContent = "Delete";
-          delBtn.onclick = () => {
-            if (global.confirm(`Delete view "${v.name}"?`)) {
-              deleteView(v.id || v.name);
+          if (confirmingDeleteId === vid) {
+            const confirmDelBtn = document.createElement("button");
+            confirmDelBtn.type = "button";
+            confirmDelBtn.className = "px-2 py-1 bg-red-600 text-white rounded text-xs font-medium";
+            confirmDelBtn.textContent = "Confirm delete";
+            confirmDelBtn.onclick = () => {
+              confirmingDeleteId = null;
+              deleteView(vid);
               renderManager();
-            }
-          };
-          actions.appendChild(delBtn);
+            };
+            const cancelDelBtn = document.createElement("button");
+            cancelDelBtn.type = "button";
+            cancelDelBtn.className = "px-2 py-1 border border-slate-300 text-slate-700 rounded text-xs";
+            cancelDelBtn.textContent = "Cancel";
+            cancelDelBtn.onclick = () => { confirmingDeleteId = null; renderManager(); };
+            actions.append(confirmDelBtn, cancelDelBtn);
+          } else {
+            const delBtn = document.createElement("button");
+            delBtn.type = "button";
+            delBtn.className = "px-2 py-1 border border-red-200 text-red-600 hover:bg-red-50 rounded text-xs";
+            delBtn.textContent = "Delete";
+            delBtn.onclick = () => {
+              confirmingDeleteId = vid;
+              renamingId = null;
+              renderManager();
+            };
+            actions.appendChild(delBtn);
+          }
 
           li.appendChild(actions);
           ul.appendChild(li);
@@ -472,6 +691,8 @@ import "../entities/dialog_shell.js";
     apply,
     rename,
     delete: deleteView,
+    exportJSON,
+    importJSON,
     promptSave,
     openManager,
   };

@@ -2511,3 +2511,29 @@ html[data-grid-overflows-tray] .chrx-shell .chrx-overview-body .chrx-row:not(.ch
   .chrx-command:hover .chrx-ic { transform:translateY(-1px) }
   .chrx-command:active .chrx-ic { transform:scale(.94) }
 }
+
+/* Saved views & low-zoom clipping guard: keep rows tall enough for 1 crisp line
+   and use ellipsis instead of mid-glyph hard clipping. */
+.chrx-shell .chrx-overview-body .chrx-grid--low-zoom .chrx-row:not(.chrx-row-head) {
+  min-height: max(22px, calc(var(--e3-row-h-far) * var(--chrx-grid-zoom, 1)));
+}
+.chrx-shell .chrx-overview-body .chrx-grid--low-zoom .chrx-vkarta {
+  inset: 0;
+  padding: 0 2px;
+  justify-content: center;
+}
+.chrx-shell .chrx-overview-body .chrx-grid--low-zoom .chrx-vkarta .chrx-vk-line1,
+.chrx-shell .chrx-overview-body .chrx-vkarta.chrx-vkarta--custom-display .chrx-vk-line1 {
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  width: 100%;
+}
+.chrx-shell .chrx-overview-body .chrx-grid--low-zoom .chrx-vkarta .chrx-vk-line1 {
+  font-size: clamp(7px, calc(9px * var(--chrx-grid-zoom, 1) + 1.5px), 10px);
+  line-height: 1;
+}
+.chrx-shell .chrx-overview-body .chrx-grid--low-zoom .chrx-vkarta .chrx-vk-line2 {
+  display: none;
+}
