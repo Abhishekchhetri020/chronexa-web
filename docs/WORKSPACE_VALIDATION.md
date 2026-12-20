@@ -85,3 +85,18 @@ Across successive production builds, 35 distinct tests passed in workspace-flow,
 - The full set of 63 untimed browser specs ran serially on one snapshot: 222 passed and 5 failed. Four failures were a moving tray handle introduced in this pass and one was a changed preview label. All were fixed and their specs pass on the later build.
 - Relation pictures are data in `relation_examples.js`. `relation_examples.test.js` runs every allowed and forbidden picture through the rule engine.
 - The complete suite, including timed and solver specs, is gated by the pull request check.
+
+### Speed against the live version (p367)
+
+Three alternating runs of each production build on the sample school at 1440 by 900, with nothing else running. Times in milliseconds.
+
+| Operation | Live p367 | This build |
+| --- | ---: | ---: |
+| Show teachers | 594 to 611 | 340 to 445 |
+| Show subjects | 412 to 560 | 243 to 246 |
+| Show rooms | 83 to 94 | 75 to 76 |
+| Show classes | 395 to 542 | 417 to 421 |
+| Tray drag, 95th percentile frame | 17 to 18 | 17 |
+| Tray drag, worst frame | 18 to 150 | 18 to 33 |
+
+An earlier state of this branch recalculated the grid's scroll room on every drag frame (95th percentile 67 ms). That is now done on release, as in p367.

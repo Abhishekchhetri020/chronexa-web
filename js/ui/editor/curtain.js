@@ -181,7 +181,9 @@ window.Curtain = (function () {
   function applyHeight(h, instant) {
     if (!root) return;
     const px = Math.round(h) + "px";
-    updateScrollRoom(h);
+    // Changing the scroll room lays out the whole grid again, which dropped
+    // frames on every step of a drag. Releasing applies the final height.
+    if (!dragging) updateScrollRoom(h);
     if (!instant) {
       root.style.setProperty("--chrx-curtain-h", px);
       return;
