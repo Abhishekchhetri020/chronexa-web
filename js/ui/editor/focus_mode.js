@@ -142,9 +142,12 @@ import "../ribbon/topbar.js";
   function enter(kind, entityId, isHover) {
     if (!kind || !entityId) return;
     if (STATE.kind) exit();   // re-enter cleanly
+    const related = computeRelatedLessons(kind, entityId);
+    // Pointing at a row without lessons (a floor heading) must not dim the grid.
+    if (isHover && !related.size) return;
     STATE.kind = kind;
     STATE.entityId = entityId;
-    STATE.relatedLessonIds = computeRelatedLessons(kind, entityId);
+    STATE.relatedLessonIds = related;
     if (!isHover) {
       STATE.banner = buildBanner(kind, entityId);
       mountBanner(STATE.banner);
