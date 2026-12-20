@@ -147,6 +147,8 @@ import "../state.js";
         gaps: totalWindows, // legacy alias
         windows: totalWindows,
         windowsPerDay,
+        perDay: perDay.map(p => p.length),
+        busiestDay: Math.max(0, ...perDay.map(p => p.length)),
         maxDailyWindow,
         maxConsec,
         lastPeriodDays: maxLast,
@@ -479,6 +481,9 @@ import "../state.js";
     body.appendChild(card("Teachers — Load & Gap Windows", ic("teacher", 14), table(data.teachers, [
       { key: "name", label: "Teacher", defaultDir: "asc", render: nameCell },
       { key: "teaching", label: "Periods", align: "right", defaultDir: "desc" },
+      { key: "busiestDay", label: dayNames.slice(0, S.days).map(d => d[0]).join(" "), align: "right", defaultDir: "desc",
+        render: r => el("span", { class: "chrx-stats-days", title: r.perDay.map((n, d) => `${dayNames[d]} ${n}`).join(" · ") },
+          ...r.perDay.map(n => el("i", null, String(n)))) },
       { key: "windows", label: "Windows (Wk)", align: "right", defaultDir: "desc", render: r => quiet(r.windows) },
       { key: "maxDailyWindow", label: "Max Window/Day", align: "right", defaultDir: "desc", render: r => quiet(r.maxDailyWindow) },
       { key: "maxConsec", label: "Max Consec.", align: "right", defaultDir: "desc" },

@@ -815,7 +815,7 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     try { stampContext(); } catch {}
     // Warn before the paper is spent: count pages that overflow the printable area.
     try {
-      const bad = printSet.map((p) => checkPage(p, APP.printSettings || {})).filter((r) => r && !r.ok);
+      const bad = collected.map((p) => checkPage(p, APP.printSettings || {})).filter((r) => r && !r.ok);
       if (bad.length) {
         (window._chrxNotify || function () {})(
           bad.length + " page" + (bad.length > 1 ? "s" : "") + " are larger than the printable area and may be clipped.",
@@ -1047,6 +1047,47 @@ import { supportsSupervisionSection } from "./supervision_section.js";
       for (const item of shrinking) item[overflowing(item) ? "hi" : "lo"] = (item.lo + item.hi) / 2;
     }
     for (const item of shrinking) scale(item, item.lo);
+    moveLongListsToNotes(pageEl, grid, shrinking);
+  }
+
+  /* A lesson shared by many teachers can only fit its names at a size nobody
+   * can read. Number the list in the cell and print every name under the grid,
+   * as long as the page has room for it; otherwise the cell stays as it was. */
+  const READABLE_PX = 8.6; // 6.5pt
+  function moveLongListsToNotes(pageEl, grid, items) {
+    const long = items.map(item => ({ item, list: item.texts.find(t => t.dataset.chrxEl === "teacher") }))
+      .filter(({ list }) => list && list.textContent.split(" / ").length > 3 && parseFloat(list.style.fontSize) < READABLE_PX);
+    if (!long.length) return;
+    const notes = el("div", { class: "chrx-print-notes", style: "margin-top:6px;font-size:9.5px;line-height:1.3;text-align:left" });
+    const numbers = new Map();
+    for (const { item, list } of long) {
+      const subject = item.texts.find(t => t.dataset.chrxEl === "subject")?.textContent.trim() || "Shared lesson";
+      const names = list.textContent.trim();
+      const key = subject + "|" + names;
+      if (!numbers.has(key)) {
+        numbers.set(key, numbers.size + 1);
+        notes.appendChild(el("div", null, el("b", null, `Note ${numbers.size} · ${subject}: `), names.split(" / ").join(", ")));
+      }
+      item.note = `${names.split(" / ").length} teachers · note ${numbers.get(key)}`;
+    }
+    const tallBefore = pageEl.scrollHeight, wideBefore = grid.offsetWidth;
+    // Below the page's own block that holds the grid, never beside the grid.
+    let block = grid;
+    while (block.parentElement !== pageEl) block = block.parentElement;
+    block.after(notes);
+    const page = pageEl.getBoundingClientRect();
+    const zoomed = page.width / (pageEl.offsetWidth || page.width) || 1;
+    const limit = page.bottom - (parseFloat(getComputedStyle(pageEl).paddingBottom) || 0) * zoomed;
+    const below = [...pageEl.children].at(-1).getBoundingClientRect().bottom;
+    if (grid.offsetWidth !== wideBefore || notes.getBoundingClientRect().top < grid.getBoundingClientRect().bottom - 1 ||
+        pageEl.scrollHeight > tallBefore + 1 || Math.max(below, notes.getBoundingClientRect().bottom) > limit + 1) {
+      notes.remove();
+      return;
+    }
+    for (const { item, list } of long) {
+      list.textContent = item.note;
+      item.texts.forEach((t, i) => { t.style.fontSize = Math.max(READABLE_PX, item.bases[i] * item.lo).toFixed(2) + "px"; });
+    }
   }
 
   // ─── Render templates ────────────────────────────────────────────────────

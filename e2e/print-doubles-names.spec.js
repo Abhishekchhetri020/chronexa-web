@@ -23,12 +23,15 @@ test("class print merges generated doubles and prints every name in full", async
   const check = await page.evaluate(() => {
     const cells = [...document.querySelectorAll(".chrx-preview-overlay.is-open .chrx-pivot-datacell")];
     const sports = cells.find(td => td.textContent.includes("Sports Meet Practice"));
+    // A list too long to read in the cell is printed in full under the grid.
+    const note = document.querySelector(".chrx-preview-overlay.is-open .chrx-print-notes")?.textContent || "";
+    const teachers = sports ? sports.querySelector('[data-chrx-el="teacher"]').textContent : "";
     const cut = [...document.querySelectorAll(".chrx-preview-overlay.is-open [data-chrx-el]")]
       .filter(t => /…$/.test(t.textContent.trim()) || t.scrollWidth > t.clientWidth + 1)
       .map(t => t.textContent.trim());
     return {
       sportsSpan: sports ? sports.colSpan : 0,
-      sportsTeachers: sports ? sports.querySelector('[data-chrx-el="teacher"]').textContent.split(" / ").length : 0,
+      sportsTeachers: /note 1/.test(teachers) ? note.split(", ").length : teachers.split(" / ").length,
       cut,
     };
   });

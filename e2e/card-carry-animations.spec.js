@@ -140,7 +140,8 @@ test.describe("Tactile Floating Card Carry & Unplaced Tray Drop", () => {
     await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
     await page.mouse.down();
     await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y - 160, { steps: 8 });
-    await page.waitForTimeout(40);
+    // The tray repaints once per frame, so wait for the frame, not a guess.
+    await expect.poll(() => page.locator("#chrx-curtain").evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThan(140);
 
     const midDrag = await page.evaluate(() => {
       const curtain = document.getElementById("chrx-curtain");

@@ -75,3 +75,6 @@
 .cx-follow-example div + div {background:#fff0eb;color:#8c3322}
 .cx-relation-review summary {cursor:pointer;font-weight:600;margin:6px 0}
 .cx-relation-review ol {max-height:155px;overflow:auto;font-size:12px;line-height:1.6}
+
+.chrx-stats-days {display:inline-grid;grid-auto-flow:column;grid-auto-columns:18px;justify-items:end;font-variant-numeric:tabular-nums}
+.chrx-stats-days i {font-style:normal}

@@ -11,6 +11,15 @@ test("labels are never broken mid-word and the tray counts each double once", as
   }).length)).toBe(0);
 });
 
+test("hovering a card never moves the tray's divider handle", async ({ page }) => {
+  const x = () => page.locator("#chrx-curtain-handle").evaluate(e => e.getBoundingClientRect().x);
+  await page.mouse.move(5, 5);
+  const before = await x();
+  await page.locator("#editor-root .chrx-vkarta").nth(40).hover();
+  await expect(page.locator("#chrx-compact-preview .chrx-preview-tile")).toBeVisible();
+  expect(await x()).toBe(before);
+});
+
 test("a split can be added, sized, cancelled, saved and undone; linked groups are protected", async ({ page }) => {
   const id = await page.evaluate(() => APP.school.classes.find(c => c.name === "VI A").id);
   const groups = () => page.evaluate(id => JSON.stringify(APP.school.groups.filter(g => g.classId === id)), id);
@@ -69,4 +78,26 @@ test("search lists a room and a subject with the same name, acts on them and kee
   await subject.hover();
   await subject.getByRole("button", { name: /^Timetable/ }).click();
   expect(await page.evaluate(() => APP.editor.perspective)).toBe("subject");
+});
+
+test("a lesson shared by many teachers prints readable text and still names everyone", async ({ page }) => {
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:print-preview")));
+  const sheet = page.locator(".chrx-preview-page").first();
+  await expect(sheet.locator(".chrx-print-notes")).toContainText("Note 1");
+  const result = await sheet.evaluate(p => {
+    const S = APP.school, idx = S._idx;
+    const cls = S.classes[0].id;
+    const lesson = S.lessons.filter(l => l.classIds.includes(cls)).sort((a, b) => b.teacherIds.length - a.teacherIds.length)[0];
+    const notes = p.querySelector(".chrx-print-notes");
+    return {
+      missing: lesson.teacherIds.map(id => idx.teacherById[id].name).filter(n => !notes.textContent.includes(n)),
+      smallest: Math.min(...[...p.querySelectorAll('[data-chrx-el="teacher"]')].filter(e => e.textContent.trim()).map(e => parseFloat(getComputedStyle(e).fontSize))),
+      cells: Math.min(...[...p.querySelectorAll(".chrx-pivot-datacell")].map(e => e.offsetWidth)),
+      inside: notes.getBoundingClientRect().bottom <= p.getBoundingClientRect().bottom,
+    };
+  });
+  expect(result.missing).toEqual([]);
+  expect(result.inside).toBe(true);
+  expect(result.cells).toBeGreaterThan(100);
+  expect(result.smallest).toBeGreaterThanOrEqual(8.5);
 });

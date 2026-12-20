@@ -2680,7 +2680,7 @@ window.Editor = (function () {
     const panel = document.getElementById("chrx-card-panel") || document.createElement("aside");
     panel.id = "chrx-card-panel";
     panel.className = "chrx-card-panel";
-    const code = subject ? subjectCode(subject) : subjectName;
+    const code = subject?.abbr || subjectName;
     const solid = cardSolid(S, opts, L, subject, cardHue(S, opts, L, subject));
     const team = teamFill(S, L);
     const tile = `<span class="chrx-preview-tile" style="--tile:${solid.bg}${team ? ";background-image:"+team : ""}" aria-hidden="true">${esc(code)}</span>`;
