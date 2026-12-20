@@ -64,7 +64,8 @@ it("uses the edited school for native JSON, preserving added and deleted rows an
   expect(data(opened)).toStrictEqual(saved);
   expect(opened._idx.groupById.G2).toBe(opened.groups[1]);
   expect(opened._idx.teacherById.T).toBeUndefined();
-  expect(opened._idx.cardsByTeacher.T2).toContain(opened.cards[0]);
+  const { lessonId, day, period } = opened.cards[0];
+  expect(opened._idx.cardsByTeacher.T2).toContainEqual(expect.objectContaining({ lessonId, day, period, teacherIds: ["T2"] }));
 });
 
 it("transfers project history by identity even when two schools have the same name", async () => {

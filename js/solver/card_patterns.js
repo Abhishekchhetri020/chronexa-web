@@ -48,6 +48,45 @@ export function cardPeriodReader(cards) {
 }
 
 /**
+ * One entry for every period a card fills. An imported double already has a row
+ * per period; a generated one is a single row with a span, and reading only its
+ * first period left its teacher "free" in the second. Later periods get an id of
+ * their own, so that each can be covered, moved or cancelled by itself.
+ */
+export function cardPeriods(cards, lessonOf) {
+  const periodsOf = cardPeriodReader(cards);
+  return (cards || []).flatMap((card) => {
+    const lesson = lessonOf(card);
+    if (!lesson) return [];
+    if (card.day == null || card.period == null) return [{ card, lesson }];
+    return periodsOf(lesson, card).map((period, i) => {
+      if (!i) return { card, lesson };
+      const id = card.cardId || card.id;
+      return { card: { ...card, period, span: undefined, id: undefined, cardId: id ? `${id}@${period}` : undefined }, lesson };
+    });
+  });
+}
+
+/** cardsByClass, cardsByTeacher and cardsByRoom, with names, one entry per period. */
+export function indexCards(cards, { lessonById, subjectById, teacherById, classById, classroomById }) {
+  const cardsByClass = Object.create(null), cardsByTeacher = Object.create(null), cardsByRoom = Object.create(null);
+  const add = (map, id, entry) => { (map[id] = map[id] || []).push(entry); };
+  const names = (ids, byId) => ids.map((id) => byId[id]?.name).filter(Boolean);
+  for (const { card, lesson } of cardPeriods(cards, (c) => lessonById[c.lessonId])) {
+    const subject = subjectById[lesson.subjectId], teacherIds = lesson.teacherIds || [], classIds = lesson.classIds || [];
+    const entry = { ...card, span: undefined, subjectId: lesson.subjectId,
+      subject: subject?.name || "", subjectAbbr: subject?.abbr || subject?.name || "",
+      teacherIds: teacherIds.slice(), teachers: names(teacherIds, teacherById),
+      classIds: classIds.slice(), classes: names(classIds, classById),
+      classroomId: card.classroomId || null, classroom: classroomById[card.classroomId]?.name || "" };
+    for (const id of classIds) add(cardsByClass, id, entry);
+    for (const id of teacherIds) add(cardsByTeacher, id, entry);
+    if (card.classroomId) add(cardsByRoom, card.classroomId, entry);
+  }
+  return { cardsByClass, cardsByTeacher, cardsByRoom };
+}
+
+/**
  * Rows that only continue an imported double. Such a block has one row per
  * period, so counting rows would count the card once per period.
  */
