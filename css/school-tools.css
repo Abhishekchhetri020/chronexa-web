@@ -56,7 +56,7 @@
 .cx-tiles td:focus-visible,.cx-tiles td:hover {outline:2px solid var(--chrx-accent);outline-offset:-2px}
 .cx-tiles .cx-tile-actions button:last-child {margin-left:auto}
 .cx-add-lesson {font-size:12px;white-space:nowrap;flex:none}
-@media(max-width:1050px){.cx-add-lesson{display:none}}
+@media(max-width:1050px){.cx-add-lesson span{display:none} #chrx-curtain .cx-add-lesson{padding-inline:9px}}
 #chrx-curtain .chrx-pending-item .chrx-vk-pending {zoom:var(--cx-tray-scale,1)}
 .cx-move-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));max-height:24vh;overflow:auto;gap:6px;padding:10px 0}.cx-move-list label{cursor:pointer}
 .chrx-slot.cx-gap-target {outline:3px solid var(--chrx-accent);outline-offset:-3px;background:var(--chrx-bg-tile)}

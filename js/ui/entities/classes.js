@@ -437,53 +437,38 @@ import { openBulkGroupRename } from "./bulk_group_rename.js";
 
     const lessons = window.APP.school?.lessons || [];
 
-    const wrap = D.el("div", { class:"chrx-ent-divisions" });
+    const isLinked = id => lessons.some(l => l.groupIds?.includes(id) ||
+      l.divisionGroupIds?.includes(id) || l.classGroupMap?.[ref.id] === id);
+
     const treeHost = D.el("div", { class:"chrx-ent-divtree-host" });
-    window.DivisionsTree.mount(treeHost, ref, draft, lessons);
-    wrap.appendChild(treeHost);
-
-    // Add-row controls: name input + "Add" + "Quick-add (Boys, Girls)"
-    function rerender() {
+    window.DivisionsTree.mount(treeHost, ref, draft, lessons, { isLinked });
+    const addSplit = names => {
+      draft.push({ id:D.uid("div"), name:names.join(" / "),
+        groups:names.map(name => ({ id:D.uid("g"), name, studentsCount:null })) });
       window.DivisionsTree.render(treeHost, draft, lessons);
+      const added = treeHost.lastElementChild;
+      added?.scrollIntoView({ block:"nearest" });
+      added?.querySelector("input")?.focus();
+    };
+    const custom = D.el("input", { type:"text", maxlength:"80", "aria-label":"Group names, separated by commas",
+      placeholder:"Other groups, e.g. Sanskrit, Urdu",
+      onkeydown:e => { if (e.key === "Enter") { e.preventDefault(); addCustom(); } } });
+    function addCustom() {
+      const names = custom.value.split(",").map(s => s.trim()).filter(Boolean);
+      if (names.length < 2) { custom.setCustomValidity("Type at least two names, separated by commas."); custom.reportValidity(); return; }
+      custom.value = "";
+      addSplit(names);
     }
-    const fAddName = D.el("input", { type:"text",
-      placeholder:"New division name (e.g. Math/PE split)", maxlength:"30",
-      style:"flex:1" });
-    const fQuick = D.el("input", { type:"text",
-      placeholder:'Quick-add groups: "Boys, Girls"', maxlength:"80",
-      style:"flex:1" });
-
-    const addBtn = D.el("button", { type:"button", class:"chrx-btn",
-      onclick:()=>{
-        const n = fAddName.value.trim();
-        if (!n) { fAddName.focus(); return; }
-        draft.push({ id:D.uid("div"), name:n,
-          groups:[
-            { id:D.uid("g"), name:"Group 1", studentsCount:null },
-            { id:D.uid("g"), name:"Group 2", studentsCount:null },
-          ] });
-        fAddName.value = ""; rerender();
-      } }, "+ Division");
-
-    const quickBtn = D.el("button", { type:"button", class:"chrx-btn",
-      onclick:()=>{
-        const raw = fQuick.value.trim();
-        if (!raw) { fQuick.focus(); return; }
-        const parts = raw.split(",").map(s => s.trim()).filter(Boolean);
-        if (!parts.length) return;
-        draft.push({ id:D.uid("div"),
-          name: parts.join("/"),
-          groups: parts.map(p => ({ id:D.uid("g"),
-            name:p, studentsCount:null })) });
-        fQuick.value = ""; rerender();
-      } }, "Quick-add");
-
-    wrap.appendChild(D.el("div", { class:"chrx-ent-row",
-      style:"display:flex;gap:8px;margin-top:12px" }, fAddName, addBtn));
-    wrap.appendChild(D.el("div", { class:"chrx-ent-row",
-      style:"display:flex;gap:8px;margin-top:8px" }, fQuick, quickBtn));
-    wrap.appendChild(D.el("p", { style:"opacity:.55;font-size:12px;margin:8px 0 0" },
-      "A division splits a class hour: a lesson taught to one group runs in parallel with another group's lesson."));
+    custom.addEventListener("input", () => custom.setCustomValidity(""));
+    const preset = (...names) => D.el("button", { type:"button", class:"chrx-btn",
+      onclick:() => addSplit(names) }, names.join(" / "));
+    const wrap = D.el("div", { class:"chrx-ent-divisions" },
+      D.el("p", { class:"chrx-ent-help" },
+        "Each row is one way to split the class. Groups in the same row can have different lessons at the same time."),
+      treeHost,
+      D.el("div", { class:"chrx-split-new" }, D.el("strong", null, "Add a split"),
+        preset("Group 1", "Group 2"), preset("Boys", "Girls"), custom,
+        D.el("button", { type:"button", class:"chrx-btn", onclick:addCustom }, "Add")));
 
     D.openSheet(D.el("div", null, wrap,
       D.el("div", { class:"chrx-ent-form__foot" },
@@ -494,9 +479,7 @@ import { openBulkGroupRename } from "./bulk_group_rename.js";
             const err = window.DivisionsTree.validate(draft);
             if (err) { alert(err); return; }
             const ids = new Set(draft.flatMap(d=>d.groups.map(g=>g.id)));
-            const linked = originalIds.some(id=>!ids.has(id) && (
-              window.APP.school.groups?.some(g=>g.id===id) ||
-              lessons.some(l=>l.groupIds?.includes(id) || l.divisionGroupIds?.includes(id) || l.classGroupMap?.[ref.id]===id)));
+            const linked = originalIds.some(id=>!ids.has(id) && isLinked(id));
             if (linked) { alert("This group belongs to the timetable. Review its lessons and relationships in Groups before removing it."); return; }
             if (draft.some(d=>new Set(d.groups.map(g=>g.name.trim().toLowerCase())).size !== d.groups.length)) {
               alert("Use distinct group names within each division."); return;

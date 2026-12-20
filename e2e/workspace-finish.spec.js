@@ -1,0 +1,72 @@
+import { expect, test } from "@playwright/test";
+import { loadDemoSchool } from "./helpers.js";
+test.use({ viewport: { width: 1440, height: 900 } });
+test.beforeEach(async ({ page }) => loadDemoSchool(page, { view: null }));
+
+test("labels are never broken mid-word and the tray counts each double once", async ({ page }) => {
+  await expect(page.locator("#chrx-tray-stats")).toContainText("946");
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll("#editor-root .chrx-vk-line1")].filter(e => {
+    const r = document.createRange(); r.selectNodeContents(e);
+    return r.getClientRects().length > 1 && !/[ .]/.test(e.textContent);
+  }).length)).toBe(0);
+});
+
+test("a split can be added, sized, cancelled, saved and undone; linked groups are protected", async ({ page }) => {
+  const id = await page.evaluate(() => APP.school.classes.find(c => c.name === "VI A").id);
+  const groups = () => page.evaluate(id => JSON.stringify(APP.school.groups.filter(g => g.classId === id)), id);
+  const before = await groups();
+  const sheet = page.locator(".chrx-ent-sheet");
+  const open = async () => {
+    await page.evaluate(id => EntityClasses.open({ focusDivision: id }), id);
+    await expect(sheet.locator(".chrx-split")).toHaveCount(6);
+    await sheet.getByPlaceholder(/Other groups/).fill("Red, Blue, Green");
+    await sheet.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(sheet.locator(".chrx-split")).toHaveCount(7);
+  };
+  await open();
+  await expect(sheet.getByRole("button", { name: "Remove group Urdu" })).toBeDisabled();
+  await sheet.getByLabel("Students in Red").fill("12");
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  expect(await groups()).toBe(before);
+  await page.keyboard.press("Escape");
+  await open();
+  await sheet.getByLabel("Students in Red").fill("12");
+  await sheet.getByRole("button", { name: "Save" }).click();
+  expect(JSON.parse(await groups()).find(g => g.name === "Red").studentCount).toBe(12);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Meta+z");
+  await expect.poll(groups).toBe(before);
+});
+
+test("the relation editor draws the rule and follows the chosen scope", async ({ page }) => {
+  await page.evaluate(() => EntityRelations.open());
+  await page.locator('.chrx-ent-btn[data-act="new"]').click();
+  const form = page.getByRole("dialog", { name: "New relation" });
+  await expect(form.locator(".chrx-rel-example")).toHaveCount(2);
+  await form.getByLabel("Condition", { exact: true }).selectOption("n_6");
+  await expect(form.locator(".chrx-rel-explained")).toContainText("B starts right after A");
+  await expect(form.locator(".chrx-rel-explained")).toContainText("A: all subjects");
+  await form.getByLabel("Condition", { exact: true }).selectOption("a_6");
+  await form.getByLabel("Max in a row").fill("3");
+  await expect(form.locator(".chrx-rel-explained")).toContainText("3 in a row");
+});
+
+test("search lists a room and a subject with the same name, acts on them and keeps the query", async ({ page }) => {
+  await page.evaluate(() => { APP.school.classrooms.push({ id: "twin", name: APP.school.subjects[0].name }); CreateNew.refreshIndex(); });
+  const name = await page.evaluate(() => APP.school.subjects[0].name);
+  await page.keyboard.press("Meta+k");
+  const search = page.locator("#chrx-palette input");
+  await search.fill(name);
+  const hits = page.locator(".chrx-palette-item", { hasText: name });
+  await expect(hits.filter({ hasText: "Classroom" })).toHaveCount(1);
+  const subject = hits.filter({ has: page.locator(".chrx-palette-item__sub", { hasText: "Subject" }) }).first();
+  await subject.hover();
+  await subject.getByRole("button", { name: /^Lessons/ }).click();
+  await expect(page.locator('[data-entity="lessons"]')).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Meta+k");
+  await expect(search).toHaveValue(name);
+  await subject.hover();
+  await subject.getByRole("button", { name: /^Timetable/ }).click();
+  expect(await page.evaluate(() => APP.editor.perspective)).toBe("subject");
+});

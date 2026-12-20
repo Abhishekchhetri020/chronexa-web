@@ -1,6 +1,71 @@
 import { EntityDialog } from "../entities/dialog_shell.js";
 import { checkPlacement, lessonRoomDomain } from "../../solver/constraints.js";
+import { check as checkRelations } from "../../solver/relation_enforcer.js";
+import { occurrenceSpan } from "../../solver/card_patterns.js";
 import { assignClassrooms } from "./grid_actions.js";
+
+/**
+ * Plan rooms on copied cards; the school itself is never changed.
+ *   "add"       rooms only where one is missing
+ *   "optimize"  may also re-pick rooms that are already assigned
+ *   "move"      like optimize, then moves a lesson that still has no free room
+ *               to an empty slot where one is free, if that breaks no rule
+ * Returns { cards, changes: [index], failed }.
+ */
+export function planRooms(school, mode) {
+  const copy = { ...school, cards: school.cards.map(c => ({ ...c })) };
+  const known = new Set(school.classrooms.map(r => r.id));
+  const lessons = new Map(school.lessons.map(l => [l.id, l]));
+  const roomsFor = l => {
+    if (l.classroomIdsByCard?.length) return [];
+    const domain = lessonRoomDomain(copy, l);
+    const ids = domain.rooms.length || domain.required ? domain.rooms : l.allowedRoomIds || [];
+    return ids.filter(id => known.has(id));
+  };
+  const issues = (c, room) => checkPlacement(copy, c.lessonId, c.day, c.period, room, c);
+  const { failed } = assignClassrooms(copy, {
+    mode: mode === "add" ? "add" : "optimize", roomsFor,
+    accepts: (c, id) => !issues(c, id).hard.length,
+  });
+  let left = failed;
+  if (mode === "move") {
+    const days = school.daysPerWeek || 6;
+    const periods = (school.bell?.periods || []).filter(p => p.isTeaching !== false).map(p => p.index);
+    left = failed.filter(c => {
+      const l = lessons.get(c.lessonId);
+      // Moving one row of a longer block would tear it apart.
+      if (!l || occurrenceSpan(l, c) > 1 || l.fixedDay != null || l.fixedPeriod != null) return true;
+      const from = { day: c.day, period: c.period };
+      const people = new Set([...l.classIds || [], ...l.teacherIds || []]);
+      const busy = new Set();
+      for (const other of copy.cards) {
+        const o = lessons.get(other.lessonId);
+        if (other === c || !o || ![...o.classIds || [], ...o.teacherIds || []].some(id => people.has(id))) continue;
+        for (let k = 0; k < occurrenceSpan(o, other); k++) busy.add(other.day + "|" + (other.period + k));
+      }
+      let best = null;
+      for (let day = 0; day < days; day++) for (const period of periods) {
+        if (busy.has(day + "|" + period)) continue;
+        c.day = day; c.period = period;
+        const relations = checkRelations(copy, c.lessonId, day, period, c);
+        if (relations.hard.length) continue;
+        for (const room of roomsFor(l)) {
+          const found = issues(c, room);
+          const cost = found.soft.length + relations.soft.length;
+          if (!found.hard.length && (!best || cost < best.cost)) best = { day, period, room, cost };
+        }
+      }
+      if (!best) { Object.assign(c, from); return true; }
+      Object.assign(c, { day: best.day, period: best.period, classroomId: best.room });
+      return false;
+    });
+  }
+  const changes = copy.cards.flatMap((c, i) => {
+    const old = school.cards[i];
+    return (c.classroomId && c.classroomId !== old.classroomId) || c.day !== old.day || c.period !== old.period ? [i] : [];
+  });
+  return { cards: copy.cards, changes, failed: left };
+}
 
 export function openRoomPlan(app, initial = "add") {
   const { el, openSheet, closeSheet } = EntityDialog;
@@ -10,41 +75,34 @@ export function openRoomPlan(app, initial = "add") {
   const rooms = new Map(school.classrooms.map(r => [r.id, r.name || r.short || r.id]));
   const mode = el("select", { "aria-label":"Assignment scope", onchange:preview },
     el("option",{value:"add"},"Add missing rooms only"),
-    el("option",{value:"optimize"},"Optimise rooms · existing assignments may change"));
+    el("option",{value:"optimize"},"Optimise rooms · existing assignments may change"),
+    el("option",{value:"move"},"Improve the timetable · lessons may also move"));
   mode.value = initial;
   const status = el("p", {role:"status"});
   const list = el("ol", {style:"max-height:42vh;overflow:auto"});
   const apply = el("button",{class:"chrx-btn chrx-btn--primary",onclick:commit},"Apply assignments");
-  let changes;
+  const note = el("p");
+  let plan;
 
   function preview() {
-    const copy = {...school, cards:school.cards.map(c => ({...c}))};
-    const result = assignClassrooms(copy, {
-      mode:mode.value,
-      roomsFor(l) {
-        if (l.classroomIdsByCard?.length) return [];
-        const domain = lessonRoomDomain(copy,l);
-        const ids = domain.rooms.length || domain.required ? domain.rooms : l.allowedRoomIds || [];
-        return ids.filter(id => rooms.has(id));
-      },
-      accepts(c,id) {
-        return !checkPlacement(copy,c.lessonId,c.day,c.period,id,c).hard.length;
-      }
-    });
-    changes = [];
-    list.replaceChildren();
-    copy.cards.forEach((c,i) => {
-      const old = school.cards[i].classroomId;
-      if (!c.classroomId || c.classroomId === old) return;
-      changes.push([i,c.classroomId]);
+    plan = planRooms(school, mode.value);
+    const { cards, changes } = plan;
+    const slot = c => "Day "+(c.day+1)+" P"+c.period;
+    list.replaceChildren(...changes.map(i => {
+      const old = school.cards[i], c = cards[i];
       const idx = school._idx;
       const lesson = idx.lessonById[c.lessonId];
       const label = [idx.subjectById[lesson.subjectId]?.name,...lesson.classIds.map(id => idx.classById[id]?.name)].join(" · ");
-      list.append(el("li",null,label+" · Day "+(c.day+1)+" P"+c.period+" · "+(rooms.get(old)||old||"Empty")+" → "+rooms.get(c.classroomId)));
-    });
-    const missing = copy.cards.filter(c => !c.classroomId).length;
-    status.textContent = changes.length+" changes · "+missing+" cards without explicit rooms · "+result.failed.length+" with no suitable free choice";
-    apply.disabled = !changes.length;
+      const moved = c.day !== old.day || c.period !== old.period;
+      return el("li",null,label+" · "+(moved ? slot(old)+" → " : "")+slot(c)+" · "+(rooms.get(old.classroomId)||old.classroomId||"Empty")+" → "+rooms.get(c.classroomId));
+    }));
+    note.textContent = (mode.value === "move"
+      ? "A lesson moves only to an empty slot that breaks no rule, and only when no room is free at its present time."
+      : "Lesson times stay fixed.")
+      + " Locked cards, per-card room plans and lessons without room choices stay unchanged. Undo reverses the batch.";
+    const missing = cards.filter(c => !c.classroomId).length;
+    status.textContent = changes.length+" changes · "+missing+" cards without explicit rooms · "+plan.failed.length+" with no suitable free choice";
+    apply.disabled = !plan.changes.length;
   }
 
   function commit() {
@@ -54,14 +112,17 @@ export function openRoomPlan(app, initial = "add") {
       return;
     }
     app.mutate("Assign classrooms", s => {
-      for (const [i,id] of changes) s.cards[i].classroomId = id;
+      for (const i of plan.changes) {
+        const { day, period, classroomId } = plan.cards[i];
+        Object.assign(s.cards[i], { day, period, classroomId });
+      }
     });
     closeSheet();
-    app.audit?.append?.({entity:"cards",op:"assign-classrooms-bulk",assigned:changes.length});
+    app.audit?.append?.({entity:"cards",op:"assign-classrooms-bulk",assigned:plan.changes.length});
     window.dispatchEvent(new CustomEvent("entity:changed",{detail:{entity:"cards",source:"assign-classrooms"}}));
   }
 
   preview();
-  openSheet(el("div",null,mode,el("p",null,"Lesson times stay fixed. Locked cards, per-card room plans and lessons without room choices stay unchanged. Undo reverses the batch."),status,list,
+  openSheet(el("div",null,mode,note,status,list,
     el("button",{class:"chrx-btn",onclick:closeSheet},"Cancel"),apply),{title:"Review classroom assignments"});
 }

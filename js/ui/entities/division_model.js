@@ -49,5 +49,13 @@ export function saveDivisions(school,cls,draft) {
       flat.groupids = [...new Set([...flat.groupids,...d.groups.map(g=>g.id)])];
     }
   }
+  // Groups taken out of the draft. Flat records would bring them back.
+  const kept = new Set(draft.flatMap(d=>d.groups.map(g=>g.id)));
+  const gone = new Set(current.filter(g=>!g.entireClass && !g.entireclass && !kept.has(g.id)).map(g=>g.id));
+  if (gone.size) {
+    school.groups = groups.filter(g=>!gone.has(g.id));
+    for (const d of school.divisions || []) if ((d.classId || d.classid)===cls.id && d.groupids) d.groupids = d.groupids.filter(id=>!gone.has(id));
+    if (school.divisions) school.divisions = school.divisions.filter(d=>(d.classId || d.classid)!==cls.id || !d.groupids || d.groupids.length);
+  }
   cls.divisions = draft;
 }

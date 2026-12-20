@@ -133,8 +133,9 @@ test("right-click menus on cells, classes and subjects, and double-click opens t
 
   const classId = await cell.getAttribute("data-class");
   await cell.dblclick();
-  await expect(page.locator(".chrx-matrix-root")).toHaveCount(0);
+  // The class's lessons open over the grid, which keeps its place behind them.
   await expect(page.locator('[data-entity="lessons"]')).toBeVisible();
+  await expect(page.locator(".chrx-matrix-root.is-inline")).toHaveCount(1);
   expect(classId).toBeTruthy();
 });
 

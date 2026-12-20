@@ -112,6 +112,7 @@ import "../editor/focus_mode.js";
           run: () => window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind, selectId: it.id } })),
           // Bonus: also offer Focus mode for teacher/class/room/subject via shift+enter (future).
           focus: kindToFocus(kind) ? { kind: kindToFocus(kind), entityId: it.id } : null,
+          entity: { kind, id: it.id },
           weight: 1.1,
         });
       }

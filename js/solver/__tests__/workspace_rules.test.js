@@ -95,3 +95,15 @@ test("teacher overrides precede school targets and gaps exclude time before the 
   expect(inspect("a",[2,3])[0].message).toContain("consecutive");
   expect(inspect("b",[2,4])).toHaveLength(0);
 });
+
+test("removing an unused split removes its stored groups and leaves the others alone",()=>{
+  const s=school("disabled","a");
+  s.groups=[["g1",1],["g2",1],["k1",2],["k2",2]].map(([id,divisionTag])=>({id,classId:"cls",name:id,divisionTag}));
+  s.groups.push({id:"other",classId:"elsewhere",name:"Other",divisionTag:1});
+  s.divisions=[{id:"d1",classid:"cls",divisionTag:"1",groupids:["g1","g2"]},{id:"d2",classid:"cls",divisionTag:"2",groupids:["k1","k2"]}];
+  const draft=classDivisions(s,s.classes[0]).filter(d=>!d.groups.some(g=>g.id==="g1"));
+  saveDivisions(s,s.classes[0],draft);
+  expect(s.groups.map(g=>g.id)).toEqual(["k1","k2","other"]);
+  expect(s.divisions.map(d=>d.id)).toEqual(["d2"]);
+  expect(classDivisions(s,s.classes[0])).toHaveLength(1);
+});

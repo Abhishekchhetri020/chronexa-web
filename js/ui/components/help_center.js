@@ -77,7 +77,7 @@ import "./verification.js";
       keywords: ["division", "split", "group", "lab", "boys", "girls"],
       content: `
         <h3>Class divisions</h3>
-        <p>Open <em>Specification → Classes…</em>, select a class, click <em>Divisions</em>. Build a tree: division → groups. Quick-add takes a comma-separated list ("Boys, Girls" → 2 groups).</p>
+        <p>Open <em>Specification → Classes…</em>, select a class, click <em>Divisions</em>. Each row is one split of the class, cut into its groups. Add one with a ready-made pair such as Boys / Girls, or type your own group names separated by commas.</p>
         <p>Assign lessons to specific groups via the Lesson dialog's group picker.</p>`,
     },
     {

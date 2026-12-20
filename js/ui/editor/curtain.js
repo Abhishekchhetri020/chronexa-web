@@ -521,7 +521,7 @@ window.Curtain = (function () {
              'aria-orientation="horizontal" tabindex="0" ' +
              'aria-label="Resize the lesson curtain"></div>' +
         '<div id="chrx-compact-preview"></div>' +
-        '<button class="cx-add-lesson chrx-btn" type="button">+ Lesson</button>' +
+        '<button class="cx-add-lesson chrx-btn" type="button" aria-label="Add lesson">+<span> Lesson</span></button>' +
         '<div class="chrx-ob-stats" id="chrx-tray-stats"></div>' +
         '<button type="button" class="chrx-curtain__toggle" id="chrx-curtain-toggle" ' +
                 'aria-controls="chrx-curtain-body">' + CHEVRON + '</button>' +

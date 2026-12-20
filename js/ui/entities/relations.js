@@ -6,6 +6,7 @@ import "./dialog_shell.js";
 import { relationLessonMatcher, relationKey, APPLYTO_OPTIONS as APPLYTO_OPTIONS_UI } from "../../solver/relation_enforcer.js";
 import { matchingParallelShapes, parallelRelation, subgroupDivision } from "../../solver/parallel_subgroups.js";
 import { openRelationTest } from "../solver_ui/test_dialog.js";
+import { PERIODS, relationExample } from "./relation_examples.js";
 
 /* Card-relationships dialog. window.EntityRelations.open()
  *
@@ -928,6 +929,40 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
     return !message;
   }
 
+  // ---------- What the rule means: sentence + allowed / not allowed ----------
+  function miniTimetable(ex, kind) {
+    const cells = new Map(ex[kind].map(([row, period, mark]) => [row + "|" + period, mark]));
+    const last = Math.max(...[...ex.ok, ...ex.no].map(c => c[0]));
+    const ok = kind === "ok";
+    return D.el("figure", { class:"chrx-rel-example" + (ok ? "" : " is-no") },
+      D.el("figcaption", null, D.el("b", null, ok ? "✓ Allowed" : "✕ Not allowed"), " " + ex[kind + "Text"]),
+      D.el("table", { "aria-hidden":"true" }, ...ex.rows.slice(0, last + 1).map((name, row) =>
+        D.el("tr", null, D.el("th", null, name), ...Array.from({ length:PERIODS }, (_, i) => {
+          const mark = cells.get(row + "|" + (i + 1));
+          return D.el("td", mark ? { "data-mark":mark } : null, mark || "");
+        })))));
+  }
+
+  function explainRule(host, draft) {
+    const school = window.APP.school;
+    const names = (key, ids, all) => {
+      const found = (ids || []).map(id => school[key]?.find(x => x.id === id)?.name || id);
+      return !found.length ? all : found.length < 4 ? found.join(", ") : `${found.slice(0, 2).join(", ")} and ${found.length - 2} more`;
+    };
+    const pair = NEEDS_SUBJECT2.has(draft.typ);
+    const ex = relationExample(draft);
+    const scope = draft.typ === "n_18"
+      ? `${draft.lessonids.length} ${draft.lessonids.length === 1 ? "lesson" : "lessons"} in ${names("classes", draft.classids, "no class yet")}`
+      : (pair ? `A: ${names("subjects", draft.subjectids, "all subjects")} · B: ${names("subjects", draft.subject2ids, "all subjects")}`
+              : names("subjects", draft.subjectids, "All subjects"))
+        + ` · ${names("classes", draft.classids, "all classes")}`;
+    host.replaceChildren(
+      D.el("p", null, D.el("strong", null, "Applies to "), scope),
+      ...(ex ? [D.el("div", { class:"chrx-rel-examples" }, miniTimetable(ex, "ok"), miniTimetable(ex, "no"))] : []));
+  }
+
+  const step = (n, text) => D.el("h4", { class:"chrx-rel-step" }, D.el("span", { "aria-hidden":"true" }, String(n)), text);
+
   // ---------- Scope panel (rebuildable when typ changes) ----------
   function buildScopePanel(draft, cols) {
     const wrap = D.el("div");
@@ -935,6 +970,15 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
     const R = cols ? cols.right : wrap;
     const addL = (n) => L.appendChild(n);
     const addR = (n) => R.appendChild(n);
+    const explained = D.el("div", { class:"chrx-rel-explained", "aria-live":"polite" });
+    // Pickers write to the draft without rebuilding, so refresh on any change.
+    let queued = false;
+    const refresh = () => {
+      if (queued) return;
+      queued = true;
+      queueMicrotask(() => { queued = false; explainRule(explained, draft); });
+    };
+    for (const host of [L, R]) for (const type of ["input", "change"]) host.addEventListener(type, refresh);
 
     function rebuild() {
       wrap.innerHTML = "";
@@ -943,6 +987,9 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
       if (typInfo) {
         addR(D.el("p", { class:"chrx-ent-help" }, typInfo.help));
       }
+      addR(explained);
+      refresh();
+      addL(step(2, "What does it apply to?"));
       if (draft.typ === "n_18") {
         parallelScope(L, draft, rebuild);
         return;
@@ -954,13 +1001,11 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
         addL(D.el("label", null, within, " Parallel within each class"));
         addR(D.el("p", { class:"chrx-ent-help" }, "Match every occurrence by day and period. Choose separate groups with equal weekly counts."));
       }
-      let review = () => {};
+      let review = refresh;
       if (["n_5","n_6"].includes(draft.typ)) {
         const ordered=draft.typ==="n_6";
         const example=D.el("div",{class:"cx-follow-example"},
           D.el("strong",null,ordered ? "A immediately before B" : "Adjacent in either order"),
-          D.el("div",null,ordered ? "✓  P1 A  →  P2 B" : "✓  P1 A  →  P2 B    or    P1 B  →  P2 A"),
-          D.el("div",null,ordered ? "×  P1 B  →  P2 A" : "×  P1 A  →  P2 free  →  P3 B"),
           D.el("small",null,"Same day. A double ends before the next block starts."));
         const split=D.el("input",{type:"checkbox",onchange:e=>{draft.dividedOnly=e.target.checked;review();}});
         split.checked=!!draft.dividedOnly;
@@ -976,6 +1021,7 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
           const label=(key,id)=>school[key]?.find(x=>x.id===id)?.name || id;
           list.replaceChildren(...lessons.map(l=>D.el("li",null,
             [label("subjects",l.subjectId),...(l.classIds||[]).map(id=>label("classes",id)),...(l.teacherIds||[]).map(id=>label("teachers",id))].join(" · "))));
+          refresh();
         };
         review();
         addR(D.el("p",{class:"chrx-ent-help"},"Choose one subject on each side. Classes and optional narrowing apply to both. The preview counts candidate lessons before scheduling. Separate B filters and raw expressions are not evaluated for this rule."));
@@ -1137,6 +1183,7 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
     const wrap = D.el("div");
     const L = cols ? cols.left : wrap;
     const R = cols ? cols.right : wrap;
+    L.appendChild(step(3, "How strict is it?"));
     L.appendChild(D.buildField("Importance",
       importancePicker(draft.importance, v => draft.importance = v)));
     const noteArea = D.el("textarea", { rows:"3", placeholder:"Optional note",
@@ -1192,9 +1239,10 @@ import { openRelationTest } from "../solver_ui/test_dialog.js";
     const left = D.el("div", { class: "chrx-rel-col" });
     const rightScope = D.el("div");
     const right = D.el("div", { class: "chrx-rel-col" });
-    const colsWrap = D.el("div", { class: "chrx-rel-cols" }, left, right);
+    const colsWrap = D.el("div", { class: "chrx-rel-cols" }, right, left);
 
     let scope = null;
+    right.appendChild(step(1, "Which rule?"));
     right.appendChild(D.buildField("Condition",
       typPicker(draft.typ, (v) => { draft.typ = v; if (scope) { scope.rebuild(); buildMetaPanel(draft, { left, right: rightScope }); } })));
     right.appendChild(rightScope);
