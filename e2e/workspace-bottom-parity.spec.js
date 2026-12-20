@@ -195,3 +195,96 @@ test("Contract overview template counts joint lessons once per teacher and tiles
   expect(summary.p1Text).toContain("Contract overview (2/2)");
   expect(summary.p0Text).toContain("c1, c2, c3");
 });
+
+
+test("Relations editor shows diagrams for room, building, week, and curriculum rules and narrows follow side B", async ({ page }) => {
+  await page.evaluate(() => window.EntityRelations.open());
+  const dlg = page.locator(".chrx-ent-dialog[data-entity='relations']");
+  await expect(dlg).toBeVisible();
+  await dlg.getByRole("button", { name: /^New/ }).click();
+  const sheet = page.locator(".chrx-ent-sheet");
+  await expect(sheet).toBeVisible();
+
+  const typSel = sheet.locator("select").first();
+  for (const [code, expectedText] of [
+    ["a_24", "room"],
+    ["a_58", "building"],
+    ["a_48", "free week"],
+    ["a_63", "week end"],
+  ]) {
+    await typSel.selectOption(code);
+    await expect(sheet.locator(".chrx-rel-example")).toHaveCount(2);
+    await expect(sheet.locator(".chrx-rel-example").first()).toContainText(expectedText);
+  }
+
+  // Switch to n_6 (Two subjects must follow.) and verify separate B-side review summary updates
+  await typSel.selectOption("n_6");
+  const reviewSummary = sheet.locator(".cx-relation-review summary");
+  await expect(reviewSummary).toContainText(/^A: \d+ · B: \d+ matching lesson records/);
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await dlg.getByRole("button", { name: "Close" }).click();
+});
+
+test("Students dialog supports manual chosen-subject enrollment, edit, undo, and delete cleanup", async ({ page }) => {
+  await page.evaluate(() => window.EntityStudents.open());
+  const dlg = page.locator(".chrx-ent-dialog[data-entity='students']");
+  await expect(dlg).toBeVisible();
+
+  await dlg.getByRole("button", { name: /^Add student$|^New/ }).first().click();
+  const sheet = page.locator(".chrx-ent-sheet");
+  await expect(sheet).toBeVisible();
+
+  await sheet.locator("input[type='text']").nth(0).fill("Aanya");
+  await sheet.locator("input[type='text']").nth(1).fill("Verma");
+  const cbs = sheet.locator(".chrx-stu-subj-list input[type='checkbox']");
+  await expect(cbs.first()).toBeVisible();
+  await cbs.nth(0).check();
+  await cbs.nth(1).check();
+  await expect(sheet.locator(".chrx-stu-subj-summary")).toContainText("2 selected:");
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet).toBeHidden();
+
+  // Verify visible row in Students table shows Aanya Verma and 2 subjects in the model
+  const row = dlg.locator("tbody tr", { hasText: "Aanya Verma" });
+  await expect(row).toBeVisible();
+  const countAfterAdd = await page.evaluate(() => {
+    const st = APP.school.students.find(s => s.firstName === "Aanya" && s.lastName === "Verma");
+    return st ? (APP.school.studentSubjects || []).filter(e => e.studentId === st.id).length : -1;
+  });
+  expect(countAfterAdd).toBe(2);
+
+  // Edit to remove one subject and verify visible update + undo restoration
+  await row.dblclick();
+  await expect(sheet).toBeVisible();
+  await sheet.locator(".chrx-stu-subj-list input[type='checkbox']:checked").first().uncheck();
+  await expect(sheet.locator(".chrx-stu-subj-summary")).toContainText("1 selected:");
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet).toBeHidden();
+
+  const countAfterEdit = await page.evaluate(() => {
+    const st = APP.school.students.find(s => s.firstName === "Aanya" && s.lastName === "Verma");
+    return st ? (APP.school.studentSubjects || []).filter(e => e.studentId === st.id).length : -1;
+  });
+  expect(countAfterEdit).toBe(1);
+
+  // Undo restores both enrollments
+  const countAfterUndo = await page.evaluate(() => {
+    APP.undo();
+    const st = APP.school.students.find(s => s.firstName === "Aanya" && s.lastName === "Verma");
+    return st ? (APP.school.studentSubjects || []).filter(e => e.studentId === st.id).length : -1;
+  });
+  expect(countAfterUndo).toBe(2);
+
+  // Delete student and verify orphaned enrollments are cleaned up
+  await dlg.locator("tbody tr", { hasText: "Aanya Verma" }).click();
+  page.once("dialog", d => d.accept());
+  await dlg.getByRole("button", { name: "Delete" }).click();
+  await expect(dlg.locator("tbody tr", { hasText: "Aanya Verma" })).toHaveCount(0);
+  const orphans = await page.evaluate(() => {
+    const ids = new Set((APP.school.students || []).map(s => s.id));
+    return (APP.school.studentSubjects || []).filter(e => !ids.has(e.studentId)).length;
+  });
+  expect(orphans).toBe(0);
+
+  await dlg.getByRole("button", { name: "Close" }).click();
+});

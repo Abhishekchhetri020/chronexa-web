@@ -8,15 +8,52 @@ import "./custom_fields.js";
  *
  * Individual student records. Each entry: { id, firstName, lastName, classId,
  * grade, gender, dob, email, parentEmail, notes }. Stored on
- * window.APP.school.students. Used by StudentSubjects (elective enrollment)
- * and by the Grades dialog for per-class roster export.
- *
- * Light dialog — primary use case is rostering rather than analytics. Schools
- * that need full SIS features should pair Chronexa with a dedicated SIS.
- * Chronexa's job is to give the timetable tool an awareness of who's in
- * each class so substitution exports and printed class registers come out
- * with real names.
+ * window.APP.school.students. Elective choices are stored in
+ * window.APP.school.studentSubjects and editable directly in each student's
+ * form as well as via CSV import.
  */
+export function setStudentSubjects(school, studentId, subjectIds) {
+  if (!school || !studentId) return [];
+  const list = Array.isArray(school.studentSubjects) ? school.studentSubjects : (school.studentSubjects = []);
+  const wanted = [];
+  const seen = new Set();
+  for (const sid of (subjectIds || [])) {
+    if (!sid || seen.has(sid)) continue;
+    seen.add(sid);
+    wanted.push(sid);
+  }
+  const existingBySubj = new Map();
+  for (let i = list.length - 1; i >= 0; i--) {
+    const e = list[i];
+    if (e && e.studentId === studentId) {
+      if (seen.has(e.subjectId) && !existingBySubj.has(e.subjectId)) {
+        existingBySubj.set(e.subjectId, e);
+      } else {
+        list.splice(i, 1);
+      }
+    }
+  }
+  let seq = 0;
+  for (const sid of wanted) {
+    if (!existingBySubj.has(sid)) {
+      list.push({ id: `man-${studentId}-${sid}-${Date.now()}-${seq++}`, studentId, subjectId: sid });
+    }
+  }
+  return wanted;
+}
+
+export function removeStudentEnrollments(school, studentId) {
+  if (!school || !Array.isArray(school.studentSubjects) || !studentId) return 0;
+  let removed = 0;
+  for (let i = school.studentSubjects.length - 1; i >= 0; i--) {
+    if (school.studentSubjects[i]?.studentId === studentId) {
+      school.studentSubjects.splice(i, 1);
+      removed++;
+    }
+  }
+  return removed;
+}
+
 (function (global) {
   "use strict";
   const D = window.EntityDialog;
@@ -71,6 +108,66 @@ import "./custom_fields.js";
     return cols;
   }
 
+  function buildSubjectsPicker(selectedIds, onChange) {
+    const school = window.APP.school || {};
+    const subjects = (school.subjects || []).slice().sort((a, b) =>
+      String(a.name || a.abbr || a.id).localeCompare(String(b.name || b.abbr || b.id)));
+    const selected = new Set(selectedIds || []);
+    const wrap = D.el("div", { class: "chrx-stu-subj-picker" });
+    const summary = D.el("div", {
+      class: "chrx-stu-subj-summary",
+      style: "font-size:12px;color:var(--chrx-fg-secondary);margin-bottom:6px",
+      "aria-live": "polite",
+    });
+    const filter = D.el("input", {
+      type: "search",
+      placeholder: "Filter subjects…",
+      "aria-label": "Filter chosen subjects",
+      style: "width:100%;margin-bottom:6px",
+    });
+    const list = D.el("div", {
+      class: "chrx-stu-subj-list",
+      style: "max-height:160px;overflow:auto;border:1px solid var(--chrx-line);border-radius:6px;padding:6px 8px;display:grid;gap:4px",
+    });
+
+    function syncSummary() {
+      const names = subjects.filter(s => selected.has(s.id)).map(s => s.name || s.abbr || s.id);
+      summary.textContent = names.length
+        ? `${names.length} selected: ${names.join(", ")}`
+        : "No elective subjects chosen yet.";
+      onChange([...selected]);
+    }
+
+    function renderList() {
+      const q = filter.value.trim().toLowerCase();
+      const visible = subjects.filter(s =>
+        !q || String(s.name || "").toLowerCase().includes(q) || String(s.abbr || "").toLowerCase().includes(q));
+      if (!visible.length) {
+        list.replaceChildren(D.el("span", { style: "font-size:12px;color:var(--chrx-fg-tertiary)" }, "No matching subjects."));
+        return;
+      }
+      list.replaceChildren(...visible.map(s => {
+        const cb = D.el("input", {
+          type: "checkbox",
+          onchange: e => {
+            if (e.target.checked) selected.add(s.id);
+            else selected.delete(s.id);
+            syncSummary();
+          },
+        });
+        cb.checked = selected.has(s.id);
+        const label = s.abbr && s.name && s.abbr !== s.name ? `${s.name} (${s.abbr})` : (s.name || s.abbr || s.id);
+        return D.el("label", { style: "display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer" }, cb, label);
+      }));
+    }
+
+    filter.addEventListener("input", renderList);
+    syncSummary();
+    renderList();
+    wrap.append(summary, filter, list);
+    return wrap;
+  }
+
   function openEdit(r) {
     const isNew = !r;
     const draftCustomValues = { ...((r && r._ref && r._ref.customValues) || {}) };
@@ -81,6 +178,12 @@ import "./custom_fields.js";
           classId: r._ref.classId || "", gender: r._ref.gender || "",
           dob: r._ref.dob || "", email: r._ref.email || "",
           parentEmail: r._ref.parentEmail || "", notes: r._ref.notes || "" };
+
+    let chosenSubjectIds = isNew
+      ? []
+      : (window.APP.school?.studentSubjects || [])
+          .filter(e => e && e.studentId === r._ref.id && e.subjectId)
+          .map(e => e.subjectId);
 
     function textIn(key, opts) {
       const i = D.el("input", { type: (opts && opts.type) || "text",
@@ -115,24 +218,26 @@ import "./custom_fields.js";
     D.buildEditSheet({
       title: isNew ? "New student" : "Edit student — " + ((draft.firstName + " " + draft.lastName).trim() || ""),
       fields: [
-        { label: "First name",   control: textIn("firstName") },
-        { label: "Last name",    control: textIn("lastName") },
-        { label: "Class",        control: classSelect() },
-        { label: "Gender",       control: genderSelect() },
-        { label: "Date of birth",control: textIn("dob", { type: "date" }) },
-        { label: "Email",        control: textIn("email", { type: "email", max: 120 }) },
-        { label: "Parent email", control: textIn("parentEmail", { type: "email", max: 120 }) },
-        { label: "Notes",        control: textIn("notes", { max: 240 }) },
+        { label: "First name",      control: textIn("firstName") },
+        { label: "Last name",       control: textIn("lastName") },
+        { label: "Class",           control: classSelect() },
+        { label: "Chosen subjects", control: buildSubjectsPicker(chosenSubjectIds, ids => { chosenSubjectIds = ids; }) },
+        { label: "Gender",          control: genderSelect() },
+        { label: "Date of birth",   control: textIn("dob", { type: "date" }) },
+        { label: "Email",           control: textIn("email", { type: "email", max: 120 }) },
+        { label: "Parent email",    control: textIn("parentEmail", { type: "email", max: 120 }) },
+        { label: "Notes",           control: textIn("notes", { max: 240 }) },
         ...cfInputs,
       ],
       onSave: () => {
-        const all = ensure();
+        ensure();
         if (!isNew) {
           const st = r._ref;
-          window.APP.mutate("Edit student", () => {
+          window.APP.mutate("Edit student", (school) => {
             const before = { ...st };
             Object.assign(st, draft);
             st.customValues = Object.keys(draftCustomValues).length ? { ...draftCustomValues } : undefined;
+            setStudentSubjects(school, st.id, chosenSubjectIds);
             window.APP.audit.append({ entity: "students", op: "update", before, after: { ...st } });
           });
         } else {
@@ -142,6 +247,7 @@ import "./custom_fields.js";
           }, draft);
           window.APP.mutate("Add student", (school) => {
             school.students.push(ns);
+            setStudentSubjects(school, ns.id, chosenSubjectIds);
             window.APP.audit.append({ entity: "students", op: "add", after: { ...ns } });
           });
         }
@@ -166,12 +272,14 @@ import "./custom_fields.js";
       columns: columns(), rows: rows(),
       getRows: rows, getColumns: columns,
       extras: [
+        { id: "importcsv", label: "Import CSV…", needRow: false },
         { id: "seminars", label: "Seminar sections…", needRow: false },
         { id: "customfields", label: "Custom fields…", needRow: false },
       ],
       onAction: (cmd, row) => {
         if (cmd === "new") return openEdit(null);
         if (cmd === "edit" && row) return openEdit(row);
+        if (cmd === "importcsv") return window.APP.io?.importStudentsCsv?.();
         if (cmd === "seminars") return openSeminars(D);
         if (cmd === "customfields") {
           if (window.CustomFields) {
@@ -183,9 +291,10 @@ import "./custom_fields.js";
           const list = ensure();
           const i = list.findIndex(x => x.id === row._ref.id);
           if (i !== -1) {
-            window.APP.mutate("Delete student", () => {
+            window.APP.mutate("Delete student", (school) => {
               const removed = list[i];
               list.splice(i, 1);
+              removeStudentEnrollments(school, removed.id);
               window.APP.audit.append({ entity: "students", op: "remove", before: { ...removed } });
             });
             D.refresh(rows());
@@ -196,7 +305,7 @@ import "./custom_fields.js";
     });
   }
 
-  global.EntityStudents = { open };
+  global.EntityStudents = { open, setStudentSubjects, removeStudentEnrollments };
 })(window);
 
 // [vite-esm] exports auto-generated by the 2026-07 Vite migration.

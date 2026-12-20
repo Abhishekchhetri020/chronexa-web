@@ -70,7 +70,7 @@ import { conditionalPeriods, timeOffMasks, unavailableInBlock, holidayBlockedCel
 import { studentIndexesForLesson } from "./student_blocks.js";
 import { createLearningForSchool, SolverLearning } from "./solver_learning.js";
 import {
-  orderedSubjects, positionStartMask, relationLessonMatcher,
+  followSideMatchers, orderedSubjects, positionStartMask, relationLessonMatcher,
   normalizeApplyTo, compileTimeMap, relationSideMatchers,
 } from "./relation_enforcer.js";
 import { assignSupervisions } from "./supervision_assign.js";
@@ -1605,29 +1605,30 @@ function buildModel(school, { relationTest = false } = {}) {
       case "n_10":
         pairMatched(matched, lessonSamedayPart, !relationTest);
         break;
-      case "n_5":
-        pairMatched(matched, lessonMustFollowAny, true);
-        break;
-      case "n_6": {
-        // Ordered must-follow: every lesson of subjectA must be followed
-        // by a lesson of subjectB in the next period of the same day.
-        // The UI stores A-side in rel.subjectids and B-side in
-        // rel.subject2ids (NEEDS_SUBJECT2 set in relations.js:74). Older
-        // saved relations may have both subjects in rel.subjectids[0..1]
-        // — accept either shape.
-        const firstSubj  = (rel.subjectids  || [])[0];
-        const secondSubj = (rel.subject2ids || [])[0] || (rel.subjectids || [])[1];
-        if (!firstSubj || !secondSubj) break;
-        for (const i of matched) {
-          const l = expanded[i];
-          if (l.subjectId === firstSubj) {
-            // any lesson of secondSubj in the same scope is the partner
+      case "n_5": {
+        const { isA, isB, hasBFilters } = followSideMatchers(rel, school);
+        if (hasBFilters || (rel.subject2ids || []).length) {
+          for (const i of matched) {
+            if (!isA(expanded[i])) continue;
             for (const j of matched) {
-              if (j === i) continue;
-              if (expanded[j].subjectId !== secondSubj) continue;
-              (lessonMustFollowBefore[i] = lessonMustFollowBefore[i] || new Set()).add(j);
-              (lessonMustFollowAfter[j]  = lessonMustFollowAfter[j]  || new Set()).add(i);
+              if (j === i || !isB(expanded[j])) continue;
+              (lessonMustFollowAny[i] = lessonMustFollowAny[i] || new Set()).add(j);
+              (lessonMustFollowAny[j] = lessonMustFollowAny[j] || new Set()).add(i);
             }
+          }
+        } else {
+          pairMatched(matched, lessonMustFollowAny, true);
+        }
+        break;
+      }
+      case "n_6": {
+        const { isA, isB } = followSideMatchers(rel, school);
+        for (const i of matched) {
+          if (!isA(expanded[i])) continue;
+          for (const j of matched) {
+            if (j === i || !isB(expanded[j])) continue;
+            (lessonMustFollowBefore[i] = lessonMustFollowBefore[i] || new Set()).add(j);
+            (lessonMustFollowAfter[j]  = lessonMustFollowAfter[j]  || new Set()).add(i);
           }
         }
         break;
