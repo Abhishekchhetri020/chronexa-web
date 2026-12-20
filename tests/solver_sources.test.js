@@ -100,3 +100,47 @@ it.each([
 ])("draft for CP-SAT: %s", async (_name, answers, options, cores, seeds, rows) => {
   expect(await sentDraft(answers, options, cores)).toEqual({ seeds, rows, running: 0 });
 });
+
+// Quick on a large school: attempts[n] holds the lessons placed by the n-th
+// race of seeds; cpsat is the second stage's answer.
+async function quickLarge(attempts, cpsat, total = 600) {
+  const school = { classes: [{ id: "c" }], lessons: [{ id: "L", classIds: ["c"], periodsPerWeek: total }], cards: [] };
+  const races = [];
+  let cpsatRuns = 0;
+  vi.stubGlobal("navigator", { hardwareConcurrency: 8 });
+  vi.stubGlobal("crossOriginIsolated", true);
+  vi.stubGlobal("WebAssembly", { promising: () => {} });
+  vi.stubGlobal("VerificationPro", { collectViolations: () => [] });
+  vi.stubGlobal("Worker", class {
+    constructor(url) { this.cpsat = String(url).includes("cp_sat_worker"); }
+    postMessage({ options }) {
+      let data;
+      if (this.cpsat) { cpsatRuns++; data = cpsat; }
+      else {
+        let race = races.findIndex(limit => limit === options.timeLimitSec);
+        if (race < 0) race = races.push(options.timeLimitSec) - 1;
+        data = { type: "done", result: { status: "FEASIBLE", ...draftOf(attempts[race], total) } };
+      }
+      queueMicrotask(() => this.onmessage({ data }));
+    }
+    terminate() {}
+  });
+  const source = SolverUI.run({ school, algorithm: "auto",
+    options: { preset: "fast", mode: "best", generatorMode: "rebuild", timeLimitSec: 30 } });
+  const end = await new Promise(resolve => source.subscribe(ev => {
+    if (ev.type === "done" || ev.type === "error") resolve(ev);
+  }));
+  return { type: end.type, placed: end.result?.stats.placed, races: races.length, cpsatRuns };
+}
+
+const failed = { type: "error", message: "CP-SAT found no solution" };
+it.each([
+  ["hands over the first complete draft", [1200], failed, { placed: 1200, races: 1, cpsatRuns: 0 }, 1200],
+  ["searches again when the short draft is incomplete", [1190, 1200], failed, { placed: 1200, races: 2, cpsatRuns: 0 }, 1200],
+  ["keeps the usual first search at 500 to 1000 lessons", [600], failed, { placed: 600, races: 1, cpsatRuns: 0 }],
+  ["races seeds twice when that search is incomplete", [570, 590, 600], failed, { placed: 600, races: 3, cpsatRuns: 0 }],
+  ["keeps the fullest draft when CP-SAT fails", [570, 590, 580], failed, { placed: 590, races: 3, cpsatRuns: 1 }],
+  ["keeps the fullest draft when CP-SAT places fewer", [570, 590, 595], { type: "done", result: draftOf(500, 600) }, { placed: 595, races: 3, cpsatRuns: 1 }],
+])("Quick on a large school %s", async (_name, attempts, cpsat, expected, total) => {
+  expect(await quickLarge(attempts, cpsat, total)).toEqual({ type: "done", ...expected });
+});

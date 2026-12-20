@@ -250,11 +250,12 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
   // a few seeds side by side: the first complete draft wins and stops the
   // rest, otherwise the fullest one is used. A seed the caller chose runs alone.
   const DRAFT_SEEDS = [7, 1, 2, 3];
-  function startPlacementDraft(school, options) {
+  const RETRY_SEEDS = [11, 4, 5, 6];
+  function startPlacementDraft(school, options, draftSeeds = DRAFT_SEEDS,
+    timeLimitSec = Math.min(8, (options.timeLimitSec || 60) * 0.12)) {
     const input = lockedCardInput(school);
-    const timeLimitSec = Math.min(8, (options.timeLimitSec || 60) * 0.12);
     const cores = (typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 4;
-    const seeds = options.seed != null ? [options.seed] : DRAFT_SEEDS.slice(0, Math.max(1, cores - 1));
+    const seeds = options.seed != null ? [options.seed] : draftSeeds.slice(0, Math.max(1, cores - 1));
     const sub = makeSubscribable();
     const placedIn = (result) => result?.stats?.placed || 0;
     const runs = seeds.map(seed => runBrowserSingle(
@@ -311,7 +312,14 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
     let cancelled = false;
     let stage2 = null;
     const budget = Math.max(15, options.timeLimitSec || 60);
-    const useDraft = usePlacementDraft(school, options);
+    // Quick on a large school hands over the first complete draft. CP-SAT often
+    // needs longer than Quick's whole budget there, so it is the last resort.
+    const raceFirst = usePlacementDraft(school, options);
+    const quickLarge = options.preset === "fast" && usePlacementDraft(school, options, 500);
+    const useDraft = quickLarge || raceFirst;
+    // A busy computer can cut a short draft off. Try other searches for longer.
+    const retries = quickLarge ? [() => startPlacementDraft(school, options, RETRY_SEEDS, budget * (raceFirst ? 0.6 : 0.4))] : [];
+    if (quickLarge && !raceFirst) retries.unshift(() => startPlacementDraft(school, options));
     const started = performance.now();
     const isColdGenerate = options.mode === "generate" && !options.warmStart && !options.improve && options.generatorMode !== "add_unplaced";
     const hasWarmCards = !isColdGenerate && Array.isArray(school.cards) && school.cards.some((c) => c && c.day != null && c.period != null);
@@ -339,19 +347,20 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
       }, 80);
     });
 
-    const stage1 = useDraft ? startPlacementDraft(school, options) : runBrowser(school, {
+    let stage1 = raceFirst ? startPlacementDraft(school, options) : runBrowser(school, {
       ...options,
       timeLimitSec: t1,
       optimizeQuality: options.optimizeQuality ?? (compact || undefined),
       warmStart: hasWarmCards || options.warmStart,
       useIterativeRepair: true,
     });
-    stage1.subscribe((ev) => {
+    const placedIn = (result) => result?.stats?.placed || 0;
+    stage1.subscribe(function onDraft(ev) {
       if (cancelled) return;
       if (ev.type === "progress") { sub.emit({ ...ev, stage: 1 }); return; }
       if (ev.type === "error" && !useDraft) { sub.emit({ type: "error", message: "draft failed: " + ev.message }); return; }
       if (ev.type !== "done" && ev.type !== "error") return;
-      draft = ev.result;
+      if (!draft || placedIn(ev.result) >= placedIn(draft)) draft = ev.result;
       const draftComplete = verifiedComplete(school, draft, global.VerificationPro || global.VerificationPanelPro);
       // Quick returns its complete draft. Longer Best runs give CP-SAT the
       // remaining budget, and so do small schools whose teacher workload still
@@ -361,7 +370,12 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
         (dm.overLimitDays > 0 || dm.teachersWithMultiGaps > 0 || dm.teacherIdle > 4));
       const polish = (options.mode === "best" && budget >= 45) ||
         (options.preset !== "fast" && needsWorkloadPolish);
-      if (draft?.capacityIssues?.length || (draftComplete && !polish && (!useDraft || draft.stats.strategy === "recurring"))) {
+      if (!draftComplete && retries.length && !draft?.capacityIssues?.length) {
+        stage1 = retries.shift()();
+        stage1.subscribe(onDraft);
+        return;
+      }
+      if (draft?.capacityIssues?.length || (draftComplete && !polish && (quickLarge || !useDraft || draft.stats.strategy === "recurring"))) {
         sub.emit({ type: "phase", phase: "applying" });
         sub.emit({ type: "done", result: draft });
         return;
@@ -399,7 +413,8 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
             return;
           }
           if (useDraft) {
-            sub.emit({ type: "done", result: polished });
+            const fuller = quickLarge && placedIn(draft) > placedIn(polished);
+            sub.emit({ type: "done", result: fuller ? draft : polished });
             return;
           }
           // The legacy Improve pipeline protects the user's placement count.
@@ -421,7 +436,8 @@ import { betterPatternResult, expectedCardCount, generatorCardModes } from "../.
         }
         else if (ev2.type === "error") {
           // An unverified machine draft cannot be returned as a CP-SAT result.
-          if (useDraft && !draftComplete) { sub.emit(ev2); return; }
+          // Quick promises a draft, so it shows the fullest one with its gaps.
+          if (useDraft && !draftComplete && !(quickLarge && placedIn(draft))) { sub.emit(ev2); return; }
           sub.emit({ type: "phase", phase: "applying" });
           sub.emit({ type: "done", result: draft });
         }
