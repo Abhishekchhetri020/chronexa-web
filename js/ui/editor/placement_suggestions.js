@@ -42,7 +42,7 @@
       var lesson = lessonsById[c.lessonId];
       if (!lesson) continue;
       if ((lesson.teacherIds || []).indexOf(teacherId) === -1) continue;
-      out.add(c.period | 0);
+      for (var k = 0; k < (c.span || 1); k++) out.add((c.period | 0) + k);
     }
     return out;
   }
@@ -215,7 +215,7 @@
         if (!L) return;
         var keys = rowKeysForLesson(L, persp, c);
         for (var k = 0; k < keys.length; k++) {
-          rowTaken.add(keys[k] + "|" + c.day + "|" + c.period);
+          for (var n = 0; n < (c.span || 1); n++) rowTaken.add(keys[k] + "|" + c.day + "|" + (c.period + n));
         }
       })(S.cards[i]);
     }
@@ -252,7 +252,7 @@
       if (!fits) continue;
 
       var rid = (persp === "room" && rowKey) ? rowKey : lesson.preferredRoomId;
-      var sameSlot = (S.cards || []).filter(function (c) { return c.day === d && c.period === p; });
+      var sameSlot = (S.cards || []).filter(function (c) { return c.day === d && c.period <= p && p < c.period + (c.span || 1); });
       var v;
       try {
         v = window.Placement.classify(hand.lessonId, d, p, rid, sameSlot);

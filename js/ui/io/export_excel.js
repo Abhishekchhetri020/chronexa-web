@@ -104,8 +104,7 @@ function need(name) {
       for (let d = 0; d < DAYS.length; d++) {
         const row = [r.name, DAYS[d]];
         periods.forEach(p => {
-          const hit = (cardsByRoom[r.id] || []).find(c => c.day === d && c.period === p.index);
-          row.push(hit ? (hit.teachers || []).join(", ") : "");
+          row.push((cardsByRoom[r.id] || []).filter(c => c.day === d && c.period === p.index).flatMap(c => c.teachers || []).join(", "));
         });
         rows.push(row);
       }
@@ -169,10 +168,8 @@ function need(name) {
         for (let d = 0; d < DAYS.length; d++) {
           const row = [c.name, DAYS[d]];
           for (const p of periods) {
-            const card = list.find(x => x.day === d && x.period === p.index);
-            row.push(card
-              ? `${card.subjectAbbr || card.subject || ""}\n${(card.teachers || []).join(", ")}\n${card.classroom || ""}`.trim()
-              : "");
+            row.push(list.filter(x => x.day === d && x.period === p.index).map(card =>
+              `${card.subjectAbbr || card.subject || ""}\n${(card.teachers || []).join(", ")}\n${card.classroom || ""}`.trim()).join("\n"));
           }
           rows.push(row);
         }
@@ -194,10 +191,8 @@ function need(name) {
         for (let d = 0; d < DAYS.length; d++) {
           const row = [t.name + (t.abbr ? " (" + t.abbr + ")" : ""), DAYS[d]];
           for (const p of periods) {
-            const card = list.find(x => x.day === d && x.period === p.index);
-            row.push(card
-              ? `${card.subjectAbbr || card.subject || ""}\n${(card.classes || []).join(",")}\n${card.classroom || ""}`.trim()
-              : "");
+            row.push(list.filter(x => x.day === d && x.period === p.index).map(card =>
+              `${card.subjectAbbr || card.subject || ""}\n${(card.classes || []).join(",")}\n${card.classroom || ""}`.trim()).join("\n"));
           }
           rows.push(row);
         }
@@ -216,10 +211,8 @@ function need(name) {
         for (let d = 0; d < DAYS.length; d++) {
           const row = [r.name, DAYS[d]];
           for (const p of periods) {
-            const card = list.find(x => x.day === d && x.period === p.index);
-            row.push(card
-              ? `${card.subjectAbbr || card.subject || ""}\n${(card.teachers || []).join(",")}\n${(card.classes || []).join(",")}`.trim()
-              : "");
+            row.push(list.filter(x => x.day === d && x.period === p.index).map(card =>
+              `${card.subjectAbbr || card.subject || ""}\n${(card.teachers || []).join(",")}\n${(card.classes || []).join(",")}`.trim()).join("\n"));
           }
           rows.push(row);
         }

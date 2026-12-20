@@ -1,3 +1,4 @@
+import { periodCards } from "../../solver/card_patterns.js";
 import { localDateYmd, schoolSlug } from "./export_filename.js";
 // [vite-esm] imports
 import "../state.js";
@@ -64,11 +65,17 @@ function resolveCard(c, school, idx) {
   };
 }
 
+/** One grid square: every lesson in it, so parallel groups are all exported. */
+function gridText(cards, day, period, ...fields) {
+  return cards.filter(rc => rc.dayIdx === day && rc.period === period)
+    .map(rc => [rc.subjectName, ...fields.map(f => rc[f]).filter(Boolean)].join(" · ")).join(" / ");
+}
+
 export function buildCsvExport(school, scope = { type: "all" }) {
   if (!school) return "";
   const idx = indexes(school);
   const periods = (school.bell?.periods || []).slice().sort((a, b) => a.index - b.index);
-  const allCards = school.cards || [];
+  const allCards = periodCards(school);
   const resolvedCards = allCards.map(c => resolveCard(c, school, idx));
 
   const scopeType = typeof scope === "string" ? scope : (scope.type || "all");
@@ -92,15 +99,7 @@ export function buildCsvExport(school, scope = { type: "all" }) {
     for (let d = 0; d < 6; d++) {
       const row = [DAYS[d]];
       for (const p of periods) {
-        const hit = classCards.find(rc => rc.dayIdx === d && rc.period === p.index);
-        if (hit) {
-          const parts = [hit.subjectName];
-          if (hit.teachers) parts.push(hit.teachers);
-          if (hit.room) parts.push(hit.room);
-          row.push(parts.join(" · "));
-        } else {
-          row.push("");
-        }
+        row.push(gridText(classCards, d, p.index, "teachers", "room"));
       }
       lines.push(row.map(escCsv).join(","));
     }
@@ -124,15 +123,7 @@ export function buildCsvExport(school, scope = { type: "all" }) {
     for (let d = 0; d < 6; d++) {
       const row = [DAYS[d]];
       for (const p of periods) {
-        const hit = teacherCards.find(rc => rc.dayIdx === d && rc.period === p.index);
-        if (hit) {
-          const parts = [hit.subjectName];
-          if (hit.classes) parts.push(hit.classes);
-          if (hit.room) parts.push(hit.room);
-          row.push(parts.join(" · "));
-        } else {
-          row.push("");
-        }
+        row.push(gridText(teacherCards, d, p.index, "classes", "room"));
       }
       lines.push(row.map(escCsv).join(","));
     }
@@ -156,15 +147,7 @@ export function buildCsvExport(school, scope = { type: "all" }) {
     for (let d = 0; d < 6; d++) {
       const row = [DAYS[d]];
       for (const p of periods) {
-        const hit = roomCards.find(rc => rc.dayIdx === d && rc.period === p.index);
-        if (hit) {
-          const parts = [hit.subjectName];
-          if (hit.teachers) parts.push(hit.teachers);
-          if (hit.classes) parts.push(hit.classes);
-          row.push(parts.join(" · "));
-        } else {
-          row.push("");
-        }
+        row.push(gridText(roomCards, d, p.index, "teachers", "classes"));
       }
       lines.push(row.map(escCsv).join(","));
     }
