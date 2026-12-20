@@ -571,3 +571,13 @@ body:has(#chrx-curtain) #chrx-autosave-pill { top: 8px; bottom: auto !important;
 }
 #chrx-curtain-handle {position:static}
 #chrx-curtain-handle:focus-visible {outline:2px solid var(--chrx-accent)}
+
+/* The conflict status and the open/close arrow must stay on screen. When the row
+   gets tight, the school's fixed totals give way first, then "placed". Below
+   900px the row already has its own layout. */
+@media (min-width: 901px) and (max-width: 1300px) {
+  #chrx-tray-stats > .chrx-ob-stat:nth-child(-n+3) { display: none; }
+}
+@media (min-width: 901px) and (max-width: 1000px) {
+  #chrx-tray-stats { display: none; }
+}

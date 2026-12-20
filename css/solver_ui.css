@@ -1165,7 +1165,7 @@
 
 .csu-backdrop > .csu-prelaunch {display:block;overflow-y:auto;max-height:94dvh;scroll-padding-block:12px 76px}
 .csu-prelaunch .csu-advanced,.csu-prelaunch .csu-advanced__body {max-height:none;overflow:visible;display:block}
-.csu-prelaunch .csu-dialog__actions {position:sticky;bottom:0;z-index:2;background:var(--chrx-bg-sheet,#fff);padding-block:12px}
+.csu-prelaunch .csu-dialog__actions {position:sticky;bottom:-20px;z-index:2;background:var(--chrx-bg-sheet,#fff);padding-block:12px}
 .cx-building {display:grid;grid-template-columns:repeat(5,12px);gap:3px;margin-left:auto}
 .cx-building i {height:10px;border-radius:2px;background:var(--csu-acc,#17655c);opacity:.7}
 @media(prefers-reduced-motion:no-preference) {
