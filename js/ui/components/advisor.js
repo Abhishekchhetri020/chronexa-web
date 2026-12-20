@@ -972,6 +972,8 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
               if (e.target.checked) excludedTermIds.delete(t.id);
               else excludedTermIds.add(t.id);
               renderContent();
+              // The row was rebuilt: keep the keyboard on the same box.
+              panel.querySelector(`[data-term-id="${CSS.escape(t.id)}"]`)?.focus();
             },
           });
           cb.checked = included;
@@ -985,7 +987,7 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
           termBar.appendChild(el("button", {
             type: "button",
             class: "chrx-adv-btn chrx-adv-btn--subtle",
-            onclick: () => { excludedTermIds.clear(); renderContent(); },
+            onclick: () => { excludedTermIds.clear(); renderContent(); panel.querySelector("[data-term-id]")?.focus(); },
           }, "Include all"));
         }
         panel.appendChild(termBar);

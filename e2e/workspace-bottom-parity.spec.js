@@ -438,3 +438,28 @@ test("Scoped moves enforces staggered bell closures and supports Term scope sele
   }));
   expect(periodsAfter).toEqual({ t1: 2, t2: 2 });
 });
+
+test("Term boxes in Advisor and Statistics keep the keyboard where it was", async ({ page }) => {
+  await page.evaluate(() => APP.mutate("Terms", (s) => {
+    s.termsDefs = [
+      { id: "YR", name: "Whole year", short: "YR", bits: "11" },
+      { id: "T1", name: "Term 1", short: "T1", bits: "10" },
+      { id: "T2", name: "Term 2", short: "T2", bits: "01" },
+    ];
+  }));
+  for (const panel of ["Advisor", "StatisticsPanel"]) {
+    await page.evaluate((name) => window[name].open(APP.school), panel);
+    const term = page.locator('[data-term-id="T1"]');
+    await term.focus();
+    await page.keyboard.press("Space");
+    await expect(term).not.toBeChecked();
+    await expect(term).toBeFocused();
+    const all = page.getByRole("button", { name: "Include all" });
+    await all.focus();
+    await page.keyboard.press("Enter");
+    await expect(term).toBeChecked();
+    await expect(term).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(term).toHaveCount(0);
+  }
+});

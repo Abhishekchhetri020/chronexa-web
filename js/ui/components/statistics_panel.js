@@ -472,6 +472,8 @@ import "../state.js";
             if (e.target.checked) excludedTermIds.delete(t.id);
             else excludedTermIds.add(t.id);
             renderBody();
+            // The row was rebuilt: keep the keyboard on the same box.
+            panel.querySelector(`[data-term-id="${CSS.escape(t.id)}"]`)?.focus();
           },
         });
         cb.checked = included;
@@ -485,7 +487,7 @@ import "../state.js";
         termBar.appendChild(el("button", {
           type: "button",
           class: "chrx-stats-terms__reset",
-          onclick: () => { excludedTermIds.clear(); renderBody(); },
+          onclick: () => { excludedTermIds.clear(); renderBody(); panel.querySelector("[data-term-id]")?.focus(); },
         }, "Include all"));
       }
     }
