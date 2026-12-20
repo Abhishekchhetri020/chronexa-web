@@ -120,6 +120,31 @@ export function reconcileCardPatternEdit(before, after, placed) {
   return { keep, removed: placed.length - keep.size };
 }
 
+/**
+ * Which placed cards still fit when a lesson's weekly count or lengths change.
+ * undefined: nothing to fit. null: a locked card does not fit. Otherwise `keep`
+ * maps each card that stays to the span it needs written on it (or undefined),
+ * and `removed` counts the lessons taken off. Imported doubles are one row per
+ * period, so their later rows follow the first one.
+ */
+export function fitPlacedCards(before, changes, cards) {
+  const after = { ...before, ...changes };
+  const shape = l => JSON.stringify([l.cardPatterns || null, Number(l.periodsPerWeek), legacyCardSpan(l)]);
+  if (shape(before) === shape(after)) return undefined;
+  const placed = cards.filter(c => c.lessonId === before.id && c.day != null && c.period != null);
+  const tails = continuationRows(placed, { [before.id]: before });
+  const edit = reconcileCardPatternEdit(before, after, placed.filter(c => !tails.has(c)));
+  if (!edit) return null;
+  const uniform = legacyCardSpan(after), keep = new Map();
+  for (const [card, span] of edit.keep) keep.set(card, after.cardPatterns || span !== uniform ? span : undefined);
+  if (!after.cardPatterns) for (const tail of tails) {
+    for (const [head, span] of edit.keep) {
+      if (head.day === tail.day && tail.period > head.period && tail.period < head.period + span) keep.set(tail, undefined);
+    }
+  }
+  return { keep, removed: edit.removed };
+}
+
 export function pendingCardSpans(lesson, cards) {
   if (!lesson.cardPatterns?.length) return null;
   return lesson.cardPatterns.map(pattern => remainingCardSpans(pattern, cards)).find(Boolean) || [];
