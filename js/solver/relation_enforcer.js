@@ -604,21 +604,29 @@ export function relationSideMatchers(school, rel) {
           if (!inScope(lesson)) break;
           const isLeader = leaders.includes(lesson.subjectId);
           const isFollower = followers.includes(lesson.subjectId);
-          const others = placedMatching(school, rel, l => inScope(l) &&
+          const allOthers = placedMatching(school, rel, l => inScope(l) &&
             ((isLeader && followers.includes(l.subjectId)) || (isFollower && leaders.includes(l.subjectId))))
             .filter(o => o.card.lessonId !== lessonId);
-          for (const o of others) {
-            if (o.card.day !== day) {
-              sink.push(`${meta.label} — sibling lesson is on a different day`);
-              break;
-            }
-            const end = period + length;
+          const myClasses = new Set(lesson.classIds || []);
+          const sameClassOthers = myClasses.size
+            ? allOthers.filter(o => (o.lesson.classIds || []).some(c => myClasses.has(c)))
+            : allOthers;
+          const others = sameClassOthers.length ? sameClassOthers : allOthers;
+          if (!others.length) break;
+          const sameDayOthers = others.filter(o => o.card.day === day);
+          if (!sameDayOthers.length) {
+            sink.push(`${meta.label} — sibling lesson is on a different day`);
+            break;
+          }
+          const end = period + length;
+          const orderedOk = sameDayOthers.some(o => {
             const otherEnd = o.card.period + occurrenceSpan(o.lesson, o.card);
-            if ((isLeader && followers.includes(o.lesson.subjectId) && end > o.card.period) ||
-                (isFollower && leaders.includes(o.lesson.subjectId) && otherEnd > period)) {
-              sink.push(`${meta.label} — leader must finish before the follower starts`);
-              break;
-            }
+            if (isLeader && followers.includes(o.lesson.subjectId)) return end <= o.card.period;
+            if (isFollower && leaders.includes(o.lesson.subjectId)) return otherEnd <= period;
+            return true;
+          });
+          if (!orderedOk) {
+            sink.push(`${meta.label} — leader must finish before the follower starts`);
           }
           break;
         }

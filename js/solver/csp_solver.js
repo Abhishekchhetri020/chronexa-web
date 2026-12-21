@@ -1635,25 +1635,106 @@ function buildModel(school, { relationTest = false } = {}) {
       case "n_2":
         pairMatched(matched, lessonN2Partners);
         break;
-      case "n_8":
-        pairMatched(matched, lessonSamedayPart, true);
+      case "n_8": {
+        // p394: pair occurrences 1-to-1 per class instead of Cartesian product
+        // so multi-occurrence subjects (e.g., 3/wk + 3/wk) pair across 3 days
+        // instead of forcing all 6 cards onto 1 impossible day.
+        const pairOneToOne = (listA, listB) => {
+          const n = Math.min(listA.length, listB.length);
+          for (let k = 0; k < n; k++) {
+            const i = listA[k], j = listB[k];
+            if (i === j) continue;
+            (lessonSamedayPart[i] = lessonSamedayPart[i] || new Set()).add(j);
+            (lessonSamedayPart[j] = lessonSamedayPart[j] || new Set()).add(i);
+          }
+        };
+        const byClass = new Map();
+        for (const idx of matched) {
+          const ck = (expanded[idx].classIds || []).slice().sort().join(",");
+          if (!byClass.has(ck)) byClass.set(ck, []);
+          byClass.get(ck).push(idx);
+        }
+        let pairedAny = false;
+        const hasSubj2 = (rel.subject2ids || []).length > 0;
+        const subjA = new Set(rel.subjectids || []);
+        const subjB = new Set(rel.subject2ids || []);
+        for (const bucket of byClass.values()) {
+          if (hasSubj2) {
+            const aList = bucket.filter(i => subjA.has(expanded[i].subjectId));
+            const bList = bucket.filter(i => subjB.has(expanded[i].subjectId));
+            if (aList.length && bList.length) { pairOneToOne(aList, bList); pairedAny = true; }
+          } else {
+            const bySubj = new Map();
+            for (const i of bucket) {
+              const sid = expanded[i].subjectId;
+              if (!bySubj.has(sid)) bySubj.set(sid, []);
+              bySubj.get(sid).push(i);
+            }
+            const groups = Array.from(bySubj.values());
+            for (let g1 = 0; g1 < groups.length; g1++) {
+              for (let g2 = g1 + 1; g2 < groups.length; g2++) {
+                pairOneToOne(groups[g1], groups[g2]);
+                pairedAny = true;
+              }
+            }
+          }
+        }
+        if (!pairedAny) pairMatched(matched, lessonSamedayPart, true);
         break;
+      }
       case "n_10":
         pairMatched(matched, lessonSamedayPart, !relationTest);
         break;
       case "n_5": {
+        // p394: group by class and pair occurrences 1-to-1 (fallback to global if cross-class).
         const { isA, isB, hasBFilters } = followSideMatchers(rel, school);
+        const addFollow = (i, j) => {
+          if (i === j) return;
+          (lessonMustFollowAny[i] = lessonMustFollowAny[i] || new Set()).add(j);
+          (lessonMustFollowAny[j] = lessonMustFollowAny[j] || new Set()).add(i);
+        };
+        const byClass = new Map();
+        for (const idx of matched) {
+          const ck = (expanded[idx].classIds || []).slice().sort().join(",");
+          if (!byClass.has(ck)) byClass.set(ck, []);
+          byClass.get(ck).push(idx);
+        }
         if (hasBFilters || (rel.subject2ids || []).length) {
-          for (const i of matched) {
-            if (!isA(expanded[i])) continue;
-            for (const j of matched) {
-              if (j === i || !isB(expanded[j])) continue;
-              (lessonMustFollowAny[i] = lessonMustFollowAny[i] || new Set()).add(j);
-              (lessonMustFollowAny[j] = lessonMustFollowAny[j] || new Set()).add(i);
+          let pairedAny = false;
+          for (const bucket of byClass.values()) {
+            const aList = bucket.filter(i => isA(expanded[i]));
+            const bList = bucket.filter(i => isB(expanded[i]));
+            if (aList.length && bList.length) {
+              const n = Math.min(aList.length, bList.length);
+              for (let k = 0; k < n; k++) addFollow(aList[k], bList[k]);
+              pairedAny = true;
             }
           }
+          if (!pairedAny) {
+            const allA = matched.filter(i => isA(expanded[i]));
+            const allB = matched.filter(i => isB(expanded[i]));
+            const n = Math.min(allA.length, allB.length);
+            for (let k = 0; k < n; k++) addFollow(allA[k], allB[k]);
+          }
         } else {
-          pairMatched(matched, lessonMustFollowAny, true);
+          let pairedAny = false;
+          for (const bucket of byClass.values()) {
+            const bySubj = new Map();
+            for (const i of bucket) {
+              const sid = expanded[i].subjectId;
+              if (!bySubj.has(sid)) bySubj.set(sid, []);
+              bySubj.get(sid).push(i);
+            }
+            const groups = Array.from(bySubj.values());
+            for (let g1 = 0; g1 < groups.length; g1++) {
+              for (let g2 = g1 + 1; g2 < groups.length; g2++) {
+                const n = Math.min(groups[g1].length, groups[g2].length);
+                for (let k = 0; k < n; k++) addFollow(groups[g1][k], groups[g2][k]);
+                pairedAny = true;
+              }
+            }
+          }
+          if (!pairedAny) pairMatched(matched, lessonMustFollowAny, true);
         }
         break;
       }
@@ -1662,25 +1743,63 @@ function buildModel(school, { relationTest = false } = {}) {
         // "every lesson", and then nothing could be placed on that day.
         if (!(rel.subjectids || []).length || !((rel.subject2ids || []).length || (rel.subjectids || []).length > 1)) break;
         const { isA, isB } = followSideMatchers(rel, school);
-        for (const i of matched) {
-          if (!isA(expanded[i])) continue;
-          for (const j of matched) {
-            if (j === i || !isB(expanded[j])) continue;
-            (lessonMustFollowBefore[i] = lessonMustFollowBefore[i] || new Set()).add(j);
-            (lessonMustFollowAfter[j]  = lessonMustFollowAfter[j]  || new Set()).add(i);
+        const addOrdFollow = (i, j) => {
+          if (i === j) return;
+          (lessonMustFollowBefore[i] = lessonMustFollowBefore[i] || new Set()).add(j);
+          (lessonMustFollowAfter[j]  = lessonMustFollowAfter[j]  || new Set()).add(i);
+        };
+        const byClass = new Map();
+        for (const idx of matched) {
+          const ck = (expanded[idx].classIds || []).slice().sort().join(",");
+          if (!byClass.has(ck)) byClass.set(ck, []);
+          byClass.get(ck).push(idx);
+        }
+        let pairedAny = false;
+        for (const bucket of byClass.values()) {
+          const aList = bucket.filter(i => isA(expanded[i]));
+          const bList = bucket.filter(i => isB(expanded[i]));
+          if (aList.length && bList.length) {
+            const n = Math.min(aList.length, bList.length);
+            for (let k = 0; k < n; k++) addOrdFollow(aList[k], bList[k]);
+            pairedAny = true;
           }
+        }
+        if (!pairedAny) {
+          const allA = matched.filter(i => isA(expanded[i]));
+          const allB = matched.filter(i => isB(expanded[i]));
+          const n = Math.min(allA.length, allB.length);
+          for (let k = 0; k < n; k++) addOrdFollow(allA[k], allB[k]);
         }
         break;
       }
       case "n_9": {
         const [leaders, followers] = orderedSubjects(rel);
-        for (const i of matched) {
-          if (!leaders.includes(expanded[i].subjectId)) continue;
-          for (const j of matched) {
-            if (i === j || !followers.includes(expanded[j].subjectId)) continue;
-            (lessonOrderedBefore[i] ||= new Set()).add(j);
-            (lessonOrderedAfter[j] ||= new Set()).add(i);
+        const addOrdSameDay = (i, j) => {
+          if (i === j) return;
+          (lessonOrderedBefore[i] ||= new Set()).add(j);
+          (lessonOrderedAfter[j] ||= new Set()).add(i);
+        };
+        const byClass = new Map();
+        for (const idx of matched) {
+          const ck = (expanded[idx].classIds || []).slice().sort().join(",");
+          if (!byClass.has(ck)) byClass.set(ck, []);
+          byClass.get(ck).push(idx);
+        }
+        let pairedAny = false;
+        for (const bucket of byClass.values()) {
+          const aList = bucket.filter(i => leaders.includes(expanded[i].subjectId));
+          const bList = bucket.filter(i => followers.includes(expanded[i].subjectId));
+          if (aList.length && bList.length) {
+            const n = Math.min(aList.length, bList.length);
+            for (let k = 0; k < n; k++) addOrdSameDay(aList[k], bList[k]);
+            pairedAny = true;
           }
+        }
+        if (!pairedAny) {
+          const allA = matched.filter(i => leaders.includes(expanded[i].subjectId));
+          const allB = matched.filter(i => followers.includes(expanded[i].subjectId));
+          const n = Math.min(allA.length, allB.length);
+          for (let k = 0; k < n; k++) addOrdSameDay(allA[k], allB[k]);
         }
         break;
       }
