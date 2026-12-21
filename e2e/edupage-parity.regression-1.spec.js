@@ -70,7 +70,7 @@ test("room-row deletion removes only cards in the clicked room and remains undoa
     await dialog.accept();
   });
   await card.click({ button: "right" });
-  await page.getByRole("button", { name: "Delete row" }).click();
+  await page.getByRole("button", { name: "Clear row cards" }).click();
 
   expect(confirmation).toContain(`room "${before.roomName}"`);
   const after = await page.evaluate(({ roomId, subjectId }) => {

@@ -181,7 +181,7 @@
       window.__CHRX_BOOT_FAILED__ = true;
       try {
         var recKey = "chrx_boot_recover_v1";
-        if ("serviceWorker" in navigator && !sessionStorage.getItem(recKey)) {
+        if ("serviceWorker" in navigator && navigator.serviceWorker.controller && !sessionStorage.getItem(recKey)) {
           sessionStorage.setItem(recKey, "1");
           Promise.all([
             navigator.serviceWorker.getRegistrations().then(function (regs) {
