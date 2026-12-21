@@ -248,7 +248,12 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     for (const [d, p] of slots) {
       if (card.fixed_day != null && d !== card.fixed_day) continue;
       if (card.fixed_period != null && p !== card.fixed_period) continue;
-      if (jm.parallelBreaks.length && jm.parallelMember[card.lesson_idx] && crossesParallelBreak(jm.parallelBreaks, p, card.length)) continue;
+      if (card.length > 1 && jm.parallelBreaks.length) {
+        const sj = card.lesson_idx != null ? jm.lessonSubject[card.lesson_idx] : -1;
+        const spanBreakMode = (sj >= 0 && jm.subjectDoubleLessonsSpanBreaks) ? jm.subjectDoubleLessonsSpanBreaks[sj] : 0;
+        const forbidBreak = spanBreakMode === 2 || (spanBreakMode === 0 && jm.parallelMember[card.lesson_idx]);
+        if (forbidBreak && crossesParallelBreak(jm.parallelBreaks, p, card.length)) continue;
+      }
       if (card.fixed_day == null && lockedDaysSet.has(d)) continue;
       if (holidayBlockedFor(card, d)) continue;
       if (!fitsTeachingPeriods(jm.weekdayMasks[d], p - 1, card.length, jm.periodsPerDay)) continue;
@@ -3182,6 +3187,8 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
         const card = cards[ci];
         const cIdxs = card.classes.map((c) => cIdxOf.get(c)).filter((x) => x != null);
         if (!cIdxs.length) continue;
+        const sjIdx = card.lesson_idx != null ? jm.lessonSubject[card.lesson_idx] : -1;
+        const allowLunch = sjIdx >= 0 && jm.subjectCanBeOverLunch && jm.subjectCanBeOverLunch[sjIdx];
         for (const [skey, avar] of assign[ci]) {
           const P = Number(skey.split(',')[1]);
           const pos = bellPosOf.get(P);
@@ -3189,7 +3196,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
           const bit = (1 << pos) >>> 0;
           let w = 0;
           for (const cx of cIdxs) {
-            if (jm.classLunchMask && (jm.classLunchMask[cx] & bit)) w += W.window;
+            if (!allowLunch && jm.classLunchMask && (jm.classLunchMask[cx] & bit)) w += W.window;
             const tm = jm.classTeachingMask ? jm.classTeachingMask[cx] : 0;
             if (tm !== 0 && (tm & bit) === 0) w += W.window;
             if (jm.classDruheHodiny && jm.classDruheHodiny[cx] && pos === 0) w += W.window;

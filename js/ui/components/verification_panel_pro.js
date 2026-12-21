@@ -455,6 +455,10 @@ import { rowMatcher } from "../editor/grid_actions.js";
   }
 
   function open(school, scope = {}) {
+    if (!school && typeof document !== "undefined" && document.body && document.body.classList.contains("chrx-landing-active")) {
+      (window._chrxNotify || console.log)("Open a timetable first.", "error");
+      return;
+    }
     school = school || (window.APP && window.APP.school);
     if (!school) { (window._chrxNotify || console.log)("Open a timetable first.", "error"); return; }
     global.Verification?.dismiss?.();
@@ -602,9 +606,11 @@ import { rowMatcher } from "../editor/grid_actions.js";
       }, 220);
     };
     const onAppClose = () => close({ restoreFocus: false });
+    const onStepChanged = (e) => { if (e && e.detail && e.detail.step === 1) close({ restoreFocus: false }); };
     global.addEventListener("app:school-changed", onLiveChange);
     global.addEventListener("entity:changed", onLiveChange);
     global.addEventListener("app:close", onAppClose);
+    document.addEventListener("step:changed", onStepChanged);
     document.addEventListener("editor:place", onLiveChange);
 
     function close({ restoreFocus = true } = {}) {
@@ -612,6 +618,7 @@ import { rowMatcher } from "../editor/grid_actions.js";
       global.removeEventListener("app:school-changed", onLiveChange);
       global.removeEventListener("entity:changed", onLiveChange);
       global.removeEventListener("app:close", onAppClose);
+      document.removeEventListener("step:changed", onStepChanged);
       document.removeEventListener("editor:place", onLiveChange);
       root.remove();
       if (activeRoot === root) activeRoot = null;
