@@ -78,9 +78,8 @@ export const CONSTRAINT_KEYS = Object.freeze([
   },
   {
     entity: "teacher", key: "lessonsPerDayMin", label: "Number of lessons per day — From",
-    kind: "intOrAny", weight: "none", dialog: "teacher",
-    solvers: { js: null, wasm: null, cloud: null },
-    uiOnly: "Stored for aSc parity; no solver enforces a daily minimum yet.",
+    kind: "intOrAny", weight: "soft", dialog: "teacher", topLevel: "minPerDay",
+    solvers: { js: "teacherMinPerDay", wasm: null, cloud: null },
   },
   {
     entity: "teacher", key: "maxOnConditional", label: "Max. on the question marked",
@@ -199,9 +198,8 @@ export const CONSTRAINT_KEYS = Object.freeze([
   },
   {
     entity: "class", key: "maxneedspreparation", label: "Max lessons needing preparation",
-    kind: "intOrAny", weight: "none", dialog: "class",
-    solvers: { js: null, wasm: null, cloud: null },
-    uiOnly: "Stored for aSc parity; no solver enforces it.",
+    kind: "intOrAny", weight: "soft", dialog: "class",
+    solvers: { js: "classMaxNeedsPrep", wasm: null, cloud: null },
   },
   {
     entity: "class", key: "maxquestionmarked", label: "Max question-marked cards",
@@ -266,9 +264,8 @@ export const CONSTRAINT_KEYS = Object.freeze([
     solvers: { js: null, wasm: null, cloud: null },
     uiOnly: "Stored for aSc parity; the lunch-window scorer does not consult it." },
   { entity: "subject", key: "homeworkPrepRequired", label: "Homework needs preparation",
-    kind: "bool", weight: "none", dialog: "subject",
-    solvers: { js: null, wasm: null, cloud: null },
-    uiOnly: "Feeds homework compliance reporting, not scheduling." },
+    kind: "bool", weight: "soft", dialog: "subject",
+    solvers: { js: "subjectHomeworkPrep", wasm: null, cloud: null } },
   { entity: "subject", key: "maxStudents", label: "Max students",
     kind: "int", weight: "none", dialog: "subject",
     solvers: { js: null, wasm: null, cloud: null },
