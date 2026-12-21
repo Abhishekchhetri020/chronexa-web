@@ -1682,9 +1682,90 @@ function buildModel(school, { relationTest = false } = {}) {
         if (!pairedAny) pairMatched(matched, lessonSamedayPart, true);
         break;
       }
-      case "n_10":
-        pairMatched(matched, lessonSamedayPart, !relationTest);
+      case "n_10": {
+        // p396: pair distinct source-lesson streams 1-to-1 by occurrence (including same-subject
+        // across different classes) instead of crossSubject Cartesian product which skipped
+        // same-subject multi-class n_10 rules and over-constrained multi-occurrence lessons.
+        const bySrc = new Map();
+        for (const idx of matched) {
+          const sid = expanded[idx].srcId;
+          if (!bySrc.has(sid)) bySrc.set(sid, []);
+          bySrc.get(sid).push(idx);
+        }
+        const streams = Array.from(bySrc.values());
+        if (streams.length >= 2) {
+          for (let a = 0; a < streams.length; a++) {
+            for (let b = a + 1; b < streams.length; b++) {
+              const n = Math.min(streams[a].length, streams[b].length);
+              for (let k = 0; k < n; k++) {
+                const i = streams[a][k], j = streams[b][k];
+                if (i === j) continue;
+                (lessonSamedayPart[i] = lessonSamedayPart[i] || new Set()).add(j);
+                (lessonSamedayPart[j] = lessonSamedayPart[j] || new Set()).add(i);
+              }
+            }
+          }
+        } else {
+          pairMatched(matched, lessonSamedayPart, false);
+        }
         break;
+      }
+      case "n_11": {
+        // p396: divided cards from one subject (e.g. Group 1 & Group 2 of the same subject in a
+        // class) must land on the same day, paired 1-to-1 by occurrence.
+        const byClassSubj = new Map();
+        for (const idx of matched) {
+          const ck = (expanded[idx].classIds || []).slice().sort().join(",");
+          const key = `${ck}|${expanded[idx].subjectId}`;
+          if (!byClassSubj.has(key)) byClassSubj.set(key, new Map());
+          const bySrc = byClassSubj.get(key);
+          const sid = expanded[idx].srcId;
+          if (!bySrc.has(sid)) bySrc.set(sid, []);
+          bySrc.get(sid).push(idx);
+        }
+        for (const bySrc of byClassSubj.values()) {
+          const streams = Array.from(bySrc.values());
+          if (streams.length >= 2) {
+            // Multiple divided streams of the same (class, subject) must share a day,
+            // so auto-genesis subjectDailyLimit (which sums period counts across groups)
+            // must allow at least the sum of their per-occurrence spans on that day.
+            const needed = streams.reduce((acc, st) => acc + Math.max(...st.map(idx => expanded[idx].span || 1)), 0);
+            const sample = expanded[streams[0][0]];
+            const sIdx = subjectIdx.get(sample.subjectId);
+            if (sIdx != null && needed > 1) {
+              for (const cid of (sample.classIds || [])) {
+                const cIdx = classIdx.get(cid);
+                if (cIdx == null) continue;
+                const csKey = cIdx * subjectIds.length + sIdx;
+                const base = csKey * days;
+                let anyAuto = false;
+                for (let d = 0; d < days; d++) {
+                  const key = base + d;
+                  if (sdlIsAutoGenesis[key]) {
+                    anyAuto = true;
+                    if (subjectDailyLimit[key] >= 0 && subjectDailyLimit[key] < needed) {
+                      subjectDailyLimit[key] = needed;
+                    }
+                  }
+                }
+                if (anyAuto) subjectDailyMin[csKey] = 0;
+              }
+            }
+          }
+          for (let a = 0; a < streams.length; a++) {
+            for (let b = a + 1; b < streams.length; b++) {
+              const n = Math.min(streams[a].length, streams[b].length);
+              for (let k = 0; k < n; k++) {
+                const i = streams[a][k], j = streams[b][k];
+                if (i === j) continue;
+                (lessonSamedayPart[i] = lessonSamedayPart[i] || new Set()).add(j);
+                (lessonSamedayPart[j] = lessonSamedayPart[j] || new Set()).add(i);
+              }
+            }
+          }
+        }
+        break;
+      }
       case "n_5": {
         // p394: group by class and pair occurrences 1-to-1 (fallback to global if cross-class).
         const { isA, isB, hasBFilters } = followSideMatchers(rel, school);
@@ -1804,12 +1885,37 @@ function buildModel(school, { relationTest = false } = {}) {
         break;
       }
       case "n_12":
-      case "n_13":
-        pairMatched(matched, lessonSimultaneous);
-        // The isolation test accepts a single occurrence per matched lesson.
-        // Those cards must share the day as well as the period.
-        if (relationTest) pairMatched(matched, lessonSamedayPart);
+      case "n_13": {
+        // p396: pair distinct source-lesson streams 1-to-1 by occurrence on BOTH day and period
+        // so "same time" truly synchronizes day + period across classes/groups without Cartesian
+        // product over-constraining multi-occurrence lessons.
+        const bySrc = new Map();
+        for (const idx of matched) {
+          const sid = expanded[idx].srcId;
+          if (!bySrc.has(sid)) bySrc.set(sid, []);
+          bySrc.get(sid).push(idx);
+        }
+        const streams = Array.from(bySrc.values());
+        if (streams.length >= 2) {
+          for (let a = 0; a < streams.length; a++) {
+            for (let b = a + 1; b < streams.length; b++) {
+              const n = Math.min(streams[a].length, streams[b].length);
+              for (let k = 0; k < n; k++) {
+                const i = streams[a][k], j = streams[b][k];
+                if (i === j) continue;
+                (lessonSimultaneous[i] = lessonSimultaneous[i] || new Set()).add(j);
+                (lessonSimultaneous[j] = lessonSimultaneous[j] || new Set()).add(i);
+                (lessonSamedayPart[i] = lessonSamedayPart[i] || new Set()).add(j);
+                (lessonSamedayPart[j] = lessonSamedayPart[j] || new Set()).add(i);
+              }
+            }
+          }
+        } else {
+          pairMatched(matched, lessonSimultaneous);
+          if (relationTest) pairMatched(matched, lessonSamedayPart);
+        }
         break;
+      }
       case "n_16":
         for (const i of matched) {
           lessonMustFirstLast[i] = 1;
