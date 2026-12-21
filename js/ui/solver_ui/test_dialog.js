@@ -200,7 +200,8 @@ import { EntityDialog } from "../entities/dialog_shell.js";
   }
 
   global.SolverUI = global.SolverUI || {};
-  global.SolverUI.Test = { open };
+  global.SolverUI.Test = { open, close: cancel };
+  global.addEventListener("app:close", () => cancel());
   // Exposed so a generic Run button can also call it directly:
   global.SolverUI._runTest = runTest;
   global.SolverUI._toast = showToast;

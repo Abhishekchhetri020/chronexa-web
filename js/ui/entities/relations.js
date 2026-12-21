@@ -152,7 +152,7 @@ import { PERIODS, relationExample } from "./relation_examples.js";
     { code:"a_11", label:"No A one day and B the next day", category:"Advanced — ordering",
       param1:{ label:"Allowed exceptions per week", min:0, max:20, def:0 },
       needsSubject2:true,
-      help:"Stops a subject landing at the end of one day and the paired subject at the start of the next — e.g. a late lab folowed by an early one." },
+      help:"Stops a subject landing at the end of one day and the paired subject at the start of the next — e.g. a late lab followed by an early one." },
     { code:"a_20", label:"Max free days between cards per week", category:"Advanced — frequency",
       param1:{ label:"Max free days", min:0, max:6, def:1 },
       help:"Between the first and last day the subject runs, there may not be more than this many empty days in a row." },
@@ -455,7 +455,10 @@ import { PERIODS, relationExample } from "./relation_examples.js";
   // carries the code; the human Description stays the primary text (3.1).
   function typBadge(row) {
     // The badge names the kind of rule in words; the raw code stays in the tooltip.
-    return D.el("span", { class:"chrx-rel-typ-badge", title:`Type ${row.typ}` }, TYP_BY_CODE[row.typ]?.category || row.typ);
+    const badgeLabel = row.typ === "n_18"
+      ? ((row._ref?.classids || []).length > 1 ? "Parallel · Multi-class" : "Subgroups")
+      : (TYP_BY_CODE[row.typ]?.category || row.typ);
+    return D.el("span", { class:"chrx-rel-typ-badge", title:`Type ${row.typ}` }, badgeLabel);
   }
   function statusBadge(row) {
     const off = row.disabled === "off";
