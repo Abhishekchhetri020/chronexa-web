@@ -319,7 +319,7 @@ const help = (key) => enforcementHelp("class", key) || undefined;
         control: sfm(fMaxTill, "m_nMaxVyucDo", () => c.m_nMaxVyucDo) },
       { label: "Allow arrival on second lesson.",
         control: sfm(fDruhe, "m_bDruheHodiny", () => !!c.m_bDruheHodiny) },
-      { label: "The groups of students have to finish the day in the same time.",
+      { label: "The groups of students have to finish the day at the same time.",
         control: sfm(fKoncit, "m_bKoncitNaraz", () => !!c.m_bKoncitNaraz) },
       { label: "Min periods per day",
         helpText: help("minperiodsday"),
