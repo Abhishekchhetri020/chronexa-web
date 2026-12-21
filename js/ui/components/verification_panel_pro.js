@@ -601,14 +601,17 @@ import { rowMatcher } from "../editor/grid_actions.js";
         render(found, school, panel, scan, showCard);
       }, 220);
     };
+    const onAppClose = () => close({ restoreFocus: false });
     global.addEventListener("app:school-changed", onLiveChange);
     global.addEventListener("entity:changed", onLiveChange);
+    global.addEventListener("app:close", onAppClose);
     document.addEventListener("editor:place", onLiveChange);
 
     function close({ restoreFocus = true } = {}) {
       if (liveTimer) { clearTimeout(liveTimer); liveTimer = null; }
       global.removeEventListener("app:school-changed", onLiveChange);
       global.removeEventListener("entity:changed", onLiveChange);
+      global.removeEventListener("app:close", onAppClose);
       document.removeEventListener("editor:place", onLiveChange);
       root.remove();
       if (activeRoot === root) activeRoot = null;
