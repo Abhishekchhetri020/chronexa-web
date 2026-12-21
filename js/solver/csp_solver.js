@@ -693,6 +693,9 @@ function buildModel(school, { relationTest = false } = {}) {
   // penalised, because a hard minimum makes a partially-built timetable
   // infeasible for every move while the search is still filling days.
   const classMinPerDay     = new Int32Array(classIds.length).fill(-1);
+  // Class daily cap on lessons whose subject requires homework preparation
+  // (aSc `maxneedspreparation` paired with `subject.constraints.homeworkPrepRequired`).
+  const classMaxNeedsPrep  = new Int32Array(classIds.length).fill(-1);
   // Lunch-window bitmask per class — audit §3.8. Bit p set iff period p
   // (0-based) is INSIDE the configured [lunch_periodfrom, lunch_periodto]
   // range. The soft scorer below penalises class teaching during this
@@ -740,6 +743,10 @@ function buildModel(school, { relationTest = false } = {}) {
     const cMin = cc.minPerDay ?? cons.minperiodsday;
     classMinPerDay[c] = (cMin != null && cMin !== "" && cMin !== "*" && cMin !== "i")
       ? (parseInt(cMin, 10) | 0) : -1;
+    const cPrep = cc.maxNeedsPreparation ?? cons.maxneedspreparation;
+    const cPrepN = (cPrep != null && cPrep !== "" && cPrep !== "*" && cPrep !== "i")
+      ? parseInt(cPrep, 10) : NaN;
+    classMaxNeedsPrep[c] = (Number.isFinite(cPrepN) && cPrepN >= 0) ? (cPrepN | 0) : -1;
     classLunchMask[c]    = parseWindow(cons.lunch_periodfrom, cons.lunch_periodto);
     classTeachingMask[c] = parseWindow(cons.m_nMaxVyucOd,     cons.m_nMaxVyucDo);
     classBlockMask[c]    = parseWindow(cons.m_nMinBlokOd,     cons.m_nMinBlokDo);
@@ -827,6 +834,7 @@ function buildModel(school, { relationTest = false } = {}) {
   // Subject dialog shows.
   const subjectStartBan = new Int32Array(subjectIds.length).fill(0);
   const subjectEndBan   = new Int32Array(subjectIds.length).fill(0);
+  const subjectHomeworkPrep = new Uint8Array(subjectIds.length);
   const periodsToMask = (list) => {
     if (!list) return 0;
     const arr = Array.isArray(list) ? list : String(list).split(/[,\s]+/);
@@ -838,6 +846,9 @@ function buildModel(school, { relationTest = false } = {}) {
     return mask >>> 0;
   };
   school.subjects.forEach((sj, i) => {
+    if (sj.homeworkPrepRequired || (sj.constraints && sj.constraints.homeworkPrepRequired)) {
+      subjectHomeworkPrep[i] = 1;
+    }
     const v = sj.maxParallel ?? (sj.constraints && sj.constraints.maxParallel);
     if ((v | 0) > 0) subjectMaxParallel[i] = v | 0;
     const m = sj.minParallel ?? (sj.constraints && sj.constraints.minParallel);
@@ -2402,7 +2413,7 @@ function buildModel(school, { relationTest = false } = {}) {
     candidateSlot: candidateSlotArr, candidateRoom: candidateRoomArr,
     teacherAvailabilityMask, teacherConditionalMask, teacherMaxPerDay, teacherMinPerDay, teacherMaxConsec,
     classTimeOff, subjectTimeOff, roomTimeOff, hasNonTeacherTimeOff,
-    classMaxPerDay, classMaxConsec, classMinPerDay, subjectMinParallel,
+    classMaxPerDay, classMaxConsec, classMinPerDay, classMaxNeedsPrep, subjectHomeworkPrep, subjectMinParallel,
     classValidPeriodMask,
     lessonTeachingMask, weekdayMasks,
     classLunchMask,
@@ -4109,6 +4120,7 @@ function softScore(model, state) {
   s += subjectParallelPenalty(model, state) * (w[0] || 1) * 20;
   s += classMinPerDayPenalty(model, state) * (w[0] || 1);
   s += teacherMinPerDayPenalty(model, state) * (w[0] || 1);
+  s += classNeedsPrepPenalty(model, state) * (w[0] || 1) * 10;
   s += conditionalCapPenalty(model, state) * (w[0] || 1) * 5;
   s += supervisionCriteriaSoftPenalty(model, state) * (w[0] || 1);
   s += studentSubjectsConflictPenalty(model, state) * (w[1] || 1);
@@ -4360,6 +4372,38 @@ function classMinPerDayPenalty(model, state) {
     for (let d = 0; d < days; d++) {
       const n = taught[c * days + d];
       if (n > 0 && n < f) penalty += f - n;
+    }
+  }
+  return penalty;
+}
+
+function classNeedsPrepPenalty(model, state) {
+  const cap = model.classMaxNeedsPrep;
+  const prep = model.subjectHomeworkPrep;
+  if (!cap || !prep || !cap.some((v) => v >= 0) || !prep.some((v) => v > 0)) return 0;
+  const days = model.days;
+  const counts = new Uint16Array(model.classCount * days);
+  for (let i = 0; i < model.lessonCount; i++) {
+    if (!state.lessonAssigned[i]) continue;
+    const subj = model.lessonSubject[i];
+    if (subj < 0 || !prep[subj]) continue;
+    const sl = state.lessonAssignedSlot[i];
+    if (sl < 0) continue;
+    const d = model.slotDay[sl];
+    const cStart = model.lessonClassStart[i];
+    const cCount = model.lessonClassCount[i];
+    for (let k = 0; k < cCount; k++) {
+      const c = model.lessonClassFlat[cStart + k];
+      if (c >= 0) counts[c * days + d] += 1;
+    }
+  }
+  let penalty = 0;
+  for (let c = 0; c < model.classCount; c++) {
+    const limit = cap[c];
+    if (limit < 0) continue;
+    for (let d = 0; d < days; d++) {
+      const n = counts[c * days + d];
+      if (n > limit) penalty += n - limit;
     }
   }
   return penalty;
@@ -7598,14 +7642,57 @@ function balanceComplete(m, s, deadline, seed, score) {
     return misses;
   };
 
+  const hasClassNeedsPrep = !!(m.classMaxNeedsPrep && m.subjectHomeworkPrep &&
+    m.classMaxNeedsPrep.some((v) => v >= 0) && m.subjectHomeworkPrep.some((v) => v > 0));
+  const prepLessons = [];
+  if (hasClassNeedsPrep) {
+    for (let i = 0; i < m.lessonCount; i++) {
+      const subj = m.lessonSubject[i];
+      if (subj >= 0 && m.subjectHomeworkPrep[subj]) prepLessons.push(i);
+    }
+  }
+  const prepDayCount = hasClassNeedsPrep ? new Uint16Array(m.classCount * m.days) : null;
+  const classNeedsPrepExcess = () => {
+    if (!hasClassNeedsPrep) return 0;
+    prepDayCount.fill(0);
+    for (let idx = 0; idx < prepLessons.length; idx++) {
+      const l = prepLessons[idx];
+      if (!s.lessonAssigned[l]) continue;
+      const sl = s.lessonAssignedSlot[l];
+      if (sl < 0) continue;
+      const d = m.slotDay[sl];
+      const cStart = m.lessonClassStart[l];
+      const cCount = m.lessonClassCount[l];
+      for (let k = 0; k < cCount; k++) {
+        const c = m.lessonClassFlat[cStart + k];
+        if (c >= 0) prepDayCount[c * m.days + d] += 1;
+      }
+    }
+    let excess = 0;
+    for (let c = 0; c < m.classCount; c++) {
+      const limit = m.classMaxNeedsPrep[c];
+      if (limit < 0) continue;
+      const base = c * m.days;
+      for (let d = 0; d < m.days; d++) {
+        const n = prepDayCount[base + d];
+        if (n > limit) excess += n - limit;
+      }
+    }
+    return excess;
+  };
+
   const cost = () => {
-    // Keep soft preferredCt (1200) below consecutive-overload (2000+) so a soft
-    // preference never trades away a teacher consecutive-period violation.
-    let value = 900 * s.totalSiblingDeficit + 1200 * preferredCtMisses();
+    // Keep soft preferredCt (1200), classMinPerDay (1350), teacherMinPerDay (1400),
+    // and classNeedsPrep (1450) below consecutive-overload (2000+) so soft preferences
+    // never trade away a teacher consecutive-period violation.
+    let value = 900 * s.totalSiblingDeficit + 1200 * preferredCtMisses() + 1450 * classNeedsPrepExcess();
     for (let cd = 0; cd < s.classDayGap.length; cd++) {
+      const cIdx = Math.floor(cd / m.days);
       value += 1000000 * popcount32(required[cd] & ~s.classOcc[cd]);
-      if (m.classManualnyBlok[Math.floor(cd / m.days)]) value += 20000 * s.classDayGap[cd];
+      if (m.classManualnyBlok[cIdx]) value += 20000 * s.classDayGap[cd];
       const cl = s.classDayLoad[cd];
+      const cMinFloor = m.classMinPerDay ? m.classMinPerDay[cIdx] : -1;
+      if (cMinFloor > 0 && cl > 0 && cl < cMinFloor) value += 1350 * (cMinFloor - cl);
       value += 20 * cl * cl;
     }
     for (let t = 0; t < m.teacherCount; t++) {
@@ -7636,9 +7723,14 @@ function balanceComplete(m, s, deadline, seed, score) {
 
   const isWorkloadPerfect = () => {
     if (preferredCtMisses() > 0) return false;
+    if (classNeedsPrepExcess() > 0) return false;
     for (let cd = 0; cd < s.classDayGap.length; cd++) {
+      const cIdx = Math.floor(cd / m.days);
       if (required[cd] & ~s.classOcc[cd]) return false;
-      if (m.classManualnyBlok[Math.floor(cd / m.days)] && s.classDayGap[cd] > 0) return false;
+      if (m.classManualnyBlok[cIdx] && s.classDayGap[cd] > 0) return false;
+      const cMinFloor = m.classMinPerDay ? m.classMinPerDay[cIdx] : -1;
+      const cl = s.classDayLoad[cd];
+      if (cMinFloor > 0 && cl > 0 && cl < cMinFloor) return false;
     }
     for (let t = 0; t < m.teacherCount; t++) {
       const limit = tConsecLimit[t], ideal = tIdealMax[t], base = t * m.days;
@@ -7705,10 +7797,45 @@ function balanceComplete(m, s, deadline, seed, score) {
         if (!covered) hotTeachers[entry.hr] = 1;
       }
     }
+    const hotClasses = new Uint8Array(m.classCount);
+    let anyHotClass = false;
+    if (m.classMinPerDay) {
+      for (let cd = 0; cd < s.classDayLoad.length; cd++) {
+        const cIdx = Math.floor(cd / m.days);
+        const cMinFloor = m.classMinPerDay[cIdx];
+        const cl = s.classDayLoad[cd];
+        if (cMinFloor > 0 && cl > 0 && cl < cMinFloor) {
+          hotClasses[cIdx] = 1;
+          anyHotClass = true;
+        }
+      }
+    }
+    if (hasClassNeedsPrep && classNeedsPrepExcess() > 0) {
+      for (let c = 0; c < m.classCount; c++) {
+        const limit = m.classMaxNeedsPrep[c];
+        if (limit < 0) continue;
+        const base = c * m.days;
+        for (let d = 0; d < m.days; d++) {
+          if (prepDayCount[base + d] > limit) {
+            hotClasses[c] = 1;
+            anyHotClass = true;
+            break;
+          }
+        }
+      }
+    }
     hotEligible = [];
     for (const i of eligible) {
       const ts = bundleTeachers.get(i);
-      if (ts && ts.some((t) => hotTeachers[t])) hotEligible.push(i);
+      let hot = !!(ts && ts.some((t) => hotTeachers[t]));
+      if (!hot && anyHotClass) {
+        const cStart = m.lessonClassStart[i];
+        const cCount = m.lessonClassCount[i];
+        for (let k = 0; k < cCount; k++) {
+          if (hotClasses[m.lessonClassFlat[cStart + k]]) { hot = true; break; }
+        }
+      }
+      if (hot) hotEligible.push(i);
     }
   };
   refreshHot();
@@ -7727,9 +7854,12 @@ function balanceComplete(m, s, deadline, seed, score) {
   // else in the full score is a preference the school set: never worsen it.
   const preferenceCost = () => {
     const w = m.weights;
+    const w0 = w[0] || 1;
     return score() - s.totalTeacherGap * w[0] - s.totalClassGap * w[1] -
       s.totalTeacherConsecutiveOverload * w[4] - s.totalClassConsecutiveOverload * w[5] -
-      s.totalPeriodLoadBalance * w[7] - s.totalTeacherConsecHeavy * w[9] - s.totalSiblingDeficit * w[10];
+      s.totalPeriodLoadBalance * w[7] - s.totalTeacherConsecHeavy * w[9] - s.totalSiblingDeficit * w[10] -
+      classMinPerDayPenalty(m, s) * w0 - teacherMinPerDayPenalty(m, s) * w0 -
+      classNeedsPrepPenalty(m, s) * w0 * 10;
   };
   const maxPreference = preferenceCost();
   const pick = (n) => Math.floor(((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296) * n);

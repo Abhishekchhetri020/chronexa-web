@@ -179,7 +179,12 @@ describe("constraint registry — helpers", () => {
   it("groups dead keys per entity", () => {
     const dead = deadKeysByEntity();
     expect(dead.teacher).toContain("maxquestionmarked");
-    expect(dead.class).toContain("maxneedspreparation");
+    expect(dead.class).toContain("maxquestionmarked");
+    // maxneedspreparation, homeworkPrepRequired, and lessonsPerDayMin are
+    // enforced by the JS CSP now (p398/p399), so they are no longer dead keys.
+    expect(isEnforced("class", "maxneedspreparation")).toBe(true);
+    expect(isEnforced("subject", "homeworkPrepRequired")).toBe(true);
+    expect(isEnforced("teacher", "lessonsPerDayMin")).toBe(true);
     // maxCardsPos/maxStudentsPos are enforced by the JS CSP now (Tier-1
     // shared-room capacity), so they are no longer dead keys.
     expect(dead.classroom || []).not.toContain("maxCardsPos");
@@ -198,12 +203,12 @@ describe("constraint registry — helpers", () => {
   it("auditSchool reports only values that are actually set", () => {
     const hit = auditSchool({
       teachers: [{ id: "t1", name: "T1", constraints: { supervisionMinCount: 2, teachers_maxgapsday: 1 } }],
-      classes: [{ id: "c1", name: "C1", constraints: { maxneedspreparation: 3, lunch_periodfrom: 4 } }],
+      classes: [{ id: "c1", name: "C1", constraints: { maxquestionmarked: 2, maxneedspreparation: 3, lunch_periodfrom: 4 } }],
       classrooms: [{ id: "r1", name: "R1", constraints: { maxCardsPos: 2 } }],
     });
-    // maxCardsPos and supervisionMinCount are enforced now, so the dead-key
-    // audit no longer reports them.
-    expect(hit.map((h) => h.key).sort()).toEqual(["maxneedspreparation"]);
+    // maxCardsPos, supervisionMinCount, and maxneedspreparation are enforced now,
+    // so the dead-key audit only reports maxquestionmarked.
+    expect(hit.map((h) => h.key).sort()).toEqual(["maxquestionmarked"]);
     expect(auditSchool({ teachers: [{ id: "t1", constraints: { teachers_maxgapsday: 1 } }] })).toEqual([]);
   });
 });
