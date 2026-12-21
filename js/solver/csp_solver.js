@@ -7536,7 +7536,7 @@ function balanceComplete(m, s, deadline, seed, score) {
       const d = cd % m.days;
       const hr = m.classHomeroomTeacher[cIdx];
       if (hr >= 0) {
-        preferredCtSlots.push({ cIdx, slot: d * ppd + p, hr });
+        preferredCtSlots.push({ cIdx, slot: d * ppd + p, hr, td: hr * m.days + d, bit });
         if (!hrLessonsByClass.has(cIdx)) {
           const list = [];
           for (let l = 0; l < m.lessonCount; l++) {
@@ -7558,6 +7558,7 @@ function balanceComplete(m, s, deadline, seed, score) {
     let misses = 0;
     for (let idx = 0; idx < preferredCtSlots.length; idx++) {
       const entry = preferredCtSlots[idx];
+      if ((s.teacherOcc[entry.td] & entry.bit) === 0) { misses++; continue; }
       const list = hrLessonsByClass.get(entry.cIdx);
       let covered = false;
       if (list) {
@@ -7576,7 +7577,9 @@ function balanceComplete(m, s, deadline, seed, score) {
   };
 
   const cost = () => {
-    let value = 900 * s.totalSiblingDeficit + 5000 * preferredCtMisses();
+    // Keep soft preferredCt (1200) below consecutive-overload (2000+) so a soft
+    // preference never trades away a teacher consecutive-period violation.
+    let value = 900 * s.totalSiblingDeficit + 1200 * preferredCtMisses();
     for (let cd = 0; cd < s.classDayGap.length; cd++) {
       value += 1000000 * popcount32(required[cd] & ~s.classOcc[cd]);
       if (m.classManualnyBlok[Math.floor(cd / m.days)]) value += 20000 * s.classDayGap[cd];
