@@ -309,9 +309,16 @@ th.chrx-ent-selection { z-index: 2; }
   display: inline-block; width: 14px; height: 14px; border-radius: 3px;
   border: 1px solid var(--chrx-line); vertical-align: middle;
 }
+[data-entity="lessons"] .chrx-ent-table th,
+[data-entity="lessons"] .chrx-ent-table td {
+  padding-inline: 8px;
+}
+[data-entity="lessons"] .chrx-ent-table td {
+  max-width: 170px;
+}
 [data-entity="lessons"] .chrx-ent-table th:first-child,
 [data-entity="lessons"] .chrx-ent-table td:first-child {
-  width: 28px; padding-inline: 10px 4px;
+  width: 26px; padding-inline: 8px 4px;
 }
 .chrx-ent-tomini {
   display: grid; gap: 1px;

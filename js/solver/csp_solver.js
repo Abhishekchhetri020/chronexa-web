@@ -7521,26 +7521,64 @@ function balanceComplete(m, s, deadline, seed, score) {
   // canPlace rejects the wrong teacher but cannot require that an
   // otherwise empty slot is filled. Prefer filling those slots first.
   const required = new Uint32Array(s.classOcc.length);
-  const preferredCt = new Uint32Array(s.classOcc.length);
+  // p397: track exact (class, slot, homeroomTeacher) entries for preferred-mode
+  // classTeacherPos so cost(), isWorkloadPerfect(), and refreshHot() verify the
+  // homeroom teacher is actually teaching *that* class at the marked slot (not
+  // merely busy in another class) and do not exit polish early when misses remain.
+  const preferredCtSlots = [];
+  const hrLessonsByClass = new Map();
   m.classTeacherPosMask.forEach((mode, index) => {
-    const cd = Math.floor(index / ppd), bit = 1 << (index % ppd);
-    if (mode === 2) required[cd] |= bit;
-    else if (mode === 1) preferredCt[cd] |= bit;
-  });
-
-  const cost = () => {
-    let value = 900 * s.totalSiblingDeficit;
-    for (let cd = 0; cd < s.classDayGap.length; cd++) {
-      value += 1000000 * popcount32(required[cd] & ~s.classOcc[cd]);
-      if (preferredCt[cd]) {
-        const cIdx = Math.floor(cd / m.days);
-        const hr = m.classHomeroomTeacher[cIdx];
-        if (hr >= 0) {
-          const td = hr * m.days + (cd % m.days);
-          // Encourage the homeroom teacher to occupy their marked slots even in soft mode.
-          value += 5000 * popcount32(preferredCt[cd] & ~s.teacherOcc[td]);
+    const cd = Math.floor(index / ppd), p = index % ppd, bit = 1 << p;
+    if (mode === 2) {
+      required[cd] |= bit;
+    } else if (mode === 1) {
+      const cIdx = Math.floor(cd / m.days);
+      const d = cd % m.days;
+      const hr = m.classHomeroomTeacher[cIdx];
+      if (hr >= 0) {
+        preferredCtSlots.push({ cIdx, slot: d * ppd + p, hr });
+        if (!hrLessonsByClass.has(cIdx)) {
+          const list = [];
+          for (let l = 0; l < m.lessonCount; l++) {
+            let hasC = false, hasT = false;
+            const cs = m.lessonClassStart[l], ce = cs + m.lessonClassCount[l];
+            for (let ci = cs; ci < ce; ci++) if (m.lessonClassFlat[ci] === cIdx) { hasC = true; break; }
+            if (!hasC) continue;
+            const ts = m.lessonTeacherStart[l], te = ts + m.lessonTeacherCount[l];
+            for (let ti = ts; ti < te; ti++) if (m.lessonTeacherFlat[ti] === hr) { hasT = true; break; }
+            if (hasT) list.push(l);
+          }
+          hrLessonsByClass.set(cIdx, list);
         }
       }
+    }
+  });
+  const preferredCtMisses = () => {
+    if (!preferredCtSlots.length) return 0;
+    let misses = 0;
+    for (let idx = 0; idx < preferredCtSlots.length; idx++) {
+      const entry = preferredCtSlots[idx];
+      const list = hrLessonsByClass.get(entry.cIdx);
+      let covered = false;
+      if (list) {
+        for (let k = 0; k < list.length; k++) {
+          const l = list[k];
+          const sl = s.lessonAssignedSlot[l];
+          if (sl >= 0 && entry.slot >= sl && entry.slot < sl + m.lessonSpan[l]) {
+            covered = true;
+            break;
+          }
+        }
+      }
+      if (!covered) misses++;
+    }
+    return misses;
+  };
+
+  const cost = () => {
+    let value = 900 * s.totalSiblingDeficit + 5000 * preferredCtMisses();
+    for (let cd = 0; cd < s.classDayGap.length; cd++) {
+      value += 1000000 * popcount32(required[cd] & ~s.classOcc[cd]);
       if (m.classManualnyBlok[Math.floor(cd / m.days)]) value += 20000 * s.classDayGap[cd];
       const cl = s.classDayLoad[cd];
       value += 20 * cl * cl;
@@ -7570,6 +7608,7 @@ function balanceComplete(m, s, deadline, seed, score) {
   };
 
   const isWorkloadPerfect = () => {
+    if (preferredCtMisses() > 0) return false;
     for (let cd = 0; cd < s.classDayGap.length; cd++) {
       if (required[cd] & ~s.classOcc[cd]) return false;
       if (m.classManualnyBlok[Math.floor(cd / m.days)] && s.classDayGap[cd] > 0) return false;
@@ -7615,6 +7654,24 @@ function balanceComplete(m, s, deadline, seed, score) {
           hotTeachers[t] = 1;
           break;
         }
+      }
+    }
+    if (preferredCtSlots.length) {
+      for (let idx = 0; idx < preferredCtSlots.length; idx++) {
+        const entry = preferredCtSlots[idx];
+        const list = hrLessonsByClass.get(entry.cIdx);
+        let covered = false;
+        if (list) {
+          for (let k = 0; k < list.length; k++) {
+            const l = list[k];
+            const sl = s.lessonAssignedSlot[l];
+            if (sl >= 0 && entry.slot >= sl && entry.slot < sl + m.lessonSpan[l]) {
+              covered = true;
+              break;
+            }
+          }
+        }
+        if (!covered) hotTeachers[entry.hr] = 1;
       }
     }
     hotEligible = [];
