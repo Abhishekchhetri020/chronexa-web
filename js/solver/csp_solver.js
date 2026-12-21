@@ -650,6 +650,7 @@ function buildModel(school, { relationTest = false } = {}) {
 
   // Teacher misc caps
   const teacherMaxPerDay      = new Int32Array(teacherIds.length).fill(-1);
+  const teacherMinPerDay      = new Int32Array(teacherIds.length).fill(-1);
   const teacherMaxConsec      = new Int32Array(teacherIds.length).fill(-1);
   const teacherMaxLastPeriod  = new Int32Array(teacherIds.length).fill(-1);
   const teacherMaxGapsPerDay  = new Int32Array(teacherIds.length).fill(-1);
@@ -664,6 +665,9 @@ function buildModel(school, { relationTest = false } = {}) {
   for (let t = 0; t < school.teachers.length; t++) {
     const tt = school.teachers[t];
     teacherMaxPerDay[t]     = gFallback(tt.maxPerDay ?? tcons(tt, "lessonsPerDayMax"), "teacherMaxPerDay");
+    const tMin = tt.minPerDay ?? tcons(tt, "lessonsPerDayMin");
+    teacherMinPerDay[t] = (tMin != null && tMin !== "" && tMin !== "*" && tMin !== "i")
+      ? (parseInt(tMin, 10) | 0) : -1;
     const limits=teacherLimits(tt,school);
     teacherMaxConsec[t] = limits.consecutive;
     teacherMaxLastPeriod[t] = gFallback(tt.maxLastPeriodOverflow, "teacherMaxLastPeriod");
@@ -2396,7 +2400,7 @@ function buildModel(school, { relationTest = false } = {}) {
     weekCount, termCount, sliceCount, multiSlice, lessonWeekMask, lessonTermMask, lessonSliceMask,
     lessonCandidateStart, lessonCandidateCount,
     candidateSlot: candidateSlotArr, candidateRoom: candidateRoomArr,
-    teacherAvailabilityMask, teacherConditionalMask, teacherMaxPerDay, teacherMaxConsec,
+    teacherAvailabilityMask, teacherConditionalMask, teacherMaxPerDay, teacherMinPerDay, teacherMaxConsec,
     classTimeOff, subjectTimeOff, roomTimeOff, hasNonTeacherTimeOff,
     classMaxPerDay, classMaxConsec, classMinPerDay, subjectMinParallel,
     classValidPeriodMask,
@@ -4104,6 +4108,7 @@ function softScore(model, state) {
   s += teacherGapCapPenalty(model, state) * (w[0] || 1) * 10;
   s += subjectParallelPenalty(model, state) * (w[0] || 1) * 20;
   s += classMinPerDayPenalty(model, state) * (w[0] || 1);
+  s += teacherMinPerDayPenalty(model, state) * (w[0] || 1);
   s += conditionalCapPenalty(model, state) * (w[0] || 1) * 5;
   s += supervisionCriteriaSoftPenalty(model, state) * (w[0] || 1);
   s += studentSubjectsConflictPenalty(model, state) * (w[1] || 1);
@@ -4313,6 +4318,23 @@ function conditionalCapPenalty(model, state) {
 // Class daily minimum (aSc `minperiodsday`): penalise each day a class has
 // fewer lessons than the configured floor, ignoring empty days (a class with no
 // lessons that day is out of scope — that is what maxDaysPerWeek is for).
+function teacherMinPerDayPenalty(model, state) {
+  const floor = model.teacherMinPerDay;
+  if (!floor || !floor.some((f) => f > 0)) return 0;
+  const days = model.days;
+  let penalty = 0;
+  for (let t = 0; t < model.teacherCount; t++) {
+    const f = floor[t];
+    if (f <= 0) continue;
+    const base = t * days;
+    for (let d = 0; d < days; d++) {
+      const n = state.teacherDayLoad[base + d];
+      if (n > 0 && n < f) penalty += (f - n);
+    }
+  }
+  return penalty;
+}
+
 function classMinPerDayPenalty(model, state) {
   const floor = model.classMinPerDay;
   if (!floor || !floor.some((f) => f > 0)) return 0;
@@ -7603,7 +7625,9 @@ function balanceComplete(m, s, deadline, seed, score) {
         const gaps = dayTeachingGaps32(occ, dayTeachMasks[d]);
         const ov = dayConsecCost32(occ, limit, ppd);
         const excess = load > ideal ? load - ideal : 0;
-        value += ov + 600 * Math.max(0, gaps - 1) + 320 * gaps + 25 * excess * excess + 6 * load * load;
+        const minFloor = m.teacherMinPerDay ? m.teacherMinPerDay[t] : -1;
+        const under = (minFloor > 0 && load > 0 && load < minFloor) ? (minFloor - load) : 0;
+        value += ov + 1400 * under + 600 * Math.max(0, gaps - 1) + 320 * gaps + 25 * excess * excess + 6 * load * load;
       }
       if (tMax > tMin) value += 15 * (tMax - tMin);
     }
@@ -7620,7 +7644,10 @@ function balanceComplete(m, s, deadline, seed, score) {
       const limit = tConsecLimit[t], ideal = tIdealMax[t], base = t * m.days;
       for (let d = 0; d < m.days; d++) {
         const td = base + d;
-        if (s.teacherDayLoad[td] > ideal) return false;
+        const load = s.teacherDayLoad[td];
+        if (load > ideal) return false;
+        const minFloor = m.teacherMinPerDay ? m.teacherMinPerDay[t] : -1;
+        if (minFloor > 0 && load > 0 && load < minFloor) return false;
         const occ = s.teacherOcc[td];
         if (!occ) continue;
         if (dayTeachingGaps32(occ, dayTeachMasks[d]) > 0) return false;
@@ -7653,7 +7680,8 @@ function balanceComplete(m, s, deadline, seed, score) {
       for (let d = 0; d < m.days; d++) {
         const td = base + d;
         const occ = s.teacherOcc[td];
-        if (s.teacherDayLoad[td] > ideal || (occ && (dayTeachingGaps32(occ, dayTeachMasks[d]) > 0 || dayConsecCost32(occ, limit, ppd) > 0))) {
+        const minFloor = m.teacherMinPerDay ? m.teacherMinPerDay[t] : -1;
+        if (s.teacherDayLoad[td] > ideal || (minFloor > 0 && s.teacherDayLoad[td] > 0 && s.teacherDayLoad[td] < minFloor) || (occ && (dayTeachingGaps32(occ, dayTeachMasks[d]) > 0 || dayConsecCost32(occ, limit, ppd) > 0))) {
           hotTeachers[t] = 1;
           break;
         }
