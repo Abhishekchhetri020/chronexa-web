@@ -493,7 +493,7 @@ body.chrx-landing-active .chrx-curtain { display: none; }
 }
 
 /* Keep save feedback clear of the last stack and the collapse control. */
-body:has(#chrx-curtain) #chrx-autosave-pill { top: 8px; bottom: auto !important; }
+body:has(#chrx-curtain) #chrx-autosave-pill { top: 108px; bottom: auto !important; }
 @media (max-width: 767px) {
   #chrx-curtain #pending-strip-root .chrx-pending-tab { min-height: 26px; }
   #chrx-curtain[data-state="peek"] .chrx-curtain__body { padding: 3px 6px; }

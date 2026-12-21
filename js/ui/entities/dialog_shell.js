@@ -1301,6 +1301,26 @@ import "../components/help_tooltip.js";
     }};
   }
 
+  function forceCloseAll() {
+    closeSubSheet();
+    closeSheet();
+    if (parked) {
+      try { parked.host?.remove?.(); } catch (_) {}
+      parked = null;
+    }
+    if (host) {
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("app:school-changed", onSchoolChanged);
+      document.removeEventListener("customfields:changed", onSchoolChanged);
+      const closingHost = host;
+      host.remove();
+      host = null;
+      cfg = null;
+      closingHost.dispatchEvent(new Event("managerclosed"));
+    }
+  }
+  global.addEventListener("app:close", forceCloseAll);
+
   global.EntityDialog = {
     searchableChoices,
     open, close, refresh, openSheet, closeSheet,

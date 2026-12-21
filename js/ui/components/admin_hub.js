@@ -435,6 +435,7 @@ import "./version_history.js";
   }
 
   global.addEventListener("app:open-admin-hub", () => open());
+  global.addEventListener("app:close", () => close());
   global.AdminHub = { open, close, renderMiniTimetableSvg, schoolStats };
 })(window);
 

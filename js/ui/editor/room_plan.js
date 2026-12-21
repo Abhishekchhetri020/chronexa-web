@@ -107,15 +107,23 @@ export function openRoomPlan(app, initial = "add") {
   const snapshot = () => JSON.stringify(school, (k,v) => k === "_idx" ? undefined : v);
   const baseline = snapshot();
   const rooms = new Map(school.classrooms.map(r => [r.id, r.name || r.short || r.id]));
-  const mode = el("select", { "aria-label":"Assignment scope", onchange:preview },
+  const mode = el("select", {
+    class:"chrx-input",
+    style:"width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line,#cbd5e1);background:var(--surface,#fff);font-size:13.5px",
+    "aria-label":"Assignment scope",
+    onchange:preview
+  },
     el("option",{value:"add"},"Add missing rooms only"),
     el("option",{value:"optimize"},"Optimise rooms · existing assignments may change"),
     el("option",{value:"move"},"Improve the timetable · lessons may also move"));
   mode.value = initial;
-  const status = el("p", {role:"status"});
-  const list = el("ol", {style:"max-height:42vh;overflow:auto"});
+  const status = el("p", {
+    role:"status",
+    style:"margin:0;padding:8px 12px;border-radius:8px;background:rgba(15,23,42,0.045);font-size:12.5px;font-weight:500;color:var(--ink,#0f172a)"
+  });
+  const list = el("ol", {style:"margin:0;padding-left:20px;max-height:42vh;overflow:auto;display:flex;flex-direction:column;gap:4px;font-size:13px"});
   const apply = el("button",{class:"chrx-btn chrx-btn--primary",onclick:commit},"Apply assignments");
-  const note = el("p");
+  const note = el("p", {class:"chrx-ent-help", style:"margin:0;font-size:13px;line-height:1.45"});
   let plan;
 
   function preview() {
@@ -135,6 +143,7 @@ export function openRoomPlan(app, initial = "add") {
       : "Lesson times stay fixed.")
       + " Locked cards, per-card room plans and lessons without room choices stay unchanged. Undo reverses the batch.";
     const missing = cards.filter(c => !c.classroomId).length;
+    list.hidden = changes.length === 0;
     status.textContent = changes.length+" changes · "+missing+" cards without explicit rooms · "+plan.failed.length+" with no suitable free choice";
     apply.disabled = !plan.changes.length;
   }
@@ -157,6 +166,10 @@ export function openRoomPlan(app, initial = "add") {
   }
 
   preview();
-  openSheet(el("div",null,mode,note,status,list,
-    el("button",{class:"chrx-btn",onclick:closeSheet},"Cancel"),apply),{title:"Review classroom assignments"});
+  const foot = el("div", {
+    class:"chrx-ent-form__foot",
+    style:"display:flex;justify-content:flex-end;gap:8px;padding-top:10px;border-top:1px solid var(--line,#e2e8f0);margin-top:4px"
+  }, el("button",{class:"chrx-btn",onclick:closeSheet},"Cancel"), apply);
+  openSheet(el("div",{class:"chrx-room-plan",style:"display:flex;flex-direction:column;gap:12px;padding:4px 0"},mode,note,status,list,foot),
+    {title:"Review classroom assignments"});
 }

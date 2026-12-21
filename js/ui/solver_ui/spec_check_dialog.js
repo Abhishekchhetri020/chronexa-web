@@ -216,8 +216,9 @@ import { revealEntity } from "../editor/reveal_entity.js";
   }
 
   global.SolverUI = global.SolverUI || {};
-  global.SolverUI.SpecCheck = { open };
+  global.SolverUI.SpecCheck = { open, close: hide };
   global.addEventListener("app:spec-check", () => open());
+  global.addEventListener("app:close", () => hide());
 })(typeof window !== "undefined" ? window : globalThis);
 
 export const SpecCheck = window.SolverUI.SpecCheck;
