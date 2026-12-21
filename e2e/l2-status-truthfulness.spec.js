@@ -72,14 +72,14 @@ test("B9+B17: explicit apply proposal, recount, unclipped footer, hidden toast",
     if (!(await btn.isVisible())) continue;
     await btn.click();
     const txt = await btn.innerText();
-    if (/^Apply: move to D\d+P\d+$/.test(txt)) {
+    if (/^Apply: (move to|swap with) D\d+P\d+$/.test(txt)) {
       await expect(row.locator(".chrx-vpro-hint")).toBeVisible();
       await expect(row.locator(".chrx-vpro-hint")).toContainText(/click.*again/i);
       await btn.click();
       applied = true;
       break;
     }
-    expect(txt).toMatch(/Apply: move to|No feasible slot/);
+    expect(txt).toMatch(/Apply: (move to|swap with)|No feasible slot/);
   }
   expect(applied).toBe(true);
 

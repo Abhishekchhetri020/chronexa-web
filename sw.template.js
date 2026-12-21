@@ -70,12 +70,14 @@ self.addEventListener("activate", (evt) => {
 // Returns true for shell resources that must self-heal after a deployment.
 function isNetworkFirst(request, url) {
   const path = url.pathname;
-  return request.destination === "style" ||
+  return request.mode === "navigate" ||
+         request.destination === "document" ||
+         request.destination === "style" ||
+         path.endsWith("/") ||
          path.endsWith(".css") ||
          path.endsWith(".html") ||
          path.endsWith(".js") ||
          path.endsWith(".mjs") ||
-         path === "/" ||
          path === "";
 }
 
@@ -96,8 +98,12 @@ self.addEventListener("fetch", (evt) => {
 
   let p;
   if (isNetworkFirst(evt.request, url)) {
-    // NETWORK-FIRST for shell files: always try fresh, cache for offline.
-    p = fetch(evt.request)
+    // NETWORK-FIRST for shell files: always try fresh (bypass HTTP cache on HTML
+    // navigations so GitHub Pages deploys take effect immediately), cache for offline.
+    const netReq = evt.request.mode === "navigate"
+      ? new Request(evt.request, { cache: "no-cache" })
+      : evt.request;
+    p = fetch(netReq)
       .then((resp) => {
         if (resp && resp.status === 200) {
           const clone = resp.clone();

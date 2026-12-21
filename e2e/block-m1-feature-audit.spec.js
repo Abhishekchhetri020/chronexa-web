@@ -390,7 +390,7 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
 
     // 1. CARD CONTEXT MENU — right-click a placed card and click each safe/reversible item
     const cardSkips = {
-      "Delete row": "covered by e2e/edupage-parity.regression-1.spec.js:33",
+      "Clear row cards": "covered by e2e/edupage-parity.regression-1.spec.js:33",
       "Merge with next period into a double": "conditional on adjacent same-lesson card; unit-tested in card_context_menu",
     };
 
@@ -469,7 +469,7 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
     expect(rowItemLabels.length).toBeGreaterThanOrEqual(10);
 
     const rowSkips = {
-      "Delete row": "covered by e2e/edupage-parity.regression-1.spec.js:33",
+      "Clear row cards": "covered by e2e/edupage-parity.regression-1.spec.js:33",
       "Remove unlocked cards": "covered by e2e/w2-1-undo.spec.js + row_context_menu",
       "Remove only classrooms": "mutates classroom assignments across row",
       "Timetable": "switches focus to already-visible class row",

@@ -359,7 +359,7 @@ import { allowedRooms, mergeSinglesToDouble } from "./grid_actions.js";
        ? { icon: "🔓", label: "Unlock",   run: () => unlockCard(lessonId, day, period) }
        : { icon: "🔒", label: "Lock",     run: () => lockCard(lessonId, day, period) },
       { icon: "▦", label: "Classroom ›", rooms: true },
-      { icon: "🧹", label: "Delete row",   run: () => clearRowCards(lessonId, day, period, clickedRowKey) },
+      { icon: "🧹", label: "Clear row cards", run: () => clearRowCards(lessonId, day, period, clickedRowKey) },
       { icon: "⧉", label: "Merge with next period into a double", run: () => mergeDouble(lessonId, day, period) },
      { sep: true },
       { icon: "✎",  label: "Edit lesson", run: () => editLesson(lessonId) },

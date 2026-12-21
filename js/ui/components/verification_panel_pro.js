@@ -221,6 +221,37 @@ import { rowMatcher } from "../editor/grid_actions.js";
         if (Number.isFinite(score) && (!best || score < best.score)) best = { d, p, score };
       }
     }
+    if (best) return best;
+    // Fallback: try a conflict-free 2-card swap with another single-period unlocked
+    // card in the exact same class set so full timetables (42/42) still get a 1-click fix.
+    const lessonById = new Map((school.lessons || []).map(l => [l.id, l]));
+    const myClasses = (lesson.classIds || []).slice().sort().join(",");
+    if (myClasses) {
+      const origD = card.day, origP = card.period;
+      for (const other of (school.cards || [])) {
+        if (other === card || (other.day === origD && other.period === origP)) continue;
+        const otherLesson = lessonById.get(other.lessonId);
+        if (!otherLesson || moveRefusal(other, otherLesson)) continue;
+        if ((otherLesson.classIds || []).slice().sort().join(",") !== myClasses) continue;
+        const oD = other.day, oP = other.period;
+        // Temporarily lift both cards off the board so checkPlacement never sees self-conflicts
+        card.day = null; card.period = null;
+        other.day = null; other.period = null;
+        const p1 = window.SolverConstraints.checkPlacement(school, lesson.id, oD, oP, card.classroomId);
+        const r1 = window.RelationEnforcer?.check(school, lesson.id, oD, oP, card);
+        let p2 = { hard: ["skip"] }, r2 = null;
+        if (!p1.hard?.length && !r1?.hard?.length) {
+          card.day = oD; card.period = oP;
+          p2 = window.SolverConstraints.checkPlacement(school, otherLesson.id, origD, origP, other.classroomId);
+          r2 = window.RelationEnforcer?.check(school, otherLesson.id, origD, origP, other);
+        }
+        card.day = origD; card.period = origP;
+        other.day = oD; other.period = oP;
+        if (p1.hard?.length || r1?.hard?.length || p2.hard?.length || r2?.hard?.length) continue;
+        const score = (p1.soft?.length || 0) + (r1?.soft?.length || 0) + (p2.soft?.length || 0) + (r2?.soft?.length || 0);
+        if (!best || score < best.score) best = { d: oD, p: oP, score, swapCard: other };
+      }
+    }
     return best;
   }
 
@@ -246,8 +277,16 @@ import { rowMatcher } from "../editor/grid_actions.js";
 
   function applyFix(card, target) {
     const apply = () => {
-      card.day = target.d;
-      card.period = target.p;
+      if (target.swapCard) {
+        const prevD = card.day, prevP = card.period;
+        card.day = target.d;
+        card.period = target.p;
+        target.swapCard.day = prevD;
+        target.swapCard.period = prevP;
+      } else {
+        card.day = target.d;
+        card.period = target.p;
+      }
     };
     // APP.mutate records the live application school. Keep the helper usable
     // for the panel's detached/unit-test school objects too.
@@ -375,15 +414,20 @@ import { rowMatcher } from "../editor/grid_actions.js";
           // B9 — the proposal state is explicit: an "Apply:" label plus a
           // visible hint that a second click applies the move.
           const label = `D${target.d + 1}P${target.p + 1}`;
-          fixBtn.textContent = `Apply: move to ${label}`;
-          fixBtn.title = "Proposal ready — click again to apply this move.";
-          fixBtn.setAttribute("aria-label", `Apply fix: move ${v.entity} to ${label}`);
+          const verb = target.swapCard ? "swap with" : "move to";
+          fixBtn.textContent = `Apply: ${verb} ${label}`;
+          fixBtn.title = target.swapCard
+            ? "Swap proposal ready — click again to swap both cards."
+            : "Proposal ready — click again to apply this move.";
+          fixBtn.setAttribute("aria-label", `Apply fix: ${verb} ${v.entity} ${label}`);
           if (!row.querySelector(".chrx-vpro-hint")) {
             row.appendChild(el("div", { class: "chrx-vpro-hint" },
-              "Proposal ready — click “Apply” again to move the card. Verification re-runs automatically."));
+              target.swapCard
+                ? "Swap proposal ready — click “Apply” again to swap both cards. Verification re-runs automatically."
+                : "Proposal ready — click “Apply” again to move the card. Verification re-runs automatically."));
           }
           fixBtn.onclick = () => {
-            if (!Number.isFinite(moveScore(school, v, target.d, target.p))) {
+            if (!target.swapCard && !Number.isFinite(moveScore(school, v, target.d, target.p))) {
               (window._chrxNotify || console.log)("That move is no longer available. Choose a new suggestion.", "warn");
               render(scan(), school, panel, scan, showCard);
               return;
