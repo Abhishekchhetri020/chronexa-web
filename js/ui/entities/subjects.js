@@ -379,7 +379,7 @@ import "../components/time_off_matrix.js";
         { label: "Card distribution over the week", control: distRow },
         { label: "Max periods per day (per class)", control: maxRow, helpText: "Hard daily limit for this subject in each class. Overrides the school-wide subject daily limit." },
         { label: null,                              control: sep },
-        { label: "Doublelessons can span over 'long breaks'", control: fDoubleBreaks },
+        { label: "Double lessons can span over 'long breaks'", control: fDoubleBreaks },
         { label: "Can be over lunch",               control: fLunch },
         { label: "Homework preparation required",   control: fHomework },
         { label: null,                              control: D.el("div", { style: "border-top:1px solid #e2e8f0;margin:4px 0" }) },
