@@ -2537,3 +2537,30 @@ html[data-grid-overflows-tray] .chrx-shell .chrx-overview-body .chrx-row:not(.ch
 .chrx-shell .chrx-overview-body .chrx-grid--low-zoom .chrx-vkarta .chrx-vk-line2 {
   display: none;
 }
+
+/* === p393 Audit Fixes: Lesson grid rail highlight, Teachers view vertical-clip fix === */
+body.chrx-lesson-grid-inline .chrx-shell .chrx-pers-tab[aria-selected="true"] {
+  background: var(--chrx-bg-panel);
+  color: var(--chrx-fg-secondary);
+  border-color: var(--chrx-line);
+}
+body.chrx-lesson-grid-inline .chrx-shell .chrx-pers-tab--grid {
+  background: var(--chrx-bg-tile);
+  color: var(--chrx-accent, var(--chrx-fg));
+  border-color: var(--chrx-accent, var(--chrx-line));
+}
+body.chrx-lesson-grid-inline .chrx-shell .chrx-card-bar,
+body.chrx-lesson-grid-inline .chrx-shell #chrx-card-inspector,
+body.chrx-lesson-grid-inline .chrx-shell .chrx-status-card {
+  display: none !important;
+}
+.chrx-shell .chrx-editor--zoom-far .chrx-vkarta--zoom-far .chrx-vk-line1 {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  -webkit-line-clamp: unset;
+  max-width: 100%;
+  width: 100%;
+  line-height: 1.15;
+}

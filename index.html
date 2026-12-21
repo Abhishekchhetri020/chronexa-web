@@ -179,6 +179,25 @@
       restoreQueuedBtn();
       window.__CHRX_EARLY_CLICK__ = null;
       window.__CHRX_BOOT_FAILED__ = true;
+      try {
+        var recKey = "chrx_boot_recover_v1";
+        if ("serviceWorker" in navigator && !sessionStorage.getItem(recKey)) {
+          sessionStorage.setItem(recKey, "1");
+          Promise.all([
+            navigator.serviceWorker.getRegistrations().then(function (regs) {
+              return Promise.all(regs.map(function (r) { return r.unregister(); }));
+            }),
+            (window.caches ? caches.keys().then(function (ks) {
+              return Promise.all(ks.filter(function (k) { return k.indexOf("chronexa-") === 0; }).map(function (k) { return caches.delete(k); }));
+            }) : Promise.resolve())
+          ]).then(function () {
+            var next = new URL(window.location.href);
+            next.searchParams.set("chronexa_recover", String(Date.now()));
+            window.location.replace(next.href);
+          });
+          return;
+        }
+      } catch (_e) {}
       var slot = document.getElementById("error-slot") || document.body;
       if (slot && !document.getElementById("chrx-boot-error")) {
         var box = document.createElement("div");
@@ -471,7 +490,7 @@
 
 <!-- ─────────────────────── SCRIPTS ─────────────────────── -->
 <!-- Bump APP_VER on every deploy so the browser refetches the JS bundle -->
-<script>window.APP_VER = "20261221-p392-cloud-start";</script>
+<script>window.APP_VER = "20261221-p393-audit-fixes";</script>
 <!-- Nuclear SW migration: if an old cache-first SW is still controlling,
      unregister it and reload to pick up the new network-first SW. -->
 <script>

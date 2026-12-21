@@ -986,7 +986,7 @@ function buildModel(school, { relationTest = false } = {}) {
     expanded.forEach((lesson, i) => {
       if (lesson.classIds?.includes(cls.id) && lesson.teacherIds.includes(teacher)) eligible.push(i);
     });
-    if (eligible.length !== mornings.size) continue;
+    if (!eligible.length || eligible.length > mornings.size) continue;
     for (const i of eligible) {
       const prior = requiredStarts.get(i);
       requiredStarts.set(i, prior ? new Set([...prior].filter(d => mornings.has(d))) : mornings);
@@ -7296,14 +7296,26 @@ function balanceComplete(m, s, deadline, seed, score) {
   // canPlace rejects the wrong teacher but cannot require that an
   // otherwise empty slot is filled. Prefer filling those slots first.
   const required = new Uint32Array(s.classOcc.length);
+  const preferredCt = new Uint32Array(s.classOcc.length);
   m.classTeacherPosMask.forEach((mode, index) => {
-    if (mode === 2) required[Math.floor(index / ppd)] |= 1 << (index % ppd);
+    const cd = Math.floor(index / ppd), bit = 1 << (index % ppd);
+    if (mode === 2) required[cd] |= bit;
+    else if (mode === 1) preferredCt[cd] |= bit;
   });
 
   const cost = () => {
     let value = 900 * s.totalSiblingDeficit;
     for (let cd = 0; cd < s.classDayGap.length; cd++) {
       value += 1000000 * popcount32(required[cd] & ~s.classOcc[cd]);
+      if (preferredCt[cd]) {
+        const cIdx = Math.floor(cd / m.days);
+        const hr = m.classHomeroomTeacher[cIdx];
+        if (hr >= 0) {
+          const td = hr * m.days + (cd % m.days);
+          // Encourage the homeroom teacher to occupy their marked slots even in soft mode.
+          value += 5000 * popcount32(preferredCt[cd] & ~s.teacherOcc[td]);
+        }
+      }
       if (m.classManualnyBlok[Math.floor(cd / m.days)]) value += 20000 * s.classDayGap[cd];
       const cl = s.classDayLoad[cd];
       value += 20 * cl * cl;
