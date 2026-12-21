@@ -1599,6 +1599,9 @@ export function classEducationViolations(school) {
   const out = [];
   if (!school) return out;
   const lessonById = new Map((school.lessons || []).map(l => [l.id, l]));
+  const subjectCanBeOverLunch = new Set(
+    (school.subjects || []).filter(s => s && (s.canBeOverLunch || (s.constraints && s.constraints.canBeOverLunch))).map(s => s.id)
+  );
   const bellPeriods = (school.bell && school.bell.periods) || [];
   const firstTeaching = (bellPeriods.find(p => p.isTeaching !== false) || {}).index ?? 1;
   const parseWin = (lo, hi) => {
@@ -1667,7 +1670,10 @@ export function classEducationViolations(school) {
       lasts.add(last);
       const idsAt = (p) => [...(dayMap.get(p) || [])];
       if (lunch) {
-        const bad = periods.filter(p => lunch.has(p));
+        const bad = periods.filter(p => lunch.has(p) && idsAt(p).some(lid => {
+          const l = lessonById.get(lid);
+          return !l || !subjectCanBeOverLunch.has(l.subjectId);
+        }));
         if (bad.length) emit(cid, "lunch", "Lunch window", bad.length,
           `${cls.name || cid} ${dayLabelOf(d)} has lessons in the lunch window (${bad.map(p => "P" + p).join(", ")})`, d, bad[0], bad.flatMap(idsAt));
         const lunchEnd = Math.max(...lunch);

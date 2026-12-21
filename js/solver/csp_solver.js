@@ -835,6 +835,8 @@ function buildModel(school, { relationTest = false } = {}) {
   const subjectStartBan = new Int32Array(subjectIds.length).fill(0);
   const subjectEndBan   = new Int32Array(subjectIds.length).fill(0);
   const subjectHomeworkPrep = new Uint8Array(subjectIds.length);
+  const subjectCanBeOverLunch = new Uint8Array(subjectIds.length);
+  const subjectDoubleLessonsSpanBreaks = new Uint8Array(subjectIds.length);
   const periodsToMask = (list) => {
     if (!list) return 0;
     const arr = Array.isArray(list) ? list : String(list).split(/[,\s]+/);
@@ -849,6 +851,14 @@ function buildModel(school, { relationTest = false } = {}) {
     if (sj.homeworkPrepRequired || (sj.constraints && sj.constraints.homeworkPrepRequired)) {
       subjectHomeworkPrep[i] = 1;
     }
+    if (sj.canBeOverLunch || (sj.constraints && sj.constraints.canBeOverLunch)) {
+      subjectCanBeOverLunch[i] = 1;
+    }
+    const dsb = sj.doubleLessonsSpanBreaks !== undefined
+      ? sj.doubleLessonsSpanBreaks
+      : (sj.constraints ? sj.constraints.doubleLessonsSpanBreaks : undefined);
+    if (dsb === true) subjectDoubleLessonsSpanBreaks[i] = 1;
+    else if (dsb === false) subjectDoubleLessonsSpanBreaks[i] = 2;
     const v = sj.maxParallel ?? (sj.constraints && sj.constraints.maxParallel);
     if ((v | 0) > 0) subjectMaxParallel[i] = v | 0;
     const m = sj.minParallel ?? (sj.constraints && sj.constraints.minParallel);
@@ -2413,7 +2423,7 @@ function buildModel(school, { relationTest = false } = {}) {
     candidateSlot: candidateSlotArr, candidateRoom: candidateRoomArr,
     teacherAvailabilityMask, teacherConditionalMask, teacherMaxPerDay, teacherMinPerDay, teacherMaxConsec,
     classTimeOff, subjectTimeOff, roomTimeOff, hasNonTeacherTimeOff,
-    classMaxPerDay, classMaxConsec, classMinPerDay, classMaxNeedsPrep, subjectHomeworkPrep, subjectMinParallel,
+    classMaxPerDay, classMaxConsec, classMinPerDay, classMaxNeedsPrep, subjectHomeworkPrep, subjectCanBeOverLunch, subjectDoubleLessonsSpanBreaks, subjectMinParallel,
     classValidPeriodMask,
     lessonTeachingMask, weekdayMasks,
     classLunchMask,
@@ -2966,8 +2976,12 @@ function canPlace(model, state, lessonIdx, slot, roomIdx) {
       }
     }
   }
-  if (model.parallelBreaks.length && model.parallelMember[lessonIdx] &&
-      crossesParallelBreak(model.parallelBreaks, model.slotPeriod[slot] + 1, model.lessonSpan[lessonIdx])) return FAIL.LAB_DOUBLE_OOB;
+  if (span > 1 && model.parallelBreaks.length) {
+    const sj = model.lessonSubject[lessonIdx];
+    const spanBreakMode = (sj >= 0 && model.subjectDoubleLessonsSpanBreaks) ? model.subjectDoubleLessonsSpanBreaks[sj] : 0;
+    const forbidBreak = spanBreakMode === 2 || (spanBreakMode === 0 && model.parallelMember[lessonIdx]);
+    if (forbidBreak && crossesParallelBreak(model.parallelBreaks, period + 1, span)) return FAIL.LAB_DOUBLE_OOB;
+  }
   const parallel = model.lessonParallel[lessonIdx];
   if (parallel) {
     for (const partner of parallel) {
@@ -4807,9 +4821,11 @@ function classLunchWindowPenalty(model, state) {
   if (model.scorerFlags && !model.scorerFlags.lunch) return 0;
   const lunch = model.classLunchMask;
   if (!lunch) return 0;
+  const canOverLunch = model.subjectCanBeOverLunch;
   let penalty = 0;
   for (let i = 0; i < model.lessonCount; i++) {
     if (!state.lessonAssigned[i]) continue;
+    if (canOverLunch && canOverLunch[model.lessonSubject[i]]) continue;
     // Audit #13 span-aware: lab-tail can sit in the lunch window even when
     // the head is outside.
     for (const slot of _slotsOfLesson(model, state, i)) {
@@ -7705,6 +7721,7 @@ function balanceComplete(m, s, deadline, seed, score) {
     // and classNeedsPrep (1450) below consecutive-overload (2000+) so soft preferences
     // never trade away a teacher consecutive-period violation.
     let value = 900 * s.totalSiblingDeficit + 1200 * preferredCtMisses() + 1450 * classNeedsPrepExcess();
+    if (m.scorerFlags && m.scorerFlags.lunch) value += 1100 * classLunchWindowPenalty(m, s);
     if (hasAdvOrSoftRels) value += 1800 * (advancedRelationPenalty(m, s) + softRelationPenalty(m, s));
     for (let cd = 0; cd < s.classDayGap.length; cd++) {
       const cIdx = Math.floor(cd / m.days);
@@ -7744,6 +7761,7 @@ function balanceComplete(m, s, deadline, seed, score) {
   const isWorkloadPerfect = () => {
     if (preferredCtMisses() > 0) return false;
     if (classNeedsPrepExcess() > 0) return false;
+    if (m.scorerFlags && m.scorerFlags.lunch && classLunchWindowPenalty(m, s) > 0) return false;
     if (hasAdvOrSoftRels && (advancedRelationPenalty(m, s) > 0 || softRelationPenalty(m, s) > 0)) return false;
     for (let cd = 0; cd < s.classDayGap.length; cd++) {
       const cIdx = Math.floor(cd / m.days);
@@ -7845,6 +7863,14 @@ function balanceComplete(m, s, deadline, seed, score) {
         }
       }
     }
+    if (m.scorerFlags && m.scorerFlags.lunch && classLunchWindowPenalty(m, s) > 0) {
+      for (let c = 0; c < m.classCount; c++) {
+        if (m.classLunchMask && m.classLunchMask[c]) {
+          hotClasses[c] = 1;
+          anyHotClass = true;
+        }
+      }
+    }
     const hotRels = hasAdvOrSoftRels && (advancedRelationPenalty(m, s) > 0 || softRelationPenalty(m, s) > 0);
     hotEligible = [];
     for (const i of eligible) {
@@ -7882,7 +7908,8 @@ function balanceComplete(m, s, deadline, seed, score) {
       s.totalTeacherConsecutiveOverload * w[4] - s.totalClassConsecutiveOverload * w[5] -
       s.totalPeriodLoadBalance * w[7] - s.totalTeacherConsecHeavy * w[9] - s.totalSiblingDeficit * w[10] -
       classMinPerDayPenalty(m, s) * w0 - teacherMinPerDayPenalty(m, s) * w0 -
-      classNeedsPrepPenalty(m, s) * w0 * 10;
+      classNeedsPrepPenalty(m, s) * w0 * 10 -
+      classLunchWindowPenalty(m, s) * (w[1] || 1);
   };
   const maxPreference = preferenceCost();
   const pick = (n) => Math.floor(((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296) * n);
