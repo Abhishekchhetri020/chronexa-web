@@ -59,8 +59,9 @@ describe.each([["with a span", 2], ["without a span", undefined]])("a double sto
     for (const [type, key] of [["class", "classes"], ["teacher", "teachers"], ["room", "classrooms"]]) {
       same((s) => s[key].map((e) => sorted(buildCsvExport(s, { type, id: e.id }))), "csv " + type);
     }
-    same((s) => buildHtmlExport(s), "html classes");
-    same((s) => buildHtmlExport(s, { type: "teacher" }), "html teachers");
+    const stripExportTs = (html) => html.replace(/Exported [^<]+ · Chronexa Web/g, "Exported <TS> · Chronexa Web");
+    same((s) => stripExportTs(buildHtmlExport(s)), "html classes");
+    same((s) => stripExportTs(buildHtmlExport(s, { type: "teacher" })), "html teachers");
     same((s) => sorted(buildIcsText(s)).filter((l) => !l.startsWith("DTSTAMP")), "calendar");
     same((s) => sorted(window.ExportAtlantis.build(s)), "standard plan");
   });

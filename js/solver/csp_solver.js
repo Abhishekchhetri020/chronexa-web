@@ -7681,11 +7681,31 @@ function balanceComplete(m, s, deadline, seed, score) {
     return excess;
   };
 
+  const hasAdvOrSoftRels = !!((m.advRels && m.advRels.length) || (m.softRels && m.softRels.length));
+  const relLessonMask = hasAdvOrSoftRels ? new Uint8Array(m.lessonCount) : null;
+  if (hasAdvOrSoftRels) {
+    if (m.advRels) {
+      for (let r = 0; r < m.advRels.length; r++) {
+        const idxs = m.advRels[r].lessonIdxs;
+        if (!idxs) continue;
+        for (let k = 0; k < idxs.length; k++) relLessonMask[idxs[k]] = 1;
+      }
+    }
+    if (m.softRels) {
+      for (let r = 0; r < m.softRels.length; r++) {
+        const idxs = m.softRels[r].flatIndices;
+        if (!idxs) continue;
+        for (let k = 0; k < idxs.length; k++) relLessonMask[idxs[k]] = 1;
+      }
+    }
+  }
+
   const cost = () => {
     // Keep soft preferredCt (1200), classMinPerDay (1350), teacherMinPerDay (1400),
     // and classNeedsPrep (1450) below consecutive-overload (2000+) so soft preferences
     // never trade away a teacher consecutive-period violation.
     let value = 900 * s.totalSiblingDeficit + 1200 * preferredCtMisses() + 1450 * classNeedsPrepExcess();
+    if (hasAdvOrSoftRels) value += 1800 * (advancedRelationPenalty(m, s) + softRelationPenalty(m, s));
     for (let cd = 0; cd < s.classDayGap.length; cd++) {
       const cIdx = Math.floor(cd / m.days);
       value += 1000000 * popcount32(required[cd] & ~s.classOcc[cd]);
@@ -7724,6 +7744,7 @@ function balanceComplete(m, s, deadline, seed, score) {
   const isWorkloadPerfect = () => {
     if (preferredCtMisses() > 0) return false;
     if (classNeedsPrepExcess() > 0) return false;
+    if (hasAdvOrSoftRels && (advancedRelationPenalty(m, s) > 0 || softRelationPenalty(m, s) > 0)) return false;
     for (let cd = 0; cd < s.classDayGap.length; cd++) {
       const cIdx = Math.floor(cd / m.days);
       if (required[cd] & ~s.classOcc[cd]) return false;
@@ -7824,6 +7845,7 @@ function balanceComplete(m, s, deadline, seed, score) {
         }
       }
     }
+    const hotRels = hasAdvOrSoftRels && (advancedRelationPenalty(m, s) > 0 || softRelationPenalty(m, s) > 0);
     hotEligible = [];
     for (const i of eligible) {
       const ts = bundleTeachers.get(i);
@@ -7835,6 +7857,7 @@ function balanceComplete(m, s, deadline, seed, score) {
           if (hotClasses[m.lessonClassFlat[cStart + k]]) { hot = true; break; }
         }
       }
+      if (!hot && hotRels && relLessonMask[i]) hot = true;
       if (hot) hotEligible.push(i);
     }
   };
