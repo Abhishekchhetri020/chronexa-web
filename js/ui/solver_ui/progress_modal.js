@@ -465,6 +465,10 @@ import { createLiveWeek } from "./live_week.js";
       state.modeLabel = "this device";
       return;
     }
+    if (ev.queued != null && ev.queued !== state.queued) {
+      state.queued = ev.queued;
+      refs.sub.textContent = ev.queued ? "Waiting for another timetable to finish on the online solver…" : "Placing lessons across the week…";
+    }
     if (ev.type === "phase") {
       state.phase = ev.phase;
       setPhase(ev.phase);
