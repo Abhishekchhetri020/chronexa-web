@@ -273,8 +273,8 @@
 .chrx-shell .chrx-btn--primary:hover { background: var(--chrx-accent-hover); filter: none; border-color: transparent; }
 
 /* Step nav (visible outside fullscreen) → segmented tabs */
-.chrx-shell .chrx-main > nav:has(button.step-btn) { background: var(--chrx-bg-drawer); border-bottom: 1px solid var(--line); }
-.chrx-shell .chrx-main > nav:has(button.step-btn) > div { padding: 8px 14px; gap: 4px; }
+.chrx-shell .chrx-main > nav.chrx-step-nav { background: var(--chrx-bg-drawer); border-bottom: 1px solid var(--line); }
+.chrx-shell .chrx-main > nav.chrx-step-nav > div { padding: 8px 14px; gap: 4px; }
 .chrx-shell button.step-btn {
   border: 0 !important; border-radius: 8px !important;
   padding: 6px 12px !important;
@@ -503,7 +503,7 @@
 }
 .chrx-shell .chrx-vk-line2, .chrx-shell .chrx-vk-line3 { font-size: 10px; font-weight: 500; opacity: 0.92; color: var(--e3-ink); }
 .chrx-shell .chrx-vkarta:has(.chrx-vk-line2) { justify-content: space-between; padding-top: 4px; padding-bottom: 4px; }
-.chrx-shell .chrx-vkarta:has(.chrx-vk-line2) .chrx-vk-line1 { margin-bottom: 0; }
+.chrx-shell .chrx-vkarta .chrx-vk-line1:has(~ .chrx-vk-line2) { margin-bottom: 0; }
 .chrx-shell .chrx-vkarta .chrx-vk-line2 { margin-top: 0; }
 /* ── Semantic zoom card treatments ───────────────────────────────────────
    Each level changes what a cell SAYS, not merely how tall it is. The old
@@ -2032,7 +2032,7 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
 .chrx-shell .chrx-editor--zoom-far .chrx-overview-body .chrx-vkarta .chrx-vk-line2,
 .chrx-shell .chrx-editor--zoom-far .chrx-overview-body .chrx-vkarta .chrx-vk-line3 { display: none; }
 .chrx-shell .chrx-editor--zoom-far .chrx-overview-body .chrx-vkarta:has(.chrx-vk-line2) { justify-content: center; }
-.chrx-shell .chrx-editor--zoom-far .chrx-overview-body .chrx-vkarta:has(.chrx-vk-line2) .chrx-vk-line1 { margin-bottom: 0; }
+.chrx-shell .chrx-editor--zoom-far .chrx-overview-body .chrx-vkarta .chrx-vk-line1:has(~ .chrx-vk-line2) { margin-bottom: 0; }
 
 @media (max-width: 767px) {
   .chrx-shell .chrx-grid[data-perspective="teacher"] .chrx-rowlabel {
