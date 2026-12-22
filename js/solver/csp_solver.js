@@ -999,6 +999,35 @@ function buildModel(school, { relationTest = false } = {}) {
   // If every eligible occurrence is needed for mandatory mornings, reserve
   // them in the initial domain. Otherwise canPlace only excludes the wrong
   // teacher and a complete draft can still have an empty first period.
+  // Top 30 #5 — classTeacherPos enforcement. Each class can specify a 6×9
+  // mark grid for "the homeroom teacher should be here" slots. If the cell
+  // is marked AND the lesson placed at (class, day, period) doesn't include
+  // the class's homeroom teacher, soft-penalise.
+  // Shape coming from the dialog: class.constraints.classTeacherPos =
+  // [[["001000000", ...×6]]]  (1 term × 1 week × 6 days × 9 periods).
+  const classTeacherPosMask = new Uint8Array(classIds.length * days * periodsPerDay);
+  const classHomeroomTeacher = new Int32Array(classIds.length).fill(-1);
+  for (const c of (school.classes || [])) {
+    const cIdx = classIdx.get(c.id);
+    if (cIdx == null) continue;
+    const hrTid = classTeacherIdOf(c);
+    if (hrTid) {
+      const ti = teacherIdx.get(hrTid);
+      if (ti != null) classHomeroomTeacher[cIdx] = ti;
+    }
+    if (c.constraints?.teacherPositionMode === "disabled") continue;
+    const grid = parseClassTeacherGrid(c.constraints && c.constraints.classTeacherPos);
+    if (!Array.isArray(grid)) continue; // [day][period-char]
+    for (let d = 0; d < grid.length && d < days; d++) {
+      const row = grid[d];
+      if (typeof row !== "string") continue;
+      for (let p = 0; p < row.length && p < periodsPerDay; p++) {
+        if (row[p] === "1") classTeacherPosMask[(cIdx * days + d) * periodsPerDay + p] =
+          c.constraints.teacherPositionMode === "mandatory" ? 2 : 1;
+      }
+    }
+  }
+
   const requiredStarts = new Map();
   if (!multiSlice) for (const cls of school.classes || []) {
     const teacher = classTeacherIdOf(cls);
@@ -1130,6 +1159,26 @@ function buildModel(school, { relationTest = false } = {}) {
         // multi-period: need all consecutive periods on the same day.
         const span = lessonSpan[i];
         if (!fitsTeachingPeriods(lessonTeachingMask[i] & weekdayMasks[d], p, span, periodsPerDay)) {
+          m = (m & ~(1 << p)) >>> 0;
+          continue;
+        }
+        // Prune mandatory class-teacher slots for non-homeroom lessons upfront so
+        // MRV ordering and search never waste budget on impossible slots.
+        let blockedByMandatoryCt = false;
+        for (let ci = 0; ci < l.classIds.length && !blockedByMandatoryCt; ci++) {
+          const cIdx = classIdx.get(l.classIds[ci]);
+          if (cIdx == null) continue;
+          const hr = classHomeroomTeacher[cIdx];
+          if (hr < 0) continue;
+          const base = (cIdx * days + d) * periodsPerDay + p;
+          for (let off = 0; off < span; off++) {
+            if (classTeacherPosMask[base + off] === 2) {
+              const hrId = teacherIds[hr];
+              if (!l.teacherIds.includes(hrId)) { blockedByMandatoryCt = true; break; }
+            }
+          }
+        }
+        if (blockedByMandatoryCt) {
           m = (m & ~(1 << p)) >>> 0;
           continue;
         }
@@ -1508,34 +1557,7 @@ function buildModel(school, { relationTest = false } = {}) {
   let siblingTargetSum = 0;
   for (let i = 0; i < classSubjectTarget.length; i++) siblingTargetSum += classSubjectTarget[i];
 
-  // Top 30 #5 — classTeacherPos enforcement. Each class can specify a 6×9
-  // mark grid for "the homeroom teacher should be here" slots. If the cell
-  // is marked AND the lesson placed at (class, day, period) doesn't include
-  // the class's homeroom teacher, soft-penalise.
-  // Shape coming from the dialog: class.constraints.classTeacherPos =
-  // [[["001000000", ...×6]]]  (1 term × 1 week × 6 days × 9 periods).
-  const classTeacherPosMask = new Uint8Array(classIds.length * days * periodsPerDay);
-  const classHomeroomTeacher = new Int32Array(classIds.length).fill(-1);
-  for (const c of (school.classes || [])) {
-    const cIdx = classIdx.get(c.id);
-    if (cIdx == null) continue;
-    const hrTid = classTeacherIdOf(c);
-    if (hrTid) {
-      const ti = teacherIdx.get(hrTid);
-      if (ti != null) classHomeroomTeacher[cIdx] = ti;
-    }
-    if (c.constraints?.teacherPositionMode === "disabled") continue;
-    const grid = parseClassTeacherGrid(c.constraints && c.constraints.classTeacherPos);
-    if (!Array.isArray(grid)) continue; // [day][period-char]
-    for (let d = 0; d < grid.length && d < days; d++) {
-      const row = grid[d];
-      if (typeof row !== "string") continue;
-      for (let p = 0; p < row.length && p < periodsPerDay; p++) {
-        if (row[p] === "1") classTeacherPosMask[(cIdx * days + d) * periodsPerDay + p] =
-          c.constraints.teacherPositionMode === "mandatory" ? 2 : 1;
-      }
-    }
-  }
+  // (classTeacherPosMask & classHomeroomTeacher built before candidate generation)
 
   // ─── Card relationships (a.k.a. "constraints") ─────────────────────────
   // Pre-compute relation constraints into per-lesson partner sets that
@@ -6506,6 +6528,39 @@ function gaplessCandidatePref(model, state, lessonIdx, slot) {
   return pen;
 }
 
+function classTeacherCandidatePref(model, state, lessonIdx, slot) {
+  const mask = model.classTeacherPosMask;
+  const hrArr = model.classHomeroomTeacher;
+  if (!mask || !hrArr) return 0;
+  const d = model.slotDay[slot];
+  const p = model.slotPeriod[slot];
+  const span = model.lessonSpan[lessonIdx];
+  const days = model.days;
+  const ppd = model.periodsPerDay;
+  const cStart = model.lessonClassStart[lessonIdx];
+  const cCount = model.lessonClassCount[lessonIdx];
+  const tStart = model.lessonTeacherStart[lessonIdx];
+  const tCount = model.lessonTeacherCount[lessonIdx];
+  let pen = 0;
+  for (let k = 0; k < cCount; k++) {
+    const c = model.lessonClassFlat[cStart + k];
+    const hr = hrArr[c];
+    if (hr < 0) continue;
+    let isHr = false;
+    for (let j = 0; j < tCount; j++) {
+      if (model.lessonTeacherFlat[tStart + j] === hr) { isHr = true; break; }
+    }
+    const base = (c * days + d) * ppd + p;
+    for (let off = 0; off < span; off++) {
+      const mode = mask[base + off];
+      if (!mode) continue;
+      if (isHr) pen -= (mode === 2 ? 500 : 250);
+      else pen += 250;
+    }
+  }
+  return pen;
+}
+
 function fillFeasibleCandidates(model, state, lessonIdx, out) {
   const start = model.lessonCandidateStart[lessonIdx];
   const count = model.lessonCandidateCount[lessonIdx];
@@ -6520,13 +6575,15 @@ function fillFeasibleCandidates(model, state, lessonIdx, out) {
   // no soft-relation involvement stay at the top (penalty=0).
   const hasSoftRel = model.lessonSoftRelIdx && model.lessonSoftRelIdx[lessonIdx];
   const useGaplessPref = model.scorerFlags && model.scorerFlags.gaplessPref;
-  if (k > 1 && (hasSoftRel || useGaplessPref)) {
+  const useTeacherPosPref = !!(model.scorerFlags && model.scorerFlags.teacherPos);
+  if (k > 1 && (hasSoftRel || useGaplessPref || useTeacherPosPref)) {
     // Build (candidateIdx, penalty) pairs, sort, reorder
     const scored = new Array(k);
     for (let m = 0; m < k; m++) {
       const slot = model.candidateSlot[out[m]];
       let penalty = hasSoftRel ? softRelationPref(model, state, lessonIdx, slot) : 0;
       if (useGaplessPref) penalty += gaplessCandidatePref(model, state, lessonIdx, slot);
+      if (useTeacherPosPref) penalty += classTeacherCandidatePref(model, state, lessonIdx, slot);
       scored[m] = { idx: out[m], penalty };
     }
     scored.sort((a, b) => a.penalty - b.penalty);
@@ -7217,6 +7274,7 @@ function listBlockers(model, state, lessonIdx, slot, room, limit = REPAIR_MAX_BL
   if (fixed >= 0 && fixed !== slot) return null;
   const span = model.lessonSpan ? model.lessonSpan[lessonIdx] : (model.lessonLabDouble[lessonIdx] === 1 ? 2 : 1);
   if (p + span > model.periodsPerDay) return null;
+  if (model.hasNonTeacherTimeOff && nonTeacherTimeOffFailure(model, lessonIdx, room, d, p, span) !== null) return null;
 
   // Blocker lists are tiny (capped at REPAIR_MAX_BLOCKERS) — dedupe with a
   // linear scan instead of a Set, and bail as soon as the cap is exceeded
@@ -7247,6 +7305,17 @@ function listBlockers(model, state, lessonIdx, slot, room, limit = REPAIR_MAX_BL
     }
     for (let k = 0; k < classCount; k++) {
       const c = model.lessonClassFlat[classStart + k];
+      if (model.scorerFlags?.teacherPos) {
+        const maskVal = model.classTeacherPosMask[(c * model.days + d) * model.periodsPerDay + pCur];
+        if (maskVal === 2) {
+          const hr = model.classHomeroomTeacher[c];
+          let hasHr = false;
+          for (let j = 0; j < teacherCount; j++) {
+            if (model.lessonTeacherFlat[teacherStart + j] === hr) { hasHr = true; break; }
+          }
+          if (!hasHr) return null;
+        }
+      }
       if (!addBlocker(state.classSlotOccupant[c * model.totalSlots + s])) return null;
     }
     if (room >= 0) {
@@ -8272,6 +8341,147 @@ function balanceComplete(m, s, deadline, seed, score) {
   materializeBestIntoState(m, s);
   s.bestSoftScore = -score();
   return gains;
+}
+
+// Lightweight swap/move pass to place homeroom teachers into marked
+// classTeacherPos slots (both preferred and mandatory) even on large schools
+// (>500 cards) or schedules with a few unrelated unplaced cards.
+function polishClassTeacherPositions(m, s, deadline) {
+  const mask = m.classTeacherPosMask;
+  const hrArr = m.classHomeroomTeacher;
+  if (!mask || !hrArr) return 0;
+  s._domCache = null;
+  materializeBestIntoState(m, s);
+  const ppd = m.periodsPerDay;
+  const days = m.days;
+  let moves = 0;
+
+  // Pre-collect unlocked, non-parallel homeroom lessons per class
+  const hrLessonsByClass = new Map();
+  for (let c = 0; c < m.classCount; c++) {
+    const hr = hrArr[c];
+    if (hr < 0) continue;
+    let hasMarked = false;
+    const base = c * days * ppd;
+    for (let k = 0; k < days * ppd; k++) { if (mask[base + k]) { hasMarked = true; break; } }
+    if (!hasMarked) continue;
+    const list = [];
+    for (let l = 0; l < m.lessonCount; l++) {
+      if (m.lessonHardLock[l] || m.lessonFixedSlot[l] >= 0 || m.lessonParallel[l]?.size) continue;
+      if (m.lessonClassCount[l] !== 1 || m.lessonClassFlat[m.lessonClassStart[l]] !== c) continue;
+      const ts = m.lessonTeacherStart[l], te = ts + m.lessonTeacherCount[l];
+      let hasHr = false;
+      for (let ti = ts; ti < te; ti++) if (m.lessonTeacherFlat[ti] === hr) { hasHr = true; break; }
+      if (hasHr) list.push(l);
+    }
+    if (list.length) hrLessonsByClass.set(c, list);
+  }
+  if (!hrLessonsByClass.size) return 0;
+
+  const roomsFor = (l, fallback) => {
+    const out = [fallback];
+    const st = m.lessonCandidateStart[l], end = st + m.lessonCandidateCount[l];
+    for (let k = st; k < end; k++) {
+      const r = m.candidateRoom[k];
+      if (!out.includes(r)) out.push(r);
+    }
+    return out;
+  };
+  const isMarkedForClass = (c, slot, span) => {
+    const d = m.slotDay[slot], p = m.slotPeriod[slot];
+    const base = (c * days + d) * ppd + p;
+    for (let off = 0; off < span; off++) if (mask[base + off]) return true;
+    return false;
+  };
+
+  for (let pass = 0; pass < 2 && performance.now() < deadline; pass++) {
+    let passMoves = 0;
+    for (const [c, hrLessons] of hrLessonsByClass) {
+      const hr = hrArr[c];
+      for (let d = 0; d < days && performance.now() < deadline; d++) {
+        for (let p = 0; p < ppd; p++) {
+          if (!mask[(c * days + d) * ppd + p]) continue;
+          const targetSlot = d * ppd + p;
+          // Already covered by homeroom teacher?
+          let covered = false;
+          for (const hl of hrLessons) {
+            if (!s.lessonAssigned[hl]) continue;
+            const sl = s.lessonAssignedSlot[hl];
+            if (sl >= 0 && targetSlot >= sl && targetSlot < sl + m.lessonSpan[hl]) { covered = true; break; }
+          }
+          if (covered) continue;
+
+          const occ = s.classSlotOccupant[c * m.totalSlots + targetSlot];
+          if (occ >= 0) {
+            if (m.lessonHardLock[occ] || m.lessonFixedSlot[occ] >= 0 || m.lessonParallel[occ]?.size) continue;
+            if (m.lessonClassCount[occ] !== 1) continue;
+          }
+
+          // Try moving/swapping an eligible homeroom lesson into targetSlot
+          let fixed = false;
+          for (const hl of hrLessons) {
+            if (!s.lessonAssigned[hl]) continue;
+            const fromSlot = s.lessonAssignedSlot[hl];
+            const fromRoom = s.lessonAssignedRoom[hl];
+            const hSpan = m.lessonSpan[hl];
+            if (isMarkedForClass(c, fromSlot, hSpan)) continue;
+            if (occ < 0) {
+              // Empty target slot: try direct move
+              if (p + hSpan > ppd) continue;
+              const oldH = { lessonIdx: hl, slot: fromSlot, roomIdx: fromRoom };
+              undoPlacement(m, s, oldH);
+              const rCands = roomsFor(hl, fromRoom);
+              let placedRoom = null;
+              for (const r of rCands) {
+                if (canPlace(m, s, hl, targetSlot, r) === null) { placedRoom = r; break; }
+              }
+              if (placedRoom !== null) {
+                applyPlacement(m, s, hl, targetSlot, placedRoom, null);
+                fixed = true; moves++; passMoves++;
+                break;
+              }
+              applyPlacement(m, s, hl, fromSlot, fromRoom, null);
+            } else {
+              // Occupied target slot: try 1-for-1 swap of same-span cards
+              const occSlot = s.lessonAssignedSlot[occ];
+              const occRoom = s.lessonAssignedRoom[occ];
+              const oSpan = m.lessonSpan[occ];
+              if (oSpan !== hSpan || occSlot !== targetSlot) continue;
+              const oldH = { lessonIdx: hl, slot: fromSlot, roomIdx: fromRoom };
+              const oldO = { lessonIdx: occ, slot: occSlot, roomIdx: occRoom };
+              undoPlacement(m, s, oldH);
+              undoPlacement(m, s, oldO);
+              const hRooms = roomsFor(hl, fromRoom);
+              const oRooms = roomsFor(occ, occRoom);
+              let hR = null, oR = null;
+              for (const r of hRooms) { if (canPlace(m, s, hl, targetSlot, r) === null) { hR = r; break; } }
+              if (hR !== null) {
+                applyPlacement(m, s, hl, targetSlot, hR, null);
+                for (const r of oRooms) { if (canPlace(m, s, occ, fromSlot, r) === null) { oR = r; break; } }
+                if (oR !== null) {
+                  applyPlacement(m, s, occ, fromSlot, oR, null);
+                  fixed = true; moves++; passMoves++;
+                  break;
+                }
+                undoPlacement(m, s, { lessonIdx: hl, slot: targetSlot, roomIdx: hR });
+              }
+              applyPlacement(m, s, hl, fromSlot, fromRoom, null);
+              applyPlacement(m, s, occ, occSlot, occRoom, null);
+            }
+          }
+          if (fixed) continue;
+        }
+      }
+    }
+    if (!passMoves) break;
+  }
+  if (moves > 0) {
+    s.bestLessonAssigned.set(s.lessonAssigned);
+    s.bestLessonAssignedSlot.set(s.lessonAssignedSlot);
+    s.bestLessonAssignedRoom.set(s.lessonAssignedRoom);
+    s._scoreDirty = true;
+  }
+  return moves;
 }
 
 // A bounded coordinate descent pass over an already complete schedule.
@@ -10133,6 +10343,10 @@ function solveFixedPatterns(school, options) {
     nodeCap < 0 && ((smallComplete && options.mode === "generate") || options.optimizeQuality || options.mode === "best" || isImproveOnly)
     ? improveComplete(model, globalBest.state, Math.min(totalDeadlineMs, performance.now() + polishMs), seed, repairOnPlateau)
     : 0;
+
+  if (model.scorerFlags?.teacherPos && !model.multiSlice && !isAddUnplaced && !options.preservePlaced) {
+    polishClassTeacherPositions(model, globalBest.state, Math.min(totalDeadlineMs + 150, performance.now() + 200));
+  }
 
   // Post-solve conflict scrub. The repair + LNS phases can occasionally
   // leave `bestLessonAssigned` with two lessons that share a (class,

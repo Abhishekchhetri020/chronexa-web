@@ -90,6 +90,10 @@ const help = (key) => enforcementHelp("class", key) || undefined;
          .padEnd(periodCount(), "0"));
     return [[out]];
   }
+  function hasMarkedCtpos(wire) {
+    const g = ctposToGrid(wire);
+    return g.some(row => row.some(Boolean));
+  }
 
   // --- shared int_or_enum helper ---------------------------------------------
   function intOrEnum(value, onChange, opts) {
@@ -199,7 +203,7 @@ const help = (key) => enforcementHelp("class", key) || undefined;
 
   // "Set for more" — write ONE constraint field's current value to N other
   // classes. Each affected class gets its own audit entry. Mutation is in-place.
-  function setForMoreField(srcRow, fieldKey, getValueNow, label) {
+  function setForMoreField(srcRow, fieldKey, getValueNow, label, extraFields) {
     const others = ((window.APP.school && window.APP.school.classes) || [])
       .filter(c => c.id !== srcRow.id);
     if (!others.length) {
@@ -229,6 +233,10 @@ const help = (key) => enforcementHelp("class", key) || undefined;
           } else {
             next[fieldKey] = val;
           }
+          if (typeof extraFields === "function") {
+            const extra = extraFields();
+            if (extra && typeof extra === "object") Object.assign(next, extra);
+          }
           target.constraints = next;
           syncConstraintAliases(target, "class", fieldKey);
           window.APP.audit.append({
@@ -240,10 +248,10 @@ const help = (key) => enforcementHelp("class", key) || undefined;
     });
   }
 
-  function withSetForMore(control, srcRow, fieldKey, getValueNow) {
+  function withSetForMore(control, srcRow, fieldKey, getValueNow, extraFields) {
     if (!srcRow || !srcRow.id) return control;
     const link = window.EntityDialog.buildSetForMoreLink(
-      () => setForMoreField(srcRow, fieldKey, getValueNow, control.closest(".chrx-ent-field")?.querySelector(".chrx-ent-field__lbl")?.textContent || fieldKey),
+      () => setForMoreField(srcRow, fieldKey, getValueNow, control.closest(".chrx-ent-field")?.querySelector(".chrx-ent-field__lbl")?.textContent || fieldKey, extraFields),
       { title: "Apply this value to other classes" }
     );
     return el("div", { class: "chrx-ent-row--withlink" }, control, link);
@@ -257,7 +265,11 @@ const help = (key) => enforcementHelp("class", key) || undefined;
     const ctposGrid = ctposToGrid(c.classTeacherPos || emptyCtposMatrix());
 
     // ---- controls ----
-    c.teacherPositionMode ||= classRow._teacherId ? "preferred" : "mandatory";
+    // Legacy aSc imports that already carried classTeacherPos marks stay
+    // "preferred" unless changed; freshly configured classes default to "mandatory"
+    // so ticking Period 1 every day is strictly honored by both solver engines.
+    const hadPriorCtpos = hasMarkedCtpos(classRow.constraints?.classTeacherPos);
+    c.teacherPositionMode ||= (classRow._teacherId && hadPriorCtpos) ? "preferred" : "mandatory";
     const mode = el("select", { onchange: e => c.teacherPositionMode = e.target.value });
     for (const label of ["Mandatory", "Preferred", "Disabled"]) mode.appendChild(el("option", { value: label.toLowerCase() }, label));
     mode.value = c.teacherPositionMode;
@@ -295,15 +307,15 @@ const help = (key) => enforcementHelp("class", key) || undefined;
 
     const fPrep = intOrEnum(c.maxneedspreparation, v => c.maxneedspreparation = v);
 
-    const sfm = (control, fieldKey, get) =>
-      withSetForMore(control, classRow, fieldKey, get);
+    const sfm = (control, fieldKey, get, extraFields) =>
+      withSetForMore(control, classRow, fieldKey, get, extraFields);
 
     const fields = [
-      { label: "Class teacher requirement", control: mode,
+      { label: "Class teacher requirement", control: sfm(mode, "teacherPositionMode", () => c.teacherPositionMode),
         helpText: "Mandatory requires the class teacher in each checked slot. Preferred requests those slots. Disabled retains the marks without enforcing them." },
       { label: "Class teacher periods",
         helpText:"Select a day or period to fill a mixed set. Select a full set again to clear it.",
-        control: sfm(ctposBox, "classTeacherPos", () => gridToCtpos(ctposGrid)) },
+        control: sfm(ctposBox, "classTeacherPos", () => gridToCtpos(ctposGrid), () => ({ teacherPositionMode: c.teacherPositionMode })) },
       { label: "Maximum lessons in tentative slots",
         helpText: help("maxquestionmarked"),
         control: sfm(fMaxQ, "maxquestionmarked", () => c.maxquestionmarked) },
