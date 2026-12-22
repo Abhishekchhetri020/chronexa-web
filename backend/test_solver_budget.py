@@ -130,8 +130,8 @@ def test_compacts_a_gapped_draft_without_moving_the_lock():
     assert {a["lessonId"]: a["period"] for a in result["assignment"]} == {"l1": 1, "l2": 2}, result
 
 
-def test_quality_search_improves_a_large_draft():
-    """A complete but poor draft of 120 lessons: the search has to start from it."""
+def _large_school():
+    """120 lessons with a complete but poor draft: each subject in one run."""
     days, periods, classes = 5, 8, 3
     subjects = [f"s{i}" for i in range(8)]
     lessons, draft = [], []
@@ -151,6 +151,46 @@ def test_quality_search_improves_a_large_draft():
         "subjects": [{"id": s, "name": s} for s in subjects], "classrooms": [], "cards": [], "relations": [],
         "lessons": lessons, "solverDraft": draft,
     }
+    return school, draft
+
+
+def test_repairs_a_draft_that_breaks_the_class_teacher_rule():
+    """The draft predates the rule. It has to be repaired and used, not dropped.
+
+    Before the repair, a large school on the cloud's two workers searched from
+    nothing and came back with fewer lessons than the draft it was given.
+    """
+    school, draft = _large_school()
+    for c, cls in enumerate(school["classes"]):
+        cls["teacherId"] = f"t{c}_0"
+        cls["constraints"] = {"teacherPositionMode": "mandatory", "classTeacherPos": [[["10000000"] * 5]]}
+    hints = []
+    solve = solver_cpsat.cp_model.CpSolver.Solve
+
+    def recorded(self, model, callback=None):
+        proto = model.Proto()
+        hints.append(len(proto.solution_hint.vars) == len(proto.variables))
+        return solve(self, model, callback)
+
+    with patch.object(solver_cpsat.cp_model.CpSolver, "Solve", recorded):
+        out = solver_cpsat.build_and_solve(school, time_limit_sec=20, num_workers=2, seed=1)
+    stats = out["stats"]
+    assert stats["draftAccepted"] is False and stats["draftRepaired"] > 80, stats
+    # Probe, repair, then a placement search that starts from a whole timetable.
+    assert hints[2], hints
+    assert stats["unplaced"] == 0, stats
+    first = {(a["lessonId"], a["day"]) for a in out["assignment"] if a["period"] == 1}
+    assert {(f"l{c}_0", d) for c in range(3) for d in range(5)} <= first, sorted(first)
+    # A lesson missing from the draft does not throw the rest away.
+    school, draft = _large_school()
+    school["solverDraft"] = draft[1:]
+    stats = solver_cpsat.build_and_solve(school, time_limit_sec=20, num_workers=2, seed=1)["stats"]
+    assert stats["draftRepaired"] > 110 and stats["unplaced"] == 0, stats
+
+
+def test_quality_search_improves_a_large_draft():
+    """The search has to start from the draft."""
+    school, draft = _large_school()
 
     def stacked(rows):
         seen = {}
@@ -181,6 +221,7 @@ def test_quality_search_improves_a_large_draft():
 
 
 if __name__ == "__main__":
+    test_repairs_a_draft_that_breaks_the_class_teacher_rule()
     test_quality_search_improves_a_large_draft()
     test_compacts_a_gapped_draft_without_moving_the_lock()
     test_budget()
