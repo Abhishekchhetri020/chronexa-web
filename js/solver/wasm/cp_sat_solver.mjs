@@ -440,10 +440,9 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     }
     const feasibleSlots = markedEntries.filter(e => e.eligible.length > 0);
     if (!markedEntries.length) continue;
-    if (!feasibleSlots.length) {
-      const { d, p } = markedEntries[0];
-      throw new Error(cls.name + " needs its class teacher on day " + (d + 1) + ", P" + p + ". Check teaching load and time off.");
-    }
+    // Nothing to enforce, as in the cloud solver. The launch dialog and the
+    // result name these periods; one class must not stop the whole school.
+    if (!feasibleSlots.length) continue;
     const maxCoverable = Math.min(feasibleSlots.length, distinctEligibleCards.size);
     if (maxCoverable >= markedEntries.length) {
       for (const { eligible } of markedEntries) {

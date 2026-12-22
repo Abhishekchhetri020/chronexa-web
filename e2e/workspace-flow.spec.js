@@ -281,17 +281,27 @@ test("coverage opens the affected class and the verification toolbar toggles clo
   await expect(page.locator(".chrx-vpro-root")).toHaveCount(0);
 });
 
-test("strict review prevents applying a conflicting result",async({page})=>{
+test("strict review asks before applying a worse result, and never blocks it",async({page})=>{
   await page.evaluate(()=>{
     const school=APP.school;
-    window.openStrict=priorConflicts=>SolverUI.Result.open({school,priorConflicts,result:{reviewPolicy:"strict",status:"PARTIAL",
+    window.openStrict=(priorConflicts,priorUnplaced=0)=>SolverUI.Result.open({school,priorConflicts,priorUnplaced,result:{reviewPolicy:"strict",status:"PARTIAL",
       assignment:school.cards.map(c=>({...c})),violations:[],stats:{placed:946,unplaced:0}}});
     // The sample keeps four room clashes; a clean timetable would gain them.
     openStrict(0);
   });
-  await expect(page.locator("#csu-result-apply")).toBeDisabled();
-  await expect(page.getByText(/Strict review blocks Apply: more hard conflicts/)).toBeVisible();
-  await page.evaluate(()=>openStrict(4));
+  const status=page.locator("#csu-result-status"), confirm=page.locator("#chrx-apply-confirm");
+  await expect(page.locator("#csu-result-reasons")).toContainText(/Conflicts to fix:\s*4 Room problem/);
+  await expect(status).toContainText("More problems than your current timetable");
+  await page.locator("#csu-result-apply").click();
+  await expect(confirm).toContainText("4 conflicts");
+  await confirm.getByRole("button",{name:"Cancel"}).click();
   await expect(page.locator("#csu-result-apply")).toBeEnabled();
-  await expect(page.getByText(/Strict review blocks Apply/)).toHaveCount(0);
+  // A lesson left in the tray is a problem too, so 0 conflicts + 4 unplaced is no better.
+  await page.evaluate(()=>openStrict(0,4));
+  await expect(status).not.toContainText("More problems");
+  await page.evaluate(()=>openStrict(4));
+  await expect(status).not.toContainText("More problems");
+  await page.locator("#csu-result-apply").click();
+  await expect(page.locator("#csu-result-status")).toBeHidden();
+  await expect(confirm).toHaveCount(0);
 });
