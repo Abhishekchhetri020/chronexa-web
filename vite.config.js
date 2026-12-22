@@ -29,6 +29,7 @@ const VERBATIM = [
   // verbatim next to it (it is ALSO bundled into the worker chunk — the
   // duplication is intentional).
   "js/solver/csp_solver.js",
+  "js/solver/class_teacher_rule.js",
   "js/solver/constraints.js",
   "js/solver/card_patterns.js",
   "js/solver/bitmask.js",
