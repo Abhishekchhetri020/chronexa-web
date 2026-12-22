@@ -441,6 +441,10 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     const feasibleSlots = markedEntries.filter(e => e.eligible.length > 0);
     if (!markedEntries.length) continue;
     if (!feasibleSlots.length) {
+      // Time off closes every marked period: the launch dialog and the result
+      // name them, and one class must not stop the whole school. A class teacher
+      // who teaches this class nothing is a setup mistake, so say so.
+      if (cards.some(card => card.classes.includes(cls.id) && card.teachers.includes(teacher))) continue;
       const { d, p } = markedEntries[0];
       throw new Error(cls.name + " needs its class teacher on day " + (d + 1) + ", P" + p + ". Check teaching load and time off.");
     }

@@ -10,6 +10,7 @@ import { weekdayClosed, resolveSolverBells, parseClassTeacherGrid, classTeacherI
 // optimization. What we export here is the catalog: names, IDs, weights,
 // and human-readable descriptions.
 
+import { besideClassTeacher, classTeacherLoad } from "./class_teacher_rule.js";
 import { cardPeriods, cardRooms, occurrenceSpan, remainingCardSpans, formatCardPatterns } from "./card_patterns.js";
 import { lessonBells } from './relation_enforcer.js';
 import { holidayBlockedCells, lessonSliceIndexes, timeOffState, UNAVAILABLE, CONDITIONAL } from './time_off.js';
@@ -1120,7 +1121,20 @@ export function checkPlacement(school, lessonId, day, period, roomId, candidate)
     const span = candidate?.span || lesson.lessonLength || lesson.periodsPerCard || 1;
     if (ctId && row?.slice(period - 1, period - 1 + span).includes("1") &&
         !lesson.teacherIds?.includes(ctId)) {
-      result.hard.push((cls.name || id) + " requires its class teacher in this period.");
+      const covers = c => c.day === day && c.lessonId !== lessonId
+        && period < c.period + (c.span || 1) && c.period < period + span;
+      const lessons = idx.lessonById;
+      const teacherHere = (school.cards || []).some(c => covers(c)
+        && lessons[c.lessonId]?.classIds?.includes(id) && lessons[c.lessonId]?.teacherIds?.includes(ctId));
+      // Fine beside the class teacher's own lesson; only advice where the class
+      // teacher has too few lessons to fill every marked period.
+      if (!teacherHere && !besideClassTeacher(school, cls).has(lessonId)) {
+        const load = classTeacherLoad(school, cls);
+        const list = load.fillable < load.marked.length ? result.soft : result.hard;
+        const text = (cls.name || id) + " requires its class teacher in this period.";
+        list.push(text);
+        (result.classTeacher ||= []).push({ classId: id, text });
+      }
     }
   }
   const myTeachers = new Set(lesson.teacherIds || []);

@@ -74,6 +74,7 @@ import {
   followSideMatchers, orderedSubjects, positionStartMask, relationLessonMatcher,
   normalizeApplyTo, compileTimeMap, relationSideMatchers,
 } from "./relation_enforcer.js";
+import { classTeacherLoad } from "./class_teacher_rule.js";
 import { assignSupervisions } from "./supervision_assign.js";
 import { crossesParallelBreak, mixedParallelMismatch, parallelBreakBoundaries, parallelMembers, validParallelShape } from "./parallel_subgroups.js";
 
@@ -1115,11 +1116,19 @@ function buildModel(school, { relationTest = false } = {}) {
     expanded.forEach((lesson, i) => {
       if (lesson.classIds?.includes(cls.id) && lesson.teacherIds.includes(teacher)) eligible.push(i);
     });
+    // Only lessons that may use a marked period count: Sports Meet with period 1
+    // off cannot fill a morning, and counting it left the morning banned AND empty.
+    const load = classTeacherLoad(school, cls);
+    const able = eligible.filter(i => load.able.has(expanded[i].srcId));
+    if (cIdx != null && eligible.length) for (const { day, period } of load.dead) {
+      const idx = (cIdx * days + day) * periodsPerDay + period - 1;
+      if (classTeacherPosMask[idx] === 2) classTeacherPosMask[idx] = 1;
+    }
     // p405: If the class teacher has fewer eligible cards than mandatory marked slots
     // (e.g. 5 lessons for 6 mornings), hard-banning non-homeroom teachers on all 6 days
     // leaves an unfillable empty hole. Keep requiredStarts so ALL eligible homeroom cards
     // land in Period 1, and downgrade mask 2->1 so the remaining day(s) can be filled.
-    if (cIdx != null && eligible.length > 0 && eligible.length < markedCount) {
+    if (cIdx != null && eligible.length > 0 && load.fillable < markedCount - load.dead.length) {
       for (let d = 0; d < days; d++) {
         for (let p = 0; p < periodsPerDay; p++) {
           const idx = (cIdx * days + d) * periodsPerDay + p;
@@ -1128,8 +1137,8 @@ function buildModel(school, { relationTest = false } = {}) {
       }
     }
     if (multiSlice || !mornings.size) continue;
-    if (!eligible.length || eligible.length > mornings.size) continue;
-    for (const i of eligible) {
+    if (!able.length || able.length > mornings.size || load.fillable < able.length) continue;
+    for (const i of able) {
       const prior = requiredStarts.get(i);
       requiredStarts.set(i, prior ? new Set([...prior].filter(d => mornings.has(d))) : mornings);
     }

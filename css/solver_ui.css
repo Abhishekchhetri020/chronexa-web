@@ -1197,3 +1197,12 @@
 .csu-tests__row { display: grid; grid-template-columns: 190px minmax(0, 1fr); align-items: center; gap: 14px; }
 .csu-tests__row p { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--chrx-fg-secondary); }
 @media (max-width: 600px) { .csu-tests__row { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
+
+/* Class teacher periods no timetable can fill, named before solving. */
+.csu-ct-short { flex: 1 1 100%; margin: 4px 0; padding: 8px 12px; border-radius: 8px;
+  background: var(--chrx-amber-bg, #fef3c7); color: var(--chrx-amber, #92400e); font-size: 12.5px; line-height: 1.5; }
+.csu-ct-short summary { cursor: pointer; font-weight: 600; }
+.csu-ct-short ul { margin: 6px 0; padding-left: 18px; }
+.csu-ct-short p { margin: 0; }
+.csu-backdrop > .csu-result .csu-result__reasons ul.csu-result__causes { margin-bottom: 12px; }
+.csu-result__causes b { font-variant-numeric: tabular-nums; }
