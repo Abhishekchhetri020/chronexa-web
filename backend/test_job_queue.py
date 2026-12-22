@@ -33,16 +33,21 @@ def _search(calls):
 def test_jobs_take_turns_and_unasked_jobs_never_run():
     calls = []
     with patch.object(server.solver_cpsat, "build_and_solve", side_effect=_search(calls)):
-        dropped, first, second = _start(), _start(), _start()
+        dropped, first, second, third = (_start() for _ in range(4))
         server.solve_status(first)
         _wait(lambda: len(calls) == 1)
         server.solve_status(second)
-        time.sleep(0.2)
+        time.sleep(0.1)
+        server.solve_status(third)
+        time.sleep(0.5)
         assert len(calls) == 1
         assert not server.solve_status(first)["queued"] and server.solve_status(second)["queued"]
         server.solve_cancel(first)
         _wait(lambda: len(calls) == 2)
         assert server.solve_status(first)["state"] == "cancelled"
+        assert not server.solve_status(second)["queued"] and server.solve_status(third)["queued"]
+        server.solve_cancel(third)
+        _wait(lambda: server.solve_status(third)["state"] == "cancelled")
         server.solve_cancel(second)
         _wait(lambda: server.solve_status(second)["state"] == "cancelled")
         assert len(calls) == 2 and server._JOBS[dropped]["work"]

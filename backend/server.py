@@ -38,7 +38,7 @@ _JOBS = {}
 _LOCK = threading.Lock()
 # One search at a time: two at once on this small machine starve each other and
 # the web server, so new requests time out while abandoned searches run on.
-_TURN = threading.Semaphore(1)
+_QUEUE = []   # job ids; the first one is searching
 # A browser asks for progress about once a second, or once a minute from a
 # hidden tab. After this long without a question nobody is waiting.
 ABANDONED_SEC = float(os.environ.get("CHRONEXA_ABANDONED_SEC", 150))
@@ -50,15 +50,17 @@ def _run_job(job_id, school, options):
     def stopped():
         return job["cancel"].is_set() or time.time() - job["seen"] > ABANDONED_SEC
 
-    while not _TURN.acquire(timeout=0.5):
-        if stopped():
-            job["state"] = "cancelled"
-            return
+    _QUEUE.append(job_id)
     try:
+        while _QUEUE[0] != job_id:
+            if stopped():
+                job["state"] = "cancelled"
+                return
+            time.sleep(0.2)
         job["queued"] = False
         _solve(job, school, options, stopped)
     finally:
-        _TURN.release()
+        _QUEUE.remove(job_id)
 
 
 def _solve(job, school, options, stopped):
