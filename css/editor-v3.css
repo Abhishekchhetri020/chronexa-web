@@ -2181,9 +2181,9 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
 /* Desktop editor. The shell owns both rows so the grid can use the entire main area. */
 #chrx-tray-stats { display: none; }
 @media screen and (min-width: 1024px) {
-  #chrx-shell.editing { grid-template-rows: 48px minmax(0,1fr) 58px; grid-template-columns: 216px minmax(0,1fr); }
+  #chrx-shell.editing { grid-template-rows: 88px minmax(0,1fr) 44px; grid-template-columns: 216px minmax(0,1fr); }
   #chrx-shell.editing.is-side-hidden { grid-template-columns: 0 minmax(0,1fr); }
-  #chrx-shell.editing.is-fullscreen { grid-template-rows: 48px minmax(0,1fr) 0; }
+  #chrx-shell.editing.is-fullscreen { grid-template-rows: 88px minmax(0,1fr) 0; }
   #chrx-shell.editing #chrx-ribbon { display: contents; }
   #chrx-shell.editing .chrx-kbd-search span { display: block; white-space: nowrap; }
   #chrx-shell.editing .chrx-kbd-search span:nth-child(2) { flex: 1; overflow: hidden; text-overflow: ellipsis; text-align: left; }

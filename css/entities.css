@@ -973,15 +973,10 @@ th.chrx-ent-selection { z-index: 2; }
 @media (max-width: 900px) { .chrx-lesson-cols { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 540px) { .chrx-lesson-cols .chrx-ent-field { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
 
-.chrx-palette-item__actions { display: none; gap: 4px; margin-left: auto; }
 .chrx-palette-item:hover .chrx-palette-item__actions, .chrx-palette-item.is-active .chrx-palette-item__actions, .chrx-palette-item:focus-within .chrx-palette-item__actions { display: flex; }
-.chrx-palette-item__actions + .chrx-palette-item__sub { margin-left: 10px; }
-.chrx-palette-item__actions button { padding: 4px 8px; border: 1px solid var(--chrx-line); border-radius: var(--chrx-radius-sm); background: var(--chrx-bg-sheet); color: var(--chrx-fg); font: var(--chrx-fw-medium) 11.5px/1.2 var(--chrx-font-sans); cursor: pointer; }
-.chrx-palette-item__actions button:hover, .chrx-palette-item__actions button:focus-visible { border-color: var(--chrx-accent); color: var(--chrx-accent); }
-@media (max-width: 767px) { .chrx-palette-item { flex-wrap: wrap; } }
 
 /* Working windows use one typeface; the display face stays on the home page. */
-.chrx-ent-sheet :is(h3, h4), .chrx-prefs h4, .chrx-sub-dialog :is(h2, h3, h4) { font-family: var(--chrx-font-sans); }
+.chrx-ent-sheet :is(h3, h4), .chrx-prefs h4 { font-family: var(--chrx-font-sans); }
 .chrx-ent-field > input[type=checkbox] { justify-self: start; }
 
 /* In a short window the action buttons scroll; they used to shrink and then

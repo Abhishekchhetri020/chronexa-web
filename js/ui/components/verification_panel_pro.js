@@ -1,6 +1,5 @@
 import {teacherLimitIssues} from "../../solver/teacher_limits.js";
 import { groupBlocks } from "../editor/bulk_ops.js";
-import { revealEntity } from "../editor/reveal_entity.js";
 import { classEducationViolations } from "../../solver/constraints.js";
 import { classTeacherLoad, classTeacherShortfall } from "../../solver/class_teacher_rule.js";
 import { cardPeriodReader, cardsByLesson, lessonSpans, remainingCardSpans } from "../../solver/card_patterns.js";
@@ -9,39 +8,11 @@ import { classTeacherIdOf, parseClassTeacherGrid, resolveSolverBells } from "../
 import "../state.js";
 import "./verification.js";
 import "../ribbon/topbar.js";
-import { rowMatcher } from "../editor/grid_actions.js";
 
-/* Enhanced Verification Panel — sortable, groupable, auto-fix suggester.
- *
- * The existing solver_ui/verification_panel.js shows a flat violation list.
- * This Pro variant adds:
- *   - Sort by type / entity / severity (hard/soft)
- *   - Group by violation type
- *   - Per-violation "Suggest fix" button (uses RelationEnforcer +
- *     SolverConstraints.checkPlacement to find an alternative slot)
- *   - One-click "Apply fix" — moves the card
- *   - Bulk "Auto-fix all" — applies all single-step fixes
- *
- * Triggered by app:verification-pro event (Timetable menu hook).
- * Falls back gracefully if RelationEnforcer or checkPlacement aren't loaded.
- */
+/* What is wrong with the timetable, and what would put it right.
+ * The Check page (js/ui/pages/check_page.js) shows it. */
 (function (global) {
   "use strict";
-
-  let activeRoot = null;
-
-  function el(tag, attrs, ...kids) {
-    const n = document.createElement(tag);
-    if (attrs) for (const k in attrs) {
-      const v = attrs[k]; if (v == null) continue;
-      if (k === "class") n.className = v;
-      else if (k.startsWith("on") && typeof v === "function") n.addEventListener(k.slice(2), v);
-      else n.setAttribute(k, v);
-    }
-    for (const c of kids) if (c != null && c !== false)
-      n.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
-    return n;
-  }
 
   function slotLabel(day, period) {
     const name = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][day] || `Day ${day + 1}`;
@@ -217,65 +188,67 @@ import { rowMatcher } from "../editor/grid_actions.js";
   function statusChipText(unplaced, hardConflicts) {
     const n = Math.max(0, (unplaced | 0));
     const h = Math.max(0, (hardConflicts | 0));
-    const plural = h === 1 ? "conflict" : "conflicts";
+    const plural = h === 1 ? "clash" : "clashes";
     if (n > 0 && h > 0)
       return { text: `${n} unplaced · ${h} ${plural}`, warn: true, conflict: true,
-        hint: `${n} card(s) unplaced, ${h} hard ${plural} — open Verification` };
+        hint: `${n} card(s) unplaced, ${h} ${plural} — see Check` };
     if (n > 0)
       return { text: `${n} unplaced`, warn: true, conflict: false,
-        hint: `${n} card(s) unplaced — open Verification` };
+        hint: `${n} card(s) unplaced — see Check` };
     if (h > 0)
       return { text: `All placed · ${h} ${plural}`, warn: true, conflict: true,
-        hint: `${h} hard ${plural} — open Verification` };
-    return { text: "All placed", warn: false, conflict: false, hint: "Open Verification" };
+        hint: `${h} ${plural} — see Check` };
+    return { text: "All placed", warn: false, conflict: false, hint: "Open Check" };
   }
 
-  function suggestFix(school, violation) {
-    if (!window.SolverConstraints?.checkPlacement) return null;
+  const byScore = (a, b) => a.score - b.score;
+  const suggestFix = (school, violation) => listFixes(school, violation)[0] || null;
+
+  /** Every place the card can go without breaking a rule, the best first. Only
+   * when there is none: every other lesson of the class it can change places with. */
+  function listFixes(school, violation) {
+    if (!window.SolverConstraints?.checkPlacement) return [];
     const { card, lesson } = violation;
-    if (moveRefusal(card, lesson)) return null;
+    if (!card || !lesson || moveRefusal(card, lesson)) return [];
     const days = school.daysPerWeek || 6;
     const periods = (school.bell?.periods || []).filter(p => p.isTeaching !== false && p.index > 0);
-    let best = null;
+    const found = [];
     for (let d = 0; d < days; d++) {
       for (const { index: p } of periods) {
         if (d === card.day && p === card.period) continue;
         const score = moveScore(school, violation, d, p);
-        if (Number.isFinite(score) && (!best || score < best.score)) best = { d, p, score };
+        if (Number.isFinite(score)) found.push({ d, p, score });
       }
     }
-    if (best) return best;
-    // Fallback: try a conflict-free 2-card swap with another single-period unlocked
-    // card in the exact same class set so full timetables (42/42) still get a 1-click fix.
+    if (found.length) return found.sort(byScore);
     const lessonById = new Map((school.lessons || []).map(l => [l.id, l]));
     const myClasses = (lesson.classIds || []).slice().sort().join(",");
-    if (myClasses) {
-      const origD = card.day, origP = card.period;
-      for (const other of (school.cards || [])) {
-        if (other === card || (other.day === origD && other.period === origP)) continue;
-        const otherLesson = lessonById.get(other.lessonId);
-        if (!otherLesson || moveRefusal(other, otherLesson)) continue;
-        if ((otherLesson.classIds || []).slice().sort().join(",") !== myClasses) continue;
-        const oD = other.day, oP = other.period;
-        // Temporarily lift both cards off the board so checkPlacement never sees self-conflicts
-        card.day = null; card.period = null;
-        other.day = null; other.period = null;
-        const p1 = window.SolverConstraints.checkPlacement(school, lesson.id, oD, oP, card.classroomId);
-        const r1 = window.RelationEnforcer?.check(school, lesson.id, oD, oP, card);
-        let p2 = { hard: ["skip"] }, r2 = null;
-        if (!p1.hard?.length && !r1?.hard?.length) {
-          card.day = oD; card.period = oP;
-          p2 = window.SolverConstraints.checkPlacement(school, otherLesson.id, origD, origP, other.classroomId);
-          r2 = window.RelationEnforcer?.check(school, otherLesson.id, origD, origP, other);
-        }
-        card.day = origD; card.period = origP;
-        other.day = oD; other.period = oP;
-        if (p1.hard?.length || r1?.hard?.length || p2.hard?.length || r2?.hard?.length) continue;
-        const score = (p1.soft?.length || 0) + (r1?.soft?.length || 0) + (p2.soft?.length || 0) + (r2?.soft?.length || 0);
-        if (!best || score < best.score) best = { d: oD, p: oP, score, swapCard: other };
+    if (!myClasses) return found;
+    const origD = card.day, origP = card.period;
+    for (const other of (school.cards || [])) {
+      if (other === card || other.day == null || (other.day === origD && other.period === origP)) continue;
+      const otherLesson = lessonById.get(other.lessonId);
+      if (!otherLesson || moveRefusal(other, otherLesson)) continue;
+      if ((otherLesson.classIds || []).slice().sort().join(",") !== myClasses) continue;
+      const oD = other.day, oP = other.period;
+      // Lift both cards off the board so checkPlacement never sees them where they were.
+      card.day = null; card.period = null;
+      other.day = null; other.period = null;
+      const p1 = window.SolverConstraints.checkPlacement(school, lesson.id, oD, oP, card.classroomId);
+      const r1 = window.RelationEnforcer?.check(school, lesson.id, oD, oP, card);
+      let p2 = { hard: ["skip"] }, r2 = null;
+      if (!p1.hard?.length && !r1?.hard?.length) {
+        card.day = oD; card.period = oP;
+        p2 = window.SolverConstraints.checkPlacement(school, otherLesson.id, origD, origP, other.classroomId);
+        r2 = window.RelationEnforcer?.check(school, otherLesson.id, origD, origP, other);
       }
+      card.day = origD; card.period = origP;
+      other.day = oD; other.period = oP;
+      if (p1.hard?.length || r1?.hard?.length || p2.hard?.length || r2?.hard?.length) continue;
+      const score = (p1.soft?.length || 0) + (r1?.soft?.length || 0) + (p2.soft?.length || 0) + (r2?.soft?.length || 0);
+      found.push({ d: oD, p: oP, score, swapCard: other });
     }
-    return best;
+    return found.sort(byScore);
   }
 
   function moveRefusal(card, lesson) {
@@ -331,416 +304,8 @@ import { rowMatcher } from "../editor/grid_actions.js";
     return score;
   }
 
-  function summaryText(violations) {
-    const hard = violations.filter(v => v.severity === "hard").length;
-    const soft = violations.filter(v => v.severity === "soft").length;
-    const penalty = computePenalty(violations);
-    return `${violations.length} violation(s) found · ${hard} hard · ${soft} soft · Penalty ${penalty}`;
-  }
+  global.VerificationPro = { collectViolations, countHardConflicts, computePenalty, statusChipText, suggestFix, listFixes, moveRefusal, applyFix };
 
-  function refreshSummary(panel, violations) {
-    const s = panel.querySelector(".chrx-vpro-summary");
-    if (s) s.textContent = summaryText(violations);
-  }
-
-  function render(violations, school, panel, scan, showCard) {
-    // B9 — the header count must reflect the current list after every
-    // apply/auto-fix, not just the initial open.
-    refreshSummary(panel, violations);
-    const filterMode = panel.dataset.vproFilter || "all";
-    const filtered = filterMode === "all"
-      ? violations
-      : violations.filter(v => v.severity === filterMode);
-
-    // Sync filter pill counts
-    const hardN = violations.filter(v => v.severity === "hard").length;
-    const softN = violations.filter(v => v.severity === "soft").length;
-    panel.querySelectorAll(".chrx-vpro-filter-btn").forEach(btn => {
-      const f = btn.dataset.filter;
-      btn.setAttribute("aria-pressed", String(f === filterMode));
-      btn.classList.toggle("is-active", f === filterMode);
-      if (f === "all") btn.textContent = `All (${violations.length})`;
-      else if (f === "hard") btn.textContent = `Hard (${hardN})`;
-      else if (f === "soft") btn.textContent = `Soft (${softN})`;
-    });
-
-    const listEl = panel.querySelector(".chrx-vpro-list");
-    listEl.innerHTML = "";
-    if (!filtered.length) {
-      const msg = violations.length
-        ? `No ${filterMode} violations.`
-        : "No violations found for this selection.";
-      listEl.appendChild(el("div", { class: "chrx-vpro-empty" }, msg));
-      return;
-    }
-    // Group by type into a collapsible EduPage-style tree
-    const groups = {};
-    for (const v of filtered) {
-      const key = v.type + " · " + v.severity;
-      (groups[key] = groups[key] || []).push(v);
-    }
-    Object.entries(groups).forEach(([groupName, items]) => {
-      const groupBody = el("div", { class: "chrx-vpro-group-body" });
-      const groupHeader = el("button", {
-        type: "button",
-        class: "chrx-vpro-group",
-        "aria-expanded": "true",
-        onclick: () => {
-          const expanded = groupHeader.getAttribute("aria-expanded") !== "false";
-          groupHeader.setAttribute("aria-expanded", String(!expanded));
-          groupBody.hidden = expanded;
-        },
-      },
-        el("span", { class: "chrx-vpro-chev", "aria-hidden": "true" }, "▾"),
-        el("span", null, `${groupName} (${items.length})`)
-      );
-      listEl.appendChild(groupHeader);
-      listEl.appendChild(groupBody);
-      function addRow(v, before = null) {
-        // Whole-class findings, such as a missing lesson, have no card to show.
-        const classId = v.classId || v.lesson?.classIds?.[0];
-        const canShow = !!(showCard && (v.card || classId));
-        function reveal() {
-          if (v.card) return showCard(v.card);
-          if (matchMedia("(max-width:640px)").matches) activeRoot?.querySelector(".chrx-vpro-close")?.click();
-          revealEntity("class",classId);
-        }
-        const row = el("div", {
-          class: "chrx-vpro-row chrx-vpro-row--" + v.severity + (canShow ? " is-clickable" : ""),
-          onclick: (ev) => {
-            if (!canShow || ev.target.closest("button")) return;
-            listEl.querySelectorAll(".chrx-vpro-row.is-selected").forEach(r => r.classList.remove("is-selected"));
-            row.classList.add("is-selected");
-            reveal();
-          },
-        });
-        row.appendChild(el("div", { class: "chrx-vpro-msg" },
-          el("strong", null, v.entity), " · ", v.message));
-        if (canShow) {
-          row.appendChild(el("button", { class: "chrx-vpro-show", onclick: () => {
-            listEl.querySelectorAll(".chrx-vpro-row.is-selected").forEach(r => r.classList.remove("is-selected"));
-            row.classList.add("is-selected");
-            reveal();
-          } }, v.card ? "Show card" : "Show class"));
-        }
-        if (!v.card) { groupBody.insertBefore(row, before); return row; }
-        const refusal = moveRefusal(v.card, v.lesson);
-        const fixBtn = el("button", { class: "chrx-vpro-fix", disabled: refusal ? "" : null }, refusal || "Suggest fix");
-        fixBtn.onclick = () => {
-          const target = suggestFix(school, v);
-          if (!target) {
-            fixBtn.textContent = "No feasible slot";
-            fixBtn.disabled = true;
-            fixBtn.title = "No alternative slot is free of hard violations for this card.";
-            return;
-          }
-          // B9 — the proposal state is explicit: an "Apply:" label plus a
-          // visible hint that a second click applies the move.
-          const label = `D${target.d + 1}P${target.p + 1}`;
-          const verb = target.swapCard ? "swap with" : "move to";
-          fixBtn.textContent = `Apply: ${verb} ${label}`;
-          fixBtn.title = target.swapCard
-            ? "Swap proposal ready — click again to swap both cards."
-            : "Proposal ready — click again to apply this move.";
-          fixBtn.setAttribute("aria-label", `Apply fix: ${verb} ${v.entity} ${label}`);
-          if (!row.querySelector(".chrx-vpro-hint")) {
-            row.appendChild(el("div", { class: "chrx-vpro-hint" },
-              target.swapCard
-                ? "Swap proposal ready — click “Apply” again to swap both cards. Verification re-runs automatically."
-                : "Proposal ready — click “Apply” again to move the card. Verification re-runs automatically."));
-          }
-          fixBtn.onclick = () => {
-            if (!target.swapCard && !Number.isFinite(moveScore(school, v, target.d, target.p))) {
-              (window._chrxNotify || console.log)("That move is no longer available. Choose a new suggestion.", "warn");
-              render(scan(), school, panel, scan, showCard);
-              return;
-            }
-            applyFix(v.card, target);
-            (window._chrxNotify || console.log)(`✓ Applied fix: ${v.entity} → ${label}.`);
-            // B9 — re-run verification so the header count updates.
-            render(scan(), school, panel, scan, showCard);
-          };
-        };
-        row.appendChild(fixBtn);
-        groupBody.insertBefore(row, before);
-        return row;
-      }
-      items.slice(0, 100).forEach(v => addRow(v));
-      if (items.length > 100) {
-        const more = el("button", { class: "chrx-vpro-fix", onclick: () => {
-          const rows = items.slice(100).map(v => addRow(v, more));
-          more.remove();
-          rows[0]?.querySelector("button:not([disabled])")?.focus();
-        } }, `Show ${items.length - 100} more`);
-        groupBody.appendChild(more);
-      }
-    });
-  }
-
-  function open(school, scope = {}) {
-    if (!school && typeof document !== "undefined" && document.body && document.body.classList.contains("chrx-landing-active")) {
-      (window._chrxNotify || console.log)("Open a timetable first.", "error");
-      return;
-    }
-    school = school || (window.APP && window.APP.school);
-    if (!school) { (window._chrxNotify || console.log)("Open a timetable first.", "error"); return; }
-    global.Verification?.dismiss?.();
-    global.Verification?.close?.();
-    if (activeRoot && activeRoot.isConnected) {
-      activeRoot.querySelector(".chrx-vpro-close")?.click();
-    }
-    ensureStyles();
-    const matches = scope.card ? card => card === scope.card
-      : rowMatcher(school, scope.perspective, scope.rowId);
-    let liveTimer = null;
-    // A fresh scan already covers earlier edits: drop their delayed update.
-    const scan = () => {
-      clearTimeout(liveTimer);
-      liveTimer = null;
-      return collectViolations(school, matches);
-    };
-    // Non-blocking dock: Show card scrolls/highlights WITHOUT closing, so
-    // the violation list stays live while the grid is inspected/fixed.
-    const showCard = school === global.APP?.school ? card => {
-      // On a phone the dock is a full-screen sheet: get out of the way first
-      // (without pulling focus back to where it opened from).
-      if (global.matchMedia && global.matchMedia("(max-width: 640px)").matches) close({ restoreFocus: false });
-      document.dispatchEvent(new CustomEvent("editor:focusCard", { detail: {
-        cardId: `placed_${card.lessonId}_${card.day}_${card.period}`, card,
-      } }));
-    } : null;
-    const previousFocus = document.activeElement;
-    const root = el("div", { class: "chrx-vpro-root" });
-    const panel = el("div", { class: "chrx-vpro-panel", role: "dialog",
-      "aria-labelledby": "chrx-vpro-title", tabindex: "-1" });
-
-    // Resize handle (drag + arrow keys), height persisted.
-    let dockH = 260;
-    try { dockH = Math.min(420, Math.max(140, parseInt(localStorage.getItem("chrx-vpro-height") || "260", 10) || 260)); } catch (_) {}
-    panel.style.setProperty("--chrx-vpro-h", dockH + "px");
-    document.documentElement.style.setProperty("--chrx-vpro-dock-h", dockH + "px");
-    document.body.classList.add("chrx-vpro-docked");
-    const handle = el("div", { class: "chrx-vpro-handle", tabindex: "0", role: "slider",
-      "aria-label": "Resize verification dock", "aria-valuemin": "140", "aria-valuemax": "420",
-      "aria-valuenow": String(dockH) });
-    const applyDockH = () => {
-      panel.style.setProperty("--chrx-vpro-h", dockH + "px");
-      document.documentElement.style.setProperty("--chrx-vpro-dock-h", dockH + "px");
-      handle.setAttribute("aria-valuenow", String(Math.round(dockH)));
-    };
-    const persistDockH = () => { try { localStorage.setItem("chrx-vpro-height", String(Math.round(dockH))); } catch (_) {} };
-    handle.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      try { handle.setPointerCapture(e.pointerId); } catch (_) {}
-      const startY = e.clientY, startH = dockH;
-      const move = (ev) => {
-        dockH = Math.min(420, Math.max(140, startH + (startY - ev.clientY)));
-        applyDockH();
-      };
-      const up = () => {
-        handle.removeEventListener("pointermove", move);
-        handle.removeEventListener("pointerup", up);
-        handle.removeEventListener("pointercancel", up);
-        persistDockH();
-      };
-      handle.addEventListener("pointermove", move);
-      handle.addEventListener("pointerup", up);
-      handle.addEventListener("pointercancel", up);
-    });
-    handle.addEventListener("keydown", (e) => {
-      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
-      e.preventDefault();
-      dockH = Math.min(420, Math.max(140, dockH + (e.key === "ArrowUp" ? 16 : -16)));
-      applyDockH();
-      persistDockH();
-    });
-    panel.appendChild(handle);
-
-    panel.appendChild(el("header", null,
-      el("h2", { id: "chrx-vpro-title" }, ["Verification and suggested fixes", scope.label].filter(Boolean).join(" · ")),
-      el("button", { class: "chrx-vpro-close", "aria-label": "Close", onclick: close }, "×"),
-    ));
-
-    const scanStarted = performance.now();
-    const violations = scan();
-    const firstScanMs = performance.now() - scanStarted;
-    const summaryWrap = el("div", { class: "chrx-vpro-summary-wrap" },
-      el("div", { class: "chrx-vpro-summary" }, summaryText(violations)),
-      el("div", { class: "chrx-vpro-filters", role: "group", "aria-label": "Filter violations by severity" },
-        ...["all", "hard", "soft"].map(f => el("button", {
-          type: "button",
-          class: "chrx-vpro-filter-btn" + (f === "all" ? " is-active" : ""),
-          "data-filter": f,
-          "aria-pressed": String(f === "all"),
-          onclick: () => {
-            panel.dataset.vproFilter = f;
-            render(scan(), school, panel, scan, showCard);
-          },
-        }, f === "all" ? "All" : f === "hard" ? "Hard" : "Soft"))
-      )
-    );
-    panel.appendChild(summaryWrap);
-
-    panel.appendChild(el("div", { class: "chrx-vpro-list" }));
-    panel.appendChild(el("footer", null,
-      el("button", { class: "chrx-vpro-autofix", onclick: () => {
-        let fixed = 0;
-        const remaining = scan().filter(v => v.severity === "hard");
-        const seen = new Set();
-        for (const v of remaining) {
-          if (!v.card || seen.has(v.card)) continue;
-          seen.add(v.card);
-          if (!collectViolations(school, card => card === v.card).some(issue => issue.severity === "hard")) continue;
-          const t = suggestFix(school, v);
-          if (t) { applyFix(v.card, t); fixed++; }
-        }
-        (window._chrxNotify || console.log)(`Moved ${fixed} ${fixed === 1 ? "card" : "cards"} to resolve conflicts.`);
-        render(scan(), school, panel, scan, showCard);
-      } }, "Auto-fix hard violations"),
-      el("button", { class: "chrx-vpro-rescan", onclick: () => {
-        render(scan(), school, panel, scan, showCard);
-      } }, "Re-scan"),
-    ));
-
-    root.appendChild(panel);
-    document.body.appendChild(root);
-    activeRoot = root;
-    render(violations, school, panel, scan, showCard);
-    panel.focus({preventScroll:true});
-
-    // Follow edits live while a scan is quick. On a big school it would freeze
-    // the page after every edit, so there only say that the list is old.
-    const LIVE_SCAN_MS = 120;
-    let scanMs = firstScanMs;
-    const onLiveChange = () => {
-      if (!root.isConnected) return;
-      if (liveTimer) clearTimeout(liveTimer);
-      liveTimer = setTimeout(() => {
-        liveTimer = null;
-        if (!root.isConnected) return;
-        if (scanMs > LIVE_SCAN_MS) {
-          panel.querySelector(".chrx-vpro-summary").textContent = "The timetable changed. Press Re-scan to update this list.";
-          return;
-        }
-        const started = performance.now();
-        const found = scan();
-        scanMs = performance.now() - started;
-        render(found, school, panel, scan, showCard);
-      }, 220);
-    };
-    const onAppClose = () => close({ restoreFocus: false });
-    const onStepChanged = (e) => { if (e && e.detail && e.detail.step === 1) close({ restoreFocus: false }); };
-    global.addEventListener("app:school-changed", onLiveChange);
-    global.addEventListener("entity:changed", onLiveChange);
-    global.addEventListener("app:close", onAppClose);
-    document.addEventListener("step:changed", onStepChanged);
-    document.addEventListener("editor:place", onLiveChange);
-
-    function close({ restoreFocus = true } = {}) {
-      if (liveTimer) { clearTimeout(liveTimer); liveTimer = null; }
-      global.removeEventListener("app:school-changed", onLiveChange);
-      global.removeEventListener("entity:changed", onLiveChange);
-      global.removeEventListener("app:close", onAppClose);
-      document.removeEventListener("step:changed", onStepChanged);
-      document.removeEventListener("editor:place", onLiveChange);
-      root.remove();
-      if (activeRoot === root) activeRoot = null;
-      document.removeEventListener("keydown", onKey, true);
-      document.body.classList.remove("chrx-vpro-docked");
-      document.documentElement.style.removeProperty("--chrx-vpro-dock-h");
-      if (restoreFocus && previousFocus && previousFocus.isConnected && typeof previousFocus.focus === "function") previousFocus.focus({preventScroll:true});
-    }
-    function onKey(e) {
-      // Non-modal dock: no Tab trap — focus flows between dock and grid.
-      if (e.key === "Escape") { e.preventDefault(); close(); }
-    }
-    document.addEventListener("keydown", onKey, true);
-    return root;
-  }
-
-  function ensureStyles() {
-    if (document.getElementById("chrx-vpro-styles")) return;
-    const s = document.createElement("style");
-    s.id = "chrx-vpro-styles";
-    s.textContent = `
-body.chrx-vpro-docked .chrx-grid-scroll{padding-bottom:calc(var(--chrx-vpro-dock-h,220px) + 12px);scroll-padding-bottom:calc(var(--chrx-vpro-dock-h,220px) + 12px)}
-.chrx-vpro-root{position:fixed;left:0;right:0;bottom:0;z-index:10001;display:flex;justify-content:center;padding:0 12px;pointer-events:none}
-.chrx-vpro-panel{pointer-events:auto}
-.chrx-vpro-handle{flex:0 0 24px;user-select:none;cursor:ns-resize;touch-action:none;display:flex;align-items:center;justify-content:center;border-radius:14px 14px 0 0}
-.chrx-vpro-handle::before{content:"";width:44px;height:4px;border-radius:2px;background:var(--chrx-line)}
-.chrx-vpro-handle:focus-visible{outline:2px solid var(--chrx-accent);outline-offset:-2px}
-@media (max-width:640px){.chrx-vpro-root{padding:0}.chrx-vpro-panel{width:100%;height:100dvh!important;max-height:100dvh!important;border-radius:0;border-left:0;border-right:0}.chrx-vpro-handle{display:none}}
-/* B1 — the topbar status chip doubles as a Verification opener when hard
-   conflicts exist: warning style + pointer affordance. Lives here (not the
-   editor sheets) so the style exists even before the panel first opens. */
-#editor-unplaced-count.is-conflict{cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}
-#editor-unplaced-count.is-conflict:focus-visible{outline:2px solid var(--chrx-accent);outline-offset:2px}
-.chrx-vpro-panel{background:var(--chrx-bg-elev);border:1px solid var(--chrx-line);border-bottom:0;border-radius:14px 14px 0 0;width:min(1100px,100%);height:var(--chrx-vpro-h,220px);max-height:60vh;display:flex;flex-direction:column;box-shadow:0 -8px 32px rgba(26,23,20,.18);font-family:var(--chrx-font-sans);color:var(--chrx-fg)}
-.chrx-vpro-panel header{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--chrx-line)}
-.chrx-vpro-panel h2{margin:0;font-family:var(--chrx-font-sans);font-size:var(--chrx-font-h2);color:var(--chrx-fg)}
-.chrx-vpro-close{background:none;border:0;border-radius:var(--chrx-radius-sm);font-size:22px;cursor:pointer;color:var(--chrx-fg-tertiary)}
-.chrx-vpro-close:hover{background:var(--chrx-bg-tile);color:var(--chrx-fg)}
-.chrx-vpro-summary{background:var(--chrx-amber-bg);color:var(--chrx-fg);padding:8px 16px;font-size:var(--chrx-font-section);border-bottom:1px solid var(--chrx-line)}
-.chrx-vpro-list{flex:1;overflow-y:auto;padding:8px 16px}
-.chrx-vpro-empty{padding:24px;text-align:center;color:var(--chrx-fg-tertiary)}
-.chrx-vpro-group{font-size:var(--chrx-font-cell-m);text-transform:uppercase;letter-spacing:.04em;color:var(--chrx-fg-secondary);background:var(--chrx-bg-tile);padding:4px 10px;border-radius:var(--chrx-radius-xs);margin:8px 0 4px}
-.chrx-vpro-row{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid var(--chrx-line-soft);font-size:var(--chrx-font-small);gap:8px;border-radius:var(--chrx-radius-xs)}
-/* B9 — visible proposal hint: full-width line under the violation row. */
-.chrx-vpro-hint{flex:1 1 100%;font-size:12px;color:var(--chrx-fg-secondary);background:var(--chrx-accent-bg);border:1px dashed var(--chrx-accent);border-radius:var(--chrx-radius-xs);padding:4px 8px}
-.chrx-vpro-row--hard{background:var(--chrx-red-bg)}
-.chrx-vpro-row--soft{background:var(--chrx-amber-bg)}
-.chrx-vpro-msg{flex:1}
-.chrx-vpro-show,.chrx-vpro-fix{background:var(--chrx-bg-input);border:1px solid var(--chrx-line);color:var(--chrx-accent);padding:3px 8px;border-radius:var(--chrx-radius-xs);font-size:var(--chrx-font-cell-m);cursor:pointer;white-space:nowrap}
-.chrx-vpro-fix:hover{background:var(--chrx-accent-bg)}
-.chrx-vpro-fix:disabled{opacity:0.5;cursor:default}
-.chrx-vpro-more{padding:6px 10px;color:var(--chrx-fg-tertiary);font-size:var(--chrx-font-cell-m);font-style:italic}
-/* B17 — footer stays inside the dialog: wraps instead of clipping at the
-   dialog edge, never shrinks away, keeps the panel's bottom radius. */
-.chrx-vpro-panel footer{display:flex;justify-content:flex-end;flex-wrap:wrap;flex-shrink:0;gap:8px;row-gap:8px;padding:10px 16px;border-top:1px solid var(--chrx-line);background:var(--chrx-bg-tile);overflow:hidden}
-.chrx-vpro-autofix{background:var(--chrx-accent);color:var(--chrx-accent-on);border:0;padding:6px 14px;border-radius:var(--chrx-radius-sm);font-weight:600;cursor:pointer;font-size:var(--chrx-font-small)}
-.chrx-vpro-rescan{background:var(--chrx-bg-input);color:var(--chrx-fg);border:1px solid var(--chrx-line);padding:6px 14px;border-radius:var(--chrx-radius-sm);cursor:pointer;font-size:var(--chrx-font-small)}
-.chrx-vpro-panel :focus-visible{outline:2px solid var(--chrx-accent);outline-offset:2px}
-/* aSc split dock: full width under the grid, summary and actions on the
-   left, the issue list filling the right so several issues show at once. */
-@media (min-width:641px){
-.chrx-vpro-root{padding:0}
-.chrx-vpro-panel{width:100%;border-radius:0;display:grid;grid-template-columns:minmax(240px,300px) 1fr;grid-template-rows:16px auto 1fr auto}
-.chrx-vpro-handle{grid-column:1/-1;border-radius:0}
-.chrx-vpro-panel header{grid-column:1;grid-row:2;padding:8px 14px}
-.chrx-vpro-panel h2{font-size:15px}
-.chrx-vpro-summary-wrap{grid-column:1;grid-row:3;align-self:start;display:flex;flex-direction:column;gap:8px;margin:8px 14px}
-.chrx-vpro-summary{border-bottom:0;border-radius:var(--chrx-radius-xs);font-weight:600}
-.chrx-vpro-filters{display:flex;flex-wrap:wrap;gap:6px}
-.chrx-vpro-filter-btn{background:var(--chrx-bg-input);border:1px solid var(--chrx-line);color:var(--chrx-fg-secondary);padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:600;cursor:pointer}
-.chrx-vpro-filter-btn.is-active{background:var(--chrx-accent);color:var(--chrx-accent-on);border-color:transparent}
-button.chrx-vpro-group{width:100%;border:0;text-align:left;cursor:pointer;display:flex;align-items:center;gap:6px;font-weight:700}
-button.chrx-vpro-group[aria-expanded="false"] .chrx-vpro-chev{transform:rotate(-90deg)}
-.chrx-vpro-chev{display:inline-block;transition:transform .12s ease}
-.chrx-vpro-row.is-clickable{cursor:pointer}
-.chrx-vpro-row.is-selected{outline:2px solid var(--chrx-accent);outline-offset:-2px}
-.chrx-vpro-panel footer{grid-column:1;grid-row:4;justify-content:flex-start;border-top:0;background:none;padding:8px 14px}
-.chrx-vpro-list{grid-column:2;grid-row:2/5;min-height:0;border-left:1px solid var(--chrx-line);padding:6px 12px}
-}
-@media (min-width:768px){
-body:has(.chrx-shell:not(.is-side-hidden) .chrx-sidebar) .chrx-vpro-root{left:216px}
-}
-    `;
-    document.head.appendChild(s);
-  }
-
-  window.addEventListener("app:verification-pro", () => open());
-  window.addEventListener("app:verify", event => {
-    if (activeRoot?.isConnected && !event.detail?.rowId && !event.detail?.card) {
-      activeRoot.querySelector(".chrx-vpro-close")?.click();
-      return;
-    }
-    open(undefined, event.detail || {});
-  });
-
-  global.VerificationPro = { open, collectViolations, countHardConflicts, computePenalty, statusChipText, suggestFix };
-
-  // B1 — chip warning style must exist even before the panel first opens.
-  try { if (typeof document !== "undefined") ensureStyles(); } catch (_) {}
 })(window);
 
 // [vite-esm] exports auto-generated by the 2026-07 Vite migration.

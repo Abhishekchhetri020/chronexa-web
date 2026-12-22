@@ -316,12 +316,32 @@ import { ChrxIcons } from "../components/icons.js";
         setPerspective(activeView() === "lesson" ? APP.editor.perspective || "class" : "lesson");
       } }, "Lesson grid");
     const clash = el("button", { type: "button", class: "chrx-slim chrx-slim-clash", id: "chrx-clash", hidden: true,
-      title: "Show the next clash", onclick: () => dispatch("app:next-clash") });
-    bar.append(sheetButton, el("b", { class: "chrx-slim-brand" }, "Chronexa"), tabs, matrix, el("span", { class: "chrx-slim-view", role: "menubar" }),
-      el("span", { class: "chrx-slim-gap" }), clash,
-      act("Check", "Check the timetable for clashes and broken rules", "app:verify"),
-      act("Print", "Print preview", "app:print-preview"),
-      act("Generate", "Generate the timetable", "app:generate", "chrx-slim-main chrx-btn--primary"));
+      title: "See every clash and its fix", onclick: () => { closeAllMenus(); closeSheet(); dispatch("app:verify"); } });
+    // Two rows. The first is the same on every page: the jobs, search, clashes
+    // and Generate. The second belongs to the timetable alone.
+    const page = () => window.ChrxPages?.current();
+    const JOBS = [
+      ["timetable", "Timetable", () => window.ChrxPages.close()],
+      ["data", "School data", () => { if (!page()) window.ChrxPages.openLast(); }],
+      ["rules", "Rules", () => dispatch("app:list-constraints")],
+      ["substitutions", "Substitutions", () => dispatch("app:substitutions")],
+      ["reports", "Reports", () => dispatch("app:statistics")],
+      ["print", "Print", () => dispatch("app:print-preview")],
+    ];
+    const jobs = el("nav", { class: "chrx-jobs", "aria-label": "Main" });
+    for (const [id, label, go] of JOBS) jobs.appendChild(el("button", { type: "button", "data-job": id,
+      onclick: () => { closeAllMenus(); closeSheet(); go(); } }, label));
+    const markJob = () => {
+      const now = !page() ? "timetable" : JOBS.some(j => j[0] === page()) ? page() : page() === "check" ? "" : "data";
+      clash.toggleAttribute("data-here", page() === "check");
+      for (const b of jobs.children) b.dataset.job === now ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
+    };
+    markJob();
+    window.addEventListener("page:changed", markJob);
+    bar.append(el("b", { class: "chrx-slim-brand" }, "Chronexa"), jobs, clash,
+      act("Generate", "Generate the timetable", "app:generate", "chrx-slim-main chrx-btn--primary"),
+      el("span", { class: "chrx-slim-row2" }), sheetButton, tabs, matrix, el("span", { class: "chrx-slim-view", role: "menubar" }),
+      el("span", { class: "chrx-slim-gap" }), act("Check", "Check the timetable for clashes and broken rules", "app:verify", "chrx-slim-check"));
     host.appendChild(bar);
 
     sheet = el("div", { class: "chrx-menu-sheet", id: "chrx-menu-sheet", role: "region", "aria-label": "All tools", hidden: true });

@@ -480,55 +480,6 @@ input:focus,select:focus,textarea:focus{
 }
 .chrx-ent-rows tr:hover{background:var(--paper-2); cursor:pointer}
 
-/* Command palette */
-.chrx-palette-scrim{
-  position:fixed; inset:0; z-index:9000; display:none;
-  background:rgba(26,23,20,.45); backdrop-filter:blur(8px);
-  align-items:flex-start; justify-content:center; padding-top:14vh;
-  animation:chrx-fadein 140ms ease-out;
-}
-.chrx-palette-scrim.is-open{display:flex}
-@keyframes chrx-fadein{from{opacity:0}to{opacity:1}}
-.chrx-palette{
-  width:min(640px,90vw); background:var(--paper);
-  border-radius:var(--chrx-radius-xl); box-shadow:var(--chrx-shadow-sheet);
-  overflow:hidden; font-family:var(--chrx-font-sans);
-  animation:chrx-palup 180ms ease-out;
-}
-@keyframes chrx-palup{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
-.chrx-palette input{
-  width:100%; padding:18px 22px; font-size:16px;
-  border:0; background:transparent;
-  font-family:var(--chrx-font-display);
-  font-weight:500; letter-spacing:-.01em;
-  border-bottom:1px solid var(--line); border-radius:0;
-}
-.chrx-palette input:focus{box-shadow:none; border-color:var(--line)}
-.chrx-palette-list{
-  max-height:48vh; overflow:auto; padding:6px;
-}
-.chrx-palette-item{
-  display:flex; align-items:center; gap:12px;
-  padding:10px 14px; border-radius:var(--chrx-radius-md);
-  font-size:13px; color:var(--ink); cursor:pointer;
-}
-.chrx-palette-item:hover, .chrx-palette-item.is-active{
-  background:var(--teal-soft); color:var(--teal); font-weight:600;
-}
-.chrx-palette-item__icon{
-  font-family:var(--chrx-font-display); font-style:italic;
-  font-weight:600; color:var(--ink-3); width:18px; text-align:center;
-  display:inline-flex; align-items:center; justify-content:center;
-}
-.chrx-palette-item__icon svg{
-  width:16px; height:16px; stroke:var(--ink-3);
-}
-.chrx-palette-item:hover .chrx-palette-item__icon svg,
-.chrx-palette-item.is-active .chrx-palette-item__icon svg{stroke:var(--teal)}
-.chrx-palette-item__sub{
-  margin-left:auto; font-family:var(--chrx-font-mono); font-size:10.5px; color:var(--ink-3);
-}
-
 ::-webkit-scrollbar{width:12px;height:12px}
 ::-webkit-scrollbar-track{background:transparent}
 ::-webkit-scrollbar-thumb{background:var(--line); border-radius:999px; border:3px solid var(--paper)}
@@ -1561,7 +1512,6 @@ body:has(#step-1:not(.hidden)) .chrx-main{ overflow:visible; height:auto; }
 :root[data-theme="dark"] .chrx-ent-sheet,
 :root[data-theme="dark"] .chrx-ent-dialog,
 :root[data-theme="dark"] .chrx-export-dialog,
-:root[data-theme="dark"] .chrx-sub-dialog,
 :root[data-theme="dark"] .csu-dialog {
   background: var(--chrx-bg-elev, #22201c);
   color: var(--chrx-fg, #f5f5f7);

@@ -7,7 +7,7 @@
 //   height changes. Asserted in e2e/curtain.spec.js.
 //
 // STATES
-//   collapsed  32px on phones, 58px on desktop   handle row only (body hidden + inert)
+//   collapsed  32px on phones, 44px on desktop   handle row only (body hidden + inert)
 //   peek       ~118px  resting state while there is work
 //   (an EMPTY tray rests collapsed — see reapplyEmptyRule)
 //   expanded   any height the user dragged to (persisted), up to the whole grid
@@ -41,8 +41,8 @@ window.Curtain = (function () {
   const STORAGE_KEY = "chrx.curtain.v1";
   const STATES = ["collapsed", "peek", "expanded"];
 
-  // Four detail lines on desktop, just the handle on small screens.
-  const collapsedHeight = () => window.innerWidth >= 901 ? 58 : 32;
+  // One line of buttons and numbers on desktop, just the handle on small screens.
+  const collapsedHeight = () => window.innerWidth >= 901 ? 44 : 32;
   // Two peek heights, because "slim when empty" and "usable when there is work"
   // are different requirements and one number cannot serve both:
   //   PEEK_EMPTY — head + search + "every lesson is on the timetable".

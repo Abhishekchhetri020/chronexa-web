@@ -5,25 +5,11 @@ import {
   absentAt, coverDates, dateToDay, getPublication, isDatedHoliday, publicationContent,
   publicationIsCurrent, savePublication, saveResponse, shiftConflict,
 } from "./lifecycle_model.js";
-import { renderPublication } from "./publication.js";
 
 /**
- * Substitution module — entry point.
- *
- * Listens for `app:substitutions` from the Timetable ribbon menu and opens a
- * dialog that walks the user through:
- *   1. Pick a date + absent teachers   (absence_input.js)
- *   2. Generate ranked candidates       (candidate_ranker.js)
- *   3. Review class-wise output         (classwise_output.js)
- *   4. Review teacher-wise output       (teacherwise_output.js)
- *   5. Print A4 memo                    (print_memo.js)
- *
- * Holds shared state on APP.substitution: { date, absent[], assignments[] }
- * (assignments mutate when the user picks an alternate substitute in
- * classwise_output.)
- *
- * Stays out of every other module's way — no global side effects beyond
- * `APP.substitution` and the dialog overlay it owns.
+ * Substitutions: the day's plan and everything that changes it. The page that
+ * shows it is js/ui/pages/substitutions_page.js. Shared state is kept on
+ * APP.substitution: { date, absent[], slots[], assignments[] }.
  */
 (function () {
   "use strict";
@@ -34,14 +20,7 @@ import { renderPublication } from "./publication.js";
   // ---------------- state ----------------
   function mutateCompat(label, fn, opts) {
     if (window.APP && typeof window.APP.mutate === "function") {
-      // Our own writes must not trigger the undo-sync reload (it re-renders
-      // the dialog mid-handler and wipes transient UI state like messages).
-      suppressPlanReload = true;
-      try {
-        return window.APP.mutate(label, fn, opts);
-      } finally {
-        suppressPlanReload = false;
-      }
+      return window.APP.mutate(label, fn, opts);
     }
     const school = window.APP?.school;
     return fn(school);
@@ -89,206 +68,6 @@ import { renderPublication } from "./publication.js";
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, c =>
       ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
-  }
-
-  // ---------------- dialog ----------------
-  let host = null;
-  let scrollRegionObserver = null;
-
-  function observeScrollRegions(body) {
-    const regions = body.querySelectorAll(".chrx-sub-scroll-region");
-    if (!regions.length) return;
-    const updateTabStops = () => {
-      for (const region of regions) {
-        if (region.scrollWidth > region.clientWidth && getComputedStyle(region).overflowX === "auto") {
-          region.tabIndex = 0;
-        } else {
-          region.removeAttribute("tabindex");
-        }
-      }
-    };
-    updateTabStops();
-    scrollRegionObserver = new ResizeObserver(updateTabStops);
-    for (const region of regions) {
-      scrollRegionObserver.observe(region);
-      scrollRegionObserver.observe(region.firstElementChild);
-    }
-  }
-
-  // Undo/redo under the open dialog must not strand the in-memory plan:
-  // reload from the (reverted) document on external school changes.
-  let suppressPlanReload = false;
-  function onSchoolChangedSync() {
-    if (suppressPlanReload || !host || !APP.school) return;
-    loadPlan(APP.school, APP.substitution?.date || initState().date);
-    renderTab(lastTab || "absence");
-  }
-
-  function open() {
-    if (!APP.school) {
-      alert("Load a timetable XML first.");
-      return;
-    }
-    loadPlan(APP.school, initState().date);
-    if (host) host.remove();
-    host = buildShell();
-    document.body.appendChild(host);
-    document.addEventListener("keydown", onKey, true);
-    document.addEventListener("app:school-changed", onSchoolChangedSync);
-    renderTab("absence");
-  }
-
-  function close() {
-    scrollRegionObserver?.disconnect();
-    scrollRegionObserver = null;
-    document.removeEventListener("keydown", onKey, true);
-    document.removeEventListener("app:school-changed", onSchoolChangedSync);
-    if (host) { host.remove(); host = null; }
-  }
-
-  function onKey(e) {
-    if (e.key !== "Escape") return;
-    e.preventDefault();
-    const sheet = document.querySelector(".chrx-sub-sheet-scrim");
-    if (sheet) sheet.querySelector(".chrx-sub-sheet__x")?.click();
-    else close();
-  }
-
-  function buildShell() {
-    const root = el("div", { class: "chrx-sub-dialog", role: "dialog", "aria-modal": "true",
-      onclick: (e) => { if (e.target === root) close(); } });
-    const panel = el("div", { class: "chrx-sub-panel" });
-
-    panel.appendChild(el("header", { class: "chrx-sub-head" },
-      el("h2", { style: "font-family:var(--chrx-font-sans,-apple-system,BlinkMacSystemFont,sans-serif);font-weight:700;letter-spacing:-0.02em" }, "Substitution planner"),
-      el("nav", { class: "chrx-sub-tabs" },
-        el("button", { class: "chrx-sub-tab is-active", "data-tab": "absence",
-          onclick: () => renderTab("absence") }, "1. Absent teachers"),
-        el("button", { class: "chrx-sub-tab", "data-tab": "classwise",
-          onclick: () => renderTab("classwise") }, "2. Class-wise"),
-        el("button", { class: "chrx-sub-tab", "data-tab": "teacherwise",
-          onclick: () => renderTab("teacherwise") }, "3. Teacher-wise"),
-        el("button", { class: "chrx-sub-tab", "data-tab": "print",
-          onclick: () => renderTab("print") }, "4. Print memo"),
-        el("button", { class: "chrx-sub-tab", "data-tab": "publish",
-          onclick: () => renderTab("publish") }, "5. Publish"),
-      ),
-      el("button", { type: "button", class: "chrx-sub-weights-btn", id: "chrx-sub-weights-open",
-        title: "How substitutes are ranked", onclick: () => renderWeights() }, "Weights"),
-      el("button", { class: "chrx-sub-x", "aria-label": "Close", onclick: close }, "×"),
-    ));
-
-    panel.appendChild(el("section", { class: "chrx-sub-body", id: "chrx-sub-body" }));
-    root.appendChild(panel);
-    return root;
-  }
-
-  /**
-   * Substitution weights — EduPage's "substitution criteria" table. Every
-   * number the ranker uses is shown with its meaning and can be changed for
-   * this school; only values that differ from the defaults are saved
-   * (school.substitutionWeights), so a later default change still reaches
-   * schools that never touched it. Saved through APP.mutate, so it can be undone.
-   */
-  function renderWeights() {
-    const planner = window.SmartPlanner;
-    const body = host && host.querySelector("#chrx-sub-body");
-    if (!planner || !body) return;
-    scrollRegionObserver?.disconnect();
-    scrollRegionObserver = null;
-    host.querySelectorAll(".chrx-sub-tab").forEach((b) => b.classList.remove("is-active"));
-    const wb = host.querySelector("#chrx-sub-weights-open");
-    if (wb) { wb.classList.add("is-active"); wb.setAttribute("aria-pressed", "true"); }
-    const backTo = lastTab;
-    const P = planner.policyFor(APP.school);
-    const D = planner.POLICY;
-    const kindText = { bonus: "added to the score", penalty: "taken off the score", limit: "limit" };
-    body.innerHTML = "";
-    const form = el("form", { class: "chrx-sub-weights", id: "chrx-sub-weights", novalidate: "",
-      onsubmit: (e) => { e.preventDefault(); save(); } });
-    form.appendChild(el("p", { class: "chrx-sub-hint" },
-      "How substitutes are ranked. Higher bonuses make a reason count more; higher penalties make it count against. Changes apply to the next ranking or auto-fill."));
-    for (const [key, label, kind] of planner.WEIGHT_FIELDS) {
-      const input = el("input", { type: "number", min: "0", step: "1", inputmode: "numeric",
-        name: key, value: String(P[key]), "data-default": String(D[key]), "aria-label": label });
-      const mark = () => input.classList.toggle("is-changed", input.value !== String(D[key]));
-      input.addEventListener("input", mark);
-      mark();
-      form.appendChild(el("label", { class: "chrx-sub-weights__row" },
-        el("span", null, label, el("small", null, kindText[kind] + " · default " + D[key])), input));
-    }
-    const status = el("p", { class: "chrx-sub-hint", id: "chrx-sub-weights-status", role: "status" });
-    form.appendChild(el("div", { class: "chrx-sub-weights__actions" },
-      el("button", { type: "submit", class: "chrx-sub-btn chrx-sub-btn--primary", id: "chrx-sub-weights-save" }, "Save weights"),
-      el("button", { type: "button", class: "chrx-sub-btn", id: "chrx-sub-weights-reset", onclick: () => {
-        form.querySelectorAll("input[name]").forEach((i) => { i.value = i.dataset.default; i.dispatchEvent(new Event("input")); });
-        status.textContent = "Defaults restored here. Press Save weights to keep them.";
-      } }, "Reset to defaults"),
-      el("button", { type: "button", class: "chrx-sub-btn", onclick: () => renderTab(backTo) }, "Back"),
-    ));
-    form.appendChild(status);
-    body.appendChild(form);
-
-    function save() {
-      const out = {};
-      let bad = null;
-      form.querySelectorAll("input[name]").forEach((i) => {
-        const v = Number(i.value);
-        if (i.value === "" || !Number.isInteger(v) || v < 0) { bad = bad || i; return; }
-        if (v !== D[i.name]) out[i.name] = v;
-      });
-      if (bad) {
-        status.textContent = "Each weight must be a whole number of 0 or more.";
-        bad.focus();
-        return;
-      }
-      mutateCompat("Change substitution weights", (school) => {
-        if (Object.keys(out).length) school.substitutionWeights = out;
-        else delete school.substitutionWeights;
-      });
-      const n = Object.keys(out).length;
-      status.textContent = n ? `Saved. ${n} weight${n === 1 ? " differs" : "s differ"} from the defaults.` : "Saved. Using the default weights.";
-    }
-  }
-
-  let lastTab = "absence";
-  function renderTab(tab) {
-    if (!host) return;
-    scrollRegionObserver?.disconnect();
-    scrollRegionObserver = null;
-    lastTab = tab;
-    const wb = host.querySelector("#chrx-sub-weights-open");
-    if (wb) { wb.classList.remove("is-active"); wb.removeAttribute("aria-pressed"); }
-    host.querySelectorAll(".chrx-sub-tab").forEach(b => {
-      b.classList.toggle("is-active", b.dataset.tab === tab);
-    });
-    const body = host.querySelector("#chrx-sub-body");
-    body.innerHTML = "";
-    body.onclick = null;
-
-    loadPlan(APP.school, APP.substitution.date);
-    const s = APP.substitution;
-    switch (tab) {
-      case "absence":
-        window.SubstitutionAbsence.render(body, s, () => {
-          // After generate, jump to class-wise output.
-          renderTab("classwise");
-        });
-        break;
-      case "classwise":
-        window.SubstitutionClasswise.render(body, s, () => renderTab("classwise"));
-        break;
-      case "teacherwise":
-        window.SubstitutionTeacherwise.render(body, s);
-        break;
-      case "print":
-        window.SubstitutionPrintMemo.render(body, s);
-        break;
-      case "publish":
-        renderPublication(body, APP.school, s, window.Substitution);
-        break;
-    }
-    observeScrollRegions(body);
   }
 
   // ---------------- C3 Data model & operations ----------------
@@ -485,10 +264,7 @@ import { renderPublication } from "./publication.js";
   function persistPlan(school, plan, label) {
     const s = school || window.APP?.school;
     if (!s) return null;
-    suppressPlanReload = true;
-    let saved;
-    try {
-      saved = mutateCompat(label || "Save substitutions", (targetSchool) => {
+    const saved = mutateCompat(label || "Save substitutions", (targetSchool) => {
       const sc = targetSchool || s;
       const date = plan.date;
       const rows = writePlan(sc, plan);
@@ -504,9 +280,6 @@ import { renderPublication } from "./publication.js";
 
       return rows;
       });
-    } finally {
-      suppressPlanReload = false;
-    }
     window.dispatchEvent(new CustomEvent("substitution:saved", { detail: { date: plan.date } }));
     return saved;
   }
@@ -1067,7 +840,6 @@ import { renderPublication } from "./publication.js";
   }
 
   // ---------------- wire ----------------
-  window.addEventListener("app:substitutions", open);
 
   // Wire date changes from editor date input
   function wireDateControl() {
@@ -1107,8 +879,7 @@ import { renderPublication } from "./publication.js";
 
   // ---------------- exports ----------------
   window.Substitution = {
-    open, close, renderTab, renderWeights,
-    el, esc, todayYmd, ymdToDay,
+    esc, todayYmd, ymdToDay,
     mutateCompat,
     recordAbsence, removeAbsence, getAbsences,
     assignSubstitutions, cancelSubstitution, reassignSubstitution, getSubstitutions,

@@ -20,6 +20,7 @@ import "./entities/ttviews.js";
 import "./entities/grades.js";
 import "./entities/holidays.js";
 import "./entities/custom_fields.js";
+import "./pages/page.js";
 
 /**
  * Single global listener for `app:open-entity` events fired by the ribbon menus.
@@ -71,13 +72,22 @@ import "./entities/custom_fields.js";
 
     // Options menu
     "settings":             () => ROUTE["school"](),
-    "constraints":          () => window.InputtedConstraintsDialog?.open(),
+    "constraints":          () => window.ChrxPages.open("rules"),
     "print-defaults":       () => window.PrintSettingsDialog && window.PrintSettingsDialog.open("globals"),
     "supervision-criteria": () => window.SupervisionCriteria && window.SupervisionCriteria.open(),
     "students":         () => window.EntityStudents        && window.EntityStudents.open(),
     "studentsubjects":  () => window.EntityStudentSubjects && window.EntityStudentSubjects.open(),
     "optionblocks":     () => window.EntityOptionBlocks    && window.EntityOptionBlocks.open(),
   };
+
+  // The everyday lists are pages. A page opens on the row it is asked for; the
+  // old list window is left for jobs that start in Check, Advisor or Rules.
+  const LISTS = new Set(["teachers", "classes", "subjects", "classrooms", "lessons"]);
+  function openPage(kind, d) {
+    if (!LISTS.has(kind) || d.focusEdit || d.focusTimeoff || d.focusConstraintId || d.focusDivision ||
+        d.focusLessonId || d.create || d.filterLessonIds || d.fromAdvisor || d.returnGrid) return false;
+    return window.ChrxPages.open(kind, d);
+  }
 
   function openStub(title, body) {
     // Reuse the entity-dialog shell for a quick informational sheet
@@ -104,7 +114,7 @@ import "./entities/custom_fields.js";
       console.warn("[entity_router] no handler for kind:", kind);
       return;
     }
-    try { fn(e.detail || {}); }
+    try { if (!openPage(kind, e.detail)) fn(e.detail || {}); }
     catch (err) {
       console.error("[entity_router] handler threw for kind:", kind, err);
       openStub("Error", `Couldn't open ${kind}: ${err && err.message ? err.message : String(err)}`);

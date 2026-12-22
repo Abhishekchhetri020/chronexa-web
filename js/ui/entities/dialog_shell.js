@@ -102,8 +102,25 @@ import "../components/help_tooltip.js";
   }
 
   // ---- open / close -------------------------------------------------------
+  // act(EntityTeachers.open, "timeoff", id) runs one job of a list (its edit
+  // sheet, its time off, its delete) without putting the list window on screen.
+  let job = null;
+  function act(openList, action, ids) {
+    if (host) close();
+    if (host) return;
+    job = { action, ids: [].concat(ids ?? []) };
+    try { openList({}); } finally { job = null; }
+  }
+  function runJob(c) {
+    const { action, ids } = job;
+    job = null;
+    cfg = c; selectedIds = new Set(ids); selectedId = ids[0] ?? null;
+    try { fireAction(action); } finally { cfg = null; selectedIds = new Set(); selectedId = null; }
+  }
+
   function open(c) {
     if (!mayDiscard()) return;
+    if (job) return runJob(c);
     const switchingInPlace = Boolean(host && host.isConnected && cfg);
     const keepRailFocus = pendingRailSwitch && !c.initialAction && c.initialSelectedId == null;
     pendingRailSwitch = false;
@@ -287,8 +304,21 @@ import "../components/help_tooltip.js";
       ),
     );
     workingWindow(subSheet.firstElementChild, subSheet.querySelector("header"));
-    const targetHost = host || standaloneHost || document.body;
-    targetHost.appendChild(subSheet);
+    const targetHost = host || standaloneHost;
+    if (targetHost) targetHost.appendChild(subSheet);
+    else {
+      // Opened on its own, from a page: it brings its own layer and Escape.
+      Object.assign(subSheet.style, { position: "fixed", inset: "0", zIndex: "9600" });
+      const own = subSheet;
+      const esc = e => {
+        if (!own.isConnected) return document.removeEventListener("keydown", esc, true);
+        if (e.key !== "Escape") return;
+        e.preventDefault(); e.stopPropagation(); closeSubSheet();
+        document.removeEventListener("keydown", esc, true);
+      };
+      document.addEventListener("keydown", esc, true);
+      document.body.appendChild(subSheet);
+    }
     const focusTarget = subSheet.querySelector("input,select,textarea,button:not(.cx-window-control):not(.chrx-ent-sheet__x)") || subSheet.firstElementChild;
     try { focusTarget?.focus(); } catch (_) {}
   }
@@ -1323,7 +1353,7 @@ import "../components/help_tooltip.js";
 
   global.EntityDialog = {
     searchableChoices,
-    open, close, refresh, openSheet, closeSheet, dismissSheet,
+    open, act, close, refresh, openSheet, closeSheet, dismissSheet,
     openSubSheet, closeSubSheet,
     SWATCHES, SWATCHES_EXTENDED, el, esc, uid,
     buildField, buildSwatchPicker, buildEditSheet, buildIdMultiPicker,

@@ -1,0 +1,160 @@
+/* Search: every tool and every name, on one page.
+ * Empty, it lists what Chronexa can do. With text, the matches are on the left
+ * and what you can do with the chosen one is on the right. */
+import { buildModel, KINDS, count, nameOf } from "./model.js";
+import { esc, plural, strip, subject } from "./parts.js";
+import { revealEntity } from "../editor/reveal_entity.js";
+import "./page.js";
+import "../state.js";
+
+const fire = (name, detail) => window.dispatchEvent(new CustomEvent(name, { detail: detail || {} }));
+const entity = (kind, detail) => () => fire("app:open-entity", { kind, ...detail });
+const event = (name, detail) => () => fire(name, detail);
+const GROUPS = [
+  ["School data", [["Teachers", entity("teachers")], ["Classes", entity("classes")], ["Subjects", entity("subjects")], ["Classrooms", entity("classrooms")], ["Lessons", entity("lessons")], ["Bell times", entity("bells")], ["Students", entity("students")], ["School details", entity("school")]]],
+  ["Timetable", [["Generate", event("app:generate")], ["Improve", event("app:improve")], ["Check for clashes", event("app:verify")], ["Rules", event("app:list-constraints")], ["Reports", event("app:statistics")], ["Advice", event("app:advisor")]]],
+  ["Every day", [["Substitutions", event("app:substitutions")], ["Supervision duty", entity("supervisions")], ["Holidays", entity("holidays")]]],
+  ["Print and share", [["Print timetables", event("app:print-preview")], ["Excel, PDF or picture", event("app:export-dialog")], ["Calendar file", event("app:export-ics")], ["Web page for staff", event("app:publish-timetable")]]],
+  ["Files and help", [["Open or import", event("app:open-file")], ["Save a copy", event("app:save-as")], ["Earlier versions", event("app:open-version-history")], ["Help and shortcuts", event("app:help-center")]]],
+];
+const ONE = { teachers: "Teacher", classes: "Class", subjects: "Subject", classrooms: "Classroom" };
+
+let box = null, items = [], hits = [], at = 0, query = "", model = null, opener = null, source = () => [];
+/** Tell the page where the tools and names come from. */
+export const useItems = fn => { source = fn; };
+export const isOpen = () => !!box?.isConnected;
+
+const same = label => String(label).toLowerCase().replace(/^open /, "").replace(/…|\.\.\.$/g, "").trim();
+function gather() {
+  const seen = new Set();
+  return source().filter(i => {
+    const key = i.entity ? `${i.entity.kind}:${i.entity.id}` : same(i.label);
+    return key && !seen.has(key) && seen.add(key);
+  }).map(i => i.entity ? { ...i, sub: ONE[i.entity.kind] || i.sub } : { ...i, label: i.label.replace(/^Open (.*)…$/, "$1") });
+}
+function match(q) {
+  // The same name, then names that start with the text, then words that do.
+  const rank = i => {
+    const name = i.label.toLowerCase();
+    return (name === q ? 0 : name.startsWith(q) ? 1 : name.split(/[\s.(]+/).some(w => w.startsWith(q)) ? 2 : name.includes(q) ? 3 : 4) + (i.entity ? 0 : .5);
+  };
+  return items.filter(i => `${i.label} ${i.sub || ""}`.toLowerCase().includes(q)).map(i => [rank(i), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]).slice(0, 40);
+}
+
+export function open() {
+  if (isOpen()) { box.querySelector("input").select(); return; }
+  opener = document.activeElement;
+  box = document.createElement("div");
+  box.id = "chrx-palette"; box.className = "pg pg-search is-open";
+  box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", "Command search");
+  box.innerHTML = `<div class="pg-main"><div class="pg-find-all"><div class="pg-search-h"><h1>What do you want to do?</h1><button type="button" class="pg-x" data-close aria-label="Close search">×</button></div>
+  <input type="text" role="combobox" aria-expanded="true" aria-controls="chrx-palette-list" aria-label="Search or do anything" placeholder="A name, or what you want to do" autocomplete="off" spellcheck="false" value="${esc(query)}"><div class="pg-found"></div></div></div>`;
+  items = gather(); model = null;
+  document.body.append(box);
+  document.getElementById("chrx-main")?.setAttribute("inert", "");
+  const input = box.querySelector("input");
+  input.addEventListener("input", () => draw(input.value));
+  box.addEventListener("click", e => {
+    const b = e.target.closest("[data-hit],[data-do],[data-tool],[data-all],[data-close]");
+    if (!b) return;
+    if (b.dataset.close != null) close();
+    else if (b.dataset.do != null) leave(actions(hits[at])[b.dataset.do][1], true);
+    else if (b.dataset.tool != null) { const [g, i] = b.dataset.tool.split("."); leave(GROUPS[g][1][i][1]); }
+    else if (b.dataset.all != null) leave(tools()[b.dataset.all].run);
+    else choose(Number(b.dataset.hit), true);
+  });
+  box.addEventListener("pointermove", e => {
+    const row = e.target.closest("[data-hit]");
+    if (row && Number(row.dataset.hit) !== at) mark(Number(row.dataset.hit));
+  });
+  box.addEventListener("keydown", key);
+  draw(query);
+  input.focus(); input.select();
+}
+export function close() {
+  if (!isOpen()) return;
+  box.remove(); box = null; model = null;
+  if (!window.ChrxPages.isOpen()) document.getElementById("chrx-main")?.removeAttribute("inert");
+  if (opener?.isConnected) opener.focus({ preventScroll: true });
+}
+/** Run something and go: the text stays for next time only after a name. */
+function leave(run, keep) {
+  query = keep ? box.querySelector("input").value : "";
+  close();
+  try { run(); } catch (e) { console.error(e); }
+}
+function choose(i) {
+  const it = hits[i];
+  if (it) leave(it.entity ? actions(it)[0][1] : it.run, !!it.entity);
+}
+function key(e) {
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); return; }
+  const typing = e.target.matches("input");
+  if (e.key === "Enter" && typing) { e.preventDefault(); choose(at); }
+  if (/^Arrow(Up|Down)$/.test(e.key) && typing && hits.length) {
+    e.preventDefault();
+    mark((at + (e.key === "ArrowDown" ? 1 : -1) + hits.length) % hits.length, true);
+  }
+  if (!e.metaKey && !e.ctrlKey) e.stopPropagation();
+}
+const tools = () => items.filter(i => !i.entity).sort((a, b) => a.label.localeCompare(b.label));
+
+function draw(text) {
+  const q = text.toLowerCase().trim(), out = box.querySelector(".pg-found");
+  at = 0;
+  hits = q ? match(q) : [];
+  if (!q) {
+    const all = tools();
+    out.innerHTML = `<h2>Everything Chronexa can do</h2><div class="pg-groups">${GROUPS.map(([name, list], g) =>
+      `<section><h3>${name}</h3>${list.map(([label], i) => `<button type="button" data-tool="${g}.${i}">${label}</button>`).join("")}</section>`).join("")}</div>
+      <details class="pg-all"><summary>All ${all.length} tools, A to Z</summary><div>${all.map((t, i) => `<button type="button" data-all="${i}">${esc(t.label)}</button>`).join("")}</div></details>`;
+    return;
+  }
+  out.innerHTML = hits.length ? `<div class="pg-hits"><div id="chrx-palette-list" role="listbox" aria-label="Matches">${hits.map((it, i) =>
+    `<div class="chrx-palette-item" role="option" id="pg-hit-${i}" data-hit="${i}"><b>${esc(it.label)}</b><span class="chrx-palette-item__sub">${esc(it.sub || "")}</span></div>`).join("")}</div><div class="pg-about"></div></div>`
+    : `<p class="pg-empty">Nothing is called “${esc(text.trim())}”.</p>`;
+  if (hits.length) mark(0);
+}
+function mark(i, scroll) {
+  at = i;
+  for (const row of box.querySelectorAll("[data-hit]")) {
+    const on = Number(row.dataset.hit) === i;
+    row.classList.toggle("is-active", on); row.setAttribute("aria-selected", on);
+    if (on && scroll) row.scrollIntoView({ block: "nearest" });
+  }
+  box.querySelector("input").setAttribute("aria-activedescendant", `pg-hit-${i}`);
+  about(hits[i]);
+}
+function actions(it) {
+  const { kind, id } = it.entity, name = `: ${it.label}`;
+  const act = job => () => window.EntityDialog.act(window[{ teachers: "EntityTeachers", classes: "EntityClasses", subjects: "EntitySubjects", classrooms: "EntityClassrooms" }[kind]].open, job, id);
+  const own = model ? model.lessonsOf(kind, id).length : 0;
+  return [
+    [kind === "subjects" ? "Open this subject" : "Open this week", entity(kind, { selectId: id }), "Enter", name],
+    ["Show in the timetable", () => { window.ChrxPages.close(); window.ChrxShell.focusEditor(); revealEntity(KINDS[kind].axis, id); }, "", name],
+    kind === "teachers" && ["Mark absent", event("app:substitutions", { teacherId: id }), "Today", name],
+    ["Change lessons", entity("lessons", { scopeKey: KINDS[kind].scope, filterId: id }), plural(own, "lesson"), name],
+    ["Rules", act("constraints"), "", name],
+    ["Time off", act("timeoff"), "", name],
+    ["Edit details", act("edit"), "", name],
+    kind !== "subjects" && ["Print timetable", event("app:print-scope", { scope: { type: KINDS[kind].axis, id } }), "One page", name],
+  ].filter(Boolean);
+}
+function about(it) {
+  const side = box.querySelector(".pg-about");
+  if (!it?.entity) { side.innerHTML = ""; return; }
+  model ||= buildModel(window.APP.school);
+  const { kind, id } = it.entity, e = model.map[kind].get(id), own = model.lessonsOf(kind, id);
+  const per = new Map();
+  for (const l of own) per.set(subject(model, l), (per.get(subject(model, l)) || 0) + count(l));
+  const names = [...per].sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]).join(", "), n = own.reduce((t, l) => t + count(l), 0);
+  const say = kind === "classes" ? `${model.filled(kind, id)} of ${model.capacity} periods filled` : kind === "classrooms" ? `Taken in ${model.filled(kind, id)} periods`
+    : kind === "subjects" ? `${plural(n, "period")} a week` : n ? `${names}. ${plural(n, "period")} a week` : "No lessons yet";
+  side.innerHTML = `<div class="pg-about-card"><h2>${esc(nameOf(e))}</h2><p class="pg-mute">${ONE[kind]}. ${esc(say)}.</p>${kind === "subjects" ? "" : strip(model, kind, id)}</div>
+  <div class="pg-acts">${actions(it).map(([label, , hint, name], i) => `<button type="button" data-do="${i}" aria-label="${esc(label + name)}"><b>${label}</b><span class="pg-mute">${hint}</span></button>`).join("")}</div>`;
+}
+document.addEventListener("click", e => {
+  if (isOpen() && !box.contains(e.target) && !e.target.closest?.(".chrx-kbd-search")) close();
+}, true);
+window.addEventListener("page:changed", close);
+document.addEventListener("step:changed", close);

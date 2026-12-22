@@ -65,12 +65,12 @@ describe("B1 — truthful status chip", () => {
   });
 
   it("chip copy never looks all-good while hard conflicts exist", () => {
-    expect(VPro().statusChipText(0, 102).text).toBe("All placed · 102 conflicts");
+    expect(VPro().statusChipText(0, 102).text).toBe("All placed · 102 clashes");
     expect(VPro().statusChipText(0, 102)).toMatchObject({ warn: true, conflict: true });
-    expect(VPro().statusChipText(0, 1).text).toBe("All placed · 1 conflict");
+    expect(VPro().statusChipText(0, 1).text).toBe("All placed · 1 clash");
     expect(VPro().statusChipText(0, 0)).toMatchObject({ text: "All placed", warn: false, conflict: false });
     expect(VPro().statusChipText(3, 0).text).toBe("3 unplaced");
-    expect(VPro().statusChipText(1, 2).text).toBe("1 unplaced · 2 conflicts");
+    expect(VPro().statusChipText(1, 2).text).toBe("1 unplaced · 2 clashes");
   });
 });
 
