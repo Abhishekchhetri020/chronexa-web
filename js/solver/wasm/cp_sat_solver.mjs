@@ -409,6 +409,9 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
   }
 
   // Require an actual class-teacher assignment, including on an otherwise empty day.
+  // p405: If the class teacher has fewer eligible cards than marked slots (e.g. 5 lessons
+  // for 6 mornings in X A), enforce coverage on the mathematical maximum (E slots) instead
+  // of making the entire CP-SAT model infeasible.
   const _ctBellPeriods = (school.bell && school.bell.periods) || [];
   const _ctBellPos = new Map(_ctBellPeriods.map((bp, i) => [bp && bp.index, i]));
   for (const cls of school.classes || []) {
@@ -416,18 +419,41 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     const teacher = classTeacherIdOf(cls);
     const grid = parseClassTeacherGrid(cls.constraints?.classTeacherPos);
     if (!teacher || !Array.isArray(grid)) continue;
+    const markedEntries = [];
+    const distinctEligibleCards = new Set();
     for (const [d, p] of slots) {
       const pos = _ctBellPos.has(p) ? _ctBellPos.get(p) : (p - 1);
       if (grid[d]?.[pos] !== "1") continue;
       const eligible = [];
       cards.forEach((card, i) => {
         if (!card.classes.includes(cls.id) || !card.teachers.includes(teacher)) return;
+        let cardHits = false;
         for (const [key, v] of assign[i]) {
-          if (cover(card, key.split(",").map(Number)).some(([day, period]) => day === d && period === p)) eligible.push(v);
+          if (cover(card, key.split(",").map(Number)).some(([day, period]) => day === d && period === p)) {
+            eligible.push(v);
+            cardHits = true;
+          }
         }
+        if (cardHits) distinctEligibleCards.add(i);
       });
-      if (!eligible.length) throw new Error(cls.name + " needs its class teacher on day " + (d + 1) + ", P" + p + ". Check teaching load and time off.");
-      m.addLinearConstraint(sum(eligible), 1, eligible.length);
+      markedEntries.push({ d, p, eligible });
+    }
+    const feasibleSlots = markedEntries.filter(e => e.eligible.length > 0);
+    if (!feasibleSlots.length) continue;
+    const maxCoverable = Math.min(feasibleSlots.length, distinctEligibleCards.size);
+    if (maxCoverable >= markedEntries.length) {
+      for (const { eligible } of markedEntries) {
+        m.addLinearConstraint(sum(eligible), 1, eligible.length);
+      }
+    } else if (maxCoverable > 0) {
+      const covVars = [];
+      for (const { d, p, eligible } of feasibleSlots) {
+        const cov = m.newBoolVar(`ct_cov_${cls.id}_${d}_${p}`);
+        // cov <= sum(eligible)  <=>  sum(eligible) - cov >= 0
+        m.addLinearConstraint(LinearExpr.sum([sum(eligible), term(cov, -1)]), 0, eligible.length);
+        covVars.push(cov);
+      }
+      m.addLinearConstraint(sum(covVars), maxCoverable, covVars.length);
     }
   }
 
