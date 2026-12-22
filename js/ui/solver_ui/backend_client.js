@@ -579,8 +579,11 @@ import { betterPatternResult, expectedCardCount, generatorCardModes, blockSchool
           if (stopped) return;
           const p = snap.progress || {};
           pollFailures = 0;
+          // The time allowed for the job counts from its turn, not the queue.
+          if (snap.queued) t0 = performance.now();
           const ev = {
             type: "progress",
+            queued: snap.queued === true,
             iter: p.iter | 0,
             placed: p.placed,
             totalCards: p.totalCards,
@@ -625,8 +628,9 @@ import { betterPatternResult, expectedCardCount, generatorCardModes, blockSchool
         body: JSON.stringify({ school: blockSchool(schedulingView(school)), options }),
         // Without a timeout a sleeping/overloaded backend hangs the start
         // forever with zero UI feedback; on abort the caller falls back to
-        // the in-browser solver via onFallback.
-        signal: (typeof AbortSignal !== "undefined" && AbortSignal.timeout) ? AbortSignal.timeout(30_000) : undefined,
+        // the in-browser solver via onFallback. A school is about 2 MB, which
+        // alone took 22 s on an ordinary home connection.
+        signal: (typeof AbortSignal !== "undefined" && AbortSignal.timeout) ? AbortSignal.timeout(90_000) : undefined,
       })
         .then(r => {
           if (r.status === 404) {

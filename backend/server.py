@@ -36,11 +36,34 @@ app.add_middleware(
 # jobId -> dict(state, progress, result, error, cancel_event)
 _JOBS = {}
 _LOCK = threading.Lock()
+# One search at a time: two at once on this small machine starve each other and
+# the web server, so new requests time out while abandoned searches run on.
+_QUEUE = []   # job ids; the first one is searching
+# A browser asks for progress about once a second, or once a minute from a
+# hidden tab. After this long without a question nobody is waiting.
+ABANDONED_SEC = float(os.environ.get("CHRONEXA_ABANDONED_SEC", 150))
 
 
 def _run_job(job_id, school, options):
     job = _JOBS[job_id]
-    cancel_event = job["cancel"]
+
+    def stopped():
+        return job["cancel"].is_set() or time.time() - job["seen"] > ABANDONED_SEC
+
+    _QUEUE.append(job_id)
+    try:
+        while _QUEUE[0] != job_id:
+            if stopped():
+                job["state"] = "cancelled"
+                return
+            time.sleep(0.2)
+        job["queued"] = False
+        _solve(job, school, options, stopped)
+    finally:
+        _QUEUE.remove(job_id)
+
+
+def _solve(job, school, options, stopped):
     t0 = time.time()
 
     total_cards = None
@@ -71,10 +94,10 @@ def _run_job(job_id, school, options):
             seed=int(options.get("seed", 1)),
             progress_fn=progress_fn,
             progress_total_fn=progress_total_fn,
-            cancel_check=cancel_event.is_set,
+            cancel_check=stopped,
         )
         with _LOCK:
-            if cancel_event.is_set():
+            if stopped():
                 job["state"] = "cancelled"
             elif result["stats"]["cpStatus"] not in ("OPTIMAL", "FEASIBLE"):
                 status = result["stats"]["cpStatus"]
@@ -127,8 +150,12 @@ async def solve_start(req: Request):
         "result": None,
         "error": None,
         "cancel": threading.Event(),
+        "queued": True,
+        "seen": time.time(),
+        # Started by the first status request, so the reply with the job id is
+        # never held up by the search, and a browser that gave up starts nothing.
+        "work": (school, options),
     }
-    threading.Thread(target=_run_job, args=(job_id, school, options), daemon=True).start()
     return {"jobId": job_id}
 
 
@@ -138,8 +165,13 @@ def solve_status(job_id: str):
     if not job:
         return {"state": "error", "error": "unknown jobId"}
     with _LOCK:
+        job["seen"] = time.time()
+        work, job["work"] = job["work"], None
+        if work:
+            threading.Thread(target=_run_job, args=(job_id, *work), daemon=True).start()
         return {
             "state": job["state"],
+            "queued": job["queued"],
             "progress": job["progress"],
             "result": job["result"],
             "error": job["error"],

@@ -1,4 +1,5 @@
 """Check that the HTTP adapter honours caller budgets, early stop, and warm-start hints."""
+import time
 from threading import Event
 from unittest.mock import patch
 import server
@@ -39,7 +40,7 @@ def _tiny_school(with_draft=False):
 def test_budget():
     assert len(server.health()["build"]) == 16
     for deterministic, workers in [(False, 2), (True, 1)]:
-        with patch.dict(server._JOBS, {"test": {"cancel": Event()}}), \
+        with patch.dict(server._JOBS, {"test": {"cancel": Event(), "seen": time.time()}}), \
              patch.dict(server.os.environ, {"CHRONEXA_WORKERS": "2"}), \
              patch.object(server.solver_cpsat, "build_and_solve") as solve:
             solve.return_value = {"stats": {"cpStatus": "FEASIBLE", "placed": 1, "unplaced": 0}}
@@ -51,7 +52,7 @@ def test_budget():
 
 
 def test_ignores_min_seconds_env():
-    with patch.dict(server._JOBS, {"test": {"cancel": Event()}}), \
+    with patch.dict(server._JOBS, {"test": {"cancel": Event(), "seen": time.time()}}), \
          patch.dict(server.os.environ, {"CHRONEXA_WORKERS": "2", "CHRONEXA_MIN_SECONDS": "180"}), \
          patch.object(server.solver_cpsat, "build_and_solve") as solve:
         solve.return_value = {"stats": {"cpStatus": "OPTIMAL", "placed": 1, "unplaced": 0}}

@@ -130,6 +130,17 @@ it("normalizes doubles on the actual asynchronous cloud response path", async ()
   expect(result.assignment).toEqual([start, single, pair]);
 });
 
+it("says when an online job is waiting for its turn", async () => {
+  vi.stubGlobal("CHRONEXA_BACKEND_URL", "https://mock-cloud.example");
+  vi.stubGlobal("fetch", vi.fn(async url => ({
+    ok: true, json: async () => url.endsWith("/solve/start") ? { jobId: "test" } : { state: "running", queued: true, progress: {} },
+  })));
+  const source = SolverUI.run({ school, algorithm: "cloud", options: { timeLimitSec: 1 } });
+  const event = await new Promise(resolve => source.subscribe(e => { if (e.type === "progress") resolve(e); }));
+  expect(event.queued).toBe(true);
+  source.cancel();
+});
+
 it("compares two fast drafts on larger devices before stopping full searches", () => {
   const workers = fakeWorkers();
   const events = [];
