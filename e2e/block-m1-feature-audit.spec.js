@@ -380,6 +380,7 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
       }
     }
 
+    await openMenuSheet(page);
     await page.getByRole("button", { name: "Close editor" }).click();
     await expect(page.locator("#step-1")).toBeVisible();
     fs.writeFileSync(path.resolve("docs/neon/m1b-shell-effects.json"), JSON.stringify(report, null, 2));
