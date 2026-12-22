@@ -84,7 +84,7 @@ export const CONSTRAINT_KEYS = Object.freeze([
   {
     entity: "teacher", key: "maxOnConditional", label: "Max. on the question marked",
     kind: "intOrAny", weight: "soft", dialog: "teacher",
-    solvers: { js: "teacherMaxOnConditional", wasm: "teacherMaxOnConditional", cloud: null },
+    solvers: { js: "teacherMaxOnConditional", wasm: "teacherMaxOnConditional", cloud: "maxOnConditional" },
   },
   {
     entity:"teacher", key:"conditionalScope", label:"Question-marked lesson scope",
@@ -113,9 +113,8 @@ export const CONSTRAINT_KEYS = Object.freeze([
   },
   {
     entity: "teacher", key: "maxquestionmarked", label: "Max question-marked cards",
-    kind: "intOrAny", weight: "none", dialog: null,
-    solvers: { js: null, wasm: null, cloud: null },
-    uiOnly: "Imported from aSc; the conditional-card concept is not implemented.",
+    kind: "intOrAny", weight: "soft", dialog: null,
+    solvers: { js: "teacherMaxOnConditional", wasm: "teacherMaxOnConditional", cloud: "maxquestionmarked" },
   },
   {
     entity: "teacher", key: "maxquestionmarkedinterval", label: "Question-marked interval",
@@ -202,9 +201,8 @@ export const CONSTRAINT_KEYS = Object.freeze([
   },
   {
     entity: "class", key: "maxquestionmarked", label: "Max question-marked cards",
-    kind: "intOrAny", weight: "none", dialog: null,
-    solvers: { js: null, wasm: null, cloud: null },
-    uiOnly: "Imported from aSc; the conditional-card concept is not implemented.",
+    kind: "intOrAny", weight: "soft", dialog: "class",
+    solvers: { js: "classMaxQuestionMarked", wasm: "classMaxQuestionMarked", cloud: "maxquestionmarked" },
   },
 
   // ── Classrooms ──────────────────────────────────────────────────────────
