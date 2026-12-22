@@ -2,7 +2,7 @@
 import "../../state.js";
 import { schoolTools } from "../../editor/school_tools.js";
 
-/* Options — Settings, Constraints library, Preferences */
+/* Options — Settings, Rules, Preferences */
 (function () {
   "use strict";
   const APP = window.APP;
@@ -16,7 +16,7 @@ import { schoolTools } from "../../editor/school_tools.js";
         has() && { icon: "layers", label: "Tools", sub: schoolTools() },
         { icon: "school", label: "School settings…",            disabled: !has(),
           run: () => fire("app:open-entity", { kind: "school" }) },
-        { icon: "rows", label: "Constraints library…", disabled: !has(),
+        { icon: "rows", label: "Rules…", disabled: !has(),
           run: () => fire("app:open-entity", { kind: "constraints" }) },
         { sep: true },
         { icon: "print", label: "Print defaults…",      disabled: !has(),

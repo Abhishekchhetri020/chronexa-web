@@ -1323,7 +1323,7 @@ import "../components/help_tooltip.js";
 
   global.EntityDialog = {
     searchableChoices,
-    open, close, refresh, openSheet, closeSheet,
+    open, close, refresh, openSheet, closeSheet, dismissSheet,
     openSubSheet, closeSubSheet,
     SWATCHES, SWATCHES_EXTENDED, el, esc, uid,
     buildField, buildSwatchPicker, buildEditSheet, buildIdMultiPicker,

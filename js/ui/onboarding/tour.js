@@ -22,12 +22,12 @@
     {
       selector: ".chrx-menubar, button.chrx-menubar__item",
       title: "Ribbon menus",
-      body:  "Eight top menus mirror Classic/Classic. Specification has every entity. Timetable has the solver. Options has Constraints library. Help has searchable docs.",
+      body:  "Eight top menus mirror Classic/Classic. Specification has every entity. Timetable has the solver. Options has School settings and Rules. Help has searchable docs.",
     },
     {
-      selector: "#cta-generate, [data-act-fire='app:master-solve']",
-      title: "🚀 Master Solve = one-click build",
-      body:  "Open Timetable → Master Solve. The solver runs entirely on your CPU using Min-Conflicts repair. ~92% placement on real schools.",
+      selector: "#cta-generate",
+      title: "Generate builds the timetable",
+      body:  "Click Generate and choose where to solve: in this browser or in the cloud. You see the result before it is applied.",
     },
     {
       selector: "[data-kind='lessons'], #cta-test, #cta-generate",

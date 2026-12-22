@@ -14,7 +14,7 @@ test.describe("Phase 3 EduPage Feature Parity (Gemini)", () => {
 
     // 1. Verify Phase 3 responsive quick-tools in menubar
     await openMenuSheet(page);
-    for (const key of ["admin-hub", "buildings", "assign-rooms", "lock-all", "unlock-all", "improve", "analyze"]) {
+    for (const key of ["admin-hub", "buildings", "assign-rooms", "lock-all", "unlock-all", "improve"]) {
       const btn = page.locator(`.chrx-menubar__quick [data-quick-tool="${key}"]`);
       await expect(btn).toBeVisible();
     }

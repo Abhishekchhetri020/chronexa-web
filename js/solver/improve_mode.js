@@ -445,14 +445,6 @@ import { check as directCheckRelations } from "./relation_enforcer.js";
     return session.finalize();
   }
 
-  window.addEventListener("app:improve", () => {
-    const r = run();
-    const msg = r.status === "IMPROVED"
-      ? `✓ Improved by ${r.improved} (${r.swaps} swaps, ${r.relocations} relocations, gaps ${r.gapsBefore}→${r.gapsAfter} in ${Math.round(r.durationMs / 100) / 10}s).`
-      : `No improvement found after ${r.swaps + r.relocations} moves (gaps: ${r.gapsAfter}).`;
-    (window._chrxNotify || console.log)(msg);
-  });
-
   global.ImproveMode = { run, runAsync, countTeacherGaps, countSubjectStacking };
 })(window);
 

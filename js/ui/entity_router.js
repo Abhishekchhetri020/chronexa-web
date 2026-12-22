@@ -6,8 +6,7 @@ import "./entities/classrooms.js";
 import "./entities/teachers.js";
 import "./entities/lessons.js";
 import "./entities/relations.js";
-import "./entities/bells.js";
-import "./entities/breaks.js";
+import { BellTimes } from "./entities/bell_times.js";
 import "./entities/classroomsupervisions.js";
 import "./entities/coursegroups.js";
 import "./entities/buildings.js";
@@ -35,7 +34,7 @@ import "./entities/custom_fields.js";
   // kind → handler factory (lazy so the EntityX globals exist by click time)
   const ROUTE = {
     // Specification menu
-    "bells":     () => window.EntityBells     && window.EntityBells.open(),
+    "bells":     () => BellTimes.open(),
     "days":      () => window.EntityDays      && window.EntityDays.open(),
     "weeks":     () => window.EntityWeeks     && window.EntityWeeks.open(),
     "terms":     () => window.EntityTerms     && window.EntityTerms.open(),
@@ -66,13 +65,13 @@ import "./entities/custom_fields.js";
     "groups":      () => window.EntityGroups      && window.EntityGroups.open(),
     "coursegroups":() => window.EntityCourseGroups&& window.EntityCourseGroups.open(),
     "grades":      () => window.EntityGrades      && window.EntityGrades.open(),
-    "breaks":      () => window.EntityBreaks      && window.EntityBreaks.open(),
+    "breaks":      () => BellTimes.open(),
     "ttreports":   () => window.EntityTTReports   && window.EntityTTReports.open(),
     "ttviews":     () => window.EntityTTViews     && window.EntityTTViews.open(),
 
     // Options menu
     "settings":             () => ROUTE["school"](),
-    "constraints":          () => window.ConstraintsLibrary && window.ConstraintsLibrary.open(),
+    "constraints":          () => window.InputtedConstraintsDialog?.open(),
     "print-defaults":       () => window.PrintSettingsDialog && window.PrintSettingsDialog.open("globals"),
     "supervision-criteria": () => window.SupervisionCriteria && window.SupervisionCriteria.open(),
     "students":         () => window.EntityStudents        && window.EntityStudents.open(),

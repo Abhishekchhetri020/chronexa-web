@@ -8,7 +8,6 @@ import "./class_grid.js";
 import "./teacher_grid.js";
 import "./room_grid.js";
 import "./entities/dialog_shell.js";
-import "./components/school_hub.js";
 import "./components/school_toolbar.js";
 import "./wizard/create_new.js";
 import "./wizard/wizard_walkthrough.js";
@@ -454,13 +453,7 @@ import { schoolColours, setSchoolColours } from "./editor/card_tone.js";
             ? "School details and schedule imported from your file."
             : "School details, calendar, bell schedule, and defaults.";
         }
-        // Prefer the multi-pane School Hub (its file docstring calls it
-        // "multi-pane page for step-2"); fall back to SchoolInfo if missing.
-        if (window.SchoolHub && window.SchoolHub.render) {
-          window.SchoolHub.render(document.getElementById("step-2-body"));
-        } else {
-          SchoolInfo.render(document.getElementById("step-2-body"));
-        }
+        SchoolInfo.render(document.getElementById("step-2-body"));
         break;
       }
       case 3: ClassGrid.render(document.getElementById("step-3-body")); break;

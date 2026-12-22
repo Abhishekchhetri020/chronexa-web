@@ -41,7 +41,7 @@ test.describe("Lane W3b-6: Remove 'Coming soon' stubs & wire dead affordances", 
     // Wired items
     expect(itemsText).toContain("School settings…");
     expect(itemsText).toContain("Print defaults…");
-    expect(itemsText).toContain("Constraints library…");
+    expect(itemsText).toContain("Rules…");
 
     // Click Print defaults… and verify Print Settings dialog opens
     const printDefaultsBtn = panel.locator(".chrx-menu-item", { hasText: "Print defaults…" });

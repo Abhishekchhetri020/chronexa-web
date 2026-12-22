@@ -111,9 +111,9 @@ test("constraint catalogue reads canonical matrices and entity rules", async ({ 
   ]));
 
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:list-constraints")));
-  await expect(page.getByRole("dialog", { name: "List of inputted constraints" })).toBeVisible();
-  await expect(page.getByRole("searchbox", { name: "Search constraints" })).toBeFocused();
-  await expect(page.getByRole("combobox", { name: "Filter by constraint type" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Rules" })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search rules" })).toBeFocused();
+  await expect(page.getByRole("combobox", { name: "Filter by type" })).toBeVisible();
 });
 
 test("quick add opens creation and suggest-fix reaches verification", async ({ page }) => {

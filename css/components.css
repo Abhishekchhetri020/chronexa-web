@@ -946,62 +946,7 @@ body.chrx-verify-collapsed .chrx-grid-scroll { padding-bottom: 56px; scroll-padd
 /* ============================================================
    School Hub — multi-pane page (js/ui/components/school_hub.js)
    ============================================================ */
-.chrx-hub {
-  position: relative;
-  display: grid;
-  grid-template-columns: 240px 1fr;
-  gap: var(--chrx-space-4);
-  background: var(--chrx-bg-canvas);
-  border-radius: var(--chrx-radius-xl);
-  border: 1px solid var(--chrx-line);
-  padding: var(--chrx-space-3);
-  min-height: 560px;
-}
-.chrx-hub__side {
-  display: flex; flex-direction: column;
-  gap: 2px;
-  background: var(--chrx-bg-panel);
-  border-radius: var(--chrx-radius-lg);
-  padding: var(--chrx-space-2);
-  align-self: start;
-  position: sticky; top: 72px;
-}
-.chrx-hub__navbtn {
-  display: flex; align-items: flex-start; gap: var(--chrx-space-2);
-  width: 100%; padding: var(--chrx-space-2) var(--chrx-space-3);
-  background: transparent; border: 0; border-radius: var(--chrx-radius-md);
-  color: var(--chrx-fg); text-align: left; cursor: pointer;
-  transition: background var(--chrx-duration-fast) var(--chrx-ease);
-}
-.chrx-hub__navbtn:hover { background: var(--chrx-line-soft); }
-.chrx-hub__navbtn.is-active {
-  background: var(--chrx-accent-bg);
-  box-shadow: inset 0 0 0 1px var(--chrx-accent);
-}
-.chrx-hub__navbtn.is-active .chrx-hub__navlabel strong { color: var(--chrx-accent); }
-.chrx-hub__navicon { font-size: 18px; line-height: 1.2; flex-shrink: 0; }
-.chrx-hub__navlabel {
-  display: flex; flex-direction: column; gap: 1px; min-width: 0;
-  font: var(--chrx-fw-medium) var(--chrx-font-body)/1.3 var(--chrx-font-sans);
-}
-.chrx-hub__navlabel strong { font-weight: var(--chrx-fw-semibold); }
-.chrx-hub__navdesc {
-  font-size: 11px; color: var(--chrx-fg-secondary);
-  font-weight: var(--chrx-fw-regular);
-}
-.chrx-hub__sidefoot {
-  margin-top: var(--chrx-space-3);
-  padding-top: var(--chrx-space-2);
-  border-top: 1px solid var(--chrx-line);
-}
-.chrx-hub__main {
-  background: var(--chrx-bg-elev);
-  border-radius: var(--chrx-radius-lg);
-  border: 1px solid var(--chrx-line);
-  padding: var(--chrx-space-4) var(--chrx-space-5);
-  min-width: 0;
-}
-.chrx-hub__paneheader, .chrx-hub-paneheader {
+.chrx-hub-paneheader {
   margin-bottom: var(--chrx-space-4);
   padding-bottom: var(--chrx-space-3);
   border-bottom: 1px solid var(--chrx-line);
@@ -1013,27 +958,6 @@ body.chrx-verify-collapsed .chrx-grid-scroll { padding-bottom: 56px; scroll-padd
 .chrx-hub-paneheader__desc {
   font-size: 13px; color: var(--chrx-fg-secondary);
   margin: 4px 0 0; font-weight: var(--chrx-fw-regular);
-}
-.chrx-hub__pill {
-  position: fixed; right: 24px; bottom: 24px;
-  padding: 8px 14px;
-  font-size: 12px; font-weight: var(--chrx-fw-semibold);
-  background: var(--chrx-bg-elev);
-  color: var(--chrx-fg-secondary);
-  border: 1px solid var(--chrx-line);
-  border-radius: var(--chrx-radius-pill);
-  box-shadow: 0 4px 14px rgba(0,0,0,0.10);
-  transition: opacity 0.2s var(--chrx-ease), transform 0.2s var(--chrx-ease);
-  z-index: 40;
-}
-.chrx-hub__pill[data-state="saving"] {
-  color: var(--chrx-orange, #d97706); border-color: var(--chrx-orange, #d97706);
-}
-.chrx-hub__pill[data-state="ok"] {
-  color: var(--chrx-green, #059669); border-color: var(--chrx-green, #059669);
-}
-.chrx-hub__pill[data-state="err"] {
-  color: var(--chrx-red, #dc2626); border-color: var(--chrx-red, #dc2626);
 }
 
 /* Sections + rows */
@@ -1263,23 +1187,9 @@ body.chrx-verify-collapsed .chrx-grid-scroll { padding-bottom: 56px; scroll-padd
 
 /* Responsive: stack the sidebar on small screens */
 @media (max-width: 768px) {
-  .chrx-hub {
-    grid-template-columns: 1fr;
-    min-height: auto;
-  }
-  .chrx-hub__side {
-    position: static;
-    flex-direction: row; flex-wrap: wrap;
-    overflow-x: auto;
-  }
-  .chrx-hub__navbtn {
-    width: auto; flex: 1 1 calc(50% - 4px);
-  }
-  .chrx-hub__navdesc { display: none; }
   .chrx-hub-row { grid-template-columns: 1fr; }
   .chrx-hub-logo { grid-template-columns: 64px 1fr; }
   .chrx-hub-logo__preview { width: 64px; height: 64px; }
-  .chrx-hub__pill { bottom: 12px; right: 12px; }
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
