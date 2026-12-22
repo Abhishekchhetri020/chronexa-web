@@ -78,31 +78,29 @@ import "../io/export_png.js";
 
     // Header
     const header = el("div", {
-      style: "background:var(--chrx-accent,#0d4f54);color:#ffffff;padding:16px 20px;display:flex;justify-content:space-between;align-items:center;",
+      style: "padding:24px 28px 12px;display:flex;justify-content:space-between;align-items:center;",
     },
       el("div", null,
-        el("h3", { style: "margin:0;font-size:16px;font-weight:600;color:#f8fafc;font-family:var(--chrx-font-sans,-apple-system,BlinkMacSystemFont,sans-serif);display:flex;align-items:center;gap:8px;" },
-          window.ChrxIcons ? window.ChrxIcons.node("export", 16) : null,
-          "Export Timetable"),
-        el("div", { style: "color:rgba(255,255,255,0.82);font-size:12px;margin-top:2px;" },
+        el("h3", { style: "margin:0;font-size:24px;font-weight:600;" }, "Excel, PDF or picture"),
+        el("div", { style: "color:var(--mute);font-size:15px;margin-top:4px;" },
           school.schoolName || "Chronexa Timetable")),
       el("button", {
         type: "button",
         "data-testid": "chrx-export-close",
-        style: "background:transparent;border:0;color:rgba(255,255,255,0.85);font-size:22px;cursor:pointer;line-height:1;padding:0 4px;",
+        style: "background:transparent;border:0;color:var(--mute);font-size:24px;cursor:pointer;line-height:1;width:40px;height:40px;margin-right:-10px;",
         onclick: close,
       }, "×"));
     dialogBox.appendChild(header);
 
     // Body
     const body = el("div", {
-      style: "padding:20px;display:flex;flex-direction:column;gap:18px;max-height:75vh;overflow-y:auto;",
+      style: "padding:8px 28px 28px;display:flex;flex-direction:column;gap:26px;overflow-y:auto;",
     });
 
     // ── 1. Format Selection ───────────────────────────────────────────
     const formatSection = el("div", { style: "display:flex;flex-direction:column;gap:8px;" },
-      el("label", { style: "font-size:12px;font-weight:700;color:var(--chrx-fg-secondary,#475569);text-transform:uppercase;letter-spacing:0.04em;" },
-        "1. Select Format"));
+      el("label", { style: "font-size:18px;font-weight:600;color:var(--ink);" },
+        "Which file"));
 
     const formatGrid = el("div", {
       style: "display:grid;grid-template-columns:repeat(auto-fill, minmax(200px, 1fr));gap:8px;",
@@ -133,9 +131,9 @@ import "../io/export_png.js";
           },
         }),
         el("div", null,
-          el("div", { style: "display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px;color:var(--chrx-fg,#1e293b);" },
+          el("div", { style: "display:flex;align-items:center;gap:6px;font-weight:600;font-size:15px;color:var(--ink);" },
             window.ChrxIcons ? window.ChrxIcons.node(fmt.icon, 14) : null, fmt.label),
-          el("div", { style: "font-size:11px;color:var(--chrx-fg-secondary,#64748b);margin-top:2px;line-height:1.3;" },
+          el("div", { style: "font-size:14px;color:var(--mute);margin-top:2px;line-height:1.4;" },
             fmt.desc)));
       formatGrid.appendChild(card);
     }
@@ -145,8 +143,8 @@ import "../io/export_png.js";
     // ── 2. Scope Selection ─────────────────────────────────────────────
     const scopeAllowed = state.format !== "xml";
     const scopeSection = el("div", { style: "display:flex;flex-direction:column;gap:8px;" },
-      el("label", { style: "font-size:12px;font-weight:700;color:var(--chrx-fg-secondary,#475569);text-transform:uppercase;letter-spacing:0.04em;" },
-        "2. Select Scope"));
+      el("label", { style: "font-size:18px;font-weight:600;color:var(--ink);" },
+        "Whose timetable"));
 
     const scopeRow = el("div", { style: "display:flex;flex-wrap:wrap;gap:10px;" });
     for (const sc of SCOPES) {
@@ -156,7 +154,7 @@ import "../io/export_png.js";
         "data-testid": `chrx-export-scope-${sc.id}`,
         style: `display:flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid ${isSelected ? "var(--chrx-accent,#0d4f54)" : "var(--chrx-line,#cbd5e1)"};`
           + `border-radius:6px;color:var(--chrx-fg,#0f172a);background:${isSelected ? "var(--chrx-accent-bg,rgba(13,79,84,0.08))" : "var(--chrx-bg-tile,#ffffff)"};cursor:${isScopeDisabled ? "not-allowed" : "pointer"};`
-          + `opacity:${isScopeDisabled ? "0.5" : "1"};font-size:13px;font-weight:500;`,
+          + `opacity:${isScopeDisabled ? "0.5" : "1"};font-size:15px;font-weight:500;`,
         onclick: (e) => {
           if (!isScopeDisabled && state.scope !== sc.id) {
             state.scope = sc.id;
@@ -238,7 +236,7 @@ import "../io/export_png.js";
         type: "button",
         "data-testid": "chrx-export-cancel",
         class: "chrx-btn",
-        style: "padding:8px 16px;border-radius:6px;font-size:13px;font-weight:500;cursor:pointer;",
+        style: "padding:8px 16px;border-radius:6px;font-size:15px;font-weight:500;cursor:pointer;",
         onclick: close,
       }, "Cancel"),
       el("button", {

@@ -127,12 +127,6 @@ export function showTimetableImportSummary(school, status) {
   window.addEventListener("app:import-timetable-xml", importTimetableXml);
   window.addEventListener("app:open-file",      importTimetableXml);
   window.addEventListener("app:open-demo",      openDemoFile);
-  window.addEventListener("app:new",            () => {
-    if (APP.school && !confirm("Discard current timetable and start fresh?")) return;
-    APP.school = null;
-    window.dispatchEvent(new CustomEvent("app:school-loaded", { detail: { school: null } }));
-    notify("Cleared");
-  });
 
   APP.io = APP.io || {};
   APP.io.importTimetableXml = importTimetableXml;

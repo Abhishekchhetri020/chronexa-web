@@ -1,4 +1,4 @@
-// The data side of the one bell editor (bell_times.js): turn the school into
+// The data side of the one bell editor (pages/bells_page.js): turn the school into
 // drafts the editor can change freely, and write them back in one step.
 import { saveDefaultPeriods } from "./school_grid.js";
 

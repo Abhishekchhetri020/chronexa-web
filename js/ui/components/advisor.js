@@ -793,9 +793,9 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
         section: "suggestions",
         severity: "low",
         kind: "improvement",
-        text: "Cards are placed. Run Improve mode to lower soft penalties and optimize card distribution.",
+        text: "Every lesson is placed. Improve can look for a better version of this timetable.",
         apply: () => window.dispatchEvent(new CustomEvent("app:improve")),
-        applyLabel: "Run Improve",
+        applyLabel: "Improve",
       });
     }
 
@@ -820,9 +820,9 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
         section: "suggestions",
         severity: "low",
         kind: "polish",
-        text: `${teachersWithoutQualification} teacher(s) have no qualifications set. Open Approbation matrix to fix.`,
+        text: `${teachersWithoutQualification} teachers have no list of subjects they may teach.`,
         apply: () => window.ApprobationMatrix?.open?.(),
-        applyLabel: "Open Approbation",
+        applyLabel: "Set subjects",
       });
     }
 
@@ -949,7 +949,7 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
 
       panel.appendChild(el("header", { class: "chrx-adv-head" },
         el("div", null,
-          el("h2", null, ic("bulb", 18), "Timetable Advisor"),
+          el("h2", null, ic("bulb", 18), "Advice"),
           el("small", { class: "chrx-adv-freshness", style: "color:var(--chrx-fg-secondary, #64748b);font-size:12px;display:block" },
             `Checked ${timeStr} · ${scoped.lessons.length} lessons · ${placementSummary({ lessons: scoped.lessons, cards: scoped.cards }).placed} placed cards${scoped.hasTermFilter ? ` · ${scoped.summaryLabel}` : ""} · Pre-generation model checks & placement summary`),
         ),
@@ -1006,7 +1006,7 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
       // Summary bar
       const summary = el("div", { class: "chrx-adv-summary" },
         el("div", { class: "chrx-adv-counts" },
-          el("strong", null, `${totalModel} model check issue${totalModel === 1 ? "" : "s"}`),
+          el("strong", null, `${totalModel} thing${totalModel === 1 ? "" : "s"} to look at`),
           ignoredModelItems.length > 0 ? el("span", { style: "color:#64748b;margin-left:4px" }, `(${ignoredModelItems.length} ignored)`) : null,
           " · ",
           el("strong", null, `${totalSugg} suggestion${totalSugg === 1 ? "" : "s"}`),
@@ -1037,7 +1037,7 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
       // SECTION 1: MODEL CHECKS
       // ─────────────────────────────────────────────────────────────
       list.appendChild(el("h3", { class: "chrx-adv-sec-title" },
-        ic("search", 14), "Model Checks (Pre-generation Validation)"));
+        ic("search", 14), "Before you generate"));
 
       if (!displayedModel.length) {
         list.appendChild(el("div", { class: "chrx-adv-empty" },
@@ -1163,7 +1163,7 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
       // SECTION 2: SUGGESTIONS (1-Click Apply Actions)
       // ─────────────────────────────────────────────────────────────
       list.appendChild(el("h3", { class: "chrx-adv-sec-title", style: "margin-top:20px" },
-        ic("bolt", 14), "Suggestions (1-Click Actions)"));
+        ic("bolt", 14), "Ideas you can use now"));
 
       if (!suggestionItems.length) {
         list.appendChild(el("div", { class: "chrx-adv-empty" },
@@ -1184,7 +1184,7 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
 
           if (s.apply) {
             const btnLabel = s.applyLabel ||
-              (s.kind === "improvement" ? "Run Improve" :
+              (s.kind === "improvement" ? "Improve" :
                s.kind === "placement" ? "Generate" :
                s.kind === "polish" ? "Auto-color" : "Apply");
             const actBtn = el("button", {

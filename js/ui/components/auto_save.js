@@ -285,15 +285,12 @@ import { historyKey, attachHistory } from "./version_history.js";
     pill.id = "chrx-autosave-pill";
     const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     pill.style.cssText = [
-      "position:fixed", "bottom:14px", "right:16px",
-      "background:#0f172a", "color:#f8fafc",
-      "padding:4px 10px", "border-radius:12px",
-      "font-size:11px", "font-family:-apple-system,BlinkMacSystemFont,sans-serif",
+      "position:fixed",
       "opacity:0", "visibility:hidden", "pointer-events:none",
-      reduced ? "transition:none" : "transition:opacity 200ms ease,background 200ms ease",
+      reduced ? "transition:none" : "transition:opacity 200ms ease",
       "z-index:998"
     ].join(";");
-    pill.textContent = "Auto-saved";
+    pill.textContent = "Saved";
     document.body.appendChild(pill);
   }
   function flashIndicator(prefix = "✓", tone = "info") {
@@ -301,11 +298,11 @@ import { historyKey, attachHistory } from "./version_history.js";
     const pill = document.getElementById("chrx-autosave-pill");
     if (!pill) return;
     const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    pill.style.transition = reduced ? "none" : "opacity 200ms ease,background 200ms ease";
+    pill.style.transition = reduced ? "none" : "opacity 200ms ease";
     pill.textContent = tone === "warn" ? "Save failed. Download your project before closing." : prefix === "↶ Restored"
-      ? "↶ Restored previous session"
-      : `${prefix} Auto-saved · ${new Date().toLocaleTimeString()}`;
-    pill.style.background = tone === "warn" ? "#92400e" : "#0f172a";
+      ? "Your last timetable is back"
+      : "Saved";
+    pill.dataset.tone = tone;
     pill.style.visibility = "visible";
     pill.style.opacity = "1";
     clearTimeout(pill._t);

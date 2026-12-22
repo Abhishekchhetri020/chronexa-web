@@ -6,7 +6,6 @@ import "./entities/classrooms.js";
 import "./entities/teachers.js";
 import "./entities/lessons.js";
 import "./entities/relations.js";
-import { BellTimes } from "./entities/bell_times.js";
 import "./entities/classroomsupervisions.js";
 import "./entities/coursegroups.js";
 import "./entities/buildings.js";
@@ -35,7 +34,7 @@ import "./pages/page.js";
   // kind → handler factory (lazy so the EntityX globals exist by click time)
   const ROUTE = {
     // Specification menu
-    "bells":     () => BellTimes.open(),
+    "bells":     () => window.ChrxPages.open("bells"),
     "days":      () => window.EntityDays      && window.EntityDays.open(),
     "weeks":     () => window.EntityWeeks     && window.EntityWeeks.open(),
     "terms":     () => window.EntityTerms     && window.EntityTerms.open(),
@@ -43,16 +42,7 @@ import "./pages/page.js";
     "holidays":  () => window.EntityHolidays && window.EntityHolidays.open(),
     "custom-fields": (detail) => window.CustomFields && window.CustomFields.open(detail),
     "customfields":  (detail) => window.CustomFields && window.CustomFields.open(detail),
-    "school":    () => {
-      // EntityDialog.openSheet now creates a standalone position:fixed host
-      // when no full dialog is open, so SchoolSettings.open() works standalone
-      // without the wizard-step bypass.
-      if (window.SchoolSettings && typeof window.SchoolSettings.open === "function") {
-        window.SchoolSettings.open();
-      } else {
-        document.dispatchEvent(new CustomEvent("nav:goto-step", { detail: { step: 2 } }));
-      }
-    },
+    "school":    () => window.ChrxPages.open("bells"),
 
     // Edit menu (Subjects/Teachers/Classes/Classrooms/Lessons/Relations/Supervisions)
     "subjects":    (detail) => window.EntitySubjects    && window.EntitySubjects.open(detail),
@@ -66,7 +56,7 @@ import "./pages/page.js";
     "groups":      () => window.EntityGroups      && window.EntityGroups.open(),
     "coursegroups":() => window.EntityCourseGroups&& window.EntityCourseGroups.open(),
     "grades":      () => window.EntityGrades      && window.EntityGrades.open(),
-    "breaks":      () => BellTimes.open(),
+    "breaks":      () => window.ChrxPages.open("bells"),
     "ttreports":   () => window.EntityTTReports   && window.EntityTTReports.open(),
     "ttviews":     () => window.EntityTTViews     && window.EntityTTViews.open(),
 

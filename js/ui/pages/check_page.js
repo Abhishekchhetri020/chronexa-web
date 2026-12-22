@@ -93,12 +93,11 @@ export function checkPage(m, view, ctx) {
   };
   const need = Math.max(0, ...issues.clashes.filter(c => c.axis === "room" && c.name === cause.name).map(c => c.cards.length));
   const share = cause?.axis === "room" && cause.owner ? `<section class="pg-cause"><h3>Or change the cause</h3><p class="pg-mute">If ${esc(cause.name)} can take ${need} classes together, ${issues.clashes.filter(c => c.name === cause.name).length > 1 ? "these clashes go" : "this clash goes"} away.</p>${btn(`Let the room hold ${need}`, "hold", { id: cause.owner.id, n: need })}</section>` : "";
-  const placed = (m.S.cards || []).filter(c => c.day != null).length;
   const heading = bad ? plural(bad, issues.rules.length ? "problem" : "clash", issues.rules.length ? "problems" : "clashes") : "No clashes";
   const fine = bad ? "" : `<p class="pg-mute">${issues.waiting.length ? `${plural(issues.waiting.length, "lesson")} still ${issues.waiting.length === 1 ? "needs" : "need"} a place.` : "Every rule is kept."}</p>`;
   const rail = `<h1 tabindex="-1">${heading}</h1>${view.scope?.label ? `<p class="pg-mute">Only ${esc(view.scope.label)}. <button type="button" class="pg-link" data-go="everything">Check everything</button></p>` : ""}${why ? `<p class="pg-mute">${why}</p>` : fine}
   ${issues.clashes.length + issues.rules.length > 1 ? btn("Fix all I can", "fix-all") : ""}
-  ${SECTIONS.map(section).join("")}${share}<p class="pg-mute pg-rail-end">${plural(placed, "lesson")} placed${issues.waiting.length ? "" : ", none waiting"}.</p>`;
+  ${SECTIONS.map(section).join("")}${share}<p class="pg-mute pg-rail-end">${issues.waiting.length ? "" : "Every lesson has a place."}</p>`;
   return { rail, main: chosen ? detail(m, chosen, view) : `<div class="pg-done"><h2>Nothing to put right</h2><p class="pg-mute">No teacher, class or room is in two places at once, every lesson has a period, and every rule is kept.</p><div class="pg-row">${btn("Print timetables", "fire", { id: "app:print-preview" }, "is-main")}${btn("Back to the timetable", "timetable")}</div></div>` };
 }
 

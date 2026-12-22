@@ -106,7 +106,7 @@ import "../wizard/create_new.js";
     const panel = el("div", { class: "chrx-bulk-panel", role: "dialog", "aria-modal": "true", "aria-label": `Bulk add ${info.plural}` });
 
     panel.appendChild(el("header", null,
-      el("h2", null, `📋 Bulk add ${info.plural}`),
+      el("h2", null, `Paste ${info.plural}`),
       el("button", { class: "chrx-bulk-close", "aria-label": "Close", onclick: dismiss }, "×")
     ));
     panel.appendChild(el("p", { class: "chrx-bulk-sub" },

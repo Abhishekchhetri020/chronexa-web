@@ -79,19 +79,18 @@ import { buildOptionBlocks, validateOptionBlocks, studentClashes } from "../../s
     const foot = document.createElement("div");
     foot.style.cssText = "display:flex;gap:8px;margin-top:16px;flex-wrap:wrap";
     const btn = (label, bg, fn) => {
-      const b = D.el("button", { type: "button",
-        style: `padding:6px 14px;border:1px solid #d1d5db;border-radius:5px;background:${bg};cursor:pointer;font-weight:600` }, label);
+      const b = D.el("button", { type: "button", class: "chrx-btn" + (bg.includes("tile") ? " chrx-btn--primary" : "") }, label);
       b.onclick = fn;
       return b;
     };
-    foot.appendChild(btn("Build blocks from choices", "#fff", () => {
+    foot.appendChild(btn("Build blocks from choices", "var(--chrx-bg-elev)", () => {
       const built = buildOptionBlocks(school);
       if (typeof window.APP.mutate === "function") {
         window.APP.mutate("Build option blocks", (s) => { s.optionBlocks = built; });
       } else { school.optionBlocks = built; }
       renderInto(body);
     }));
-    foot.appendChild(btn("Save blocks", "#e0f2fe", () => {
+    foot.appendChild(btn("Save blocks", "var(--chrx-bg-tile)", () => {
       const toSave = (Array.isArray(school.optionBlocks) && school.optionBlocks.length) ? school.optionBlocks : blocks;
       if (typeof window.APP.mutate === "function") {
         window.APP.mutate("Save option blocks", (s) => { s.optionBlocks = toSave; });
@@ -99,7 +98,7 @@ import { buildOptionBlocks, validateOptionBlocks, studentClashes } from "../../s
       renderInto(body);
     }));
     if (school.optionBlocks && school.optionBlocks.length) {
-      foot.appendChild(btn("Clear blocks", "#fff", () => {
+      foot.appendChild(btn("Clear blocks", "var(--chrx-bg-elev)", () => {
         if (typeof window.APP.mutate === "function") {
           window.APP.mutate("Clear option blocks", (s) => { s.optionBlocks = []; });
         } else { school.optionBlocks = []; }

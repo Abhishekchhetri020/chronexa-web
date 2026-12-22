@@ -4,6 +4,7 @@
 import { buildModel, KINDS, count, nameOf } from "./model.js";
 import { esc, plural, strip, subject } from "./parts.js";
 import { revealEntity } from "../editor/reveal_entity.js";
+import { runLockAll } from "../editor/school_tools.js";
 import "./page.js";
 import "../state.js";
 
@@ -11,11 +12,11 @@ const fire = (name, detail) => window.dispatchEvent(new CustomEvent(name, { deta
 const entity = (kind, detail) => () => fire("app:open-entity", { kind, ...detail });
 const event = (name, detail) => () => fire(name, detail);
 const GROUPS = [
-  ["School data", [["Teachers", entity("teachers")], ["Classes", entity("classes")], ["Subjects", entity("subjects")], ["Classrooms", entity("classrooms")], ["Lessons", entity("lessons")], ["Bell times", entity("bells")], ["Students", entity("students")], ["School details", entity("school")]]],
-  ["Timetable", [["Generate", event("app:generate")], ["Improve", event("app:improve")], ["Check for clashes", event("app:verify")], ["Rules", event("app:list-constraints")], ["Reports", event("app:statistics")], ["Advice", event("app:advisor")]]],
-  ["Every day", [["Substitutions", event("app:substitutions")], ["Supervision duty", entity("supervisions")], ["Holidays", entity("holidays")]]],
+  ["School data", [["Teachers", entity("teachers")], ["Classes", entity("classes")], ["Subjects", entity("subjects")], ["Classrooms", entity("classrooms")], ["Lessons", entity("lessons")], ["Bell times", entity("bells")], ["Students", entity("students")], ["Buildings", entity("buildings")], ["Terms", entity("terms")], ["Weeks", entity("weeks")]]],
+  ["Timetable", [["Generate", event("app:generate")], ["Improve", event("app:improve")], ["Check for clashes", event("app:verify")], ["Rules", event("app:list-constraints")], ["Reports", event("app:statistics")], ["Advice", event("app:advisor")], ["Give rooms to lessons", () => window.APP?.ai?.assignClassroomsBulk?.()], ["Lock every lesson", () => runLockAll(true)], ["Unlock every lesson", () => runLockAll(false)]]],
+  ["Every day", [["Substitutions", event("app:substitutions")], ["Supervision duty", entity("supervisions")], ["Holidays", entity("holidays")], ["Assistant", event("app:open-copilot")]]],
   ["Print and share", [["Print timetables", event("app:print-preview")], ["Excel, PDF or picture", event("app:export-dialog")], ["Calendar file", event("app:export-ics")], ["Web page for staff", event("app:publish-timetable")]]],
-  ["Files and help", [["Open or import", event("app:open-file")], ["Save a copy", event("app:save-as")], ["Earlier versions", event("app:open-version-history")], ["Help and shortcuts", event("app:help-center")]]],
+  ["Files and help", [["Start page", event("app:new")], ["Open or import", event("app:open-file")], ["Save a copy", event("app:save-as")], ["Earlier versions", event("app:open-version-history")], ["Help and settings", event("app:help-center")]]],
 ];
 const ONE = { teachers: "Teacher", classes: "Class", subjects: "Subject", classrooms: "Classroom" };
 
@@ -41,7 +42,8 @@ function match(q) {
   return items.filter(i => `${i.label} ${i.sub || ""}`.toLowerCase().includes(q)).map(i => [rank(i), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]).slice(0, 40);
 }
 
-export function open() {
+export function open(fresh) {
+  if (fresh === true) query = "";
   if (isOpen()) { box.querySelector("input").select(); return; }
   opener = document.activeElement;
   box = document.createElement("div");

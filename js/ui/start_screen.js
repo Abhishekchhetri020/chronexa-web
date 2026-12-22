@@ -554,6 +554,7 @@ window.StartScreen = (function () {
   return {
     render,
     collectRecent,
+    restoreRecent,
     openSampleInfo,
     upgradeTemplatePicker,
     INPUT_FORMATS,

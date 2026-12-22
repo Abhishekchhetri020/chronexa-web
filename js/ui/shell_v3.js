@@ -16,7 +16,6 @@ import { schoolColours } from "./editor/card_tone.js";
   const APP = global.APP = global.APP || {};
 
   let mounted = false;
-  let lastFaults = [];
 
   function el(tag, attrs, ...kids) {
     const n = document.createElement(tag);
@@ -82,75 +81,13 @@ import { schoolColours } from "./editor/card_tone.js";
     { svg: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>', label: "Help center (search)", on: () => fire("app:help-center") },
   ];
 
-  let lastSidebarTrigger = null;
-  document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || !lastSidebarTrigger) return;
-    const trigger = lastSidebarTrigger;
-    setTimeout(() => {
-      const openOverlay = document.querySelector(
-        ".chrx-dlg-scrim.is-open, .chrx-modal-scrim.is-open, .chrx-ent-dialog, .chrx-vh-scrim, .chrx-exp-scrim, .chrx-pub-scrim, .chrx-matrix-root, #chrx-help-guide-scrim, [role='dialog']"
-      );
-      if (openOverlay) return;
-      const ae = document.activeElement;
-      if ((!ae || ae === document.body || (ae.classList && ae.classList.contains("chrx-sidebar"))) && trigger.isConnected && trigger.offsetParent !== null) {
-        try { trigger.focus({ preventScroll: true }); } catch {}
-      }
-    }, 30);
-  });
-
-  function buildSidebar() {
-    const side = el("aside", { class: "chrx-sidebar", "aria-label": "Navigation sidebar" });
-    let container = side;
-    for (const item of NAV) {
-      if (item.section) {
-        if (item.collapsible) {
-          const details = el("details", { class: "chrx-side-group", "data-section": item.section.toLowerCase() });
-          const summary = el("summary", { class: "chrx-side-section chrx-side-section--toggle" }, item.section);
-          details.appendChild(summary);
-          side.appendChild(details);
-          container = details;
-        } else {
-          container = side;
-          side.appendChild(el("div", { class: "chrx-side-section" }, item.section));
-        }
-        continue;
-      }
-      const link = el("a", {
-        class: "chrx-side-link" + (item.active ? " is-active" : ""),
-        href: "#",
-        onclick: (e) => {
-          e.preventDefault();
-          lastSidebarTrigger = link;
-          try { link.focus({ preventScroll: true }); } catch {}
-          try { item.on(); } catch (er) { console.error(er); }
-        },
-      });
-      const iconSpan = el("span", { class: "chrx-side-link__icon" });
-      if (item.svg) {
-        iconSpan.innerHTML = item.svg;
-      } else {
-        iconSpan.textContent = item.icon || item.label[0];
-      }
-      link.appendChild(iconSpan);
-      link.appendChild(document.createTextNode(item.label));
-      container.appendChild(link);
-    }
-    return side;
-  }
-
-  function buildWordmark() {
-    return el("header", { class: "chrx-wordmark" },
-      el("div", { class: "chrx-stamp" }, "C"),
-      el("div", { class: "chrx-word" }, "Chronexa"));
-  }
-
   function buildTopbar() {
     const sideIcon = el("span", { style: "display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px;" });
     sideIcon.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><rect x="3" y="4" width="18" height="16" rx="2.5"></rect><line x1="9.5" y1="4" x2="9.5" y2="20"></line></svg>';
 
-    const sideBtn = el("button", { class: "chrx-shell-toggle", "data-toggle": "side",
-      title: "Toggle sidebar  [", "aria-label": "Toggle sidebar",
-      onclick: () => togglePanel("side") }, sideIcon);
+    const sideBtn = el("button", { class: "chrx-shell-toggle", "data-toggle": "tools",
+      title: "Every tool, on one page", "aria-label": "All tools",
+      onclick: () => openPalette(true) }, sideIcon);
 
     const crumbs = el("div", { class: "chrx-crumbs", id: "chrx-crumbs" });
     crumbs.appendChild(el("span", null, "Untitled"));
@@ -176,8 +113,8 @@ import { schoolColours } from "./editor/card_tone.js";
       el("button", { class: "chrx-btn chrx-btn--primary", onclick: () => fire("app:generate") }, "Generate"));
 
     const fsBtn = el("button", { class: "chrx-shell-toggle", "data-toggle": "fs",
-      title: "Fullscreen editor  F (Esc to exit)", "aria-label": "Toggle fullscreen editor",
-      onclick: () => togglePanel("fs") });
+      title: "Full screen  F (Esc to leave)", "aria-label": "Full screen",
+      onclick: () => togglePanel() });
     fsBtn.innerHTML = global.ChrxIcons ? global.ChrxIcons.svg("expand", 16) : "⛶";
 
     return el("header", { class: "chrx-topbar" },
@@ -190,64 +127,10 @@ import { schoolColours } from "./editor/card_tone.js";
       fsBtn);
   }
 
-  function buildRail() {
-    const rail = el("aside", { class: "chrx-rail" });
-
-    // Solver section
-    const solverSec = el("div", { class: "chrx-rail-section" });
-    solverSec.appendChild(el("div", { class: "chrx-rail-section__head" }, "Solver"));
-    const card = el("div", { class: "chrx-solver-card", id: "chrx-rail-solver" });
-    function statRow(label, valueId, klass) {
-      const r = el("div", { class: "chrx-solver-stat" });
-      r.appendChild(el("span", { class: "chrx-solver-stat__label" }, label));
-      r.appendChild(el("span", { class: "chrx-solver-stat__value" + (klass ? " " + klass : ""), id: valueId }, "—"));
-      return r;
-    }
-    card.appendChild(statRow("Status",     "chrx-rail-status",     "is-good"));
-    card.appendChild(statRow("Placed",     "chrx-rail-placed"));
-    card.appendChild(statRow("Conflicts",  "chrx-rail-conflicts",  "is-good"));
-    card.appendChild(statRow("Soft score", "chrx-rail-soft"));
-    card.appendChild(statRow("Wall time",  "chrx-rail-wall"));
-    solverSec.appendChild(card);
-    rail.appendChild(solverSec);
-
-    // Faults section
-    const faultsSec = el("div", { class: "chrx-rail-section" });
-    faultsSec.appendChild(el("div", { class: "chrx-rail-section__head" }, "Currently stuck"));
-    faultsSec.appendChild(el("ul", { class: "chrx-faults-list", id: "chrx-rail-faults" }));
-    rail.appendChild(faultsSec);
-
-    // Quick actions
-    const qaSec = el("div", { class: "chrx-rail-section" });
-    qaSec.appendChild(el("div", { class: "chrx-rail-section__head" }, "Quick actions"));
-    const qa = el("div", { class: "chrx-quick-actions" });
-    [
-      { icon: "sparkle", label: "Improve schedule", hint: "⌘I", fire: "app:improve" },
-      { icon: "shield",  label: "Verify all",       hint: "⌘V", fire: "app:verify" },
-      { icon: "camera",  label: "Snapshot",         hint: "⌘S", fire: "app:save-as" },
-      { icon: "export",  label: "Export XML",       hint: "⌘E", fire: "app:export-timetable-xml" },
-      { icon: "print",   label: "Print preview",    hint: "⌘P", fire: "app:print-preview" },
-    ].forEach(a => {
-      const b = el("button", { class: "chrx-quick-action",
-        onclick: () => fire(a.fire) });
-      const qi = el("span", { class: "chrx-quick-action__icon" });
-      if (global.ChrxIcons && global.ChrxIcons.has(a.icon)) qi.innerHTML = global.ChrxIcons.svg(a.icon, 15); else qi.textContent = a.icon;
-      b.appendChild(qi);
-      b.appendChild(document.createTextNode(a.label));
-      b.appendChild(el("span", { class: "chrx-quick-action__hint" }, a.hint));
-      qa.appendChild(b);
-    });
-    qaSec.appendChild(qa);
-    rail.appendChild(qaSec);
-
-    return rail;
-  }
-
   function buildStatus() {
     const right = el("div", { class: "chrx-status__right" },
       el("span", null, "Studio"),
-      el("span", { class: "chrx-status__divider" }, "·"),
-      el("span", null, "Abhishek"));
+      el("span", null, ""));
     return el("footer", { class: "chrx-status" },
       el("span", { class: "chrx-status__dot" }),
       el("span", { id: "chrx-status-saved" }, "Ready"),
@@ -321,12 +204,9 @@ import { schoolColours } from "./editor/card_tone.js";
         if (document.querySelector(".chrx-preview-overlay.is-open")) return;
         fire("app:print-preview");
       }
-    } else if ((e.key === "[" || e.key === "]") && !e.metaKey && !e.ctrlKey && !e.altKey && !isTypingTarget(e.target)) {
-      e.preventDefault();
-      togglePanel(e.key === "[" ? "side" : "rail");
     } else if ((e.key === "f" || e.key === "F") && !e.metaKey && !e.ctrlKey && !e.altKey && !isTypingTarget(e.target)) {
       e.preventDefault();
-      togglePanel("fs");
+      togglePanel();
     } else if (e.key === "Escape") {
       // Capture-phase dialogs consume Escape before the shell. Print preview
       // closes in the bubble phase and may still be waiting for its turn.
@@ -340,33 +220,12 @@ import { schoolColours } from "./editor/card_tone.js";
         if (window.ViewFilter) window.ViewFilter.closePanel();
       } else {
         const sh = document.getElementById("chrx-shell");
-        if (sh?.classList.contains("is-fullscreen")) togglePanel("fs");
+        if (sh?.classList.contains("is-fullscreen")) togglePanel();
       }
     }
   });
 
   // ───────── Mount ─────────
-  const PANEL_STATE_KEY = "chrxShellPanels";
-
-  function applyStoredPanels(shellEl) {
-    try {
-      const raw = localStorage.getItem(PANEL_STATE_KEY);
-      if (!raw) return;
-      const s = JSON.parse(raw);
-      if (s && s.sideHidden) shellEl.classList.add("is-side-hidden");
-      if (s && s.railHidden) shellEl.classList.add("is-rail-hidden");
-      if (s && s.fullscreen) shellEl.classList.add("is-fullscreen");
-    } catch (e) {}
-  }
-  function persistPanels(shellEl) {
-    try {
-      localStorage.setItem(PANEL_STATE_KEY, JSON.stringify({
-        sideHidden: shellEl.classList.contains("is-side-hidden"),
-        railHidden: shellEl.classList.contains("is-rail-hidden"),
-        fullscreen: shellEl.classList.contains("is-fullscreen"),
-      }));
-    } catch (e) {}
-  }
   function syncSkinButton() {
     const btn = document.getElementById("editor-toggle-skin");
     if (!btn) return;
@@ -378,10 +237,7 @@ import { schoolColours } from "./editor/card_tone.js";
     if (!shellEl) return;
     const html = document.documentElement;
     if (active) {
-      if (!shellEl.classList.contains("is-fullscreen")) {
-        shellEl.dataset.autoFullscreen = "1";
-        shellEl.classList.add("is-fullscreen", "is-side-hidden", "is-rail-hidden");
-      }
+      shellEl.classList.add("is-fullscreen", "is-side-hidden", "is-rail-hidden");
       // Remember what the rest of the app was using so leaving the editor
       // doesn't strand every other route in the Classic skin.
       if (shellEl.dataset.skinBeforeEditor == null) {
@@ -389,10 +245,7 @@ import { schoolColours } from "./editor/card_tone.js";
       }
       html.setAttribute("data-skin", "classic");
     } else {
-      if (shellEl.dataset.autoFullscreen === "1") {
-        delete shellEl.dataset.autoFullscreen;
-        shellEl.classList.remove("is-fullscreen", "is-side-hidden", "is-rail-hidden");
-      }
+      shellEl.classList.remove("is-fullscreen", "is-side-hidden", "is-rail-hidden");
       if (shellEl.dataset.skinBeforeEditor != null) {
         const prev = shellEl.dataset.skinBeforeEditor;
         delete shellEl.dataset.skinBeforeEditor;
@@ -402,20 +255,10 @@ import { schoolColours } from "./editor/card_tone.js";
     }
     syncSkinButton();
   }
-  function togglePanel(which) {
-    const shellEl = document.getElementById("chrx-shell");
-    if (!shellEl) return;
-    if (which === "fs") {
-      // Fullscreen editor: compound toggle — sets/clears side + rail + chrome
-      const enabling = !shellEl.classList.contains("is-fullscreen");
-      delete shellEl.dataset.autoFullscreen;
-      shellEl.classList.toggle("is-fullscreen", enabling);
-      shellEl.classList.toggle("is-side-hidden", enabling);
-      shellEl.classList.toggle("is-rail-hidden", enabling);
-    } else {
-      shellEl.classList.toggle(which === "side" ? "is-side-hidden" : "is-rail-hidden");
-    }
-    persistPanels(shellEl);
+  // The timetable already fills the window; full screen hides the browser too.
+  function togglePanel() {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen?.().catch(() => {});
   }
 
   function mount() {
@@ -427,9 +270,7 @@ import { schoolColours } from "./editor/card_tone.js";
       n.tagName !== "SCRIPT" && n.tagName !== "STYLE");
 
     const shell = el("div", { class: "chrx-shell", id: "chrx-shell" });
-    shell.appendChild(buildWordmark());
     shell.appendChild(buildTopbar());
-    shell.appendChild(buildSidebar());
     const main = el("main", { class: "chrx-main", id: "chrx-main" });
     shell.appendChild(main);
     shell.appendChild(buildStatus());
@@ -440,7 +281,6 @@ import { schoolColours } from "./editor/card_tone.js";
 
     const ribbon = document.getElementById("chrx-ribbon");
     if (ribbon) shell.querySelector("header.chrx-topbar").prepend(ribbon);
-    applyStoredPanels(shell);
     mounted = true;
   }
 
@@ -454,71 +294,17 @@ import { schoolColours } from "./editor/card_tone.js";
     crumbs.appendChild(el("span", { class: "chrx-crumbs__sep" }, "/"));
     crumbs.appendChild(el("span", { class: "chrx-crumbs__current" }, "Editor"));
   }
-  function updateSolverPanel(r) {
-    function set(id, val, klass) {
-      const e = document.getElementById(id);
-      if (!e) return;
-      e.textContent = val;
-      if (klass != null) {
-        e.classList.remove("is-good","is-warn","is-bad");
-        if (klass) e.classList.add(klass);
-      }
-    }
-    if (!r) {
-      const sch = APP.school || {};
-      set("chrx-rail-status",    sch.cards ? "READY" : "—", "");
-      set("chrx-rail-placed",    String((sch.cards || []).length));
-      set("chrx-rail-conflicts", "—", "");
-      set("chrx-rail-soft",      "—");
-      set("chrx-rail-wall",      "—");
-      return;
-    }
-    const klass = r.status === "FEASIBLE" ? "is-good"
-                : r.status === "ERROR"    ? "is-bad"
-                : "is-warn";
-    set("chrx-rail-status",    r.status || "—", klass);
-    set("chrx-rail-placed",    String(r.stats ? r.stats.placed : 0));
-    set("chrx-rail-conflicts", String(r.stats ? r.stats.hardConflicts : 0),
-      r.stats && r.stats.hardConflicts === 0 ? "is-good" : "is-warn");
-    set("chrx-rail-soft",      String(r.stats ? r.stats.softScore : 0));
-    set("chrx-rail-wall",      r.stats ? (r.stats.durationMs / 1000).toFixed(2) + "s" : "—");
-  }
-  function updateFaults(items) {
-    const list = document.getElementById("chrx-rail-faults");
-    if (!list) return;
-    lastFaults = items || [];
-    while (list.firstChild) list.removeChild(list.firstChild);
-    if (!lastFaults.length) {
-      const li = el("li", { class: "chrx-fault-item", style: "background:transparent; border-left:0; color:var(--ink-3); font-style:italic" }, "All clear.");
-      list.appendChild(li);
-      return;
-    }
-    lastFaults.slice(0, 5).forEach(v => {
-      const li = el("li", { class: "chrx-fault-item" });
-      // Try to extract a subject name from description.
-      const desc = (v.description || v.ruleId || "violation");
-      const m = desc.match(/^([^—·:]+?)(?:\s*[—·:].*)?$/);
-      const head = m ? m[1].trim() : desc;
-      li.appendChild(el("span", { class: "chrx-fault-item__subj" }, head));
-      if (desc !== head) li.appendChild(document.createTextNode(" — " + desc.slice(head.length).replace(/^[\s—·:]+/, "")));
-      list.appendChild(li);
-    });
-  }
   function statusSaved(msg) {
     const s = document.getElementById("chrx-status-saved");
     if (s) s.textContent = msg;
   }
 
-  global.addEventListener("app:school-loaded", () => { updateCrumbs(); updateSolverPanel(null); });
-  document.addEventListener("app:school-loaded", () => { updateCrumbs(); updateSolverPanel(null); });
+  global.addEventListener("app:school-loaded", () => updateCrumbs());
+  document.addEventListener("app:school-loaded", () => updateCrumbs());
   document.addEventListener("step:changed", (e) => {
     const step = e.detail && e.detail.step;
     setEditorWorkspace(step === 6);
     if (step === 6) updateCrumbs();
-  });
-  global.addEventListener("app:solver-result", (e) => updateSolverPanel(e.detail));
-  global.addEventListener("app:solver-progress", (e) => {
-    if (e.detail && Array.isArray(e.detail.latestViolations)) updateFaults(e.detail.latestViolations);
   });
   global.addEventListener("entity:changed", () => statusSaved("Saved · " + new Date().toLocaleTimeString().slice(0,5)));
 
@@ -531,7 +317,7 @@ import { schoolColours } from "./editor/card_tone.js";
 
   global.ChrxShell = { mount, openPalette, closePalette, togglePanel,
     focusEditor, setEditorWorkspace,
-    refresh: () => { updateCrumbs(); updateSolverPanel(null); updateFaults(lastFaults); } };
+    refresh: updateCrumbs };
 })(window);
 
 // [vite-esm] exports auto-generated by the 2026-07 Vite migration.

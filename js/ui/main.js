@@ -10,7 +10,6 @@ import "./room_grid.js";
 import "./entities/dialog_shell.js";
 import "./components/school_toolbar.js";
 import "./wizard/create_new.js";
-import "./wizard/wizard_walkthrough.js";
 import "./editor/activator.js";
 import "./editor/grid_canvas.js";
 import "./start_screen.js";
@@ -46,11 +45,7 @@ import { schoolColours, setSchoolColours } from "./editor/card_tone.js";
             window.OnboardingWiring.onTemplatePicked(id, result);
           } else {
             document.querySelectorAll(".needs-school").forEach(b => b.disabled = false);
-            if (window.WizardWalkthrough && window.WizardWalkthrough.start) {
-              window.WizardWalkthrough.start();
-            } else {
-              showStep(6);
-            }
+            showStep(6);
           }
         });
         // school_templates.js renders a bare panel: no dialog role, no close
@@ -70,11 +65,8 @@ import { schoolColours, setSchoolColours } from "./editor/card_tone.js";
       if (window.CreateNew && window.CreateNew.createBlank) {
         window.CreateNew.createBlank();
         document.querySelectorAll(".needs-school").forEach(b => b.disabled = false);
-        if (window.WizardWalkthrough && window.WizardWalkthrough.start) {
-          window.WizardWalkthrough.start();
-        } else {
-          showStep(6);
-        }
+        showStep(6);
+        window.ChrxPages.open("start");
       }
     } else if (infoBtn) {
       e.preventDefault();
@@ -370,6 +362,7 @@ import { schoolColours, setSchoolColours } from "./editor/card_tone.js";
       else tools.prepend(moreBtn);
     }
     slot.closest(".chrx-shell")?.classList.toggle("editing", editorActive);
+    document.body.classList.toggle("chrx-app", editorActive);
     slot.style.display = editorActive ? "flex" : "none";
   }
 

@@ -111,7 +111,7 @@ import "./dialog_shell.js";
 
   function open() {
     D.open({
-      entity: "studentSubjects", title: "Student elective enrollment",
+      entity: "studentSubjects", title: "Students' chosen subjects",
       columns: columns(), rows: rows(),
       extras: [],
       onRowOpen: openEdit,

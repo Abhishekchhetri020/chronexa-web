@@ -619,21 +619,6 @@ import { computeFreeTeachers } from "../io/free_teachers.js";
     else open();
   }
 
-  // Mount the "Assistant" trigger button among the quick tools of the Menu sheet
-  function ensureMenubarButton() {
-    if (typeof document === "undefined") return;
-    const mb = document.querySelector(".chrx-menubar__quick");
-    if (!mb || mb.querySelector("[data-copilot-trigger]")) return;
-    const btn = el("button", {
-      type: "button",
-      class: "chrx-quick-pill chrx-copilot-trigger",
-      "data-copilot-trigger": "1",
-      title: "Timetable assistant (⌘⇧A)",
-      onclick: (e) => { e.stopPropagation(); toggle(); },
-    }, "Assistant");
-    mb.appendChild(btn);
-  }
-
   if (typeof document !== "undefined") {
     global.addEventListener("app:open-copilot", () => open());
     document.addEventListener("keydown", (e) => {
@@ -642,15 +627,6 @@ import { computeFreeTeachers } from "../io/free_teachers.js";
         toggle();
       }
     });
-    const boot = () => {
-      ensureMenubarButton();
-      const host = document.getElementById("chrx-ribbon") || document.body;
-      if (host && typeof MutationObserver !== "undefined") {
-        new MutationObserver(() => ensureMenubarButton()).observe(host, { childList: true, subtree: true });
-      }
-    };
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
-    else boot();
   }
 
   global.AICopilot = { open, close, toggle, analyzeTeacherGaps, findFreeTeachers, parseDayPeriod, runImprovePass, runSuggestFixes, reviewMoves };

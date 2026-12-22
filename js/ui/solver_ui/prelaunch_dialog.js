@@ -228,10 +228,12 @@ import "./backend_client.js";
       el("span", { id: "csu-run-location" }));
     const actions = el("div", { class: "csu-dialog__actions" }, cancelBtn, startBtn);
 
-    dialog.append(titleEl, sub, summary,
-      el("div",{id:"csu-algo-section"},sectionTitle("Which solver"),algorithm),
-      genModeStrip,
-      presetStrip, advanced, footNote, actions);
+    // Choices on the left; what will happen, and the button, on the right.
+    dialog.append(
+      el("div", { class: "csu-choices" }, titleEl, sub,
+        el("div",{id:"csu-algo-section"},sectionTitle("Which solver"),algorithm),
+        genModeStrip, presetStrip, advanced),
+      el("aside", { class: "csu-side", "aria-label": "This run" }, summary, footNote, actions));
     advanced.querySelector(".csu-advanced__body").prepend(ccRow);
     complexity.addEventListener("change", () => {
       selectPreset(PRESET_BY_COMPLEXITY[selectedRadio(dialog,"complexity")]);
@@ -342,8 +344,7 @@ import "./backend_client.js";
     dialog.querySelector(".csu-modebtn[data-mode=best]").style.display = cloud ? "none" : "";
     const unavailable = cloud && (!global.CHRONEXA_BACKEND_URL?.trim() || navigator.onLine === false);
     dialog.querySelector("#csu-prelaunch-start").disabled = unavailable;
-    const policy = selectedRadio(dialog,"conditions");
-    dialog.querySelector(".chrx-preset-strip .chrx-preset-title").textContent = "Speed · " + policy + " review" + (dialog.dataset.policyOverride ? " (your choice)" : "");
+    dialog.querySelector(".chrx-preset-strip .chrx-preset-title").textContent = "How long to search";
     dialog.querySelector("#csu-run-location").textContent = unavailable ? "Cloud unavailable. Connect or configure the service to continue." : cloud
       ? "Send this timetable to the online solver. No local retry."
       : "Runs privately on your device.";
@@ -393,20 +394,20 @@ import "./backend_client.js";
         el("ul", {}, ...short.map(x => el("li", {}, `${x.cls.name}: ${x.why}.`))),
         el("p", {}, "You can still generate. Those periods go to other teachers. To fix them, untick the extra periods for the class, or give its class teacher another lesson there.")));
     }
-    chip(expected, "lesson cards to place");
+    chip(expected, "periods to place");
     const placed = placementSummary(school).placed;
     if (cards > 0) {
       const gridNote = conflicts > 0
-        ? `currently on the grid, ${conflicts} ${conflicts === 1 ? "conflict" : "conflicts"}`
-        : "currently on the grid";
+        ? `placed now, ${conflicts} broken rule${conflicts === 1 ? "" : "s"}`
+        : "placed now";
       chip(placed, gridNote);
     }
     const RC = global.SolverUI && global.SolverUI.RunConditions;
     const off = RC ? RC.offCount(school) : 0;
     sum.appendChild(el("button", { type: "button", class: "csu-chip csu-chip--link" + (off ? " is-warn" : ""),
-      id: "csu-run-conditions", title: "Switch condition families on or off for this run",
+      id: "csu-run-conditions", title: "Switch kinds of rules on or off for this run",
       onclick: () => RC && RC.open({ onClose: () => setSummary(school) }) },
-      off ? `${off} condition famil${off === 1 ? "y" : "ies"} off` : "Conditions: all on"));
+      off ? `${off} kind${off === 1 ? "" : "s"} of rule off` : "All rules on"));
     sum.classList.add("is-on");
   }
 

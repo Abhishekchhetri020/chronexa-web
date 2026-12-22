@@ -6,6 +6,10 @@ import { checkPage, checkGo, forget } from "./check_page.js";
 import { rulesPage, rulesGo, rulesChange } from "./rules_page.js";
 import { substitutionsPage, substitutionsGo, substitutionsChange, substitutionsInput, substitutionsSubmit, openSubstitutions } from "./substitutions_page.js";
 import { reportsPage, reportsGo } from "./reports_page.js";
+import { bellsPage, bellsGo, bellsInput, bellsChange, bellsWire, forgetBells, resetBells } from "./bells_page.js";
+import { startPage, startGo, startWire, forgetStart } from "./start_page.js";
+import { helpPage, helpGo, openHelp, forgetHelp } from "./help_page.js";
+import { mount as mountVersions, unmount as unmountVersions } from "../components/version_history.js";
 import { esc, plural, undo } from "./parts.js";
 import "../entities/dialog_shell.js";
 import "../state.js";
@@ -16,6 +20,10 @@ const JOBS = {
   check: { label: "Check", render: checkPage, go: checkGo, forget },
   substitutions: { label: "Substitutions", render: substitutionsPage, go: substitutionsGo, change: substitutionsChange, input: substitutionsInput, submit: substitutionsSubmit, open: openSubstitutions },
   reports: { label: "Reports", render: reportsPage, go: reportsGo },
+  bells: { label: "The school day", data: true, render: bellsPage, go: bellsGo, input: bellsInput, change: bellsChange, forget: forgetBells },
+  start: { label: "Start", render: startPage, go: startGo, forget: forgetStart },
+  help: { label: "Help and settings", render: helpPage, go: helpGo, open: openHelp, forget: forgetHelp },
+  versions: { label: "Earlier versions", mount: mountVersions, unmount: unmountVersions },
   // Print keeps its own sheet of paper: it stands beside the page, not in it.
   print: { label: "Print", mount: () => app().printPreview.mount(), unmount: () => app().printPreview.unmount() },
 };
@@ -50,9 +58,9 @@ export function open(next, detail = {}) {
   document.getElementById("chrx-main")?.setAttribute("inert", "");
   const again = kind === next;
   kind = next;
-  if (RENDER[next]) last = next;
+  if (RENDER[next] || JOBS[next].data) last = next;
   if (JOBS[next]?.mount) {
-    if (!again || detail.fresh) JOBS[next].mount();
+    if (!again || detail.fresh || detail.act) JOBS[next].mount(detail);
     fire("page:changed", { kind });
     return true;
   }
@@ -94,8 +102,16 @@ function showLessons(scope, id) {
   if (scope === "classes" || scope === "teachers") v.by = scope;
 }
 
+/* A field reports its change while the mouse is still going down on the next
+ * button. Drawing then would take that button away before the click lands. */
+let pressed = false, waiting = false;
+addEventListener("pointerdown", () => { pressed = true; }, true);
+for (const up of ["pointerup", "pointercancel"]) addEventListener(up, () => { pressed = false; if (waiting) setTimeout(() => { if (waiting) render(); }); }, true);
+
 function render(moved) {
   if (!kind) return;
+  if (pressed && !moved) { waiting = true; return; }
+  waiting = false;
   const S = app().school;
   if (!S) return close();
   queued = false;
@@ -110,7 +126,7 @@ function render(moved) {
   root.setAttribute("aria-label", JOBS[kind]?.label || TABS.find(t => t[0] === kind)[1]);
   root.dataset.page = kind;
   root.innerHTML = `${shown.rail ? `<aside class="pg-rail">${shown.rail}</aside>` : ""}<div class="pg-main"><div class="pg-top"><button type="button" class="pg-back" data-go="timetable">Timetable</button>
-  ${JOBS[kind] ? "" : `<nav class="pg-tabs" aria-label="School data">${TABS.map(([k, t]) => `<button type="button" data-go="tab" data-id="${k}"${k === kind ? ' aria-current="page"' : ""}>${t} <span>${n(k)}</span></button>`).join("")}<button type="button" data-go="bells">Bell times</button></nav>`}
+  ${JOBS[kind] && !JOBS[kind].data ? "" : `<nav class="pg-tabs" aria-label="School data">${TABS.map(([k, t]) => `<button type="button" data-go="tab" data-id="${k}"${k === kind ? ' aria-current="page"' : ""}>${t} <span>${n(k)}</span></button>`).join("")}<button type="button" data-go="tab" data-id="bells"${kind === "bells" ? ' aria-current="page"' : ""}>Bell times</button></nav>`}
   ${undo()}</div>${shown.main}</div><aside class="pg-side" aria-label="Details" hidden></aside>`;
   side();
   root.querySelector(".pg-main").scrollTop = top;
@@ -180,7 +196,6 @@ const GO = {
   fire: d => fire(d.id),
   timetable: close,
   tab: d => open(d.id),
-  bells: () => fire("app:open-entity", { kind: "bells" }),
   undo: () => fire("app:undo"),
   clashes: () => fire("app:verify"),
   filter: d => { view().filter = d.id; render(); },
@@ -237,6 +252,8 @@ function submit(form) {
 }
 
 function wire() {
+  bellsWire(root, ctx);
+  startWire(root, ctx);
   root.addEventListener("click", e => {
     const b = e.target.closest("[data-go]");
     for (const d of root.querySelectorAll("details[open]")) if (!d.contains(e.target) || b) d.open = false;
@@ -285,11 +302,13 @@ function wire() {
 document.addEventListener("app:school-changed", stale);
 for (const target of [window, document]) {
   target.addEventListener("entity:changed", stale);
-  target.addEventListener("app:school-loaded", () => { views = {}; close(); });
+  target.addEventListener("app:school-loaded", () => { views = {}; resetBells(); close(); });
 }
 window.addEventListener("app:close", close);
 const needsFile = () => { if (!app().school) { say("Open a timetable first.", "error"); return true; } };
 window.addEventListener("app:list-constraints", () => { if (!needsFile()) open("rules"); });
+for (const [name, page] of [["app:new", "start"], ["app:help-center", "help"], ["app:documentation", "help"], ["app:open-help-guide", "help"], ["app:open-shortcuts", "help"], ["app:preferences", "help"], ["app:open-version-history", "versions"]])
+  window.addEventListener(name, e => { if (!needsFile()) open(page, e.detail || {}); });
 window.addEventListener("app:statistics", () => { if (!needsFile()) open("reports"); });
 window.addEventListener("app:substitutions", e => { if (!needsFile()) open("substitutions", e.detail || {}); });
 for (const name of ["app:verify", "app:verification-pro"]) window.addEventListener(name, e => { if (!needsFile()) open("check", e.detail || {}); });

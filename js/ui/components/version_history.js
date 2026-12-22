@@ -661,81 +661,10 @@ function esc(s) {
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-function ensureStyles() {
-  if (document.getElementById("chrx-vh-styles")) return;
-  const style = document.createElement("style");
-  style.id = "chrx-vh-styles";
-  style.textContent = `
-.chrx-vh-scrim{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:flex-start;justify-content:center;padding:24px;z-index:1000;overflow:auto}
-.chrx-vh-panel{background:var(--chrx-bg-elev,#fff);color:var(--chrx-fg,#0f172a);border:1px solid var(--chrx-line,#e2e8f0);border-radius:12px;max-width:820px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.3);font-family:var(--chrx-font-sans,-apple-system,BlinkMacSystemFont,sans-serif);display:flex;flex-direction:column;max-height:88vh}
-.chrx-vh-panel header{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--chrx-line,#e2e8f0)}
-.chrx-vh-panel h2{margin:0;font-family:var(--chrx-font-sans,sans-serif);font-size:17px;font-weight:700;color:var(--chrx-fg,#0f172a);display:flex;align-items:center;gap:8px}
-.chrx-vh-close{background:none;border:0;font-size:22px;line-height:1;cursor:pointer;color:var(--chrx-fg-secondary,#64748b)}
-.chrx-vh-close:hover{color:var(--chrx-fg,#0f172a)}
-.chrx-vh-body{padding:10px 18px 16px;overflow:auto}
-.chrx-vh-note{font-size:12px;color:var(--chrx-fg-secondary,#64748b);margin:0 0 10px}
-.chrx-vh-empty{padding:24px;text-align:center;color:var(--chrx-fg-secondary,#94a3b8);font-size:13px}
-.chrx-vh-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 8px;border-bottom:1px solid var(--chrx-line-soft,#f1f5f9);border-radius:6px}
-.chrx-vh-row.is-newest{background:var(--chrx-bg-tile,#f8fafc)}
-.chrx-vh-meta{min-width:0}
-.chrx-vh-badges{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
-.chrx-vh-badges span{font-size:11px;font-weight:600;border-radius:5px;padding:2px 6px;background:var(--chrx-line-soft,#f1f5f9)}
-.chrx-vh-badges .is-added{background:#dcfce7;color:#166534}
-.chrx-vh-badges .is-changed{background:#fef3c7;color:#92400e}
-.chrx-vh-badges .is-removed{background:#fee2e2;color:#991b1b}
-.chrx-vh-label{display:block;font-size:14px;font-weight:600;color:var(--chrx-fg,#0f172a)}
-.chrx-vh-time{display:block;font-size:11px;color:var(--chrx-fg-secondary,#64748b)}
-.chrx-vh-stat{display:block;font-size:11px;color:var(--chrx-fg-tertiary,#94a3b8)}
-.chrx-vh-actions{display:flex;gap:6px;flex-shrink:0}
-.chrx-vh-actions button{border:1px solid var(--chrx-line,#cbd5e1);background:var(--chrx-bg-tile,#fff);color:var(--chrx-fg,#0f172a);padding:4px 10px;border-radius:5px;font-size:12px;cursor:pointer}
-.chrx-vh-actions button:hover{filter:brightness(.95)}
-.chrx-vh-actions button.danger{color:#dc2626;border-color:rgba(220,38,38,.4)}
-:root[data-theme="dark"] .chrx-vh-actions button.danger{color:#f87171;border-color:rgba(248,113,113,.45)}
-.chrx-vh-preview-head,.chrx-vh-diff-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-.chrx-vh-preview-head span,.chrx-vh-diff-head span{font-size:12px;color:var(--chrx-fg-secondary,#475569)}
-.chrx-vh-preview-mount{border:1px solid var(--chrx-line,#e2e8f0);border-radius:8px;overflow:auto;max-height:62vh;background:var(--chrx-bg-tile,#f8fafc)}
-.chrx-vh-diff-summary{font-weight:600;color:var(--chrx-accent,#0d4f54)}
-.chrx-vh-diff-list{list-style:none;margin:6px 0 0;padding:0;font-size:13px}
-.chrx-vh-diff-controls,.chrx-vh-gridcontrols{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:8px 0;font-size:13px}
-.chrx-vh-entity{margin:6px 0;font-size:13px}
-.chrx-vh-entity summary{cursor:pointer;font-weight:600}
-.chrx-vh-grids{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px}
-.chrx-vh-gridwrap{flex:1 1 320px;min-width:0;overflow-x:auto}
-.chrx-vh-grid{table-layout:fixed}
-.chrx-vh-grid td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.chrx-vh-gridwrap h4{margin:4px 0;font-size:13px}
-.chrx-vh-grid{border-collapse:collapse;font-size:12px;width:100%}
-.chrx-vh-grid th,.chrx-vh-grid td{border:1px solid var(--chrx-line,#cbd5e1);padding:3px 6px;text-align:left;min-width:44px}
-.chrx-vh-grid th{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.chrx-vh-dayshort{display:none}
-@media (max-width:640px){.chrx-vh-dayfull{display:none}.chrx-vh-dayshort{display:inline}}
-.chrx-vh-cell.is-added{background:#dcfce7}
-.chrx-vh-cell.is-removed{background:#fee2e2}
-.chrx-vh-cell.is-changed{background:#fef9c3}
-.chrx-vh-legend{padding:1px 6px;border-radius:3px}
-.chrx-vh-diff__item{padding:6px 8px;border-left:3px solid var(--chrx-line,#cbd5e1);margin-bottom:4px;background:var(--chrx-bg-tile,#f8fafc);color:var(--chrx-fg,#0f172a)}
-.chrx-vh-diff__item--moved{border-left-color:var(--chrx-accent,#0d4f54)}
-.chrx-vh-diff__item--added{border-left-color:#059669}
-.chrx-vh-diff__item--removed{border-left-color:#dc2626}
-.chrx-vh-back{border:1px solid var(--chrx-line,#cbd5e1);background:var(--chrx-bg-tile,#fff);color:var(--chrx-fg,#0f172a);border-radius:5px;padding:4px 10px;font-size:12px;cursor:pointer}
-`;
-  document.head.appendChild(style);
-}
-
-let vhKeyHandler = null;
-let vhPreviousFocus = null;
-function closePanel() {
-  if (vhKeyHandler) {
-    document.removeEventListener("keydown", vhKeyHandler, true);
-    vhKeyHandler = null;
-  }
-  const existing = document.getElementById(PANEL_ID);
-  if (existing) existing.remove();
-  if (vhPreviousFocus && vhPreviousFocus.isConnected && typeof vhPreviousFocus.focus === "function") {
-    try { vhPreviousFocus.focus(); } catch (_) {}
-  }
-  vhPreviousFocus = null;
-}
+const page = () => document.getElementById(PANEL_ID);
+/** Leave the page: the Pages frame takes the rest away. */
+function closePanel() { if (page()) window.ChrxPages.close(); }
+export function unmount() { page()?.remove(); }
 
 async function ensureViewer() {
   if (window.ChronexaViewer && typeof window.ChronexaViewer.render === "function") return window.ChronexaViewer;
@@ -768,7 +697,7 @@ function showBadges(host, before, after) {
   if (moved) badge(`${moved} cards moved`, "is-changed");
   if (added) badge(`+${added} cards placed`, "is-added");
   if (removed) badge(`-${removed} cards removed`, "is-removed");
-  if (!host.childElementCount) badge("No entity or placement changes", "");
+  if (!host.childElementCount) badge("No changes", "");
 }
 
 // Keep list() metadata-only. Read each snapshot once, newest first, retaining
@@ -801,31 +730,32 @@ function renderList(body, versions) {
          data-vh-ts="${v.ts}" data-vh-label="${esc(v.label)}">
       <div class="chrx-vh-meta">
         <strong class="chrx-vh-label">${esc(v.label || "Version")}</strong>
-        <span class="chrx-vh-time">${esc(new Date(v.ts).toLocaleString())}${i === 0 ? " · newest" : ""}</span>
-        <span class="chrx-vh-stat">${v.sizeKB | 0} KB · ${v.cards | 0} cards · ${v.lessons | 0} lessons</span>
-        <div class="chrx-vh-badges" aria-label="Changes since previous version">${i === versions.length - 1 ? "<span>Oldest saved version</span>" : ""}</div>
+        <span class="chrx-vh-time">${esc(whenText(v.ts))}${i === 0 ? ", newest" : ""}. ${v.lessons | 0} lessons, ${v.cards | 0} periods placed</span>
+        <div class="chrx-vh-badges" aria-label="Changes since previous version">${i === versions.length - 1 ? "<span>The oldest one</span>" : ""}</div>
       </div>
       <div class="chrx-vh-actions">
         <button type="button" data-vh-act="preview" data-vh-id="${esc(v.id)}">Preview</button>
         <button type="button" data-vh-act="diff" data-vh-id="${esc(v.id)}">Compare</button>
-        <button type="button" data-vh-act="restore" data-vh-id="${esc(v.id)}">↶ Restore</button>
-        <button type="button" class="danger" data-vh-act="delete" data-vh-id="${esc(v.id)}" aria-label="Delete version">✕</button>
+        <button type="button" data-vh-act="restore" data-vh-id="${esc(v.id)}">Go back to this</button>
+        <button type="button" class="danger" data-vh-act="delete" data-vh-id="${esc(v.id)}" aria-label="Delete version">Delete</button>
       </div>
     </div>`).join("");
-  const cap = currentStore().limits || DEFAULT_LIMITS;
-  body.innerHTML = `<p class="chrx-vh-note">${versions.length} of ${cap.maxVersions} versions kept automatically`
-    + (available() ? " (newest first; oldest dropped)" : "") + ".</p>" + rows;
+  body.innerHTML = rows;
   if (versions.length > 1) void fillBadges(body.querySelectorAll(".chrx-vh-badges"), versions);
 }
 
+export const whenText = ts => {
+  const midnight = t => new Date(t).setHours(0, 0, 0, 0), days = Math.round((midnight(Date.now()) - midnight(ts)) / 864e5), d = new Date(ts);
+  return (days === 0 ? "Today" : days === 1 ? "Yesterday" : d.toLocaleDateString([], { day: "numeric", month: "long" })) + ", " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+};
 function versionHead(extra) {
-  return `<button type="button" class="chrx-vh-back" data-vh-act="back">← Back to list</button>`
+  return `<button type="button" class="chrx-vh-back" data-vh-act="back">All versions</button>`
     + `<span>${esc(extra)}</span>`;
 }
 
 async function showPreview(body, rec) {
   body.innerHTML = `<div class="chrx-vh-preview">
-      <div class="chrx-vh-preview-head">${versionHead("Read-only preview · " + new Date(rec.ts).toLocaleString())}</div>
+      <div class="chrx-vh-preview-head">${versionHead("Read-only preview · " + whenText(rec.ts))}</div>
       <div class="chrx-vh-preview-mount" data-vh-preview-mount></div>
     </div>`;
   const mount = body.querySelector("[data-vh-preview-mount]");
@@ -886,7 +816,7 @@ async function showDiff(body, rec) {
 
   const optionsHtml = (selected) => {
     const opts = versions.map((v) =>
-      `<option value="${esc(v.id)}" ${v.id === selected ? "selected" : ""}>${esc(v.label || "Version")} · ${esc(new Date(v.ts).toLocaleString())}</option>`).join("");
+      `<option value="${esc(v.id)}" ${v.id === selected ? "selected" : ""}>${esc(v.label || "Version")} · ${esc(whenText(v.ts))}</option>`).join("");
     return opts + `<option value="current" ${selected === "current" ? "selected" : ""}>Current timetable</option>`;
   };
 
@@ -1001,7 +931,7 @@ function openAppConfirm({ title, message, confirmLabel, danger }) {
 }
 
 async function showRestore(rec) {
-  const when = new Date(rec.ts).toLocaleString();
+  const when = whenText(rec.ts);
   const ok = await openAppConfirm({
     title: "Restore this version?",
     message: 'Restore "' + (rec.label || "version") + '" from ' + when
@@ -1017,34 +947,25 @@ async function showRestore(rec) {
   return applied;
 }
 
-/**
- * Open the Version history dialog. Reachable from the Files menu
- * (`app:open-version-history`).
- */
-export async function open() {
-  if (!isBrowser) return null;
-  const APP = window.APP;
-  if (!APP || !APP.school) { notify("Open a timetable first.", "warn"); return null; }
-  closePanel();
-  vhPreviousFocus = document.activeElement;
-  ensureStyles();
-
-  const clockSvg = window.ChrxIcons ? window.ChrxIcons.svg("clock", 18) : "";
+/** The page of earlier versions. `id` and `act` go straight to one of them. */
+export async function mount({ id, act } = {}) {
+  unmount();
   const root = document.createElement("div");
-  root.className = "chrx-vh-scrim";
+  root.className = "pg";
   root.id = PANEL_ID;
-  root.innerHTML = `<div class="chrx-vh-panel" role="dialog" aria-modal="true" aria-label="Version history" tabindex="-1">
-      <header><h2>${clockSvg}Version history</h2>
-        <button type="button" class="chrx-vh-close" aria-label="Close">×</button></header>
-      <div class="chrx-vh-body"></div>
-    </div>`;
+  root.setAttribute("role", "region");
+  root.setAttribute("aria-label", "Earlier versions");
+  root.innerHTML = `<div class="pg-main"><div class="pg-top"><button type="button" class="pg-back" data-vh-leave>Timetable</button></div>
+    <div class="pg-head"><div><h1 tabindex="-1">Earlier versions</h1><p class="pg-mute">Chronexa saves the last ${currentStore().limits.maxVersions} by itself as you work. Going back can be undone.</p></div></div><div class="chrx-vh-body"></div></div>`;
   document.body.appendChild(root);
-
+  root.querySelector("h1").focus();
+  root.querySelector("[data-vh-leave]").onclick = closePanel;
+  root.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") { if (!e.metaKey && !e.ctrlKey) e.stopPropagation(); return; }
+    e.preventDefault(); e.stopPropagation();
+    if (root.querySelector("[data-vh-act=back]")) refresh(); else closePanel();
+  });
   const body = root.querySelector(".chrx-vh-body");
-  root.querySelector(".chrx-vh-close").onclick = closePanel;
-  root.addEventListener("click", (e) => { if (e.target === root) closePanel(); });
-  vhKeyHandler = (e) => { if (e.key === "Escape") { e.preventDefault(); closePanel(); } };
-  document.addEventListener("keydown", vhKeyHandler, true);
 
   async function refresh() {
     let versions = [];
@@ -1063,25 +984,32 @@ export async function open() {
     let rec = null;
     try { rec = await get(id); } catch (err) { rec = null; }
     if (!rec) { notify("That version is no longer stored.", "warn"); await refresh(); return; }
-    if (act === "preview") showPreview(body, rec);
-    else if (act === "diff") showDiff(body, rec);
-    else if (act === "restore") showRestore(rec);
+    await run(act, rec);
+  });
+  async function run(act, rec) {
+    if (act === "preview") await showPreview(body, rec);
+    else if (act === "diff") await showDiff(body, rec);
+    else if (act === "restore") await showRestore(rec);
     else if (act === "delete") {
       const delOk = await openAppConfirm({
         title: "Delete this saved version?",
-        message: "Remove the backup from " + new Date(rec.ts).toLocaleString() + ". Your current timetable will not change.",
+        message: "Remove the backup from " + whenText(rec.ts) + ". Your current timetable will not change.",
         confirmLabel: "Delete",
         danger: true,
       });
       if (!delOk) return;
-      await remove(id);
+      await remove(rec.id);
       await refresh();
     }
-  });
+  }
 
-  await refresh();
+  if (act !== "diff") await refresh();
+  const rec = id && await get(id).catch(() => null);
+  if (rec && act) await run(act, rec);
   return root;
 }
+/** Kept for callers outside the pages. */
+export const open = (detail) => window.ChrxPages.open("versions", { ...detail, fresh: true });
 
 // ─── wiring ──────────────────────────────────────────────────────────────────
 
@@ -1098,7 +1026,6 @@ if (isBrowser) {
   window.VersionHistoryPanel = { open };
   if (!window.__chrxVersionHistoryWired) {
     window.__chrxVersionHistoryWired = true;
-    window.addEventListener("app:open-version-history", () => { open(); });
     // A restore/undo/redo rewrites APP.school in place; the editor activator
     // rebuilds the grid on `entity:changed`, which nothing was sending.
     let refreshTimer = null;
