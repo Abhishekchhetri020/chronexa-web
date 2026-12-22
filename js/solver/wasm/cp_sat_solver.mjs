@@ -2639,22 +2639,31 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     // Count a marked card once per assigned teacher, including doubles.
     // The weekly scope remains the default for pre-existing limits.
     const marked = new Set(school.lessons.filter(l=>l.conditional).map(l=>l.id));
-    for (let ti=0;ti<jm.teacherIds.length && marked.size;ti++) {
+    const tCondMask = jm.teacherConditionalMask;
+    for (let ti=0;ti<jm.teacherIds.length;ti++) {
       const cap=jm.teacherMaxOnConditional[ti];
       if (cap<0) continue;
+      const tid = jm.teacherIds[ti];
       const bins=new Map();
       cards.forEach((card,i)=>{
-        if (!marked.has(card.lesson_id) || !card.teachers.includes(jm.teacherIds[ti])) return;
+        if (!card.teachers.includes(tid)) return;
+        const isMarked = marked.has(card.lesson_id);
         for (const [key,v] of assign[i]) {
-          const day=jm.teacherConditionalDaily[ti]?key.split(",")[0]:"week";
+          const parts = key.split(",");
+          const dayNum = Number(parts[0]);
+          const perNum = Number(parts[1]);
+          const inTentative = !!(tCondMask && conditionalPeriods(tCondMask[ti * jm.days + dayNum], perNum - 1, card.length) > 0);
+          if (!isMarked && !inTentative) continue;
+          const day=jm.teacherConditionalDaily[ti]?parts[0]:"week";
           if (!bins.has(day)) bins.set(day,[]);
           bins.get(day).push(v);
         }
       });
       for (const [day,vars] of bins) {
-        const excess=m.newIntVar(0,cards.length,"marked_"+ti+"_"+day);
+        if (vars.length <= cap) continue;
+        const excess=m.newIntVar(0,vars.length,"marked_"+ti+"_"+day);
         atMost(m,LinearExpr.sum([...vars,LinearExpr.term(excess,-1)]),cap);
-        softTerms.push([(jm.weights[0]||1)*100,excess]);
+        softTerms.push([Math.max((jm.weights[0]||1)*100, 2000),excess]);
       }
     }
     const W_SPREAD = 1000, W_B2B = 200;
@@ -3540,6 +3549,32 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
           if (workedBools.length > cap) {
             const over = m.newIntVar(0, days.length, `cdo_${ciIdx}`);
             atMost(m, LinearExpr.sum([...workedBools, LinearExpr.term(over, -1)]), cap);
+            softTerms.push([W.interval, over]);
+          }
+        }
+      }
+
+      // ---- 18c. class max lessons in tentative slots (classMaxQuestionMarked)
+      if (jm.classMaxQuestionMarked && jm.classMaxQuestionMarked.some(x => x >= 0) && jm.classTimeOff && jm.classTimeOff.conditional) {
+        const cCondMask = jm.classTimeOff.conditional;
+        for (let ciIdx = 0; ciIdx < jm.classIds.length; ciIdx++) {
+          const cap = jm.classMaxQuestionMarked[ciIdx];
+          if (cap < 0) continue;
+          const cid = jm.classIds[ciIdx];
+          const vars = [];
+          for (let k = 0; k < cards.length; k++) {
+            if (!cards[k].classes.includes(cid)) continue;
+            for (const [skey, avar] of assign[k]) {
+              const parts = skey.split(',');
+              const d = Number(parts[0]), p = Number(parts[1]);
+              if (conditionalPeriods(cCondMask[ciIdx * jm.days + d], p - 1, cards[k].length) > 0) {
+                vars.push(avar);
+              }
+            }
+          }
+          if (vars.length > cap) {
+            const over = m.newIntVar(0, vars.length, `cqm_${ciIdx}`);
+            atMost(m, LinearExpr.sum([...vars, LinearExpr.term(over, -1)]), cap);
             softTerms.push([W.interval, over]);
           }
         }

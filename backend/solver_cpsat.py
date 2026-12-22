@@ -3697,6 +3697,62 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                 m.Add(sum(worked) - over <= cap)
                 soft_terms.append((W_SPREAD * 2, over))
 
+        def _nonneg_cap(*vals):
+            for v in vals:
+                if v is None or v == "" or v in ("*", "i"):
+                    continue
+                try:
+                    n = int(v)
+                    if n >= 0:
+                        return n
+                except (TypeError, ValueError):
+                    pass
+            return None
+
+        # teacher max lessons on question-marked / tentative slots (maxOnConditional / maxquestionmarked).
+        for t in (school.get("teachers") or []):
+            cons = t.get("constraints") or {}
+            cap = _nonneg_cap(cons.get("maxOnConditional"), cons.get("maxquestionmarked"), cons.get("maxQuestionMarked"))
+            if cap is None:
+                continue
+            tid = t["id"]
+            daily_scope = (cons.get("conditionalScope") == "day")
+            bins = defaultdict(list)
+            for ci, card in enumerate(cards):
+                if tid not in card["teachers"]:
+                    continue
+                is_cond = bool(card.get("conditional"))
+                for start, avar in assign[ci].items():
+                    in_tent = any(time_off_state("teachers", tid, d, p) == 1 for d, p in cover(card, start))
+                    if not is_cond and not in_tent:
+                        continue
+                    bkey = start[0] if daily_scope else "week"
+                    bins[bkey].append(avar)
+            for bkey, vs in bins.items():
+                if len(vs) > cap:
+                    over = m.NewIntVar(0, len(vs), f"tqm_{tid}_{bkey}")
+                    m.Add(sum(vs) - over <= cap)
+                    soft_terms.append((W_SPREAD * 2, over))
+
+        # class max lessons in tentative slots (class.constraints.maxquestionmarked).
+        for c in (school.get("classes") or []):
+            cons = c.get("constraints") or {}
+            cap = _nonneg_cap(cons.get("maxquestionmarked"), cons.get("maxQuestionMarked"))
+            if cap is None:
+                continue
+            cid = c["id"]
+            vs = []
+            for ci, card in enumerate(cards):
+                if cid not in card["cls_occ"]:
+                    continue
+                for start, avar in assign[ci].items():
+                    if any(time_off_state("classes", cid, d, p) == 1 for d, p in cover(card, start)):
+                        vs.append(avar)
+            if len(vs) > cap:
+                over = m.NewIntVar(0, len(vs), f"cqm_{cid}")
+                m.Add(sum(vs) - over <= cap)
+                soft_terms.append((W_SPREAD * 2, over))
+
         # (Dead upper-bound-only teacher gap vars removed; always 0 under minimization.)
 
         # class windows (lunch / teaching / required block) — the browser scores
