@@ -192,9 +192,8 @@ export const CONSTRAINT_KEYS = Object.freeze([
   },
   {
     entity: "class", key: "maxdaysweek", label: "Max days per week",
-    kind: "intOrAny", weight: "none", dialog: "class",
-    solvers: { js: null, wasm: null, cloud: null },
-    uiOnly: "Imported from aSc; not enforced for classes.",
+    kind: "intOrAny", weight: "soft", dialog: "class",
+    solvers: { js: "classMaxDaysWeek", wasm: "classMaxDaysWeek", cloud: "maxdaysweek" },
   },
   {
     entity: "class", key: "maxneedspreparation", label: "Max lessons needing preparation",
@@ -252,9 +251,8 @@ export const CONSTRAINT_KEYS = Object.freeze([
     kind: "intOrAny", weight: "hard", dialog: "subject",
     solvers: { js: "subjectDailyLimit", wasm: "statedSubjectDailyCap", cloud: null } },
   { entity: "subject", key: "cardDistribution", label: "Card distribution",
-    kind: "object", weight: "none", dialog: "subject",
-    solvers: { js: null, wasm: null, cloud: null },
-    uiOnly: "Preference only — the spread scorers ignore it; use a Card-distribution relation instead." },
+    kind: "object", weight: "soft", dialog: "subject",
+    solvers: { js: "subjectCardDistWeight", wasm: "cardDistribution", cloud: "cardDistribution" } },
   { entity: "subject", key: "doubleLessonsSpanBreaks", label: "Doubles may span breaks",
     kind: "bool", weight: "hard", dialog: "subject",
     solvers: { js: "subjectDoubleLessonsSpanBreaks", wasm: "subjectDoubleLessonsSpanBreaks", cloud: null } },

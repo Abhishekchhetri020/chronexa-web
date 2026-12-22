@@ -2658,14 +2658,51 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
       }
     }
     const W_SPREAD = 1000, W_B2B = 200;
+    const _CD_SCALE = { none: 0, low: 0.35, medium: 0.7, ideal: 1.0, 'ideal+': 2.0 };
+    const subjDistScale = new Map();
+    for (const s of (school.subjects || [])) {
+      const raw = s && s.constraints && s.constraints.cardDistribution;
+      const key = typeof raw === 'string' ? raw.trim().toLowerCase() : 'ideal';
+      subjDistScale.set(s.id, Object.prototype.hasOwnProperty.call(_CD_SCALE, key) ? _CD_SCALE[key] : 1.0);
+    }
+    const cardDistScale = (subjId) => subjDistScale.has(subjId) ? subjDistScale.get(subjId) : 1.0;
+    const idealPlusCsDays = new Map(); // `${c}|${subj}` -> Map(d -> vs)
     for (const [k, vs] of csd) {
       const [c, subj, d] = k.split('|');
+      const scale = cardDistScale(subj);
+      if (scale === 0) continue;
       const cap = capCs.get(`${c}|${subj}`);
       if (vs.length > cap) {
         const over = m.newIntVar(0, periods.length, `sp_${c}_${subj}_${d}`);
         // over >= sum(vs) - cap  ==>  over + cap >= sum(vs)  ==>  -sum(vs) + over >= -cap
         atMost(m, LinearExpr.sum(vs).plus(LinearExpr.term(over, -1)), cap);
-        softTerms.push([W_SPREAD, over]);
+        softTerms.push([Math.round(W_SPREAD * scale), over]);
+      }
+      if (scale >= 2.0) {
+        const csKey = `${c}|${subj}`;
+        if (!idealPlusCsDays.has(csKey)) idealPlusCsDays.set(csKey, new Map());
+        idealPlusCsDays.get(csKey).set(Number(d), vs);
+      }
+    }
+    // ideal+: discourage consecutive days when weekly sessions <= floor(days/2)
+    const halfDays = Math.floor(days.length / 2);
+    for (const [csKey, dayMap] of idealPlusCsDays) {
+      const totalCards = (ncardsCs.get(csKey) || 0);
+      if (totalCards < 2 || totalCards > halfDays) continue;
+      const actByDay = new Map();
+      for (const [d, vs] of dayMap) {
+        if (!vs.length) continue;
+        const b = m.newBoolVar(`idp_${csKey}_${d}`);
+        atMost(m, LinearExpr.sum([...vs, LinearExpr.term(b, -vs.length)]), 0);
+        actByDay.set(d, b);
+      }
+      for (let di = 0; di < days.length - 1; di++) {
+        const b1 = actByDay.get(days[di]);
+        const b2 = actByDay.get(days[di + 1]);
+        if (!b1 || !b2) continue;
+        const adj = m.newBoolVar(`idpa_${csKey}_${days[di]}`);
+        atLeast(m, adj, LinearExpr.sum([b1, b2]).minus(1));
+        softTerms.push([Math.round(W_SPREAD * 0.5), adj]);
       }
     }
     const csAt = new Map();
@@ -2683,6 +2720,8 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     }
     for (const [k, vs] of csAt) {
       const [c, subj, d, p] = k.split('|');
+      const scale = cardDistScale(subj);
+      if (scale === 0) continue;
       if (cards.length <= 500 && (capCs.get(`${c}|${subj}`) || 1) <= 1) continue;
       const pNum = Number(p);
       if (pidx.get(pNum) + 1 >= periods.length) continue;
@@ -2694,7 +2733,7 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
       const hereAndThere = LinearExpr.sum([...vs, ...vs2]);
       const b2b = m.newBoolVar(`b2b_${c}_${subj}_${d}_${p}`);
       atLeast(m, b2b, hereAndThere.minus(1));
-      softTerms.push([W_B2B, b2b]);
+      softTerms.push([Math.round(W_B2B * scale), b2b]);
     }
 
     // --- Soft card-relations (mirror the JS softRelationPenalty) -----------
@@ -3473,6 +3512,34 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
           if (workedBools.length > iv.maxDays) {
             const over = m.newIntVar(0, days.length, `ivo_${t}`);
             atMost(m, LinearExpr.sum([...workedBools, LinearExpr.term(over, -1)]), iv.maxDays);
+            softTerms.push([W.interval, over]);
+          }
+        }
+      }
+
+      // ---- 18b. class max days per week (classMaxDaysWeek) -----------------
+      if (jm.classMaxDaysWeek && jm.classMaxDaysWeek.some(x => x > 0)) {
+        for (let ciIdx = 0; ciIdx < jm.classIds.length; ciIdx++) {
+          const cap = jm.classMaxDaysWeek[ciIdx];
+          if (!cap || cap <= 0 || cap >= days.length) continue;
+          const cid = jm.classIds[ciIdx];
+          const workedBools = [];
+          for (const d of days) {
+            const vs = [];
+            for (let k = 0; k < cards.length; k++) {
+              if (!cards[k].classes.includes(cid)) continue;
+              for (const [skey, avar] of assign[k]) {
+                if (Number(skey.split(',')[0]) === d) vs.push(avar);
+              }
+            }
+            if (!vs.length) continue;
+            const wk = m.newBoolVar(`cdw_${ciIdx}_${d}`);
+            atMost(m, LinearExpr.sum([...vs, LinearExpr.term(wk, -vs.length)]), 0);
+            workedBools.push(wk);
+          }
+          if (workedBools.length > cap) {
+            const over = m.newIntVar(0, days.length, `cdo_${ciIdx}`);
+            atMost(m, LinearExpr.sum([...workedBools, LinearExpr.term(over, -1)]), cap);
             softTerms.push([W.interval, over]);
           }
         }

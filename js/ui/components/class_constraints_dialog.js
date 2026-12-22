@@ -51,6 +51,7 @@ const help = (key) => enforcementHelp("class", key) || undefined;
       m_bKoncitNaraz: false,
       minperiodsday: "*",
       maxperiodsday: "*",
+      maxdaysweek: "*",
       lunch_periodfrom: "d",
       lunch_periodto: "d",
       maxneedspreparation: "*",
@@ -301,6 +302,7 @@ const help = (key) => enforcementHelp("class", key) || undefined;
 
     const fMinDay = intOrEnum(c.minperiodsday, v => c.minperiodsday = v);
     const fMaxDay = intOrEnum(c.maxperiodsday, v => c.maxperiodsday = v);
+    const fMaxDaysWeek = intOrEnum(c.maxdaysweek ?? c.maxDaysPerWeek, v => c.maxdaysweek = v);
 
     const fLunchFrom = intOrEnum(c.lunch_periodfrom, v => c.lunch_periodfrom = v, { allowDefault: true });
     const fLunchTill = intOrEnum(c.lunch_periodto,   v => c.lunch_periodto   = v, { allowDefault: true });
@@ -339,6 +341,9 @@ const help = (key) => enforcementHelp("class", key) || undefined;
       { label: "Max periods per day",
         helpText: help("maxperiodsday"),
         control: sfm(fMaxDay, "maxperiodsday", () => c.maxperiodsday) },
+      { label: "Max days per week",
+        helpText: help("maxdaysweek"),
+        control: sfm(fMaxDaysWeek, "maxdaysweek", () => c.maxdaysweek) },
       { label: "Lunch - from",
         control: sfm(fLunchFrom, "lunch_periodfrom", () => c.lunch_periodfrom) },
       { label: "Lunch - till",
