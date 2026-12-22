@@ -1447,7 +1447,8 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
     # Merged views (cls_merged / t_merged) feed the soft scorers, which —
     # like the JS/WASM window scorers — look at the day regardless of slice.
     homeroom_slots = defaultdict(list)
-    homerooms = {c["id"]: c.get("_teacherId") or c.get("teacherId")
+    homeroom_slot_cards = defaultdict(set)
+    homerooms = {c["id"]: (c.get("_teacherId") or c.get("teacherId") or c.get("classTeacherId"))
                  for c in school.get("classes", []) if (c.get("constraints") or {}).get("classTeacherPos")
                  or (c.get("constraints") or {}).get("classteacherpos")}
     t_occ = defaultdict(list)               # (teacher, ps, slice) -> [vars]
@@ -1461,8 +1462,9 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                     for t in card["teachers"]:
                         t_occ[(t, ps, sl)].append(avar)
                     for c, (dk, gk) in card["cls_occ"].items():
-                        if homerooms.get(c) in card["teachers"]:
+                        if homerooms.get(c) and homerooms.get(c) in card["teachers"]:
                             homeroom_slots[c, ps].append(avar)
+                            homeroom_slot_cards[c, ps].add(ci)
                         cls_at[(c, ps, sl)].append((dk, gk, avar))
             if card["rooms"]:
                 for r in card["rooms"]:
@@ -1477,16 +1479,41 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
         cons = cls.get("constraints") or {}
         if cons.get("teacherPositionMode") != "mandatory":
             continue
+        # p405: Skip classes with no assigned class teacher (e.g. Floor duty rows).
+        if not homerooms.get(cls["id"]):
+            continue
         wire = cons.get("classTeacherPos") or cons.get("classteacherpos") or [[[]]]
         if isinstance(wire, str):
             try:
                 wire = json.loads(wire)
             except Exception:
                 wire = [[[]]]
-        for d, row in zip(days, (wire[0][0] if isinstance(wire, list) and wire and isinstance(wire[0], list) and wire[0] else [])):
+        grid_rows = wire[0][0] if isinstance(wire, list) and wire and isinstance(wire[0], list) and wire[0] else []
+        marked_slots = []
+        distinct_cards = set()
+        for d, row in zip(days, grid_rows):
             for p, mark in zip(periods, row):
                 if mark == "1":
-                    m.Add(sum(homeroom_slots[cls["id"], (d, p)]) >= 1)
+                    svars = homeroom_slots[cls["id"], (d, p)]
+                    marked_slots.append((d, p, svars))
+                    distinct_cards.update(homeroom_slot_cards[cls["id"], (d, p)])
+        feasible_slots = [(d, p, svars) for (d, p, svars) in marked_slots if svars]
+        if not feasible_slots:
+            continue
+        # p405: If the class teacher has fewer eligible cards than marked slots
+        # (e.g. 5 lessons for 6 mornings), enforce coverage on the mathematical
+        # maximum (min(feasible_slots, distinct_cards)) instead of INFEASIBLE.
+        max_cov = min(len(feasible_slots), len(distinct_cards))
+        if max_cov >= len(marked_slots):
+            for _d, _p, svars in marked_slots:
+                m.Add(sum(svars) >= 1)
+        elif max_cov > 0:
+            cov_vars = []
+            for d, p, svars in feasible_slots:
+                cov = m.NewBoolVar(f"ct_cov_{cls['id']}_{d}_{p}")
+                m.Add(cov <= sum(svars))
+                cov_vars.append(cov)
+            m.Add(sum(cov_vars) >= max_cov)
     # Option-block hard student ban (gap #16): with option blocks configured,
     # no student may be double-booked (proper class-matched tagging).
     if school.get("optionBlocks") and school.get("students"):
@@ -3695,6 +3722,62 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
             if len(worked) > cap:
                 over = m.NewIntVar(0, len(days), f"cdo_{c['id']}")
                 m.Add(sum(worked) - over <= cap)
+                soft_terms.append((W_SPREAD * 2, over))
+
+        def _nonneg_cap(*vals):
+            for v in vals:
+                if v is None or v == "" or v in ("*", "i"):
+                    continue
+                try:
+                    n = int(v)
+                    if n >= 0:
+                        return n
+                except (TypeError, ValueError):
+                    pass
+            return None
+
+        # teacher max lessons on question-marked / tentative slots (maxOnConditional / maxquestionmarked).
+        for t in (school.get("teachers") or []):
+            cons = t.get("constraints") or {}
+            cap = _nonneg_cap(cons.get("maxOnConditional"), cons.get("maxquestionmarked"), cons.get("maxQuestionMarked"))
+            if cap is None:
+                continue
+            tid = t["id"]
+            daily_scope = (cons.get("conditionalScope") == "day")
+            bins = defaultdict(list)
+            for ci, card in enumerate(cards):
+                if tid not in card["teachers"]:
+                    continue
+                is_cond = bool(card.get("conditional"))
+                for start, avar in assign[ci].items():
+                    in_tent = any(time_off_state("teachers", tid, d, p) == 1 for d, p in cover(card, start))
+                    if not is_cond and not in_tent:
+                        continue
+                    bkey = start[0] if daily_scope else "week"
+                    bins[bkey].append(avar)
+            for bkey, vs in bins.items():
+                if len(vs) > cap:
+                    over = m.NewIntVar(0, len(vs), f"tqm_{tid}_{bkey}")
+                    m.Add(sum(vs) - over <= cap)
+                    soft_terms.append((W_SPREAD * 2, over))
+
+        # class max lessons in tentative slots (class.constraints.maxquestionmarked).
+        for c in (school.get("classes") or []):
+            cons = c.get("constraints") or {}
+            cap = _nonneg_cap(cons.get("maxquestionmarked"), cons.get("maxQuestionMarked"))
+            if cap is None:
+                continue
+            cid = c["id"]
+            vs = []
+            for ci, card in enumerate(cards):
+                if cid not in card["cls_occ"]:
+                    continue
+                for start, avar in assign[ci].items():
+                    if any(time_off_state("classes", cid, d, p) == 1 for d, p in cover(card, start)):
+                        vs.append(avar)
+            if len(vs) > cap:
+                over = m.NewIntVar(0, len(vs), f"cqm_{cid}")
+                m.Add(sum(vs) - over <= cap)
                 soft_terms.append((W_SPREAD * 2, over))
 
         # (Dead upper-bound-only teacher gap vars removed; always 0 under minimization.)

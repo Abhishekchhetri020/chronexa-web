@@ -409,6 +409,9 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
   }
 
   // Require an actual class-teacher assignment, including on an otherwise empty day.
+  // p405: If the class teacher has fewer eligible cards than marked slots (e.g. 5 lessons
+  // for 6 mornings in X A), enforce coverage on the mathematical maximum (E slots) instead
+  // of making the entire CP-SAT model infeasible.
   const _ctBellPeriods = (school.bell && school.bell.periods) || [];
   const _ctBellPos = new Map(_ctBellPeriods.map((bp, i) => [bp && bp.index, i]));
   for (const cls of school.classes || []) {
@@ -416,18 +419,45 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     const teacher = classTeacherIdOf(cls);
     const grid = parseClassTeacherGrid(cls.constraints?.classTeacherPos);
     if (!teacher || !Array.isArray(grid)) continue;
+    const markedEntries = [];
+    const distinctEligibleCards = new Set();
     for (const [d, p] of slots) {
       const pos = _ctBellPos.has(p) ? _ctBellPos.get(p) : (p - 1);
       if (grid[d]?.[pos] !== "1") continue;
       const eligible = [];
       cards.forEach((card, i) => {
         if (!card.classes.includes(cls.id) || !card.teachers.includes(teacher)) return;
+        let cardHits = false;
         for (const [key, v] of assign[i]) {
-          if (cover(card, key.split(",").map(Number)).some(([day, period]) => day === d && period === p)) eligible.push(v);
+          if (cover(card, key.split(",").map(Number)).some(([day, period]) => day === d && period === p)) {
+            eligible.push(v);
+            cardHits = true;
+          }
         }
+        if (cardHits) distinctEligibleCards.add(i);
       });
-      if (!eligible.length) throw new Error(cls.name + " needs its class teacher on day " + (d + 1) + ", P" + p + ". Check teaching load and time off.");
-      m.addLinearConstraint(sum(eligible), 1, eligible.length);
+      markedEntries.push({ d, p, eligible });
+    }
+    const feasibleSlots = markedEntries.filter(e => e.eligible.length > 0);
+    if (!markedEntries.length) continue;
+    if (!feasibleSlots.length) {
+      const { d, p } = markedEntries[0];
+      throw new Error(cls.name + " needs its class teacher on day " + (d + 1) + ", P" + p + ". Check teaching load and time off.");
+    }
+    const maxCoverable = Math.min(feasibleSlots.length, distinctEligibleCards.size);
+    if (maxCoverable >= markedEntries.length) {
+      for (const { eligible } of markedEntries) {
+        m.addLinearConstraint(sum(eligible), 1, eligible.length);
+      }
+    } else if (maxCoverable > 0) {
+      const covVars = [];
+      for (const { d, p, eligible } of feasibleSlots) {
+        const cov = m.newBoolVar(`ct_cov_${cls.id}_${d}_${p}`);
+        // cov <= sum(eligible)  <=>  sum(eligible) - cov >= 0
+        m.addLinearConstraint(LinearExpr.sum([sum(eligible), term(cov, -1)]), 0, eligible.length);
+        covVars.push(cov);
+      }
+      m.addLinearConstraint(sum(covVars), maxCoverable, covVars.length);
     }
   }
 
@@ -2639,22 +2669,31 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
     // Count a marked card once per assigned teacher, including doubles.
     // The weekly scope remains the default for pre-existing limits.
     const marked = new Set(school.lessons.filter(l=>l.conditional).map(l=>l.id));
-    for (let ti=0;ti<jm.teacherIds.length && marked.size;ti++) {
+    const tCondMask = jm.teacherConditionalMask;
+    for (let ti=0;ti<jm.teacherIds.length;ti++) {
       const cap=jm.teacherMaxOnConditional[ti];
       if (cap<0) continue;
+      const tid = jm.teacherIds[ti];
       const bins=new Map();
       cards.forEach((card,i)=>{
-        if (!marked.has(card.lesson_id) || !card.teachers.includes(jm.teacherIds[ti])) return;
+        if (!card.teachers.includes(tid)) return;
+        const isMarked = marked.has(card.lesson_id);
         for (const [key,v] of assign[i]) {
-          const day=jm.teacherConditionalDaily[ti]?key.split(",")[0]:"week";
+          const parts = key.split(",");
+          const dayNum = Number(parts[0]);
+          const perNum = Number(parts[1]);
+          const inTentative = !!(tCondMask && conditionalPeriods(tCondMask[ti * jm.days + dayNum], perNum - 1, card.length) > 0);
+          if (!isMarked && !inTentative) continue;
+          const day=jm.teacherConditionalDaily[ti]?parts[0]:"week";
           if (!bins.has(day)) bins.set(day,[]);
           bins.get(day).push(v);
         }
       });
       for (const [day,vars] of bins) {
-        const excess=m.newIntVar(0,cards.length,"marked_"+ti+"_"+day);
+        if (vars.length <= cap) continue;
+        const excess=m.newIntVar(0,vars.length,"marked_"+ti+"_"+day);
         atMost(m,LinearExpr.sum([...vars,LinearExpr.term(excess,-1)]),cap);
-        softTerms.push([(jm.weights[0]||1)*100,excess]);
+        softTerms.push([Math.max((jm.weights[0]||1)*100, 2000),excess]);
       }
     }
     const W_SPREAD = 1000, W_B2B = 200;
@@ -3540,6 +3579,32 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
           if (workedBools.length > cap) {
             const over = m.newIntVar(0, days.length, `cdo_${ciIdx}`);
             atMost(m, LinearExpr.sum([...workedBools, LinearExpr.term(over, -1)]), cap);
+            softTerms.push([W.interval, over]);
+          }
+        }
+      }
+
+      // ---- 18c. class max lessons in tentative slots (classMaxQuestionMarked)
+      if (jm.classMaxQuestionMarked && jm.classMaxQuestionMarked.some(x => x >= 0) && jm.classTimeOff && jm.classTimeOff.conditional) {
+        const cCondMask = jm.classTimeOff.conditional;
+        for (let ciIdx = 0; ciIdx < jm.classIds.length; ciIdx++) {
+          const cap = jm.classMaxQuestionMarked[ciIdx];
+          if (cap < 0) continue;
+          const cid = jm.classIds[ciIdx];
+          const vars = [];
+          for (let k = 0; k < cards.length; k++) {
+            if (!cards[k].classes.includes(cid)) continue;
+            for (const [skey, avar] of assign[k]) {
+              const parts = skey.split(',');
+              const d = Number(parts[0]), p = Number(parts[1]);
+              if (conditionalPeriods(cCondMask[ciIdx * jm.days + d], p - 1, cards[k].length) > 0) {
+                vars.push(avar);
+              }
+            }
+          }
+          if (vars.length > cap) {
+            const over = m.newIntVar(0, vars.length, `cqm_${ciIdx}`);
+            atMost(m, LinearExpr.sum([...vars, LinearExpr.term(over, -1)]), cap);
             softTerms.push([W.interval, over]);
           }
         }

@@ -111,10 +111,13 @@ describe("constraint registry — does not drift from the solvers", () => {
       "class.m_nMaxVyucDo",       // teaching window (soft)
       "class.m_nMaxVyucOd",       // teaching window (soft)
       "class.maxdaysweek",        // class max days per week (soft)
+      "class.maxquestionmarked",  // class max lessons in tentative slots (soft)
       "class.minperiodsday",      // class daily floor (soft)
       "subject.cardDistribution", // subject weekly spread weight + ideal+ spacing (soft)
       "subject.maxParallel",      // a_15 cards of a subject per period (hard)
       "teacher.lessonsPerDayMax", // teacher daily cap (hard)
+      "teacher.maxOnConditional", // teacher max on question-marked / tentative slots (soft)
+      "teacher.maxquestionmarked", // aSc alias for maxOnConditional (soft)
       "teacher.teachers_maxconsecutiveperiods", // teacher consecutive run (soft)
       "teacher.teachers_maxgapsday",   // teacher gap cap per day (soft)
       "teacher.teachers_maxgapsweek",  // teacher gap cap per week (soft)
@@ -180,8 +183,9 @@ describe("constraint registry — helpers", () => {
 
   it("groups dead keys per entity", () => {
     const dead = deadKeysByEntity();
-    expect(dead.teacher).toContain("maxquestionmarked");
-    expect(dead.class).toContain("maxquestionmarked");
+    expect(dead.teacher).toContain("maxquestionmarkedinterval");
+    expect(isEnforced("teacher", "maxquestionmarked")).toBe(true);
+    expect(isEnforced("class", "maxquestionmarked")).toBe(true);
     // maxneedspreparation, homeworkPrepRequired, and lessonsPerDayMin are
     // enforced by the JS CSP now (p398/p399), so they are no longer dead keys.
     expect(isEnforced("class", "maxneedspreparation")).toBe(true);
@@ -197,20 +201,20 @@ describe("constraint registry — helpers", () => {
   it("enforcementHelp is silent for live keys and explains dead ones", () => {
     expect(enforcementHelp("teacher", "teachers_maxgapsday")).toBeNull();
     expect(enforcementHelp("teacher", "supervisionMinCount")).toBeNull();
-    const h = enforcementHelp("teacher", "maxquestionmarked");
+    const h = enforcementHelp("teacher", "maxquestionmarkedinterval");
     expect(h).toMatch(/conditional-card concept is not implemented/);
     expect(h).toMatch(/enforced by: no solver/);
   });
 
   it("auditSchool reports only values that are actually set", () => {
     const hit = auditSchool({
-      teachers: [{ id: "t1", name: "T1", constraints: { supervisionMinCount: 2, teachers_maxgapsday: 1 } }],
+      teachers: [{ id: "t1", name: "T1", constraints: { supervisionMinCount: 2, teachers_maxgapsday: 1, maxquestionmarkedinterval: { from: 1 } } }],
       classes: [{ id: "c1", name: "C1", constraints: { maxquestionmarked: 2, maxneedspreparation: 3, lunch_periodfrom: 4 } }],
       classrooms: [{ id: "r1", name: "R1", constraints: { maxCardsPos: 2 } }],
     });
     // maxCardsPos, supervisionMinCount, and maxneedspreparation are enforced now,
     // so the dead-key audit only reports maxquestionmarked.
-    expect(hit.map((h) => h.key).sort()).toEqual(["maxquestionmarked"]);
+    expect(hit.map((h) => h.key).sort()).toEqual(["maxquestionmarkedinterval"]);
     expect(auditSchool({ teachers: [{ id: "t1", constraints: { teachers_maxgapsday: 1 } }] })).toEqual([]);
   });
 });
