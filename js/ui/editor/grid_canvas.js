@@ -15,6 +15,7 @@ import * as BulkOps from "./bulk_ops.js";
 import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
 import { subjectTone, schoolColours } from "./card_tone.js";
 import { subjectLabels, classLabels, personLabels } from "./card_labels.js";
+import { whileUnchanged } from "./unchanged.js";
 
 /**
  * Editor.render(rootEl) — writable timetable grid.
@@ -170,12 +171,19 @@ window.Editor = (function () {
     const savedTop = prevScroll ? prevScroll.scrollTop : 0;
     const savedLeft = prevScroll ? prevScroll.scrollLeft : 0;
 
+    // Known from last time: rows out of sight then never get styled at all.
+    if (window.APP.editor.viewMode !== "focus") {
+      const fit = _fits.get(fitKey(rows.length));
+      if (fit) document.documentElement.toggleAttribute("data-grid-overflows-tray", fit.overflows);
+    }
     rootEl.innerHTML = window.APP.editor.viewMode === "focus" && focusRow
       ? focusHtml(S, allRows, focusRow, periods, cardLookup)
       : html(S, rows, periods, mobileDay, cardLookup);
 
     const newScroll = rootEl.querySelector(".chrx-grid-scroll");
-    if (newScroll) { newScroll.scrollTop = savedTop; newScroll.scrollLeft = savedLeft; }
+    // A new grid already starts at the top; setting that would lay it out early.
+    if (newScroll && savedTop) newScroll.scrollTop = savedTop;
+    if (newScroll && savedLeft) newScroll.scrollLeft = savedLeft;
 
     fillOverviewStats(rootEl, S, rows, perspective);
     highlightToday(rootEl, S);
@@ -191,10 +199,17 @@ window.Editor = (function () {
 
     wire(rootEl);
     syncCardInHandClass();
-    // fitRowsToHeight() already calls autoFitRowLabels() at the end unless in focus view.
-    if (window.APP.editor.viewMode === "focus") autoFitRowLabels(rootEl);
+    // Mark the clashes and write the names before the page is laid out, so it
+    // is laid out once. The names use the cell size this view had last time;
+    // if the cells turn out different, they are fitted again.
+    window.CanvasGeometry?.paintHalos?.(rootEl);
+    const known = _boxes.get(fitKey(rows.length));
+    if (known) autoFitSubjectCodes(rootEl, null, known);
     fitRowsToHeight(rootEl);
-    autoFitSubjectCodes(rootEl);
+    if (!known || known.cell !== cellBox(rootEl)) {
+      autoFitSubjectCodes(rootEl);
+      _boxes.set(fitKey(rows.length), { cell: rootEl._chrxFitBox, samples: rootEl._chrxFitSamples });
+    }
     refitWhenFontsArrive(rootEl);
     // Layout can settle after this render (landing overlay closing, toolbar
     // wrapping, window resize): refit whenever the editor box changes size.
@@ -234,7 +249,7 @@ window.Editor = (function () {
     if (fontsAsked || !document.fonts?.load) return;
     fontsAsked = true;
     Promise.all(["600 12px 'IBM Plex Sans Condensed'", "500 10px 'IBM Plex Sans Condensed'", "600 13px 'IBM Plex Sans'"]
-      .map(f => document.fonts.load(f))).then(() => { fitRowsToHeight(rootEl); autoFitSubjectCodes(rootEl); }, () => {});
+      .map(f => document.fonts.load(f))).then(() => { _boxes.clear(); fitRowsToHeight(rootEl); autoFitSubjectCodes(rootEl); }, () => {});
   }
 
   /* Hook for dated substitution overrides (Lane W2-4). */
@@ -775,7 +790,7 @@ window.Editor = (function () {
     rootEl.querySelectorAll(".chrx-vkarta").forEach(card => {
       const isSelected = selected.has(card.dataset.cardId);
       card.classList.toggle("chrx-vkarta--selected", isSelected);
-      card.setAttribute("aria-pressed", isSelected ? "true" : "false");
+      if ((card.getAttribute("aria-pressed") === "true") !== isSelected || !card.hasAttribute("aria-pressed")) card.setAttribute("aria-pressed", String(isSelected));
     });
     dispatch("editor:selection", { cardId: window.APP.editor.selectedCardIds.at(-1) });
     const bar = rootEl.querySelector("[data-selection-bar]");
@@ -1086,7 +1101,7 @@ window.Editor = (function () {
       <div class="chrx-overview-body">
         ${perspectiveTabsHtml()}
         <div class="chrx-grid-scroll">
-          <div class="chrx-grid" role="grid" aria-label="${esc(overviewTitle())}" data-perspective="${esc(window.APP.editor.perspective)}" style="--chrx-periods:${periods.length || 8}">
+          <div class="chrx-grid" role="grid" aria-label="${esc(overviewTitle())}" data-perspective="${esc(window.APP.editor.perspective)}" style="--chrx-periods:${periods.length || 8}${lastFit(rows.length) || '"'}>
             ${headerHtml}
             ${bodyHtml}
           </div>
@@ -1406,6 +1421,7 @@ window.Editor = (function () {
   window.addEventListener("app:next-clash", nextClash);
 
   let _chipConflictTimer = null; // B1: debounced hard-conflict recount
+  const _clashCount = whileUnchanged();
   let _chipConflicts = 0; // B1: cached hard-conflict count for the chip
   function syncUnplacedCount(S) {
     // Both full renders and incremental drag patches pass through here.
@@ -1484,8 +1500,9 @@ window.Editor = (function () {
       if (_chipConflictTimer) clearTimeout(_chipConflictTimer);
       _chipConflictTimer = setTimeout(() => {
         try {
-          const c = window.VerificationPro && window.VerificationPro.countHardConflicts
-            ? window.VerificationPro.countHardConflicts(S) : 0;
+          const count = window.VerificationPro && window.VerificationPro.countHardConflicts;
+          const c = count && window.SolverConstraints && window.RelationEnforcer ? _clashCount.get(S, () => count(S))
+            : count ? count(S) : 0;
           _chipConflicts = typeof c === "number" ? c : 0;
         } catch (_) { _chipConflicts = 0; }
         paintChip();
@@ -1974,13 +1991,17 @@ window.Editor = (function () {
   }
 
   /** What a card may say on its two lines, fullest first. */
-  function cardLabels(S, lesson, card) {
+  function cardLabels(S, lesson, card, topics = new Map()) {
     const persp = window.APP.editor.perspective || "class";
     const named = (ids, byId) => (ids || []).map(id => byId[id]).filter(Boolean);
     const classes = () => classLabels(named(lesson.classIds, S._idx.classById).map(c => c.name), (S.classes || []).map(c => c.name));
     const people = () => personLabels(named(lesson.teacherIds, S._idx.teacherById).map(t => t.abbr || t.name));
     const subject = S._idx.subjectById[lesson.subjectId];
-    const topic = () => subject ? subjectLabels(S.subjects || [], subject, codeCandidates(subject)) : [];
+    const topic = () => {
+      if (!subject) return [];
+      if (!topics.has(subject.id)) topics.set(subject.id, subjectLabels(S.subjects || [], subject, codeCandidates(subject)));
+      return topics.get(subject.id);
+    };
     if (persp === "teacher") return [classes().length ? classes() : topic(), topic()];
     if (persp === "subject") return [classes().length ? classes() : people(), people()];
     if (persp === "room") return [topic(), classes()];
@@ -1988,8 +2009,8 @@ window.Editor = (function () {
   }
 
   /** Give every card the fullest name that fits its cell whole. */
-  function autoFitSubjectCodes(rootEl, scopeEl) {
-    if (rootEl && !scopeEl) rootEl._chrxFitBox = cellBox(rootEl);
+  function autoFitSubjectCodes(rootEl, scopeEl, known) {
+    if (rootEl && !scopeEl) rootEl._chrxFitBox = known ? known.cell : cellBox(rootEl);
     const S = window.APP && window.APP.school;
     if (!rootEl || !S || displayFor(S)?.fields?.some?.(Boolean)) return;
     const { perspective = "class", viewMode, wideDay } = window.APP.editor;
@@ -2002,7 +2023,8 @@ window.Editor = (function () {
     const widths = new Map();
     // Measure every cell before writing anything: interleaving the two would
     // lay the page out once per card. Cells of one kind share one measurement.
-    const samples = new Map();
+    const samples = new Map(known?.samples);
+    if (!scopeEl) rootEl._chrxFitSamples = samples;
     const sample = (el, size) => {
       const cs = getComputedStyle(el);
       const font = `${cs.fontWeight || 600} `, family = cs.fontFamily || "sans-serif";
@@ -2037,9 +2059,9 @@ window.Editor = (function () {
       }
       targets.push({ el, card, lesson, kind, box });
     }
-    const done = new Map(), labels = new Map();
+    const done = new Map(), labels = new Map(), topics = new Map();
     for (const { el, card, lesson, kind, box } of targets) {
-      if (!labels.has(lesson.id)) labels.set(lesson.id, cardLabels(S, lesson, card));
+      if (!labels.has(lesson.id)) labels.set(lesson.id, cardLabels(S, lesson, card, topics));
       const [first, second] = labels.get(lesson.id);
       const id = kind + "|" + first.join("|") + "||" + second.join("|");
       let fit = done.get(id);
@@ -2258,7 +2280,7 @@ window.Editor = (function () {
            data-period="${period}"
            data-block-len="${blockLen || 1}"${joint ? " data-joint" : ""}
            data-classroom-id="${esc(card.classroomId || "")}"
-           role="button" tabindex="0" aria-label="${esc(ariaLabel)}"
+           role="button" tabindex="-1" aria-pressed="false" aria-label="${esc(ariaLabel)}"
            aria-roledescription="timetable card"
            style="--chrx-card-hue:${hue};--chrx-card-solid:${solid.bg};--chrx-card-ink:${solid.ink};--card-s:${solid.s}%${bgStyle}">
         ${subject?.pictureUrl ? `<img class="chrx-subject-picture" src="${esc(subject.pictureUrl)}" alt="" loading="lazy" draggable="false" referrerpolicy="no-referrer">` : ""}
@@ -2798,7 +2820,7 @@ window.Editor = (function () {
       // Both summaries share the same narrow tray. Give the most recently
       // inspected item the first full card, keeping the other below it.
       if (host.firstElementChild !== panel) host.prepend(panel);
-      host.scrollTop = 0;
+      requestAnimationFrame(() => { host.scrollTop = 0; }); // setting it here would lay the page out early
     } else if (!panel.parentNode) document.body.appendChild(panel);
   }
 
@@ -3006,7 +3028,8 @@ window.Editor = (function () {
       }
       if (!targetCard) targetCard = cards[0];
       for (const card of cards) {
-        card.setAttribute("tabindex", card === targetCard ? "0" : "-1");
+        const tab = card === targetCard ? "0" : "-1";
+        if (card.getAttribute("tabindex") !== tab) card.setAttribute("tabindex", tab);
       }
     } else if (emptySlots.length > 0) {
       emptySlots[0].setAttribute("tabindex", "0");
@@ -3541,7 +3564,7 @@ window.Editor = (function () {
   /**
    * Auto-size row-label column width + scale individual labels.
    *
-   * 1. Temporarily remove width constraint so we can measure natural text width.
+   * 1. Measure each label's natural text width.
    * 2. Find the widest label (clamped to 32–120 px).
    * 3. Set --chrx-rowlabel-w on the grid so all rows get the same width.
    * 4. Any label still wider than the column gets scaleX() compression.
@@ -3555,11 +3578,17 @@ window.Editor = (function () {
     const grid = rootEl.querySelector(".chrx-grid");
     const scroll = rootEl.querySelector(".chrx-grid-scroll");
     if (!grid || !scroll) return;
-    grid.style.removeProperty("--chrx-fit-row-h");
-    grid.removeAttribute("data-fit-rows");
-    document.documentElement.removeAttribute("data-grid-overflows-tray");
-    if (window.APP.editor.viewMode === "focus") return;
+    // Changing one of the grid's sizes restyles every cell in it, so measure
+    // first, then write each size once, and only when it is a new one.
+    const html = document.documentElement;
+    const mayShrink = currentZoom() === "far" && window.innerWidth > 767;
+    if (window.APP.editor.viewMode === "focus") { html.removeAttribute("data-grid-overflows-tray"); return; }
     const rows = grid.querySelectorAll(".chrx-row:not(.chrx-row-head)");
+    // The other densities start from the height the stylesheet gives a row.
+    if (!mayShrink || !rows.length) {
+      grid.removeAttribute("data-fit-rows");
+      html.removeAttribute("data-grid-overflows-tray");
+    }
     if (!rows.length) return;
     const head = grid.querySelector(".chrx-row-head");
     const headH = head ? head.getBoundingClientRect().height : 0;
@@ -3598,29 +3627,48 @@ window.Editor = (function () {
     // to fill the window but never shrink, and scroll instead.
     const current = rows[0].getBoundingClientRect().height;
     const scaled = fit * (window.APP.editor.gridZoom || 1);
-    const mayShrink = currentZoom() === "far" && window.innerWidth > 767;
     const rowH = mayShrink ? Math.max(FIT_ROW_MIN, scaled) : Math.max(current, scaled);
     // Virtualise large grids independently of the tray position.
-    if (stacked || rowH * (rows.length - tall) + tallH > avail + 1) document.documentElement.setAttribute("data-grid-overflows-tray", "");
-    if (mayShrink || rowH > current) {
-      grid.style.setProperty("--chrx-fit-row-h", rowH.toFixed(2) + "px");
-      grid.setAttribute("data-fit-rows", "");
-    }
-    // Row height decides whether labels may wrap, so refit their column.
-    autoFitRowLabels(rootEl);
+    const overflows = stacked || rowH * (rows.length - tall) + tallH > avail + 1;
+    const fitted = mayShrink || rowH > current;
+    // Row height decides whether labels may wrap, so refit their column too.
+    const applyLabels = autoFitRowLabels(rootEl, fitted ? rowH : current);
+    html.toggleAttribute("data-grid-overflows-tray", overflows);
+    setSize(grid, "--chrx-fit-row-h", fitted ? rowH.toFixed(2) + "px" : "");
+    grid.toggleAttribute("data-fit-rows", fitted);
+    applyLabels?.();
+    _fits.set(fitKey(rows.length), { row: fitted ? rowH.toFixed(2) + "px" : "", label: grid.style.getPropertyValue("--chrx-rowlabel-w"),
+      wrap: grid.hasAttribute("data-label-wrap"), overflows });
   }
 
-  function autoFitRowLabels(rootEl) {
+  function setSize(el, name, value) {
+    if (el.style.getPropertyValue(name) === value) return;
+    if (value) el.style.setProperty(name, value); else el.style.removeProperty(name);
+  }
+
+  // The sizes each view was last fitted to. A view opens at those sizes, so
+  // the fit that follows normally finds nothing to change.
+  const _fits = new Map();
+  const _boxes = new Map(); // the cell sizes names were last fitted to, by view
+  function fitKey(rowCount) {
+    const ed = window.APP.editor;
+    return [ed.perspective, currentZoom(), ed.gridZoom || 1, rowCount, window.innerWidth, window.innerHeight].join("|");
+  }
+  function lastFit(rowCount) {
+    const fit = _fits.get(fitKey(rowCount));
+    if (!fit) return "";
+    return `${fit.row ? `;--chrx-fit-row-h:${fit.row}` : ""}${fit.label ? `;--chrx-rowlabel-w:${fit.label}` : ""}"`
+      + `${fit.row ? ' data-fit-rows=""' : ""}${fit.wrap ? ' data-label-wrap=""' : ""}`;
+  }
+
+  /** Measure now, write when the returned function is called. */
+  function autoFitRowLabels(rootEl, rowH) {
     const grid = rootEl.querySelector(".chrx-grid");
     if (!grid) return;
     const mains = grid.querySelectorAll(".chrx-rowlabel-main");
     if (!mains.length) return;
 
-    // Step 1 — reset transforms and temporarily let labels be auto-width
-    // so we can measure their natural text width
-    for (const m of mains) if (m.style.transform) m.style.transform = "";
-
-    // Step 2 — find the widest label's natural text width. Measured from the
+    // Step 1 — find the widest label's natural text width. Measured from the
     // text itself: the rendered box is already constrained by the label CSS,
     // so scrollWidth under-read "Pre Nursery" (70 of 90px) and it clipped.
     const mctx = (autoFitRowLabels._c || (autoFitRowLabels._c = document.createElement("canvas").getContext("2d")));
@@ -3629,13 +3677,9 @@ window.Editor = (function () {
     // A row tall enough for two lines lets a long label ("1st Floor",
     // "Ms. Sushmita") wrap between words, so one long name no longer widens
     // the column for every short one ("I A").
-    const firstRow = grid.querySelector(".chrx-row:not(.chrx-row-head)");
     const lineH = (parseFloat(mcs.fontSize) || 12) * 1.15;
-    // Judge by the height the rows are being fitted to, not the height they
-    // have right now: during a render the fit is briefly removed (26px rows)
-    // and the decision flipped back and forth.
-    const rowH = parseFloat(grid.style.getPropertyValue("--chrx-fit-row-h")) ||
-      (firstRow ? firstRow.getBoundingClientRect().height : 0);
+    // Judged by the height the rows are being fitted to, not the height they
+    // have right now.
     const twoLines = rowH >= 2 * lineH + 2;
     const textW = (t) => Math.ceil(mctx.measureText(t).width);
     let maxW = 0;
@@ -3652,9 +3696,8 @@ window.Editor = (function () {
       if (w > maxW) maxW = w;
       widths.push(w);
     }
-    grid.toggleAttribute("data-label-wrap", twoLines);
 
-    // Step 3 — compute optimal column width (text + 6px padding), clamped
+    // Step 2 — compute optimal column width (text + 6px padding), clamped
     // The label box's real side padding (v3 CSS uses more than the 3px this
     // once assumed) + 2px safety; a fixed 8 left "Pre Nursery" 19px short.
     const lbl = mains[0].closest(".chrx-rowlabel");
@@ -3663,17 +3706,16 @@ window.Editor = (function () {
     const MIN_W = 32;
     const MAX_W = 120;
     const optimalW = Math.min(MAX_W, Math.max(MIN_W, maxW + PAD));
-    grid.style.setProperty("--chrx-rowlabel-w", optimalW + "px");
-
-    // Step 4 — scaleX any labels that are wider than the column
-    const usable = optimalW - PAD;
-    for (const [i, m] of mains.entries()) {
-      const textW = widths[i];
-      if (textW > usable) {
-        const scale = usable / textW;
-        m.style.transform = "scaleX(" + Math.max(0.5, scale).toFixed(3) + ")";
+    return () => {
+      grid.toggleAttribute("data-label-wrap", twoLines);
+      setSize(grid, "--chrx-rowlabel-w", optimalW + "px");
+      // Step 3 — scaleX any labels that are wider than the column
+      const usable = optimalW - PAD;
+      for (const [i, m] of mains.entries()) {
+        const transform = widths[i] > usable ? "scaleX(" + Math.max(0.5, usable / widths[i]).toFixed(3) + ")" : "";
+        if (m.style.transform !== transform) m.style.transform = transform;
       }
-    }
+    };
   }
 
   function esc(s) {

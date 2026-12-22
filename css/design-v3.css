@@ -84,7 +84,7 @@ body::before{
 .chrx-shell.is-fullscreen .chrx-status{display:none}
 .chrx-shell.is-fullscreen .chrx-topbar{padding:0 14px}
 /* Legacy step-tab strip (1. Start / Editor (drag-drop) / School Info / …) */
-.chrx-shell.is-fullscreen .chrx-main > nav:has(button.step-btn){display:none}
+.chrx-shell.is-fullscreen .chrx-main > nav.chrx-step-nav{display:none}
 /* Step-6's heading row ("🪄 Timetable Editor" + 4 toolbar buttons) — keep
    the buttons reachable via the ⌘K palette instead. */
 .chrx-shell.is-fullscreen #step-6 > div:first-child{display:none}
@@ -324,7 +324,7 @@ html[data-classic-menus="on"] .chrx-shell #chrx-ribbon{display:block}
    code) stay vertically centred. Uses :has() so no JS/markup change needed.
    Scoped to .chrx-shell for higher specificity than editor.css's legacy rule. */
 .chrx-shell .chrx-vkarta:has(.chrx-vk-line2){ justify-content:space-between; }
-.chrx-shell .chrx-vkarta:has(.chrx-vk-line2) .chrx-vk-line1{ margin-bottom:auto; }
+.chrx-shell .chrx-vkarta .chrx-vk-line1:has(~ .chrx-vk-line2){ margin-bottom:auto; }
 .chrx-shell .chrx-vkarta .chrx-vk-line2{ margin-top:auto; }
 .chrx-shell .chrx-vkarta:hover{
   /* Physical "lift": the card rises and casts a deeper, layered shadow (a tight
@@ -546,10 +546,10 @@ input:focus,select:focus,textarea:focus{
    editorial paper aesthetic. The active state is detected by the
    bg-blue-700 / bg-emerald-600 substring in the class attribute (which
    is how the legacy JS toggles state). */
-.chrx-shell .chrx-main > nav:has(button.step-btn){
+.chrx-shell .chrx-main > nav.chrx-step-nav{
   display:none;
 }
-.chrx-shell .chrx-main > nav:has(button.step-btn) > div{
+.chrx-shell .chrx-main > nav.chrx-step-nav > div{
   max-width:none;
   padding:10px 22px;
   gap:6px;
@@ -1051,13 +1051,13 @@ input:focus,select:focus,textarea:focus{
    / bg-slate-200) with a clean editorial segmented control. */
 
 /* The nav container itself */
-.chrx-shell .chrx-main > nav:has(button.step-btn) {
+.chrx-shell .chrx-main > nav.chrx-step-nav {
   background: var(--paper);
   backdrop-filter: none;
   border-bottom: 1px solid var(--line-soft);
   box-shadow: none;
 }
-.chrx-shell .chrx-main > nav:has(button.step-btn) > div {
+.chrx-shell .chrx-main > nav.chrx-step-nav > div {
   max-width: none;
   padding: 8px 22px;
   gap: 4px;
