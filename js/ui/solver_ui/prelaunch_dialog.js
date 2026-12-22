@@ -364,8 +364,8 @@ import "./backend_client.js";
     let conflicts = 0;
     try {
       const VPro = global.VerificationPro || global.VerificationPanelPro;
-      if (VPro && typeof VPro.countHardConflicts === "function") {
-        conflicts = VPro.countHardConflicts(school) || 0;
+      if (VPro && typeof VPro.countClashes === "function") {
+        conflicts = VPro.countClashes(school) || 0;   // the same number as the bar
       }
     } catch (_) {}
     sum.innerHTML = "";
@@ -398,7 +398,7 @@ import "./backend_client.js";
     const placed = placementSummary(school).placed;
     if (cards > 0) {
       const gridNote = conflicts > 0
-        ? `placed now, ${conflicts} broken rule${conflicts === 1 ? "" : "s"}`
+        ? `placed now, ${conflicts} ${conflicts === 1 ? "clash" : "clashes"}`
         : "placed now";
       chip(placed, gridNote);
     }

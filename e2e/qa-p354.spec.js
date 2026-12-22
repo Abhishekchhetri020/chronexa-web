@@ -59,10 +59,10 @@ test("empty grid, seven-period mask, and closed result remain reviewable",async 
   await page.evaluate(s=>{
     window.APP.school=s;
     window.CreateNew.refreshIndex();
-    window.VerificationPro.open(s);
+    window.dispatchEvent(new CustomEvent("app:verify"));
   },fixture());
-  await expect(page.locator(".chrx-vpro-summary")).toContainText("64 hard");
-  await page.locator(".chrx-vpro-close").click();
+  await expect(page.locator('#chrx-page[data-page="check"]')).toContainText("Not placed yet");
+  await page.keyboard.press("Escape");
   await page.evaluate(()=>{
     window.EntityClasses.open();
     window.ClassConstraintsDialog.open(window.APP.school.classes[0]);

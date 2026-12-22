@@ -11,11 +11,9 @@ async function openClassReport(page) {
   await expect(page.locator(".chrx-preview-overlay.is-open")).toBeVisible();
   await page.selectOption(`${CONTROLS} select`, "class");
   await expect(page.locator(PAGE)).toBeVisible();
-  await page.locator(`${CONTROLS} button:has-text("Tuning")`).click();
-  await expect(page.locator("#chrx-preview-tuning")).toBeVisible();
 }
 
-test("Tuning → Visible Elements hides and restores pivot-report labels", async ({ page }) => {
+test("'Show in each box' hides and brings back names, and changing the letter size keeps the choice", async ({ page }) => {
   await openClassReport(page);
 
   const subjects = page.locator(`${PAGE} [data-chrx-el="subject"]`);
@@ -23,22 +21,26 @@ test("Tuning → Visible Elements hides and restores pivot-report labels", async
   await expect(subjects.first()).toBeVisible();
   await expect(teachers.first()).toBeVisible();
 
-  const subjectToggle = page.locator("#chrx-preview-tuning label", { hasText: "Subject Code" }).locator("input");
-  await subjectToggle.uncheck();
+  const subjectToggle = page.getByRole("group", { name: "Show in each box" }).getByRole("button", { name: "Subject", exact: true });
+  await subjectToggle.click();
   await expect(page.locator(`${PAGE} [data-chrx-el="subject"]`)).toHaveCount(0);
   await expect(teachers.first()).toBeVisible();
   expect(await page.evaluate(() =>
     window.APP.activePrintReport?.elementStyles?.find((row) => row.key === "subject")?.enabled
   )).toBe(false);
 
-  await subjectToggle.check();
+  await subjectToggle.click();
   await expect(subjects.first()).toBeVisible();
 
-  const teacherToggle = page.locator("#chrx-preview-tuning label", { hasText: "Teacher Initials" }).locator("input");
-  await teacherToggle.uncheck();
+  const teacherToggle = page.getByRole("group", { name: "Show in each box" }).getByRole("button", { name: "Teacher", exact: true });
+  await teacherToggle.click();
+  await expect(page.locator(`${PAGE} [data-chrx-el="teacher"]`)).toHaveCount(0);
+  await page.locator(CONTROLS).getByText("More layout choices").click();
+  await page.locator(CONTROLS).getByRole("button", { name: /^Letters and borders/ }).click();
+  await page.locator('#chrx-preview-tuning input[type="range"]').nth(1).fill("12");
   await expect(page.locator(`${PAGE} [data-chrx-el="teacher"]`)).toHaveCount(0);
   await expect(subjects.first()).toBeVisible();
 
-  await teacherToggle.check();
+  await teacherToggle.click();
   await expect(teachers.first()).toBeVisible();
 });

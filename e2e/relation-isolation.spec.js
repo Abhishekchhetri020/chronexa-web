@@ -18,11 +18,7 @@ async function openRelations(page) {
     school.relations = rows;
     return JSON.stringify({ cards:school.cards, relations:school.relations });
   });
-  const nav = page.getByRole("complementary", { name:"Navigation sidebar" });
-  if (!(await nav.isVisible())) await page.getByRole("button", { name:"Toggle sidebar" }).click();
-  const relations = nav.getByRole("link", { name:"Relations", exact:true });
-  if (!(await relations.isVisible())) await nav.getByText("Advanced", { exact:true }).click();
-  await relations.click();
+  await page.evaluate(() => window.EntityRelations.open());
   const list = page.locator('[data-entity="relations"]');
   await expect(list.getByRole("heading", { name:"Card relationships", exact:true })).toBeVisible();
   return { list, fixture };

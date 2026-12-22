@@ -15,10 +15,20 @@ export async function loadDemoSchool(page, { view = "focus" } = {}) {
   await page.locator("#editor-root .chrx-vkarta").first().waitFor({ timeout: 30_000 });
 }
 
-/** Open the sheet behind "Menu" on the desktop bar: every tool that is not on the bar itself. */
-export async function openMenuSheet(page) {
-  const button = page.locator("#chrx-menu-button");
-  // Phones and tablets have no slim bar: the tools are on the screen already.
-  if (page.viewportSize()?.width < 1024) return;
-  if (await button.getAttribute("aria-expanded") !== "true") await button.click();
+/** Use a tool by its name on the All tools page. */
+export async function runTool(page, name) {
+  await page.locator("#chrx-menu-button:visible, [data-toggle=tools]:visible").first().click();
+  await page.locator("#chrx-palette input").fill(name);
+  await page.locator("#chrx-palette .chrx-palette-item").filter({ has: page.locator("b").getByText(name, { exact: true }) }).first().click();
 }
+
+/** Choose one entry of the View menu on the bar. */
+export async function pickView(page, name) {
+  await page.locator('[data-menu="view"]').first().click();
+  await page.locator(".chrx-menu-panel:visible").getByText(name, { exact: true }).first().click();
+}
+
+/** The full list window, which now opens only from Check, Advice and Rules. */
+export const openList = (page, kind, options) => page.evaluate(([k, o]) => {
+  window["Entity" + k[0].toUpperCase() + k.slice(1)].open(o);
+}, [kind, options]);

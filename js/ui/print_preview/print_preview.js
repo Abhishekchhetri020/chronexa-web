@@ -131,7 +131,7 @@ import { supportsSupervisionSection } from "./supervision_section.js";
           onchange: ev => { const at = choices.querySelector(".chrx-pp-pick").scrollTop; change(r => { const f = r.filters, k = mine[3]; f[k] = ev.target.checked ? [...f[k], e.id] : f[k].filter(x => x !== e.id); });
             const box = choices.querySelector(".chrx-pp-pick"); box.scrollTop = at; box.querySelectorAll("input")[list.indexOf(e)].focus({ preventScroll: true }); } }), e.name))),
       ].filter(Boolean));
-      const inBox = [["teacher", "Teacher"], ["classroom", "Room"], ["class", "Class"]].filter(([k]) => k !== ({ class: "class", teacher: "teacher", room: "classroom" })[currentTemplate])
+      const inBox = [["subject", "Subject"], ["teacher", "Teacher"], ["classroom", "Room"], ["class", "Class"]].filter(([k]) => k !== ({ class: "class", teacher: "teacher", room: "classroom" })[currentTemplate])
         .map(([k, label]) => chip(label, elementOn(k), () => change(r => { const e = r.elementStyles.find(x => x.key === k); e.enabled = !e.enabled; })));
       const size = PS.pageSize || "A4", way = PS.orientation === "portrait" ? "portrait" : "landscape";
       const duties = supportsSupervisionSection(report || APP.PrintPresets?.get(currentTemplate)) && !custom && s.classroomsupervisions?.length;
@@ -227,14 +227,6 @@ import { supportsSupervisionSection } from "./supervision_section.js";
       borderWidth: t.borderWidth,
       theme: t.theme,
     };
-    // "Visible Elements" map onto the report's own element list — toggling an
-    // element the report does not print is a no-op rather than an invention.
-    const map = { showSubject: "subject", showTeacher: "teacher", showClass: "class", showRoom: "classroom" };
-    for (const [flag, key] of Object.entries(map)) {
-      const row = (rep.elementStyles || []).find((x) => x.key === key);
-      if (!row) continue;                 // the report does not print this element
-      row.enabled = !!t[flag];
-    }
   }
 
   function applyTuning(t) {

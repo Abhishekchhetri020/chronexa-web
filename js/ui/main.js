@@ -58,7 +58,6 @@ import { schoolColours, setSchoolColours } from "./editor/card_tone.js";
       }
       
       // Fallback build-new handler
-      if (window.Tour && window.Tour.end) window.Tour.end();
       if (window.APP.school && (window.APP.school.teachers.length || window.APP.school.cards.length)) {
         if (!confirm("A timetable is already loaded. Replace it with a new one?")) return;
       }
@@ -82,7 +81,6 @@ import { schoolColours, setSchoolColours } from "./editor/card_tone.js";
   // closing "Run the demo again" CTA ([data-closing-demo]) — the three
   // controls must never drift apart.
   async function loadBundledDemo() {
-    if (window.Tour && window.Tour.end) window.Tour.end();
     const status = document.getElementById("xml-status");
     if (status) status.innerHTML = `<span class="text-slate-500">Loading bundled sample…</span>`;
     try {

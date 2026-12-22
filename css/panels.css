@@ -129,7 +129,7 @@
   .csu-backdrop > :is(.csu-progress, .csu-result) { padding: 20px 16px !important; } .chrx-ent-head { flex-wrap: wrap; padding: 16px !important; }
 }
 @media (max-width: 640px) { .csu-prelaunch :is(.chrx-genmode-grid, .chrx-preset-grid) { grid-template-columns: minmax(0, 1fr) !important; } .chrx-ent-sheet { min-width: 100vw !important; } .chrx-ent-sheet__body, .chrx-ent-sheet__head { padding-inline: 16px !important; } }
-.chrx-ent-sheet__body { padding-bottom: 0 !important; } .chrx-ent-sheet__body > :last-child { margin-bottom: 28px; } .chrx-ent-sheet__body:has(.chrx-ent-form__foot) > :last-child { margin-bottom: 0; }
+.chrx-ent-sheet__body { padding-bottom: 0 !important; } .chrx-ent-sheet__body:has(.chrx-ent-form__foot) { --tail: 0px; } .chrx-ent-sheet__body > :last-child { margin-bottom: var(--tail, 28px); }
 .chrx-ent-form__foot { margin: 16px -28px 0 !important; padding: 16px 28px !important; border-top: 1px solid var(--rule) !important; background: var(--sheet) !important; }
 .chrx-ent-panel :is(th, td):first-child { padding-left: 28px !important; }
 .chrx-ent-none td { height: auto !important; padding: 40px 28px !important; border: 0 !important; } .chrx-ent-none b { display: block; font-size: 20px; font-weight: 600; } .chrx-ent-none span { display: block; margin-top: 4px; color: var(--mute); }

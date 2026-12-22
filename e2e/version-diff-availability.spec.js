@@ -26,7 +26,7 @@ test("version history diff summarises changes after an edit", async ({ page }) =
     await VH.record(window.APP.school, { force: true });
     window.dispatchEvent(new CustomEvent("app:open-version-history"));
   });
-  const panel = page.locator(".chrx-vh-panel");
+  const panel = page.locator('#chrx-page[data-page="versions"]');
   await expect(panel).toBeVisible({ timeout: 15_000 });
   // Compare the OLDEST version (last row) against current.
   const compareBtns = panel.locator('[data-vh-act="diff"]');
@@ -77,12 +77,11 @@ test("history badges compare consecutive backups independently of live edits", a
   await expect(badges("Revise rows")).toHaveText(["~1 changed", "-1 removed"]);
 });
 
-test("Substitutions print memo exports weekly availability before generating cover", async ({ page }) => {
+test("the Print page saves which teachers are free in every period", async ({ page }) => {
   await loadDemoSchool(page);
-  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:substitutions")));
-  await page.locator('.chrx-sub-tab[data-tab="print"]').click();
+  await page.locator('[data-job="print"]').click();
   const pending = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Available teachers per period (.xlsx)" }).click();
+  await page.getByRole("button", { name: /^Free teachers list/ }).click();
   const download = await pending;
   expect(download.suggestedFilename()).toMatch(/available_teachers.*\.xlsx$/);
   const bytes = readFileSync(await download.path());

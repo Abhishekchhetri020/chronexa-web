@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, openList } from "./helpers.js";
 
 test.describe("Lane W3b-6: Remove 'Coming soon' stubs & wire dead affordances", () => {
   test.beforeEach(async ({ page }) => {
@@ -55,7 +55,7 @@ test.describe("Lane W3b-6: Remove 'Coming soon' stubs & wire dead affordances", 
 
   test("Lessons specification Change dialog has no dead 'Group' option or 'coming soon' stubs", async ({ page }) => {
     // Open Lessons dialog
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: "lessons" } })));
+    await openList(page, "lessons");
     const lessonsDialog = page.locator(".chrx-ent-dialog");
     await expect(lessonsDialog).toBeVisible();
 

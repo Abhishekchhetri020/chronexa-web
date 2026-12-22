@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { loadDemoSchool } from "./helpers.js";
 
+const PAGES = ["teachers", "classes", "subjects", "classrooms", "lessons"];
 const go = (page, kind, detail = {}) => page.evaluate(d => window.dispatchEvent(new CustomEvent("app:open-entity", { detail: d })), { kind, ...detail });
 const lesson = (page, cls, subject) => page.evaluate(([c, s]) => {
   const S = window.APP.school, C = S.classes.find(x => x.name === c).id, id = S.subjects.find(x => x.name === s).id;
@@ -116,7 +117,7 @@ test("search lists every tool, and a name offers what can be done with it", asyn
 for (const theme of ["light", "dark"]) test(`the pages can be read by everyone (${theme})`, async ({ page }) => {
   const { default: Axe } = await import("@axe-core/playwright");
   await page.evaluate(t => document.documentElement.setAttribute("data-theme", t), theme);
-  for (const kind of ["teachers", "classes", "subjects", "classrooms", "lessons"]) {
+  for (const kind of PAGES) {
     await go(page, kind);
     if (kind === "subjects") await page.locator(".pg-n[style]").first().click();
     const { violations } = await new Axe({ page }).include("#chrx-page").analyze();
@@ -126,7 +127,7 @@ for (const theme of ["light", "dark"]) test(`the pages can be read by everyone (
 
 for (const width of [390, 820]) test(`the pages fit a ${width}px screen`, async ({ page }) => {
   await page.setViewportSize({ width, height: 800 });
-  for (const kind of ["teachers", "classes", "subjects", "classrooms", "lessons"]) {
+  for (const kind of PAGES) {
     await go(page, kind);
     expect(await page.locator("#chrx-page").evaluate(n => n.scrollWidth - n.clientWidth), kind).toBeLessThanOrEqual(0);
   }

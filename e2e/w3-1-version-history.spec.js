@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, runTool } from "./helpers.js";
 
 // Lane W3-1 — automatic backups + version history.
 //
@@ -94,34 +94,9 @@ test("3 edits produce 3+ versions; preview, diff and restore work and ⌘Z undoe
   const movedSlot = await slotOf(page, firstCard.lessonId);
   expect(movedSlot).not.toEqual(homeSlot);
 
-  // ── Files → Version history ────────────────────────────────────────────
-  // The ribbon itself is hidden inside the editor shell, so the entry points
-  // are asserted here and opened through the shell's ⌘K palette (which lists
-  // the sidebar's Files section). The ribbon Files menu carries the same
-  // command, and the command palette flattens every ribbon menu.
-  await expect(page.locator('.chrx-side-link', { hasText: "Version history" })).toHaveCount(1);
-  expect(await page.evaluate(() => {
-    const files = (window.APP.ribbon.menus || []).find((m) => m.key === "files");
-    const item = files && files.build().find((e) => e.label === "Version history…");
-    return item ? { hasRun: typeof item.run === "function", disabled: !!item.disabled } : null;
-  })).toEqual({ hasRun: true, disabled: false });
-  // …and that command really is what opens this panel.
-  await page.evaluate(() => {
-    const files = window.APP.ribbon.menus.find((m) => m.key === "files");
-    files.build().find((e) => e.label === "Version history…").run();
-  });
-  await expect(page.locator("#chrx-version-history")).toBeVisible();
-  await page.locator("#chrx-version-history .chrx-vh-close").click();
-  // Wait for the panel (and its overlay) to be gone before opening the palette, or the closing
-  // overlay can still intercept the palette click on a slow first run.
-  await expect(page.locator("#chrx-version-history")).toBeHidden();
-
-  await page.keyboard.press("ControlOrMeta+k");
-  await expect(page.locator("#chrx-palette input")).toBeVisible();
-  await page.locator("#chrx-palette input").fill("Version history");
-  await page.locator("#chrx-palette .chrx-palette-item", { hasText: "Version history" }).first().click();
-
-  const panel = page.locator("#chrx-version-history");
+  // ── Earlier versions, from All tools ───────────────────────────────────
+  await runTool(page, "Earlier versions");
+  const panel = page.locator('#chrx-page[data-page="versions"]');
   await expect(panel).toBeVisible();
   const rows = panel.locator("[data-vh-version]");
   await expect(rows.first()).toBeVisible({ timeout: 20_000 });   // list() is async

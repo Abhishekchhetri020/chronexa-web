@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
+import { openList } from "./helpers.js";
 
 const SHOT_DIR = path.resolve("docs/neon/ui-shots/l2");
 
@@ -27,9 +28,9 @@ test.describe("Block L — UI polish, L0/L1b early-click race, dark mode & multi
       const panel = page.locator(".chrx-tpl-modal__panel");
       await expect(panel).toBeVisible({ timeout: 25_000 });
 
-      // Pick Blank -> must land on the light Editor with Get Started checklist, never a black screen
+      // Pick Blank -> must land on the light Start page, never a black screen
       await panel.getByRole("button", { name: /Blank — I'll set up everything/i }).click();
-      await expect(page.locator("#chrx-hero-progress")).toHaveText("0 of 4 required steps done", { timeout: 20_000 });
+      await expect(page.getByRole("heading", { name: "Start a timetable" })).toBeVisible({ timeout: 20_000 });
       const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
       expect(bg).not.toBe("rgb(0, 0, 0)");
       expect(errors).toEqual([]);
@@ -91,7 +92,7 @@ test.describe("Block L — UI polish, L0/L1b early-click race, dark mode & multi
     }
   });
 
-  test("L1/L2: empty school shows 'No lessons yet', SVG icons, no overlapping banner, and high-contrast dark-mode buttons", async ({ page }) => {
+  test("L1/L2: empty school shows one way on, 'No lessons yet', no overlapping banner, and high-contrast dark-mode buttons", async ({ page }) => {
     test.setTimeout(60_000);
     fs.mkdirSync(SHOT_DIR, { recursive: true });
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -101,21 +102,18 @@ test.describe("Block L — UI polish, L0/L1b early-click race, dark mode & multi
     await page.locator("#cta-build-new").click();
     await page.getByRole("button", { name: /Blank — I'll set up everything/i }).click();
 
-    await expect(page.locator("#chrx-hero-progress")).toHaveText("0 of 4 required steps done", { timeout: 10_000 });
+    await page.getByRole("button", { name: "Timetable", exact: true }).first().click();
+    await expect(page.locator(".chrx-empty")).toContainText("This timetable is empty");
     await expect(page.locator("#editor-unplaced-count")).toHaveText("No lessons yet");
 
-    // All 6 checklist cards use SVG line icons (zero emoji)
-    const svgCount = await page.locator(".chrx-hero-tile__icon svg").count();
-    expect(svgCount).toBe(6);
-
-    // Wait past the 3s PWA banner timer: banner must NOT appear over the Get Started checklist
+    // Wait past the 3s PWA banner timer: banner must NOT appear over it
     await page.waitForTimeout(3400);
     await expect(page.locator("#chrx-pwa-banner")).toHaveCount(0);
 
     // Dark mode check on empty school: secondary buttons MUST NOT be white-on-white
     await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
     await page.waitForTimeout(150);
-    const sampleBtnBg = await page.locator("#chrx-hero-sample-btn").evaluate((el) => getComputedStyle(el).backgroundColor);
+    const sampleBtnBg = await page.locator(".chrx-empty").getByRole("button", { name: "Open the sample" }).evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(sampleBtnBg).not.toBe("rgb(255, 255, 255)");
     await page.screenshot({ path: path.join(SHOT_DIR, "empty-school-1440-dark-after.png") });
     await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
@@ -171,7 +169,7 @@ test.describe("Block L — UI polish, L0/L1b early-click race, dark mode & multi
     await page.keyboard.press("Escape");
 
     // 6. Lessons entity dialog (light + dark)
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: "lessons" } })));
+    await openList(page, "lessons");
     await expect(page.locator(".chrx-ent-dialog").first()).toBeVisible({ timeout: 10_000 });
     await page.screenshot({ path: path.join(SHOT_DIR, "lessons-dialog-1440.png") });
     await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
@@ -291,17 +289,20 @@ test.describe("Block L — UI polish, L0/L1b early-click race, dark mode & multi
     const dialogs = [
       { name: "publish", event: "app:publish-timetable", sel: "[data-testid='chrx-pub-dialog']", shot: "publish-1440-dark.png" },
       { name: "advisor", event: "app:advisor", sel: ".chrx-adv-panel", shot: "advisor-1440-dark.png" },
-      { name: "statistics", event: "app:statistics", sel: ".chrx-stats-panel", shot: "statistics-1440-dark.png" },
-      { name: "version-history", event: "app:open-version-history", sel: ".chrx-vh-panel", shot: "version-history-1440-dark.png" },
-      { name: "verification", event: "app:verification-pro", sel: ".chrx-vpro-panel", shot: "verification-1440-dark.png" },
+      { name: "statistics", event: "app:statistics", sel: '#chrx-page[data-page="reports"]', shot: "statistics-1440-dark.png" },
+      { name: "version-history", event: "app:open-version-history", sel: '#chrx-page[data-page="versions"]', shot: "version-history-1440-dark.png" },
+      { name: "verification", event: "app:verification-pro", sel: '#chrx-page[data-page="check"]', shot: "verification-1440-dark.png" },
       { name: "export", event: "app:export-dialog", sel: ".chrx-export-dialog", shot: "export-1440-dark.png" },
-      { name: "lessons", event: "app:open-entity", detail: { kind: "lessons" }, sel: ".chrx-ent-dialog", shot: "lessons-1440-dark.png" },
+      { name: "lessons", event: "app:open-entity", detail: { kind: "lessons" }, sel: '#chrx-page[data-page="lessons"]', shot: "lessons-1440-dark.png" },
+      ...["start", "help", "bells", "rules", "substitutions", "teachers"].map(p => ({ name: p, page: p, sel: `#chrx-page[data-page="${p}"]`, shot: `${p}-1440-dark.png` })),
     ];
 
+    dialogs.push({ name: "print", event: "app:print-preview", sel: ".chrx-preview-overlay.is-open .chrx-pp-side, .chrx-preview-overlay.is-open", shot: "print-1440-dark.png" });
     for (const d of dialogs) {
-      await page.evaluate(({ ev, det }) => {
-        window.dispatchEvent(new CustomEvent(ev, det ? { detail: det } : undefined));
-      }, { ev: d.event, det: d.detail });
+      await page.evaluate(({ ev, det, open }) => {
+        if (open) window.ChrxPages.open(open);
+        else window.dispatchEvent(new CustomEvent(ev, det ? { detail: det } : undefined));
+      }, { ev: d.event, det: d.detail, open: d.page });
       await expect(page.locator(d.sel).first()).toBeVisible({ timeout: 8_000 });
       await page.waitForTimeout(200);
       if (d.shot) await page.screenshot({ path: path.join(L3_DIR, d.shot) });
@@ -311,7 +312,7 @@ test.describe("Block L — UI polish, L0/L1b early-click race, dark mode & multi
 
       // Escape must close every dialog cleanly
       await page.keyboard.press("Escape");
-      await expect(page.locator(d.sel)).toHaveCount(0, { timeout: 5_000 });
+      await expect(page.locator(d.sel).filter({ visible: true })).toHaveCount(0, { timeout: 5_000 });
     }
 
     // 390px mobile dark & light shots

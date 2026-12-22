@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool, openMenuSheet } from "./helpers.js";
+import { loadDemoSchool } from "./helpers.js";
 
 test.describe("Public launch", () => {
   // Blocking registration injects a Playwright warning and skips the real first visit.
@@ -18,34 +18,15 @@ test.describe("Public launch", () => {
     await page.goto("/");
     await page.waitForFunction(() => navigator.serviceWorker.controller && performance.getEntriesByType("navigation")[0].type === "reload");
     await loadDemoSchool(page, { view: null });
-    const toolbar = page.getByRole("navigation", { name: "Specification" });
-    const open = async title => { await openMenuSheet(page); await toolbar.getByTitle(title, { exact: true }).click(); };
-    async function dismiss(dialog) {
-      await expect(dialog).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(dialog).toBeHidden();
-    }
-    for (const entity of ["Subjects", "Classes", "Classrooms", "Teachers", "Lessons", "Relations"]) {
-      await test.step(entity, async () => {
-        await open("Open " + entity);
-        const key = entity === "Classrooms" ? "classrooms" : entity.toLowerCase();
-        await dismiss(page.locator(`.chrx-ent-dialog[data-entity="${key}"]`));
+    // Every page of the app, one after the other, without a warning or an error.
+    for (const kind of ["subjects", "classes", "classrooms", "teachers", "lessons", "bells", "rules", "check", "substitutions", "reports", "print", "start", "help", "versions"]) {
+      await test.step(kind, async () => {
+        await page.evaluate(k => { window.ChrxPages.open(k); }, kind);
+        await expect(page.locator(kind === "print" ? ".chrx-preview-overlay.is-open .chrx-preview-page" : `#chrx-page[data-page="${kind}"] h1`).first()).toBeVisible();
+        await page.locator('[data-job="timetable"]').click();
+        await expect(page.locator("#chrx-page, .chrx-preview-overlay.is-open")).toHaveCount(0);
       });
     }
-    await open("Verification");
-    await dismiss(page.getByRole("dialog", { name: "Verification and suggested fixes" }));
-    await open("Print preview");
-    await dismiss(page.locator(".chrx-preview-overlay"));
-    if (await page.locator("#chrx-shell.is-fullscreen").count()) {
-      await page.locator('[data-menu="view"]').click();
-      await page.getByRole("button", { name: "Toggle fullscreen editor" }).click();
-    }
-    const sidebar = page.getByRole("complementary", { name: "Navigation sidebar" });
-    if (!await sidebar.isVisible()) await page.getByRole("button", { name: "Toggle sidebar" }).click();
-    await sidebar.getByRole("link", { name: "Substitutions" }).click();
-    await dismiss(page.locator(".chrx-sub-dialog"));
-    await sidebar.getByRole("link", { name: "Statistics", exact: true }).click();
-    await dismiss(page.locator(".chrx-stats-panel"));
     await page.getByRole("button", { name: "Generate", exact: true }).first().click();
     await page.locator('[data-preset="fast"]').click();
     await page.locator("#csu-prelaunch-start").click();

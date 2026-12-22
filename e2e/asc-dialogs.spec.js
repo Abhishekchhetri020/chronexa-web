@@ -1,12 +1,12 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, openList } from "./helpers.js";
 
 test.describe("UI_SPEC P1-5 & P1-6 — aSc entity dialogs", () => {
   test("P1-5: left entity-switcher rail switches all 6 dialogs in place and passes axe", async ({ page }) => {
     await loadDemoSchool(page);
 
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: "subjects" } })));
+    await openList(page, "subjects");
     const dialog = page.locator(".chrx-ent-dialog");
     await expect(dialog).toBeVisible();
 

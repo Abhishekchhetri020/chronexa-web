@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { statSync } from "node:fs";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, openList, runTool } from "./helpers.js";
 import { electiveSchool } from "../tests/fixtures/elective_school.mjs";
 import { buildOptionBlocks } from "../js/solver/student_blocks.js";
 import { solve } from "../js/solver/csp_solver.js";
@@ -16,7 +16,7 @@ import { solve } from "../js/solver/csp_solver.js";
 test("contract sidebar is in-flow on desktop and a closed drawer on phone", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await loadDemoSchool(page);
-  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: "lessons" } })));
+  await openList(page, "lessons");
   const sidebar = page.locator("[data-contract-sidebar]");
   await expect(sidebar).toBeVisible({ timeout: 15_000 });
 
@@ -90,21 +90,13 @@ test("shell, export modal and palette expose the p309 entries", async ({ page })
   test.setTimeout(300_000);
   await loadDemoSchool(page);
 
-  // Shell v3 sidebar: Files entries always present (DOM presence, as in
-  // w3-1 — the rail itself starts hidden/collapsed in the editor shell).
-  await expect(page.locator(".chrx-side-link", { hasText: "Available teachers (.xlsx)" })).toHaveCount(1);
-  await expect(page.locator(".chrx-side-link", { hasText: "Import students CSV" })).toHaveCount(1);
-  await expect(page.locator(".chrx-side-link", { hasText: "Option blocks" })).toHaveCount(1);
-  await expect(page.locator(".chrx-side-link", { hasText: "Elective enrollment" })).toHaveCount(1);
-  // Advanced group is a collapsed <details> inside a hidden rail, so open it
-  // via the DOM and click the link through its real handler.
-  await page.evaluate(() => {
-    const details = document.querySelector('.chrx-side-group[data-section="advanced"]');
-    if (details) details.open = true;
-    const link = [...document.querySelectorAll(".chrx-side-link")]
-      .find(a => a.textContent.includes("Option blocks"));
-    if (link) link.click();
-  });
+  // Each is on All tools, and the free teachers list is on the Print page.
+  await page.locator("#chrx-menu-button").click();
+  await page.locator("#chrx-palette input").fill("students");
+  await expect(page.locator("#chrx-palette")).toContainText(/Import students/i);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await runTool(page, "Option blocks");
   await expect(page.getByText("Option blocks (elective streams)")).toBeVisible({ timeout: 15_000 });
   await page.keyboard.press("Escape");
   await page.waitForTimeout(500);
@@ -177,7 +169,7 @@ test("stale Lessons row handler does not throw contextAction after close", async
   const pageErrors = [];
   page.on("pageerror", (err) => pageErrors.push(String(err && err.message || err)));
   await loadDemoSchool(page);
-  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: "lessons" } })));
+  await openList(page, "lessons");
   const dlg = page.locator('[data-entity="lessons"]');
   await expect(dlg).toBeVisible({ timeout: 15_000 });
   const row = dlg.locator(".chrx-ent-tr").first();
@@ -227,7 +219,7 @@ test("version-history side-by-side grids do not overlap at 1440px", async ({ pag
     await VH.record(window.APP.school, { force: true });
     window.dispatchEvent(new CustomEvent("app:open-version-history"));
   });
-  const panel = page.locator(".chrx-vh-panel");
+  const panel = page.locator('#chrx-page[data-page="versions"]');
   await expect(panel).toBeVisible({ timeout: 15_000 });
   const compareBtns = panel.locator('[data-vh-act="diff"]');
   expect(await compareBtns.count()).toBeGreaterThanOrEqual(2);
@@ -264,7 +256,7 @@ test("version grid draws double spans and abbreviates weekday headers when narro
     await VH.record(S, { force: true });
     window.dispatchEvent(new CustomEvent("app:open-version-history"));
   });
-  const panel = page.locator(".chrx-vh-panel");
+  const panel = page.locator('#chrx-page[data-page="versions"]');
   await expect(panel).toBeVisible({ timeout: 15_000 });
   const compareBtns = panel.locator('[data-vh-act="diff"]');
   await compareBtns.last().click();

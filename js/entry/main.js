@@ -124,7 +124,6 @@ import "../ui/main.js";
 import "../ui/onboarding/data_library.js";
 import "../ui/onboarding/school_templates.js";
 import "../ui/onboarding/bulk_add_wizard.js";
-import "../ui/onboarding/tour.js";
 import "../ui/onboarding/smart_defaults.js";
 import "../ui/onboarding/wiring.js";
 import "../ui/ribbon/topbar.js";

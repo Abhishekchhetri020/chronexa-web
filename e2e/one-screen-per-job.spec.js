@@ -6,58 +6,42 @@ const route = (page, kind) => page.evaluate(k => window.dispatchEvent(new Custom
 
 test.beforeEach(({ page }) => loadDemoSchool(page));
 
-test("bell times open the same editor from School data and School settings", async ({ page }) => {
-  const editor = page.getByRole("dialog", { name: "Bell times" });
-  for (const kind of ["bells", "breaks"]) {
+test("bell times are one page, wherever they are opened from", async ({ page }) => {
+  const day = page.locator('#chrx-page[data-page="bells"]');
+  for (const kind of ["bells", "breaks", "school", "settings"]) {
     await route(page, kind);
-    await expect(editor.getByRole("button", { name: "Save bell times" })).toBeVisible();
+    await expect(day.getByRole("heading", { name: "The school day" })).toBeVisible();
+    await expect(page.locator(".chrx-ent-dialog, .chrx-ent-sheet")).toHaveCount(0);
     await page.keyboard.press("Escape");
-    await expect(editor).toHaveCount(0);
+    await expect(day).toHaveCount(0);
   }
-  await route(page, "school");
-  await page.getByRole("button", { name: "Bell times & breaks" }).click();
-  await editor.getByRole("button", { name: "+ Add period" }).click();
-  await editor.getByRole("button", { name: "Save bell times" }).click();
-  await expect(editor).toHaveCount(0);
-  await expect(page.getByLabel("Periods per day")).toHaveValue("8");
+  await route(page, "bells");
+  await day.getByRole("button", { name: "Add a period" }).click();
+  await day.getByRole("button", { name: "Save", exact: true }).click();
+  expect(await page.evaluate(() => { const s = window.APP.school; return [s.bell.periods.length, s.settings.periodsPerDay]; })).toEqual([8, 8]);
 });
 
 test("one Save writes times, breaks and weekdays, and one undo takes them back", async ({ page }) => {
   const bells = () => page.evaluate(() => { const s = window.APP.school; return JSON.stringify([s.bell, s.bells ?? null, s.breaks, s.weekdayBellIds ?? null]); });
   const before = await bells();
   await route(page, "bells");
-  const editor = page.getByRole("dialog", { name: "Bell times" });
-  await editor.getByRole("button", { name: "Add break after period 1" }).click();
-  await editor.getByRole("button", { name: "+ New schedule" }).click();
-  await editor.getByLabel("Schedule name").fill("Short");
+  const day = page.locator('#chrx-page[data-page="bells"]');
+  await day.getByRole("button", { name: "Add a break after it" }).first().click();
+  await day.getByRole("button", { name: "Add a schedule" }).click();
   // Typing a time and going straight to a button must do both.
-  await editor.locator(".chrx-bt-period input[type=time]").first().fill("08:30");
-  await editor.getByRole("button", { name: /Remove last period/ }).click();
-  await editor.getByLabel("Saturday").selectOption({ label: "Short" });
-  await editor.getByRole("button", { name: "Save bell times" }).click();
+  await day.locator('[data-in="start"]').fill("08:30");
+  await day.getByRole("button", { name: "Remove last period" }).click();
+  await day.locator('[data-in="weekday5"]').selectOption({ index: 1 });
+  await day.getByRole("button", { name: "Save", exact: true }).click();
   expect(await page.evaluate(() => {
-    const s = window.APP.school, short = s.bells.find(b => b.name === "Short");
-    return [s.breaks.length, short.periods.length, short.periods[0].starttime, s.weekdayBellIds[5] === short.id];
+    const s = window.APP.school, other = s.bells.at(-1);
+    return [s.breaks.length, other.periods.length, other.periods[0].starttime, s.weekdayBellIds[5] === other.id];
   })).toEqual([3, 6, "08:30", true]);
-  await page.locator("#editor-undo").click();
+  await day.locator('[data-go="undo"]:visible').first().click();
   expect(await bells()).toBe(before);
 });
 
-test("a rule added from Rules is one the solver obeys, and names its times", async ({ page }) => {
-  await route(page, "constraints");
-  await page.getByRole("button", { name: "+ Add a rule" }).click();
-  const form = page.getByRole("dialog", { name: "Add a rule" });
-  await form.getByLabel("Rule about").selectOption("teachers");
-  const name = await form.getByLabel("Who").evaluate(s => s.selectedOptions[0].textContent);
-  await form.getByLabel("When", { exact: true }).selectOption("onday");
-  await form.getByRole("button", { name: "Add rule" }).click();
-  await expect(form.getByRole("alert")).toContainText("leaves only");
-  await form.getByLabel("When", { exact: true }).selectOption("notlast");
-  await form.getByRole("button", { name: "Add rule" }).click();
-  const list = page.getByRole("dialog", { name: "Rules" });
-  await expect(list.locator(".chrx-cst-title")).toHaveText([name]);
-  await expect(list.locator(".chrx-cst-desc")).toHaveText("Never: every day period 7");
-});
+
 
 test("Improve asks first, and Lock all is the same command everywhere", async ({ page }) => {
   const cards = () => page.evaluate(() => JSON.stringify(window.APP.school.cards));
@@ -77,7 +61,10 @@ test("Improve asks first, and Lock all is the same command everywhere", async ({
 test("saving School settings keeps what it does not show; print choices have one home", async ({ page }) => {
   await page.evaluate(() => { window.APP.school.settings = { ...window.APP.school.settings, printShowTeacherNames: false, afternoonStartsAt: 5, later: 1 }; });
   await route(page, "school");
-  await page.locator(".chrx-ent-sheet").getByRole("button", { name: "Save", exact: true }).click();
+  const day = page.locator('#chrx-page[data-page="bells"]');
+  await day.locator('[data-in="schoolName"]').fill("Hill School");
+  await day.getByRole("button", { name: "Save", exact: true }).click();
+  expect(await page.evaluate(() => window.APP.school.schoolName)).toBe("Hill School");
   expect(await page.evaluate(() => { const s = window.APP.school.settings; return [s.printShowTeacherNames, s.afternoonStartsAt, s.later]; })).toEqual([false, 5, 1]);
   await route(page, "print-defaults");
   await expect(page.getByLabel("Show teacher names")).not.toBeChecked();

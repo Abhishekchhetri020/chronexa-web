@@ -1,5 +1,5 @@
 import { expect,test } from "@playwright/test";
-import { loadDemoSchool, openMenuSheet } from "./helpers.js";
+import { loadDemoSchool, runTool, pickView } from "./helpers.js";
 test.use({viewport:{width:1440,height:900}});
 test.beforeEach(async ({page})=>loadDemoSchool(page,{view:null}));
 test("comparison tiles stay read-only and follow layout controls",async({page})=>{
@@ -32,37 +32,10 @@ test("tray add opens the full form directly and cancel preserves cards",async({p
   await page.keyboard.press("Escape");
   await expect(page.locator(".chrx-ent-panel,.chrx-ent-sheet")).toHaveCount(0);
   expect(await page.evaluate(()=>JSON.stringify([APP.school.lessons,APP.school.cards]))).toBe(before);
-  const zoom=page.locator(".chrx-tb-zoom__label").locator("..");
-  await openMenuSheet(page);
-  await zoom.press("ArrowUp");
-  await expect(zoom).toContainText("125%");
-  await zoom.press("Home");
-  await expect(zoom).toContainText("100%");
-});
-
-test("save a named class bell, inspect its timeline, print it and undo",async({page})=>{
-  await page.evaluate(()=>BellTimes.open());
-  const action=act=>page.locator('.chrx-ent-btn[data-act="'+act+'"]').click();
-  const sheet=page.locator(".chrx-ent-sheet");
-  await sheet.getByRole("button",{name:"+ New schedule"}).click();
-  await sheet.getByLabel("Schedule name").fill("Early start");
-  await sheet.locator('input[type="time"]').first().fill("07:07");
-  await sheet.getByRole("button",{name:"Save bell times"}).click();
-  const id=await page.evaluate(()=>{
-    EntityClasses.open({selectId:APP.school.classes[0].id});
-    return APP.school.bells.at(-1).id;
-  });
-  await action("edit");
-  await sheet.getByLabel("Bell schedule",{exact:true}).selectOption(id);
-  await expect(sheet.locator(".cx-bells")).toContainText("07:07");
-  await sheet.getByText("Save",{exact:true}).click();
-  await page.keyboard.press("Escape");
-  expect(await page.evaluate(()=>{
-    const s=APP.school;
-    return APP.PrintPivot.renderPreset("class", s, s.bell.periods)[0].textContent.includes("07:07");
-  })).toBe(true);
-  await page.keyboard.press("Meta+z");
-  await expect.poll(()=>page.evaluate(()=>APP.school.classes[0].bellId||"")).not.toBe(id);
+  await pickView(page,"Zoom in");
+  expect(await page.evaluate(()=>APP.ribbon.getZoom())).toBe(125);
+  await pickView(page,"100%");
+  expect(await page.evaluate(()=>APP.ribbon.getZoom())).toBe(100);
 });
 
 test("scoped shift stages a preview, cancels, applies and undoes",async({page})=>{
@@ -78,10 +51,7 @@ test("scoped shift stages a preview, cancels, applies and undoes",async({page})=
   });
   const sheet=page.locator(".chrx-ent-sheet");
   for(const action of ["Cancel","Apply moves"]){
-    await openMenuSheet(page);
-    await page.locator('[data-menu="options"]').first().click();
-    await page.getByText("Tools",{exact:true}).first().click();
-    await page.getByText("Move lessons by class",{exact:true}).click();
+    await runTool(page,"Move lessons by class");
     await sheet.locator("input[type=checkbox]").first().check();
     await sheet.getByText("Preview moves").click();
     await expect(sheet).toContainText("1 blocks · 0 blockers");
@@ -96,8 +66,8 @@ test("scoped shift stages a preview, cancels, applies and undoes",async({page})=
 test("assistant gap inspection and proposed improvements leave placements alone",async({page})=>{
   const cards=()=>page.evaluate(()=>APP.school.cards.map(({day,period,lessonId})=>[day,period,lessonId]));
   const before=await cards();
-  await openMenuSheet(page);
-  await page.locator("[data-copilot-trigger]").click();
+  await page.locator("#chrx-menu-button").click();
+  await page.locator("#chrx-palette").getByRole("button",{name:"Assistant"}).click();
   await page.locator('[data-copilot-cmd="gaps"]').click();
   await page.locator(".chrx-copilot-msg-list button").first().click();
   await expect(page.locator(".cx-gap-target")).toBeFocused();
@@ -109,28 +79,6 @@ test("assistant gap inspection and proposed improvements leave placements alone"
   const cancel=page.locator(".chrx-copilot-feed").getByText("Cancel",{exact:true});
   if(await cancel.count()) await cancel.click();
   expect(await cards()).toEqual(before);
-});
-
-test("guided setup jumps to a stage and resumes without running generation",async({page})=>{
-  const open=async()=>{
-    await openMenuSheet(page);
-    await page.locator('[data-menu="help"]').first().click();
-    await page.getByText("Guided setup…",{exact:true}).click();
-  };
-  await open();
-  const nav=page.getByRole("navigation",{name:"Setup stages"});
-  await nav.getByText("Classes").click();
-  await page.locator("#chrx-wizard-card").getByText("Open Classes").click();
-  await expect(page.locator(".chrx-ent-panel")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(nav.locator("[aria-current]")).toHaveText(/^Classes \(\d+\)$/);
-  await page.locator("#chrx-wiz-x").click();
-  await open();
-  await expect(nav.locator("[aria-current]")).toHaveText(/^Classes \(\d+\)$/);
-  await nav.getByText("Review").click();
-  await expect(page.getByText("Generation options",{exact:true})).toBeVisible();
-  await page.locator('[data-action="open-editor"]').first().click();
-  await expect(page.locator("#chrx-wizard-card")).toHaveCount(0);
 });
 test("saved display filters rows and restores the unfiltered layout", async({page})=>{
   const before=await page.evaluate(()=>{
@@ -173,21 +121,7 @@ test("matrix stays behind the class list and regains the originating cell",async
   await page.locator('[data-act="return-grid"]').click();
   await expect(cell).toBeFocused();
   await expect(page.locator(".chrx-matrix-root")).toHaveCount(1);
-});
-test("constraint inventory restores the rule and search after cancel",async({page})=>{
-  await page.evaluate(()=>InputtedConstraintsDialog.open());
-  const filter=page.getByLabel("Filter by rule");
-  await filter.selectOption("lesson-room");
-  const text=await page.locator(".chrx-cst-title").first().innerText();
-  const query=page.getByLabel("Search rules");
-  await query.fill(text);
-  await page.locator(".chrx-cst-row").first().click();
-  await page.getByRole("button",{name:"More teachers",exact:true}).waitFor();
-  await page.locator(".chrx-ent-sheet").getByText("Cancel",{exact:true}).last().click();
-  await expect(filter).toHaveValue("lesson-room");
-  await expect(query).toHaveValue(text);
-});
-test("weight edits and reset remain staged until Save",async({page})=>{
+});test("weight edits and reset remain staged until Save",async({page})=>{
   const snapshot=()=>page.evaluate(()=>JSON.stringify([APP.solverParams,APP.school.settings,localStorage.getItem("chronexa.solverParams")]));
   await page.evaluate(()=>SolverParametersDialog.open());
   const before=await snapshot();

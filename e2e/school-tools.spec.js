@@ -1,11 +1,7 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool, openMenuSheet } from "./helpers.js";
+import { loadDemoSchool, runTool, pickView } from "./helpers.js";
 
-async function menu(page, key, label) {
-  if (key !== "view") await openMenuSheet(page);
-  await page.locator(`#chrx-ribbon .chrx-menubar__item[data-menu="${key}"]`).click();
-  await page.locator(".chrx-menu-item__label").filter({ hasText: label }).first().click();
-}
+const menu = (page, key, label) => (key === "view" ? pickView : runTool)(page, label);
 
 test.beforeEach(async ({ page }) => {
   await loadDemoSchool(page);
@@ -79,7 +75,7 @@ test("Related timetables follow selection", async ({ page }) => {
 });
 
 test("Quick add works on a populated timetable", async ({ page }) => {
-  await menu(page, "view", /^Quick add…$/);
+  await menu(page, "view", "Quick add…");
   const dialog = page.locator(".chrx-school-dialog");
   await dialog.locator('[name="name"]').fill("Robotics");
   await dialog.getByRole("button", { name: "Add", exact: true }).click();

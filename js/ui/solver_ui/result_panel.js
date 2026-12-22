@@ -816,9 +816,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
       if (verifiedHard == null) {
         conflictNote = " · Verification unavailable";
       } else if (priorConflicts > 0 && verifiedHard === 0) {
-        conflictNote = priorConflicts === 1
-          ? " · The earlier conflict is resolved"
-          : ` · The ${priorConflicts} earlier conflicts are resolved`;
+        conflictNote = " · The earlier clashes are gone";
       } else if (priorConflicts > verifiedHard && verifiedHard > 0) {
         conflictNote = ` · Conflicts reduced from ${priorConflicts} to ${verifiedHard}`;
       } else if (verifiedHard === 0) {

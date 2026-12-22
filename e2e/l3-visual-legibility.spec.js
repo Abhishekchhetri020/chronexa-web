@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool, openMenuSheet } from "./helpers.js";
+import { loadDemoSchool } from "./helpers.js";
 
 // Lane L3 — visual legibility (B3, B15, B16, B7, B6).
 //
@@ -213,9 +213,8 @@ test("L3-B7 no two editor controls share a label", async ({ page }) => {
   await page.setViewportSize({ width: 1470, height: 727 });
   await loadDemoOverview(page);
 
-  await openMenuSheet(page);
   const labels = await page.evaluate(() =>
-    [...document.querySelectorAll(".chrx-command-strip button")]
+    [...document.querySelectorAll(".chrx-slimbar button")]
       .filter((b) => b.offsetParent && getComputedStyle(b).display !== "none")
       .map((b) => b.textContent.trim())
       .filter(Boolean)

@@ -208,7 +208,7 @@ test.describe("Tactile Floating Card Carry & Unplaced Tray Drop", () => {
     expect(await state(page)).toEqual(before);
 
     await page.locator("#chrx-curtain #editor-unplaced-count").click();
-    await expect(page.locator(".chrx-vpro-panel")).toBeVisible();
+    await expect(page.locator('#chrx-page[data-page="check"]')).toBeVisible();
     expect((await state(page)).placed).toBe(before.placed);
   });
 

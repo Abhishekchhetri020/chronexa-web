@@ -92,89 +92,15 @@ import { lessonMatchesFilter } from "./view_filter.js";
     return (school.lessons || []).length === 0;
   }
 
+  /** No lessons yet: one sentence and the way on. Start holds the steps. */
   function renderEmptyHero(root) {
-    const fire = (kind) => () => window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind } }));
-    const school = (window.APP && window.APP.school) || {};
-    const nSubj = (school.subjects || []).length;
-    const nTch  = (school.teachers || []).length;
-    const nCls  = (school.classes  || []).length;
-    const nLes  = (school.lessons  || []).length;
-    const reqDone = (nSubj > 0 ? 1 : 0) + (nTch > 0 ? 1 : 0) + (nCls > 0 ? 1 : 0) + (nLes > 0 ? 1 : 0);
-    const readyForLessons = nSubj > 0 && nTch > 0 && nCls > 0;
-    const nextKind = nSubj === 0 ? "subjects" : nTch === 0 ? "teachers" : nCls === 0 ? "classes" : nLes === 0 ? "lessons" : "_generate";
-
-    function tile(icon, num, title, sub, kind, optional = false) {
-      const isGenerate = kind === "_generate";
-      const count = isGenerate ? 0 : (school[kind] || []).length;
-      const hasData = count > 0;
-      const isNext = kind === nextKind;
-      const statusLabel = isGenerate
-        ? "Add lessons first"
-        : hasData ? count + " added" : (optional ? "Optional" : "Not started");
-      const actionLabel = isGenerate
-        ? "Waiting"
-        : hasData ? "Manage →" : (isNext ? "Next →" : "Add →");
-
-      return `
-        <button data-kind="${kind}" class="chrx-hero-tile chrx-lift chrx-press" ${hasData ? 'data-completed="true"' : ''} ${isNext ? 'data-next="true"' : ''} ${isGenerate ? "disabled" : ""}>
-          <span class="chrx-hero-tile__num">${num}</span>
-          <span class="chrx-hero-tile__icon" aria-hidden="true">${icon}</span>
-          <span class="chrx-hero-tile__title">${title}</span>
-          <span class="chrx-hero-tile__sub">${sub}</span>
-          <span class="chrx-hero-tile__status" data-complete="${hasData}">
-            <span>${hasData ? "✓" : "○"} ${statusLabel}</span>
-            <span>${actionLabel}</span>
-          </span>
-        </button>`;
-    }
-
-    const readyBanner = readyForLessons
-      ? `<div class="chrx-hero__ready chrx-fade-in" id="chrx-hero-ready">
-           <span><strong>Ready!</strong> You have subjects, teachers, and classes. Add your first lesson to open the grid.</span>
-           <button type="button" class="chrx-btn chrx-btn--primary" id="chrx-hero-first-lesson">Add first lesson →</button>
-         </div>`
-      : "";
-
-    root.innerHTML = `
-      <div class="chrx-hero">
-        <div class="chrx-hero__inner">
-          <header class="chrx-hero__head chrx-fade-in">
-            <div class="chrx-hero__head-top">
-              <span class="chrx-hero__eyebrow">Get started</span>
-              <span class="chrx-hero__progress" id="chrx-hero-progress">${reqDone} of 4 required steps done</span>
-            </div>
-            <h3 class="chrx-hero__title">Let's build your timetable</h3>
-            <p class="chrx-hero__sub">Add at least one subject, teacher, and class, then create a lesson — or explore a ready-made school first.</p>
-            <div class="chrx-hero__head-actions">
-              <button type="button" class="chrx-btn" id="chrx-hero-sample-btn" data-closing-demo>Try a sample school</button>
-            </div>
-          </header>
-          ${readyBanner}
-          <div class="chrx-hero__grid chrx-rise-stagger">
-            ${tile('<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>', "1", "Subjects",   "Maths, Science, English, …",      "subjects")}
-            ${tile('<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>', "2", "Teachers",   "Names, abbreviations, colors",    "teachers")}
-            ${tile('<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>', "3", "Classes",    "I-A, I-B, VIII-C …",              "classes")}
-            ${tile('<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>', "4", "Classrooms", "Optional · Lab, Library, Hall …", "classrooms", true)}
-            ${tile('<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>', "5", "Lessons",    "Who teaches what, how often",     "lessons")}
-            ${tile('<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>', "6", "Generate",   "Auto-place lessons & print",      "_generate")}
-          </div>
-          ${quickAddForm(nextKind, readyForLessons)}
-          <p class="chrx-hero__tip chrx-fade-in">Once you add your first lesson, the timetable grid opens automatically so you can Generate and Print.</p>
-        </div>
-      </div>`;
-    root.querySelectorAll("[data-kind]").forEach(btn => {
-      btn.onclick = () => {
-        const k = btn.dataset.kind;
-        if (k === "_generate") {
-          window.dispatchEvent(new CustomEvent("app:generate"));
-          return;
-        }
-        fire(k)();
-      };
-    });
-    // #chrx-hero-sample-btn carries [data-closing-demo], handled by main.js loadBundledDemo()
-    root.querySelector("#chrx-hero-first-lesson")?.addEventListener("click", fire("lessons"));
-    bindQuickAdd(root.querySelector("[data-quick-add]"));
+    const school = global.APP?.school || {};
+    const ready = ["subjects", "teachers", "classes"].every((k) => (school[k] || []).length);
+    root.innerHTML = `<div class="chrx-empty"><h2>${ready ? "Now add the lessons" : "This timetable is empty"}</h2>
+      <p>${ready ? "Say who teaches what, and how many periods a week. Then Generate places them here." : "Open a file, paste your lists, or go step by step."}</p>
+      <div><button type="button" class="chrx-btn chrx-btn--primary" data-open="${ready ? "lessons" : "start"}">${ready ? "Add lessons" : "Start a timetable"}</button>
+      <button type="button" class="chrx-btn" ${ready ? 'data-open="start"' : "data-closing-demo"}>${ready ? "See what is left" : "Open the sample"}</button></div></div>`;
+    root.querySelectorAll("[data-open]").forEach((b) => { b.onclick = () => global.ChrxPages.open(b.dataset.open); });
   }
 
   function quickAddForm(nextKind, readyForLessons) {

@@ -1500,6 +1500,9 @@ window.Editor = (function () {
     }
   }
 
+  // A newly opened file has its own count, even when it has no grid to draw yet.
+  for (const target of [window, document]) target.addEventListener("app:school-loaded", () => { _chipConflicts = 0; syncUnplacedCount(window.APP?.school); });
+
   const PERSPECTIVES = ["class", "teacher", "room", "subject", "student", "supervision"];
   const PERSPECTIVE_LABEL = { class: "By Class", teacher: "By Teacher", room: "By Room", subject: "By Subject", student: "By Student", supervision: "By Supervision" };
   const PERSPECTIVE_PLURAL = { class: "classes", teacher: "teachers", room: "rooms", subject: "subjects", student: "students", supervision: "areas" };

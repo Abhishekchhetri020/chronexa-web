@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool, openMenuSheet } from "./helpers.js";
+import { loadDemoSchool } from "./helpers.js";
 
 const MATRIX = ".chrx-matrix-root";
 const tab = (page, view) => page.locator(`.chrx-slim-tabs [data-view="${view}"]`);
@@ -9,20 +9,7 @@ test.beforeEach(async ({ page }) => {
   await loadDemoSchool(page, { view: null });
 });
 
-test("every Menu page and the View panel fit the screen without scrolling", async ({ page }) => {
-  await openMenuSheet(page);
-  const fits = () => page.evaluate(() => {
-    const pane = document.querySelector(".chrx-sheet-pane"), box = document.querySelector("#chrx-menu-sheet").getBoundingClientRect();
-    return pane.scrollHeight <= pane.clientHeight + 1 && pane.scrollWidth <= pane.clientWidth + 1 && box.bottom <= innerHeight && box.right <= innerWidth;
-  });
-  expect(await fits()).toBe(true);
-  for (const key of ["files", "spec", "timetable", "options", "help", "ai"]) {
-    await page.locator(`[data-menu="${key}"]`).click();
-    await expect(page.locator(".chrx-sheet-pane > .chrx-menu-panel")).toBeVisible();
-    expect(await fits(), key).toBe(true);
-  }
-  await page.keyboard.press("Escape");
-  await expect(page.locator("#chrx-menu-sheet")).toBeHidden();
+test("the View menu fits the screen without running off it", async ({ page }) => {
   await page.locator('[data-menu="view"]').click();
   const box = await page.locator("body > .chrx-menu-panel").boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);
@@ -30,14 +17,14 @@ test("every Menu page and the View panel fit the screen without scrolling", asyn
   expect(box.y + box.height).toBeLessThanOrEqual(720);
 });
 
-test("Lesson grid closes on a second click, and Menu and the tabs work while it is open", async ({ page }) => {
+test("Lesson grid closes on a second click, and All tools and the tabs work while it is open", async ({ page }) => {
   const button = page.locator(".chrx-slim-matrix");
   await button.click();
   await expect(page.locator(MATRIX)).toBeVisible();
-  await openMenuSheet(page);
-  await page.locator('[data-menu="spec"]').click();   // a click proves nothing covers it
+  await page.locator("#chrx-menu-button").click();   // a click proves nothing covers it
+  await expect(page.locator("#chrx-palette")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.locator("#chrx-menu-sheet")).toBeHidden();
+  await expect(page.locator("#chrx-palette")).toHaveCount(0);
   await expect(page.locator(MATRIX)).toBeVisible();
   await button.click();
   await expect(page.locator(MATRIX)).toHaveCount(0);

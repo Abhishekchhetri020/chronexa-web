@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, openList } from "./helpers.js";
 
 // Priority bugs from the live walk (Chief handoff): supervision apply,
 // time-map cell click + header alignment, room-tier immediate render,
@@ -67,7 +67,7 @@ test("time map cell click keeps Clear/Options and header aligns", async ({ page 
 
 test("room-tier select appears immediately after choosing a room", async ({ page }) => {
   await loadDemoSchool(page);
-  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: "lessons" } })));
+  await openList(page, "lessons");
   const dlg = page.locator('[data-entity="lessons"]');
   await expect(dlg).toBeVisible({ timeout: 15_000 });
   const targetIdx = await page.evaluate(() => {
@@ -109,18 +109,7 @@ test("colour-by-building option exists and applies", async ({ page }) => {
   expect(hue.length).toBeGreaterThan(0);
 });
 
-test("school settings has no blank Section labels", async ({ page }) => {
-  await loadDemoSchool(page);
-  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: "settings" } })));
-  await page.waitForTimeout(800);
-  const blanks = await page.evaluate(() => {
-    const texts = [...document.querySelectorAll(".chrx-ent-sheet *")]
-      .filter(e => e.children.length === 0 && e.textContent.trim() === "Section:");
-    return texts.length;
-  });
-  expect(blanks).toBe(0);
-  await expect(page.locator(".chrx-school-heading", { hasText: "Periods and days" })).toBeVisible();
-});
+
 
 test("Generate More options keeps Start reachable at 900px height", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

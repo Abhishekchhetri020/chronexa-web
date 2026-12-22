@@ -123,13 +123,13 @@ describe("p401 — canBeOverLunch, doubleLessonsSpanBreaks, and Verification gua
     expect(enforcedBy(findRow("subject", "doubleLessonsSpanBreaks"))).toEqual(["js", "wasm"]);
   });
 
-  it("guards VerificationPro.open when landing screen is active and closes on step:changed to step 1", () => {
+  it("the Check page needs an open file and closes when the step changes", () => {
     const src = readFileSync(
-      resolve(import.meta.dirname, "../../ui/components/verification_panel_pro.js"),
+      resolve(import.meta.dirname, "../../ui/pages/page.js"),
       "utf8"
     );
-    expect(src).toContain('document.body.classList.contains("chrx-landing-active")');
-    expect(src).toContain('document.addEventListener("step:changed", onStepChanged)');
-    expect(src).toContain('document.removeEventListener("step:changed", onStepChanged)');
+    expect(src).toContain('window.addEventListener("app:verify", page("check"))');
+    expect(src).toContain("if (!needsFile()) open(kind");
+    expect(src).toContain('document.addEventListener("step:changed", close)');
   });
 });

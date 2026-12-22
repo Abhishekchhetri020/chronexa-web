@@ -16,15 +16,15 @@ for (const [report, fits] of [["summary", true], ["class", true], ["summary_of_t
     const select = page.locator(".chrx-preview-overlay select").filter({ has: page.locator(`option[value="${report}"]`) }).first();
     await select.selectOption(report);
     const overlay = page.locator(".chrx-preview-overlay");
-    await expect(overlay.locator(".chrx-pp-indicator")).toHaveText(/Page 1 \/ \d+/);
-    const shown = Number((await overlay.locator(".chrx-pp-indicator").textContent()).split("/")[1]);
+    await expect(overlay.locator(".chrx-pp-indicator")).toHaveText(/Page 1 of \d+/);
+    const shown = Number((await overlay.locator(".chrx-pp-indicator").textContent()).split(" of ")[1]);
     const badge = await overlay.locator(".chrx-pp-fit").textContent();
     const printed = sheets(await page.pdf({ preferCSSPageSize: true, printBackground: true }));
     if (fits) {
       expect(printed, `preview: ${shown} pages, ${badge}`).toBe(shown);
-      expect(badge).not.toContain("⚠");
+      expect(badge).toMatch(/^(fits on one page|made smaller to fit)/);
     } else {
-      expect(badge).toContain("too big for A4 even at 50%");
+      expect(badge).toContain("too big for A4, even at half size");
       expect(printed).toBeGreaterThan(shown);
     }
     // The preview comes back as it was.

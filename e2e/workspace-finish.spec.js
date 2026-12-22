@@ -102,22 +102,6 @@ test("a lesson shared by many teachers prints readable text and still names ever
   expect(result.smallest).toBeGreaterThanOrEqual(8.5);
 });
 
-test("Statistics lists supervision duties with minutes from the bell", async ({ page }) => {
-  const name = await page.evaluate(() => {
-    const S = APP.school, t = S.teachers[0], classroomid = S.classrooms[0].id;
-    S.classroomsupervisions = [
-      { id: "d1", teacherid: t.id, classroomid, day: 0, period: 1 },
-      { id: "d2", teacherid: t.id, classroomid, day: 1, period: 2 },
-      { id: "d3", teacherid: t.id, classroomid, day: 2, period: 2, break: true },
-    ];
-    StatisticsPanel.open();
-    return t.name;
-  });
-  const table = page.locator(".chrx-stats-panel table").filter({ hasText: "Duties" });
-  // P1 is 8:00 to 8:50 and P2 is 8:50 to 9:35; the break duty has no length.
-  await expect(table.locator("tbody tr", { hasText: name }).first()).toContainText("3 · 95 min *");
-});
-
 test("constraints are named in words, every classroom column fits, and Publish counts cards once", async ({ page }) => {
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:list-constraints")));
   await expect(page.getByText("Parallel subgroups").filter({ visible: true }).first()).toBeVisible();
@@ -130,18 +114,4 @@ test("constraints are named in words, every classroom column fits, and Publish c
   await page.keyboard.press("Escape");
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:publish-timetable")));
   await expect(page.getByText(/946 lessons/)).toBeVisible();
-});
-
-test("a constraint opens its timetable and returns to the same place in the list", async ({ page }) => {
-  await page.evaluate(() => InputtedConstraintsDialog.open());
-  const search = page.getByLabel("Search rules");
-  await search.fill("Language Room");
-  const target = await page.locator(".chrx-cst-item .chrx-cst-title").first().innerText();
-  await page.getByRole("button", { name: "Show timetable: " + target }).first().click();
-  await expect(page.locator(".chrx-cst-panel")).toHaveCount(0);
-  const name = target.split(" · ").at(-1);
-  await expect(page.locator("#editor-root .chrx-rowlabel", { hasText: name }).first()).toBeInViewport();
-  await page.getByRole("button", { name: "← Back to rules" }).click();
-  await expect(search).toHaveValue("Language Room");
-  await expect(page.locator(".chrx-cst-back")).toHaveCount(0);
 });

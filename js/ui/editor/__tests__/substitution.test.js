@@ -1,11 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { loadSampleSchool } from "../../../solver/__tests__/helpers/load_school.js";
 import "../../substitution/main.js";
-import "../../substitution/absence_input.js";
 import "../../substitution/candidate_ranker.js";
-import "../../substitution/classwise_output.js";
-import "../../substitution/teacherwise_output.js";
-import "../../substitution/print_memo.js";
 import "../../print_preview/print_report_schema.js";
 import "../../print_preview/pivot_engine.js";
 import "../../io/snapshot.js";

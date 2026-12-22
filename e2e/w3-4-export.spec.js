@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import fs from "node:fs";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, runTool } from "./helpers.js";
 
 const DIALOG = '[data-testid="chrx-export-dialog"]';
 const BTN_SUBMIT = '[data-testid="chrx-export-submit"]';
@@ -51,13 +51,9 @@ test.describe("Lane W3-4: Export dialog, PNG, one-click PDF and scoped exports",
     // Was ~13 flat format rows that clipped; now clean, compact submenu
     expect(exportItems.length).toBeLessThan(5);
 
-    // 2. Reachable via sidebar "Export…" link
-    const link = page.locator(".chrx-side-link", { hasText: "Export" });
-    if (!(await link.first().isVisible().catch(() => false))) {
-      const toggle = page.locator('[data-toggle="side"]');
-      if (await toggle.count()) await toggle.first().click();
-    }
-    await link.first().click();
+    // 2. Reachable from the Print page
+    await page.locator('[data-job="print"]').click();
+    await page.getByRole("button", { name: "Choose what to save" }).click();
     await expect(page.locator(DIALOG)).toBeVisible();
     await page.click(BTN_CANCEL);
     await expect(page.locator(DIALOG)).not.toBeVisible();

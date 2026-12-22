@@ -18,6 +18,16 @@ const GROUPS = [
   ["Print and share", [["Print timetables", event("app:print-preview")], ["Excel, PDF or picture", event("app:export-dialog")], ["Calendar file", event("app:export-ics")], ["Web page for staff", event("app:publish-timetable")]]],
   ["Files and help", [["Start page", event("app:new")], ["Open or import", event("app:open-file")], ["Save a copy", event("app:save-as")], ["Earlier versions", event("app:open-version-history")], ["Help and settings", event("app:help-center")]]],
 ];
+/* The rest, in our words. The second name is the one the menus use for it. */
+const MORE = [
+  ["Change many lessons", [["Swap two days"], ["Swap two periods"], ["Move lessons by class"], ["Fill the empty periods", "Auto-fill empty cells"], ["Take off lessons that are not locked", "Remove unlocked cards"], ["Take every classroom off", "Remove all classrooms"], ["Drop lessons that have no place", "Delete all unplaced cards"]]],
+  ["Compare and keep", [["Two timetables side by side", "Compare timetables"], ["With the last saved copy", "Compare with last saved"], ["With another file", "Compare with another file"], ["Download a copy to keep", "Snapshot"], ["Save this view", "Save current view"], ["Saved views", "Manage saved views"]]],
+  ["Ways to look at it", [["Students’ timetables", event("app:perspective", { kind: "student" })], ["Supervision timetable", event("app:perspective", { kind: "supervision" })], ["One name at a time", "Focus mode"], ["Teachers’ work in a week", "Teacher workload"], ["Where a subject is taught", "Subject usage"]]],
+  ["Groups and choices", [["Split classes", "Divisions"], ["Groups", entity("groups")], ["Grades"], ["Course groups"], ["Subjects students choose", "Elective enrollment"], ["Choice blocks", "Option blocks"], ["Your own fields", "Custom fields"]]],
+  ["For special cases", [["Generate in the cloud", "Generate in cloud"], ["Settings for the next Generate", "Conditions for this run"], ["Relax some rules", "Relaxed conditions"], ["Limits by subject tag", "Tag daily caps"], ["Rules for supervision duty", "Supervision criteria"], ["Print settings", "Print defaults"], ["Ask a question or report a fault", "Questions / Comments"]]],
+];
+/* Menu entries that mean nothing without their menu around them. */
+const HIDDEN = new Set(["close", "days", "views", "editor", "bells", "new", "tools", "open command palette  (⌘k)"]);
 const ONE = { teachers: "Teacher", classes: "Class", subjects: "Subject", classrooms: "Classroom" };
 
 let box = null, items = [], hits = [], at = 0, query = "", model = null, opener = null, source = () => [];
@@ -30,7 +40,7 @@ function gather() {
   const seen = new Set();
   return source().filter(i => {
     const key = i.entity ? `${i.entity.kind}:${i.entity.id}` : same(i.label);
-    return key && !seen.has(key) && seen.add(key);
+    return key && !HIDDEN.has(key) && !seen.has(key) && seen.add(key);
   }).map(i => i.entity ? { ...i, sub: ONE[i.entity.kind] || i.sub } : { ...i, label: i.label.replace(/^Open (.*)…$/, "$1") });
 }
 function match(q) {
@@ -57,12 +67,11 @@ export function open(fresh) {
   const input = box.querySelector("input");
   input.addEventListener("input", () => draw(input.value));
   box.addEventListener("click", e => {
-    const b = e.target.closest("[data-hit],[data-do],[data-tool],[data-all],[data-close]");
+    const b = e.target.closest("[data-hit],[data-do],[data-tool],[data-close]");
     if (!b) return;
     if (b.dataset.close != null) close();
     else if (b.dataset.do != null) leave(actions(hits[at])[b.dataset.do][1], true);
-    else if (b.dataset.tool != null) { const [g, i] = b.dataset.tool.split("."); leave(GROUPS[g][1][i][1]); }
-    else if (b.dataset.all != null) leave(tools()[b.dataset.all].run);
+    else if (b.dataset.tool != null) { const [n, g, i] = b.dataset.tool.split("."); leave(jobOf(LISTS[n][g][1][i])); }
     else choose(Number(b.dataset.hit), true);
   });
   box.addEventListener("pointermove", e => {
@@ -99,17 +108,20 @@ function key(e) {
   }
   if (!e.metaKey && !e.ctrlKey) e.stopPropagation();
 }
-const tools = () => items.filter(i => !i.entity).sort((a, b) => a.label.localeCompare(b.label));
+/* What a name on the page does: its own job, or the menu entry it stands for. */
+const jobOf = ([label, does]) => typeof does === "function" ? does : items.find(i => !i.entity && same(i.label) === same(does || label))?.run;
+const LISTS = [GROUPS, MORE];
+const groups = n => `<div class="pg-groups">${LISTS[n].map(([name, list], g) => {
+  const jobs = list.map((entry, i) => jobOf(entry) ? `<button type="button" data-tool="${n}.${g}.${i}">${entry[0]}</button>` : "").join("");
+  return jobs && `<section><h3>${name}</h3>${jobs}</section>`;
+}).join("")}</div>`;
 
 function draw(text) {
   const q = text.toLowerCase().trim(), out = box.querySelector(".pg-found");
   at = 0;
   hits = q ? match(q) : [];
   if (!q) {
-    const all = tools();
-    out.innerHTML = `<h2>Everything Chronexa can do</h2><div class="pg-groups">${GROUPS.map(([name, list], g) =>
-      `<section><h3>${name}</h3>${list.map(([label], i) => `<button type="button" data-tool="${g}.${i}">${label}</button>`).join("")}</section>`).join("")}</div>
-      <details class="pg-all"><summary>All ${all.length} tools, A to Z</summary><div>${all.map((t, i) => `<button type="button" data-all="${i}">${esc(t.label)}</button>`).join("")}</div></details>`;
+    out.innerHTML = `<h2>Everything Chronexa can do</h2>${groups(0)}<details class="pg-all"><summary>Less often</summary>${groups(1)}</details>`;
     return;
   }
   out.innerHTML = hits.length ? `<div class="pg-hits"><div id="chrx-palette-list" role="listbox" aria-label="Matches">${hits.map((it, i) =>

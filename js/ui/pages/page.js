@@ -306,12 +306,19 @@ for (const target of [window, document]) {
 }
 window.addEventListener("app:close", close);
 const needsFile = () => { if (!app().school) { say("Open a timetable first.", "error"); return true; } };
-window.addEventListener("app:list-constraints", () => { if (!needsFile()) open("rules"); });
-for (const [name, page] of [["app:new", "start"], ["app:help-center", "help"], ["app:documentation", "help"], ["app:open-help-guide", "help"], ["app:open-shortcuts", "help"], ["app:preferences", "help"], ["app:open-version-history", "versions"]])
-  window.addEventListener(name, e => { if (!needsFile()) open(page, e.detail || {}); });
-window.addEventListener("app:statistics", () => { if (!needsFile()) open("reports"); });
-window.addEventListener("app:substitutions", e => { if (!needsFile()) open("substitutions", e.detail || {}); });
-for (const name of ["app:verify", "app:verification-pro"]) window.addEventListener(name, e => { if (!needsFile()) open("check", e.detail || {}); });
+const page = kind => e => { if (!needsFile()) open(kind, e.detail || {}); };
+window.addEventListener("app:new", page("start"));
+window.addEventListener("app:help-center", page("help"));
+window.addEventListener("app:documentation", page("help"));
+window.addEventListener("app:open-help-guide", page("help"));
+window.addEventListener("app:open-shortcuts", page("help"));
+window.addEventListener("app:preferences", page("help"));
+window.addEventListener("app:open-version-history", page("versions"));
+window.addEventListener("app:list-constraints", page("rules"));
+window.addEventListener("app:statistics", page("reports"));
+window.addEventListener("app:substitutions", page("substitutions"));
+window.addEventListener("app:verify", page("check"));
+window.addEventListener("app:verification-pro", page("check"));
 document.addEventListener("step:changed", close);
 
 window.ChrxPages = { open, close, openLast, isOpen, current };

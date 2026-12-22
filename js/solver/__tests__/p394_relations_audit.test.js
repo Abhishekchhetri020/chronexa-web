@@ -113,10 +113,9 @@ describe("p394 — Multi-occurrence & multi-class card relations (n_5, n_6, n_8,
     }
   });
 
-  it("verification_panel_pro.js closes Verification drawer on app:close", () => {
-    const src = fs.readFileSync(path.resolve("js/ui/components/verification_panel_pro.js"), "utf8");
-    expect(src).toContain('addEventListener("app:close", onAppClose)');
-    expect(src).toContain('removeEventListener("app:close", onAppClose)');
+  it("the Check page closes on app:close", () => {
+    const src = fs.readFileSync(path.resolve("js/ui/pages/page.js"), "utf8");
+    expect(src).toContain('window.addEventListener("app:close", close)');
   });
 
   it("solver + relation_enforcer verifier parity: 0 violations on solved multi-occurrence n_5, n_6, n_8, n_9", () => {

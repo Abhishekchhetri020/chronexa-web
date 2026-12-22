@@ -44,8 +44,10 @@ export function groupIssues(school, found) {
       continue;
     }
     const at = v.card?.day != null ? slotName(v.card.day, v.card.period) : "";
-    put(v.severity === "hard" ? "rules" : "wishes", `${v.severity}|${v.message}|${v.card ? `${v.card.day}|${v.card.period}` : v.entity}`, () => ({
-      title: v.message, slot: at, line: v.entity.replaceAll(" · ", ", "), classId: v.classId }), v);
+    // "Asha has 7 periods on Tue" is one problem, not one for each of the seven.
+    const whole = / has \d+ .*\(limit/.test(v.message);
+    put(v.severity === "hard" ? "rules" : "wishes", `${v.severity}|${v.message}|${whole ? "" : v.card ? `${v.card.day}|${v.card.period}` : v.entity}`, () => ({
+      title: v.message, slot: whole ? "" : at, line: whole ? "" : v.entity.replaceAll(" · ", ", ").replace(/, \w{3}, period \d+$/, ""), classId: v.classId }), v);
   }
   for (const c of out.clashes) {
     const who = [...new Set(c.cards.flatMap(x => classNames(x.lesson)))];

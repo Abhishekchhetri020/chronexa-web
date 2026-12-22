@@ -52,7 +52,8 @@ test("B2-P02/P04: summary report responds to Tuning (padding, font, border, them
   expect(overW).toBeLessThanOrEqual(4);
 
   // Open Tuning drawer
-  await page.locator(`${CONTROLS} button:has-text("Tuning")`).click();
+  await page.locator(CONTROLS).getByText("More layout choices").click();
+  await page.locator(CONTROLS).getByRole("button", { name: /^Letters and borders/ }).click();
   await expect(page.locator("#chrx-preview-tuning")).toBeVisible();
 
   // P02: Subject visibility checkbox hides and restores rendered summary subjects
@@ -61,10 +62,10 @@ test("B2-P02/P04: summary report responds to Tuning (padding, font, border, them
   const initialCount = await subjLoc.count();
   expect(initialCount).toBeGreaterThan(0);
 
-  const subjToggle = page.locator("#chrx-preview-tuning label", { hasText: "Subject Code" }).locator("input");
-  await subjToggle.uncheck();
+  const subjToggle = page.getByRole("group", { name: "Show in each box" }).getByRole("button", { name: "Subject", exact: true });
+  await subjToggle.click();
   await expect(subjLoc).toHaveCount(0);
-  await subjToggle.check();
+  await subjToggle.click();
   await expect(subjLoc).toHaveCount(initialCount);
 
   // P02: Card theme changes rendered summary cell style
@@ -94,7 +95,8 @@ test("B2-P03/P05/P07: non-pivot templates (teacher_workload, list_of_classes) re
   const wlText = await page.locator(PAGE).innerText();
   expect(wlText).not.toContain("aSc Timetables 2012 XML");
 
-  await page.locator(`${CONTROLS} button:has-text("Tuning")`).click();
+  await page.locator(CONTROLS).getByText("More layout choices").click();
+  await page.locator(CONTROLS).getByRole("button", { name: /^Letters and borders/ }).click();
   await expect(page.locator("#chrx-preview-tuning")).toBeVisible();
   const beforeTdStyle = await page.locator(`${PAGE} td`).first().evaluate((el) => el.getAttribute("style") || "");
   await page.locator('#chrx-preview-tuning input[type="range"]').nth(1).evaluate((el) => {
@@ -151,7 +153,7 @@ test("D2-P08: dense 66-teacher / 34-class / 42-subject matrices auto-paginate an
     await expect(page.locator(PAGE)).toBeVisible();
     const info = await page.evaluate(() => {
       const ind = document.querySelector(".chrx-preview-controls .chrx-pp-indicator")?.textContent?.trim() || "";
-      const fit = document.querySelector(".chrx-preview-controls [class*='fit'], .chrx-fit-badge")?.textContent?.trim() || "";
+      const fit = document.querySelector(".chrx-preview-controls .chrx-pp-fit")?.textContent?.trim() || "";
       const p = document.querySelector(".chrx-preview-doc .chrx-preview-page");
       return {
         ind,
@@ -162,10 +164,10 @@ test("D2-P08: dense 66-teacher / 34-class / 42-subject matrices auto-paginate an
       };
     });
     expect(info.fitToPage, `${tpl} fitToPage should stay false`).toBe(false);
-    expect(info.fit, `${tpl} should Fit A4, got "${info.fit}"`).toMatch(/Fits A4/i);
+    expect(info.fit, `${tpl} should Fit A4, got "${info.fit}"`).toBe("fits on one page");
     expect(info.overW, `${tpl} horizontal overflow`).toBeLessThanOrEqual(2);
     expect(info.overH, `${tpl} vertical overflow`).toBeLessThanOrEqual(2);
-    const m = info.ind.match(/Page\s+1\s*\/\s*(\d+)/);
+    const m = info.ind.match(/Page\s+1\s+of\s+(\d+)/);
     expect(m && Number(m[1]), `${tpl} should auto-paginate to >1 page, got "${info.ind}"`).toBeGreaterThan(1);
   }
 });
@@ -190,11 +192,11 @@ test("D3: fitToPage=true keeps 1 page per day/page-combo on summary and fits; fi
   await expect(page.locator(PAGE)).toBeVisible();
   const splitInfo = await page.evaluate(() => ({
     ind: document.querySelector(".chrx-preview-controls .chrx-pp-indicator")?.textContent?.trim() || "",
-    fit: document.querySelector(".chrx-preview-controls [class*='fit'], .chrx-fit-badge")?.textContent?.trim() || "",
+    fit: document.querySelector(".chrx-preview-controls .chrx-pp-fit")?.textContent?.trim() || "",
   }));
-  const splitTotal = Number((splitInfo.ind.match(/Page\s+1\s*\/\s*(\d+)/) || [])[1] || 0);
+  const splitTotal = Number((splitInfo.ind.match(/Page\s+1\s+of\s+(\d+)/) || [])[1] || 0);
   expect(splitTotal).toBeGreaterThan(daysCount);
-  expect(splitInfo.fit).toMatch(/Fits A4/i);
+  expect(splitInfo.fit).toBe("fits on one page");
 
   // 2. fitToPage=true -> skips auto-split, renders 1 page per day (== daysCount) and scales to fit A4
   await page.evaluate(() => {
@@ -203,12 +205,12 @@ test("D3: fitToPage=true keeps 1 page per day/page-combo on summary and fits; fi
   });
   await expect.poll(async () => {
     const ind = await page.locator(".chrx-preview-controls .chrx-pp-indicator").innerText();
-    const m = ind.trim().match(/Page\s+1\s*\/\s*(\d+)/);
+    const m = ind.trim().match(/Page\s+1\s+of\s+(\d+)/);
     return m ? Number(m[1]) : -1;
   }, { timeout: 5_000 }).toBe(daysCount);
 
   const fitInfo = await page.evaluate(() => ({
-    fit: document.querySelector(".chrx-preview-controls [class*='fit'], .chrx-fit-badge")?.textContent?.trim() || "",
+    fit: document.querySelector(".chrx-preview-controls .chrx-pp-fit")?.textContent?.trim() || "",
   }));
-  expect(fitInfo.fit).toMatch(/Fits A4|Scaled to \d+% for A4/i);
+  expect(fitInfo.fit).toMatch(/^(fits on one page|made smaller to fit, \d+%)$/);
 });

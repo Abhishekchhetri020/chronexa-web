@@ -1,160 +1,215 @@
+// Who is away, who takes each lesson, and the notice: one page.
 import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { loadDemoSchool } from "./helpers.js";
 
-// B3 — the substitution flow had never been checked, because the walkthrough
-// tried to reach it with a synthetic `nav:goto-step`, which does not switch
-// views. It is a modal opened from the SHELL SIDEBAR (and the Timetable ribbon
-// menu), so the only honest way in is to click the sidebar item.
-//
-// Flow under test, end to end: pick a date → mark a teacher absent → generate →
-// ranked candidates → class-wise output → teacher-wise output → print memo.
-
-const DIALOG = ".chrx-sub-dialog";
-
-async function openSubstitutions(page) {
-  // The shell sidebar opens COLLAPSED (its links measure 0x0 until the toggle
-  // is pressed), so the route is: toggle → Substitutions.
-  const link = page.locator(".chrx-side-link", { hasText: "Substitutions" }).first();
-  const box = await link.boundingBox();
-  if (!box || box.width === 0) {
-    await page.locator(".chrx-shell-toggle").first().click();
-    await expect
-      .poll(async () => (await link.boundingBox())?.width ?? 0, { timeout: 5000 })
-      .toBeGreaterThan(0);
-  }
-  await link.click();
-  await expect(page.locator(DIALOG)).toBeVisible({ timeout: 10_000 });
-  await expect(page.locator(".chrx-sub-tab.is-active")).toHaveText(/Absent teachers/i);
+const MONDAY = "2026-09-07", NEXT = "2026-09-14";
+const box = page => page.locator('#chrx-page[data-page="substitutions"]');
+const open = (page, date = MONDAY) => page.evaluate(d => { window.dispatchEvent(new CustomEvent("app:substitutions", { detail: { date: d } })); }, date);
+const slots = page => page.evaluate(() => window.APP.substitution.slots.map(s => ({ ...s })));
+const row = (page, period) => page.locator(".pg-sub").filter({ has: page.locator(".pg-sub-p b").getByText(String(period), { exact: true }) }).first();
+async function more(page, period, label) {
+  await row(page, period).locator(".pg-more > summary").click();
+  await row(page, period).getByRole("button", { name: label, exact: true }).click();
+}
+/** Mark the busiest Monday teacher away; returns the name. */
+async function away(page, nth = 0) {
+  const name = await page.evaluate(n => {
+    const S = window.APP.school, load = new Map();
+    for (const c of S.cards) if (c.day === 0) for (const id of S._idx.lessonById[c.lessonId]?.teacherIds || []) load.set(id, (load.get(id) || 0) + 1);
+    return S._idx.teacherById[[...load].sort((a, b) => b[1] - a[1])[n][0]].name;
+  }, nth);
+  await box(page).locator('[data-in="add-away"]').fill(name);
+  await page.keyboard.press("Enter");
+  await expect(box(page).locator(".pg-away").filter({ hasText: name })).toBeVisible();
+  return name;
 }
 
-/** A weekday that the school actually has lessons on, plus the next real date
- *  that falls on it (the planner keys everything off a calendar date). */
-function pickSchoolDay(page) {
-  return page.evaluate(() => {
-    const S = window.APP.school;
-    const perDay = {};
-    for (const c of S.cards || []) perDay[c.day] = (perDay[c.day] || 0) + 1;
-    const dayIdx = Object.keys(perDay).map(Number).sort((a, b) => a - b)[0];
-    if (dayIdx == null) return null;
-
-    // A teacher who actually teaches on that weekday, so the planner has work.
-    const onDay = (S.cards || []).filter((c) => c.day === dayIdx);
-    let teacherId = null;
-    for (const card of onDay) {
-      const base = String(card.lessonId).replace(/#\d+$/, "");
-      const lesson = S._idx.lessonById[base];
-      const tid = lesson && (lesson.teacherIds || [])[0];
-      if (tid) { teacherId = tid; break; }
+test("typing who is away finds someone free for every period, and says it on the notice and the timetable", async ({ page }) => {
+  await loadDemoSchool(page);
+  await open(page);
+  const name = await away(page);
+  await expect(box(page).getByRole("status")).toContainText("all have someone");
+  const plan = await slots(page);
+  expect(plan.length).toBeGreaterThan(3);
+  const problems = await page.evaluate(() => {
+    const S = window.APP.school, out = [], seen = new Set();
+    for (const s of window.APP.substitution.slots) {
+      const id = s.substituteTeacherId, key = `${id}|${s.period}`;
+      if (!id) out.push(`period ${s.period} has nobody`);
+      if (s.absentTeacherId === id) out.push("the teacher who is away was chosen");
+      if (seen.has(key)) out.push(`${id} is in two classes`);
+      seen.add(key);
+      if ((S._idx.cardsByTeacher[id] || []).some(c => c.day === 0 && c.period === s.period && c.lessonId !== s.lessonId)) out.push(`${id} already teaches in period ${s.period}`);
     }
-    if (!teacherId) return null;
-    const teacher = S._idx.teacherById[teacherId];
-
-    // ymdToDay: Mon=0 … Sat=5. JS getDay(): Sun=0 … Sat=6.
-    const jsTarget = dayIdx + 1;
-    const d = new Date();
-    while (d.getDay() !== jsTarget) d.setDate(d.getDate() + 1);
-    const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    return { dayIdx, date: ymd, teacherId, teacherName: teacher ? (teacher.name || teacher.abbr) : null, cardsOnDay: onDay.length };
+    return out;
   });
-}
+  expect(problems).toEqual([]);
+  const paper = box(page).locator(".pg-paper");
+  await expect(paper).toContainText(`In place of ${name}`);
+  for (const s of plan) await expect(paper).toContainText(s.substituteTeacher);
+  // The dated timetable shows it on that day only.
+  const shown = date => page.evaluate(d => (window.APP.school.substitutions || []).filter(s => s.date === d).length, date);
+  expect(await shown(MONDAY)).toBe(plan.length);
+  expect(await shown(NEXT)).toBe(0);
+});
 
-test("the substitution planner runs absence → candidates → outputs from the sidebar", async ({ page }) => {
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
-  page.on("console", (m) => {
-    if (m.type() === "error") errors.push(m.text());
-  });
+test("a name chosen by hand stays; the lesson can be watched, cancelled and brought back; Undo works", async ({ page }) => {
   await loadDemoSchool(page);
+  await open(page);
+  await away(page);
+  const [first, second, third] = (await slots(page)).map(s => s.period), mine = (await slots(page))[0].slotKey;
+  const pick = row(page, first).locator(".pg-pick"), other = await pick.locator("option").nth(2).getAttribute("value");
+  await pick.selectOption(other);
+  const now = async p => (await slots(page)).find(s => s.period === p);
+  expect((await now(first)).substituteTeacherId).toBe(other);
+  await more(page, second, "Only watches the class");
+  expect((await now(second)).status).toBe("SUPERVISED");
+  await more(page, third, "Cancel the lesson");
+  await row(page, third).locator('[data-in="why"]').fill("School assembly");
+  await row(page, third).getByRole("button", { name: "Cancel the lesson" }).last().click();
+  expect((await now(third)).status).toBe("CANCELLED");
+  await expect(box(page).locator(".pg-paper")).toContainText("School assembly");
+  // Someone else goes away too: not the person just chosen.
+  const chosen = (await now(first)).substituteTeacher;
+  for (let n = 1; n < 4; n++) if (await away(page, n) !== chosen) break;
+  expect((await slots(page)).find(s => s.slotKey === mine).substituteTeacherId).toBe(other);
+  await page.locator(".pg-aways [data-go=back]").last().click();
+  await row(page, third).getByRole("button", { name: "Bring the lesson back" }).click();
+  await box(page).getByRole("button", { name: "Choose for me" }).click();
+  expect((await now(third)).status).toBe("FILLED");
+});
 
-  const setup = await pickSchoolDay(page);
-  expect(setup, "need a weekday with lessons and a teacher").not.toBeNull();
-  expect(setup.teacherName).toBeTruthy();
+test("two classes can share one teacher, and be separated again", async ({ page }) => {
+  await loadDemoSchool(page);
+  await open(page);
+  for (let n = 0; n < 3; n++) await away(page, n);
+  const period = await page.evaluate(() => window.APP.substitution.slots.find((s, i, all) => all.some(x => x !== s && x.period === s.period)).period);
+  await more(page, period, "Join with another class");
+  await page.locator(".pg-ask [data-go=join]").first().click();
+  expect((await slots(page)).some(s => s.mergedWithKey)).toBe(true);
+  await expect(box(page)).toContainText(/takes two classes together/i);
+});
 
-  await openSubstitutions(page);
+test("a lesson moves only to a period that is free for everyone in it", async ({ page }) => {
+  await loadDemoSchool(page);
+  await open(page);
+  await away(page);
+  const period = (await slots(page))[0].period;
+  await more(page, period, "Move to another period");
+  const ask = page.locator(".pg-ask");
+  await expect(ask).toBeVisible();
+  const bad = await page.evaluate(p => {
+    const S = window.APP.school, plan = window.APP.substitution, slot = plan.slots.find(s => s.period === p);
+    return [...document.querySelectorAll(".pg-ask [data-go=move]")].map(b => Number(b.dataset.n)).filter(n => window.Substitution.shiftConflict(S, plan, slot, n));
+  }, period);
+  expect(bad).toEqual([]);
+  await expect(ask).toContainText(/Move it to period|Every other period is taken/);
+});
 
-  // Pick the date FIRST (changing it clears the absence list by design).
-  await page.locator(".chrx-sub-date").fill(setup.date);
-  await page.locator(".chrx-sub-date").dispatchEvent("change");
-  await expect(page.locator(".chrx-sub-daybadge")).not.toHaveText(/Sunday/i);
+test("teachers on duty are asked first, and part of a day stays part of a day", async ({ page }) => {
+  await loadDemoSchool(page);
+  await open(page);
+  const name = await away(page);
+  await box(page).getByRole("button", { name, exact: true }).click();
+  await box(page).locator('[data-in="away-to"]').selectOption("3");
+  await box(page).locator('[data-in="away-type"]').selectOption({ index: 1 });
+  expect((await slots(page)).every(s => s.period <= 3)).toBe(true);
+  expect(await page.evaluate(d => window.APP.school.absences.find(a => a.date === d).periods, MONDAY)).toBe("1-3");
+  await box(page).locator(".pg-sub-tools .pg-more > summary").click();
+  await box(page).getByRole("button", { name: "Who is on duty" }).click();
+  const free = await page.evaluate(() => {
+    const S = window.APP.school, s = window.APP.substitution.slots[0];
+    return S.teachers.find(t => t.id !== s.absentTeacherId && !(S._idx.cardsByTeacher[t.id] || []).some(c => c.day === 0) && (S._idx.cardsByTeacher[t.id] || []).length)?.name
+      || S.teachers.find(t => t.id !== s.absentTeacherId && !(S._idx.cardsByTeacher[t.id] || []).some(c => c.day === 0 && c.period <= 3)).name;
+  });
+  await box(page).locator('[data-in="add-duty"]').fill(free);
+  await page.keyboard.press("Enter");
+  expect(await page.evaluate(d => window.APP.school.dutyPool.find(p => p.date === d).teacherIds.length, MONDAY)).toBe(1);
+});
 
-  // Mark the teacher absent through the search box, the way a coordinator does.
-  await page.locator("#chrx-sub-absent-search").click();
-  await page.locator("#chrx-sub-absent-search").fill(setup.teacherName);
-  const option = page.locator(".chrx-sub-opt").first();
-  await expect(option).toBeVisible({ timeout: 10_000 });
-  await option.click();
-  await expect(page.locator(".chrx-sub-chip")).toHaveCount(1);
+test("a return date plans every school day, and each day keeps its own changes", async ({ page }) => {
+  await loadDemoSchool(page);
+  await open(page);
+  await away(page);
+  await box(page).getByRole("button", { name: "Set a return date" }).click();
+  await box(page).locator('[data-in="until"]').fill("2026-09-16");
+  await box(page).getByRole("button", { name: "Plan every day" }).click();
+  const dates = await page.evaluate(() => [...new Set(window.APP.school.absences.map(a => a.date))].sort());
+  expect(dates[0]).toBe(MONDAY);
+  expect(dates).toContain(NEXT);
+  expect(dates).not.toContain("2026-09-13");   // a Sunday
+  expect(dates).not.toContain("2026-09-16");   // back at school
+  const first = (await slots(page))[0].period;
+  await more(page, first, "Cancel the lesson");
+  await box(page).locator('[data-in="why"]').fill("Week one exam");
+  await page.keyboard.press("Enter");
+  await expect(box(page)).toContainText("Week one exam");
+  await open(page, NEXT);
+  await expect(box(page).locator(".pg-sub").first()).toBeVisible();
+  await expect(box(page)).not.toContainText("Week one exam");
+});
 
-  const generate = page.getByRole("button", { name: /Generate substitutions/i });
-  await expect(generate).toBeEnabled();
-  await generate.click();
+test("a day marked final keeps the replies in the saved file, and says when something changed since", async ({ page }) => {
+  await loadDemoSchool(page);
+  await open(page);
+  await away(page);
+  await box(page).getByRole("button", { name: "Mark this day final" }).click();
+  await expect(box(page)).toContainText("This day is final");
+  await box(page).locator('[data-in="reply"]').first().selectOption("confirmed");
+  await page.evaluate(() => { const app = window.APP; app.io.importJson(app.io.exportJson(app.school)); });
+  await open(page);
+  await expect(box(page)).toContainText("This day is final");
+  await expect(box(page).locator('[data-in="reply"]').first()).toHaveValue("confirmed");
+  const saving = page.waitForEvent("download");
+  await box(page).getByRole("button", { name: "Save for staff" }).click();
+  const file = await saving;
+  expect(file.suggestedFilename()).toContain(MONDAY);
+  expect(await readFile(await file.path(), "utf8")).toContain("Substitutions");
+  await more(page, (await slots(page))[0].period, "Take this name off");
+  await expect(box(page)).toContainText("Changed since you marked it final");
+});
 
-  // ── the ranker's output ─────────────────────────────────────────────────
-  // Generate flips to the class-wise tab.
-  await expect(page.locator(".chrx-sub-tab.is-active")).toHaveText(/Class-wise/i);
-  const rows = page.locator(".chrx-sub-table tbody tr");
-  const placed = await page.evaluate(() => ({
-    substitutions: (window.APP.school.substitutions || []).length,
-    assignments: (window.APP.editor && window.APP.substitution && window.APP.substitution.assignments || []).length,
-  }));
-  // A teacher with lessons that day yields at least one slot needing cover…
-  expect(placed.assignments, "the ranker produced no assignments for a teacher who teaches that day").toBeGreaterThan(0);
-  // …and the planner records them on the school (so they survive a reload).
-  expect(placed.substitutions, "no substitutions were saved on the school").toBeGreaterThan(0);
-  await expect(rows.first()).toBeVisible({ timeout: 10_000 });
-
-  // Every row must say something definite: a chosen substitute, a cancellation,
-  // or an explicit "no candidate" — never a blank cell.
-  const cells = await page.locator(".chrx-sub-subcell").allInnerTexts();
-  expect(cells.length).toBeGreaterThan(0);
-  for (const text of cells) {
-    expect(text.trim().length, "a substitution row rendered with no outcome").toBeGreaterThan(0);
+test("the points can be changed, wrong ones are refused, and normal points come back", async ({ page }) => {
+  await loadDemoSchool(page);
+  await open(page);
+  const weights = async () => {
+    await box(page).locator(".pg-sub-tools .pg-more > summary").click();
+    await box(page).getByRole("button", { name: "How substitutes are chosen" }).click();
+  };
+  await weights();
+  const field = page.locator('.pg-weights input[name="sameSubjectBonus"]'), save = page.locator(".pg-weights").getByRole("button", { name: "Save" });
+  await expect(field).toHaveValue("100");
+  for (const bad of ["-4", "1.5"]) {
+    await field.fill(bad);
+    await save.click();
+    await expect(page.locator(".pg-weights").getByRole("alert")).toContainText("whole numbers");
   }
-
-  // ── the other two outputs ───────────────────────────────────────────────
-  await page.locator('.chrx-sub-tab[data-tab="teacherwise"]').click();
-  await expect(page.locator(".chrx-sub-table tbody tr").first()).toBeVisible({ timeout: 10_000 });
-
-  await page.locator('.chrx-sub-tab[data-tab="print"]').click();
-  const memo = page.locator("#chrx-sub-memo-print");
-  await expect(memo).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByRole("button", { name: /Print/i }).first()).toBeVisible();
-
-  expect(errors, `console/page errors: ${errors.join(" | ")}`).toEqual([]);
+  await field.fill("7");
+  await save.click();
+  expect(await page.evaluate(() => window.SmartPlanner.policyFor(window.APP.school).sameSubjectBonus)).toBe(7);
+  await weights();
+  await page.locator(".pg-weights").getByRole("button", { name: "Normal points" }).click();
+  await save.click();
+  expect(await page.evaluate(() => window.APP.school.substitutionWeights)).toBeUndefined();
 });
 
-test("closing and reopening the planner keeps the day's absences and plan", async ({ page }) => {
+test("the page fits a phone, and the notice stays black on white in the dark theme", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await loadDemoSchool(page);
-  const setup = await pickSchoolDay(page);
-  expect(setup).not.toBeNull();
-
-  await openSubstitutions(page);
-  await page.locator(".chrx-sub-date").fill(setup.date);
-  await page.locator(".chrx-sub-date").dispatchEvent("change");
-  await page.locator("#chrx-sub-absent-search").click();
-  await page.locator("#chrx-sub-absent-search").fill(setup.teacherName);
-  await page.locator(".chrx-sub-opt").first().click();
-  await page.getByRole("button", { name: /Generate substitutions/i }).click();
-  await expect(page.locator(".chrx-sub-tab.is-active")).toHaveText(/Class-wise/i);
-
-  // Close via the X, then come back the same way the user would.
-  await page.locator(".chrx-sub-x").click();
-  await expect(page.locator(DIALOG)).toHaveCount(0);
-
-  await openSubstitutions(page);
-  await expect(page.locator(".chrx-sub-date")).toHaveValue(setup.date);
-  await expect(page.locator(".chrx-sub-chip")).toHaveCount(1);
-  const saved = await page.evaluate((date) => ({
-    absences: (window.APP.school.absences || []).filter((a) => a.date === date).length,
-    subs: (window.APP.school.substitutions || []).filter((s) => s.date === date).length,
-  }), setup.date);
-  expect(saved.absences).toBe(1);
-  expect(saved.subs).toBeGreaterThan(0);
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+  await open(page);
+  await away(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const paper = await box(page).locator(".pg-paper").evaluate(e => { const c = getComputedStyle(e); return [c.backgroundColor, c.color]; });
+  const light = c => c.match(/\d+/g).slice(0, 3).reduce((a, b) => a + Number(b), 0) / 3;
+  expect(light(paper[0])).toBeGreaterThan(230);
+  expect(light(paper[1])).toBeLessThan(60);
+  // The lists to choose from can be read.
+  const pick = await box(page).locator(".pg-pick").first().evaluate(e => { const c = getComputedStyle(e); return [c.backgroundColor, c.color]; });
+  expect(Math.abs(light(pick[0]) - light(pick[1]))).toBeGreaterThan(110);
 });
 
-// The UI proves the flow runs. This proves the OUTPUT is sound: a substitute
-// must never be someone who is absent, busy, or on time-off in that period, and
-// the chosen candidate must be the ranker's top score.
 test("ranked candidates are valid substitutes, and the top score is the one chosen", async ({ page }) => {
   await loadDemoSchool(page);
 

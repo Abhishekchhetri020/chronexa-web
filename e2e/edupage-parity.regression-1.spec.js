@@ -14,10 +14,10 @@ test("verification shortcut dispatches once and never replaces paste in a field"
   });
 
   await page.keyboard.press("Meta+v");
-  await expect(page.locator(".chrx-vpro-root")).toHaveCount(1);
+  await expect(page.locator('#chrx-page[data-page="check"]')).toHaveCount(1);
   expect(await page.evaluate(() => window.__verifyEvents)).toBe(1);
   await page.keyboard.press("Escape");
-  await expect(page.locator(".chrx-vpro-root")).toHaveCount(0);
+  await expect(page.locator('#chrx-page[data-page="check"]')).toHaveCount(0);
 
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:open-entity", {
     detail: { kind: "lessons" },
@@ -26,7 +26,7 @@ test("verification shortcut dispatches once and never replaces paste in a field"
   await expect(input).toBeVisible();
   await input.focus();
   await page.keyboard.press("Meta+v");
-  await expect(page.locator(".chrx-vpro-root")).toHaveCount(0);
+  await expect(page.locator('#chrx-page[data-page="check"]')).toHaveCount(0);
   expect(await page.evaluate(() => window.__verifyEvents)).toBe(1);
 });
 
@@ -111,9 +111,9 @@ test("constraint catalogue reads canonical matrices and entity rules", async ({ 
   ]));
 
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:list-constraints")));
-  await expect(page.getByRole("dialog", { name: "Rules" })).toBeVisible();
-  await expect(page.getByRole("searchbox", { name: "Search rules" })).toBeFocused();
-  await expect(page.getByRole("combobox", { name: "Filter by type" })).toBeVisible();
+  const rules = page.locator('#chrx-page[data-page="rules"]');
+  await expect(rules.getByLabel("Find a rule")).toBeVisible();
+  await expect(rules.locator(".pg-rule-list li").first()).toBeVisible();
 });
 
 test("quick add opens creation and suggest-fix reaches verification", async ({ page }) => {
@@ -129,7 +129,7 @@ test("quick add opens creation and suggest-fix reaches verification", async ({ p
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:suggest-fix", {
     detail: { cardId: "regression-card" },
   })));
-  await expect(page.locator(".chrx-vpro-root")).toHaveCount(1);
+  await expect(page.locator('#chrx-page[data-page="check"]')).toHaveCount(1);
 });
 
 test("compare-last opens an actual timetable diff", async ({ page }) => {

@@ -54,13 +54,14 @@ export function showTopic(id, ctx) {
   if (app === "app") return ctx.fire(`app:${name}`, kind ? { kind } : {});
   if (t.go === "timetable") ctx.close();
   else window.ChrxPages.open(t.go);
-  requestAnimationFrame(() => requestAnimationFrame(() => {
+  // After the page has settled: a page may draw twice as it opens.
+  setTimeout(() => {
     const place = t.at && document.querySelector(t.at.split(", ").map(s => (/^\.chrx/.test(s) ? s : `#chrx-page ${s}`)).join(", "));
     if (!place) return;
     place.scrollIntoView({ block: "center" });
     place.classList.add("pg-pointed");
     setTimeout(() => place.classList.remove("pg-pointed"), 3200);
-  }));
+  }, 150);
 }
 export const helpGo = {
   topic: (d, view, ctx) => { view.topic = view.topic === d.id ? null : d.id; ctx.render(); },

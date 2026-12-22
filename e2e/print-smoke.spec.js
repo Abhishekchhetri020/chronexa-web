@@ -19,18 +19,18 @@ const CONTROLS = ".chrx-preview-controls";
 const MOUNTED_PAGE = ".chrx-preview-doc .chrx-preview-page";
 const INDICATOR = `${CONTROLS} .chrx-pp-indicator`;
 
-/** Read the "Page N / M" readout and return { index, total }. */
+/** Read the "Page N of M" readout and return { index, total }. */
 async function pageReadout(page) {
   const text = (await page.locator(INDICATOR).innerText()).trim();
-  const m = text.match(/^Page\s+(\d+)\s*\/\s*(\d+)$/);
-  expect(m, `indicator should read "Page N / M", got "${text}"`).not.toBeNull();
+  const m = text.match(/^Page\s+(\d+)\s+of\s+(\d+)$/);
+  expect(m, `indicator should read "Page N of M", got "${text}"`).not.toBeNull();
   return { index: Number(m[1]), total: Number(m[2]) };
 }
 
 /** Switch the report template via the toolbar <select> and wait for re-render. */
 async function selectTemplate(page, id) {
   await page.selectOption(`${CONTROLS} select`, id);
-  await expect(page.locator(INDICATOR)).toHaveText(/^Page 1 \/ \d+$/);
+  await expect(page.locator(INDICATOR)).toHaveText(/^Page 1 of \d+$/);
   return pageReadout(page);
 }
 
@@ -99,7 +99,7 @@ test("print preview smoke: mounts, templates, multi-page print, clean console", 
     };
   });
 
-  await page.locator(`${CONTROLS} button:has-text('Print')`).click();
+  await page.locator(`${CONTROLS} [data-print]`).click();
   await expect.poll(() => page.evaluate(() => window.__printCalls.length)).toBe(1);
 
   const printCall = await page.evaluate(() => window.__printCalls[0]);

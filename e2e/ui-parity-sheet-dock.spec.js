@@ -44,61 +44,7 @@ test("new relation is a single-screen two-column sheet with searchable condition
   await expect(form.getByRole("combobox", { name: "Class", exact: true })).toBeVisible();
 });
 
-test("verification opens as a non-blocking bottom dock; Show card keeps it open", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await loadDemoSchool(page);
-  // Seed one teacher clash: move a card onto another card of the same teacher.
-  await page.evaluate(() => {
-    const S = window.APP.school;
-    const byTeacher = new Map();
-    for (const c of S.cards) {
-      const l = S._idx.lessonById[c.lessonId];
-      const tid = l?.teacherIds?.[0];
-      if (!tid) continue;
-      if (!byTeacher.has(tid)) byTeacher.set(tid, []);
-      byTeacher.get(tid).push(c);
-    }
-    for (const cards of byTeacher.values()) {
-      if (cards.length >= 2 && cards[0].day === cards[1].day && cards[0].period !== cards[1].period) {
-        cards[1].period = cards[0].period;
-        break;
-      }
-    }
-  });
-  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:verification-pro")));
-  const panel = page.locator(".chrx-vpro-panel");
-  await expect(panel).toBeVisible({ timeout: 15_000 });
 
-  const box = await panel.boundingBox();
-  expect(box.y + box.height).toBeGreaterThan(880); // docked at the bottom
-  expect(box.height).toBeGreaterThanOrEqual(180);
-  expect(box.height).toBeLessThanOrEqual(300);
-  expect(box.width).toBeGreaterThanOrEqual(1000); // spans the width, not a centered modal
-
-  // Grid above the dock stays visible/interactive.
-  const gridBox = await page.locator("#editor-root").boundingBox();
-  expect(gridBox.y).toBeLessThan(box.y);
-
-  // Show card scrolls to the card WITHOUT closing the dock.
-  const showBtn = panel.locator(".chrx-vpro-show").first();
-  await expect(showBtn).toBeVisible({ timeout: 10_000 });
-  await showBtn.click();
-  await expect(panel).toBeVisible();
-
-  // Draggable resize handle grows the dock.
-  const handle = panel.locator(".chrx-vpro-handle");
-  const hBox = await handle.boundingBox();
-  await page.mouse.move(hBox.x + hBox.width / 2, hBox.y + hBox.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(hBox.x + hBox.width / 2, hBox.y - 70, { steps: 5 });
-  await page.mouse.up();
-  const grown = await panel.boundingBox();
-  expect(grown.height).toBeGreaterThan(box.height + 30);
-
-  // Escape closes the dock.
-  await page.keyboard.press("Escape");
-  await expect(panel).toHaveCount(0);
-});
 
 test("relations list shows Parameters and Active columns; deactivate/make-active toggle", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -148,15 +94,4 @@ test("relations list shows Parameters and Active columns; deactivate/make-active
   await expect(activeRow.locator(".chrx-rel-status")).toContainText("Active");
 });
 
-test("verification dock is full-screen sheet at 390px", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await loadDemoSchool(page);
-  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:verification-pro")));
-  const panel = page.locator(".chrx-vpro-panel");
-  await expect(panel).toBeVisible({ timeout: 15_000 });
-  const box = await panel.boundingBox();
-  expect(box.width).toBeGreaterThanOrEqual(389);
-  expect(box.height).toBeGreaterThanOrEqual(800);
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth);
-  expect(overflow).toBeLessThanOrEqual(390);
-});
+
