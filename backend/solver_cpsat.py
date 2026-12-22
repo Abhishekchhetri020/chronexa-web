@@ -1688,28 +1688,43 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
         stated_ = _sdl_subject.get(subj_) or _sdl_global
         return None if stated_ is None else max(stated_, longest)
 
+    _cd_scale_map = {"none": 0.0, "low": 0.35, "medium": 0.7, "ideal": 1.0, "ideal+": 2.0}
+    subj_dist_scale = {}
+    for _s in (school.get("subjects") or []):
+        _raw_cd = ((_s.get("constraints") or {}).get("cardDistribution") or "ideal")
+        _key_cd = _raw_cd.strip().lower() if isinstance(_raw_cd, str) else "ideal"
+        subj_dist_scale[_s["id"]] = _cd_scale_map.get(_key_cd, 1.0)
+
     under_vars = []
     over_vars = []
+    under_scales = []
+    over_scales = []
+    ideal_plus_days = defaultdict(dict)
     spread_upper_bound = 0
     for (c, subj, d), vs in csd.items():
+        _scale = subj_dist_scale.get(subj, 1.0)
         blocks = csd_periods[(c, subj, d)]
         stated = _stated_daily_cap(c, subj, max(length for length, _v, _locked in blocks))
         if stated is not None:
             if stated != float("inf"):
                 add_limit(blocks, int(stated))
-        else:
+        elif _scale > 0.0:
             hard = cap_cs[(c, subj)]
             if len(vs) > hard:
                 over = m.NewIntVar(0, len(vs) - hard, f"over_{c}_{subj}_{d}")
                 m.Add(sum(vs) - over <= hard)
                 over_vars.append(over)
+                over_scales.append(_scale)
                 spread_upper_bound += len(vs) - hard
         ideal_min = min_cs.get((c, subj), 0)
-        if ideal_min > 0:
+        if ideal_min > 0 and _scale > 0.0:
             under = m.NewIntVar(0, ideal_min, f"under_{c}_{subj}_{d}")
             m.Add(sum(vs) + under >= ideal_min)
             under_vars.append(under)
+            under_scales.append(_scale)
             spread_upper_bound += ideal_min
+        if _scale >= 2.0 and vs:
+            ideal_plus_days[(c, subj)][d] = vs
 
     # ---- symmetry breaking + warm-start hint -----------------------------
     lesson_cards = defaultdict(list)
@@ -3575,12 +3590,34 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                         if penalty:
                             soft_terms.append((W_BAL * penalty, yv))
 
-        # subject even-spread: penalize each session under the ideal per-day min.
-        for u in under_vars:
-            soft_terms.append((W_SPREAD, u))
+        # subject even-spread: scaled by subject.constraints.cardDistribution.
+        for u, sc in zip(under_vars, under_scales):
+            w = round(W_SPREAD * sc)
+            if w > 0:
+                soft_terms.append((w, u))
         # unstated-cap overage (M4): penalize sessions over the ideal max.
-        for o in over_vars:
-            soft_terms.append((W_SPREAD, o))
+        for o, sc in zip(over_vars, over_scales):
+            w = round(W_SPREAD * sc)
+            if w > 0:
+                soft_terms.append((w, o))
+        # ideal+: discourage consecutive days when weekly sessions <= floor(days/2).
+        half_days = len(days) // 2
+        for (c_id, subj), dmap in ideal_plus_days.items():
+            total_c = ncards_cs.get((c_id, subj), 0)
+            if total_c < 2 or total_c > half_days:
+                continue
+            act_d = {}
+            for d, vs in dmap.items():
+                b = m.NewBoolVar(f"idp_{c_id}_{subj}_{d}")
+                m.AddMaxEquality(b, vs)
+                act_d[d] = b
+            for di in range(len(days) - 1):
+                b1 = act_d.get(days[di])
+                b2 = act_d.get(days[di + 1])
+                if b1 is not None and b2 is not None:
+                    adj = m.NewBoolVar(f"idpa_{c_id}_{subj}_{days[di]}")
+                    m.Add(adj >= b1 + b2 - 1)
+                    soft_terms.append((round(W_SPREAD * 0.5), adj))
 
         # teacher max consecutive periods (browser: soft, WASM: soft).
         # A window of cap+1 busy periods is charged 1 per extra busy period.
@@ -3634,6 +3671,31 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                 under = m.NewIntVar(0, floor, f"cunder_{c['id']}_{d}")
                 m.Add(sum(vs) + under >= floor * active)
                 soft_terms.append((W_SPREAD, under))
+
+        # class max days per week (class.constraints.maxdaysweek, soft).
+        for c in (school.get("classes") or []):
+            cons = c.get("constraints") or {}
+            cap = _cap_early(cons.get("maxdaysweek")) or _cap_early(cons.get("maxDaysPerWeek"))
+            if not cap or cap >= len(days):
+                continue
+            worked = []
+            for d in days:
+                vs = []
+                for ci, card in enumerate(cards):
+                    if c["id"] not in card["cls_occ"]:
+                        continue
+                    for start, avar in assign[ci].items():
+                        if start[0] == d:
+                            vs.append(avar)
+                if not vs:
+                    continue
+                wk = m.NewBoolVar(f"cdw_{c['id']}_{d}")
+                m.AddMaxEquality(wk, vs)
+                worked.append(wk)
+            if len(worked) > cap:
+                over = m.NewIntVar(0, len(days), f"cdo_{c['id']}")
+                m.Add(sum(worked) - over <= cap)
+                soft_terms.append((W_SPREAD * 2, over))
 
         # (Dead upper-bound-only teacher gap vars removed; always 0 under minimization.)
 

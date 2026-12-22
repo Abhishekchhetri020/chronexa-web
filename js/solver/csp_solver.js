@@ -878,6 +878,26 @@ function buildModel(school, { relationTest = false } = {}) {
     roomMaxStudents[r] = roomMaxStudentsCap(rm);
     if (roomMaxLessons[r] > 1 || roomMaxStudents[r] > 0) hasSharedCapacityRooms = true;
   }
+  const classMaxDaysWeek = new Int32Array(classIds.length);
+  for (let c = 0; c < classIds.length; c++) {
+    const cls = school.classes[c];
+    const raw = cls && cls.constraints && (cls.constraints.maxdaysweek ?? cls.constraints.maxDaysPerWeek);
+    const v = parseInt(raw, 10);
+    classMaxDaysWeek[c] = (Number.isFinite(v) && v > 0 && raw !== "*") ? v : 0;
+  }
+  const subjectCardDistMode = new Uint8Array(subjectIds.length).fill(3); // 0=none,1=low,2=medium,3=ideal,4=ideal+
+  const subjectCardDistWeight = new Float32Array(subjectIds.length).fill(1.0);
+  const _DIST_MAP = { none: [0, 0.0], low: [1, 0.35], medium: [2, 0.7], ideal: [3, 1.0], "ideal+": [4, 2.0] };
+  for (let s = 0; s < subjectIds.length; s++) {
+    const subj = school.subjects[s];
+    const raw = subj && subj.constraints && subj.constraints.cardDistribution;
+    const key = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+    const entry = _DIST_MAP[key];
+    if (entry) {
+      subjectCardDistMode[s] = entry[0];
+      subjectCardDistWeight[s] = entry[1];
+    }
+  }
   const teacherIntervalMaxDays = new Array(teacherIds.length);
   for (let t = 0; t < teacherIds.length; t++) {
     const tch = school.teachers[t];
@@ -1384,8 +1404,8 @@ function buildModel(school, { relationTest = false } = {}) {
       const narrowedWeek = usableDays < days;
       for (let d = 0; d < days; d++) {
         const key = ((c * subjectIds.length) + s) * days + d;
-        // Never tighten over an explicit user choice.
-        if (!sdlIsAutoGenesis[key]) continue;
+        // Never tighten over an explicit user choice, or when subject cardDistribution is "none".
+        if (!sdlIsAutoGenesis[key] || subjectCardDistMode[s] === 0) continue;
         // Genesis tightening is opt-out for imported schools: an aSc
         // import that stated no limit gets no invented cap (see above).
         // It DOES get the soft spread target (scorer-only, never a cap).
@@ -2363,7 +2383,7 @@ function buildModel(school, { relationTest = false } = {}) {
     // lessons into slots that keep class days gapless / subjects spread.
     // The full-scan scorers only judge finished solutions; without this the
     // greedy order ignores day shape entirely.
-    gaplessPref: anyNonZero(classManualnyBlok) || anySpreadTarget,
+    gaplessPref: anyNonZero(classManualnyBlok) || anySpreadTarget || subjectCardDistMode.some(x => x !== 3),
     spreadPref: anySpreadTarget,
     lunch: anyNonZero(classLunchMask),
     teachingWindow: anyNonZero(classTeachingMask),
@@ -2373,6 +2393,8 @@ function buildModel(school, { relationTest = false } = {}) {
     conditional: anyNonZero(teacherConditionalMask) || anyNonZero(classTimeOff.conditional) ||
       anyNonZero(subjectTimeOff.conditional) || anyNonZero(roomTimeOff.conditional),
     intervalMaxDays: teacherIntervalMaxDays.some(x => x != null),
+    classMaxDaysWeek: classMaxDaysWeek.some(x => x > 0),
+    subjectCardDist: subjectCardDistMode.some(x => x !== 3),
     roomTags: classroomAllowedTags.some(a => a && a.length) && lessonTags.some(t => t && t.length),
     studentSets: lessonStudentSets.some(x => x != null),
     buildings: buildingCount > 0,
@@ -2465,6 +2487,9 @@ function buildModel(school, { relationTest = false } = {}) {
     classroomAllowedTags,
     schoolMode, afternoonStartsAt,
     teacherIntervalMaxDays,
+    classMaxDaysWeek,
+    subjectCardDistMode,
+    subjectCardDistWeight,
     supervisionCriteria,
     studentElectiveSets, lessonStudentSets, lessonStudentHard, studentHardPartners, studentHardEnabled,
     subjectDailyLimit,
@@ -3719,9 +3744,10 @@ function refreshSubjectCell(model, state, classId, subjectId, day) {
   const limit = model.subjectDailyLimit[key];
   // Soft spread target (imports): penalise over the ideal per-day count
   // when no hard cap applies. Uncapped pairs score 0 (previously c+1).
+  const distMode = model.subjectCardDistMode ? model.subjectCardDistMode[subjectId] : 3;
   const effLimit = limit >= 0 ? limit
-    : (model.subjectSpreadTarget ? model.subjectSpreadTarget[key] : -1);
-  const v = effLimit >= 0 && c > effLimit ? c - effLimit : 0;
+    : (distMode === 0 ? -1 : (model.subjectSpreadTarget ? model.subjectSpreadTarget[key] : -1));
+  const v = (distMode === 0 && limit < 0) ? 0 : (effLimit >= 0 && c > effLimit ? c - effLimit : 0);
   state.subjectDayOverflow[key] = v;
   state.totalSubjectDistribution += v;
 }
@@ -4152,6 +4178,8 @@ function softScore(model, state) {
   s += modeAfternoonHeavyPenalty(model, state) * (w[1] || 1);
   s += modeBlockPairingPenalty(model, state) * (w[1] || 1);
   s += teacherIntervalMaxDaysPenalty(model, state) * (w[0] || 1);
+  s += classMaxDaysWeekPenalty(model, state) * (w[0] || 1);
+  s += subjectCardDistPenalty(model, state) * (w[2] || 1);
   s += teacherGapCapPenalty(model, state) * (w[0] || 1) * 10;
   s += subjectParallelPenalty(model, state) * (w[0] || 1) * 20;
   s += classMinPerDayPenalty(model, state) * (w[0] || 1);
@@ -4497,6 +4525,58 @@ function teacherIntervalMaxDaysPenalty(model, state) {
     if (count > iv.maxDays) penalty += (count - iv.maxDays) * 3;
   }
   return penalty;
+}
+
+function classMaxDaysWeekPenalty(model, state) {
+  if (model.scorerFlags && !model.scorerFlags.classMaxDaysWeek) return 0;
+  const caps = model.classMaxDaysWeek;
+  if (!caps) return 0;
+  const cc = model.classCount, days = model.days;
+  let penalty = 0;
+  for (let c = 0; c < cc; c++) {
+    const cap = caps[c];
+    if (cap <= 0 || cap >= days) continue;
+    let active = 0;
+    const base = c * days;
+    for (let d = 0; d < days; d++) {
+      if (state.classDayLoad[base + d] > 0) active++;
+    }
+    if (active > cap) penalty += (active - cap) * 10;
+  }
+  return penalty;
+}
+
+function subjectCardDistPenalty(model, state) {
+  if (model.scorerFlags && !model.scorerFlags.subjectCardDist) return 0;
+  const modes = model.subjectCardDistMode;
+  const weights = model.subjectCardDistWeight;
+  if (!modes || !weights) return 0;
+  const cc = model.classCount, sc = model.subjectCount, days = model.days;
+  const halfDays = Math.floor(days / 2);
+  let delta = 0;
+  for (let s = 0; s < sc; s++) {
+    const mode = modes[s];
+    if (mode === 3) continue; // ideal: already 1.0x via totalSubjectDistribution
+    const mult = weights[s];
+    for (let c = 0; c < cc; c++) {
+      const base = ((c * sc) + s) * days;
+      let weekCards = 0;
+      for (let d = 0; d < days; d++) {
+        const ov = state.subjectDayOverflow[base + d];
+        if (ov > 0 && mult !== 1.0) delta += ov * (mult - 1.0);
+        if (mode === 4) weekCards += state.classSubjectDayCount[base + d];
+      }
+      // ideal+: penalize consecutive-day placement when subject can fit with gaps
+      if (mode === 4 && weekCards >= 2 && weekCards <= halfDays) {
+        for (let d = 0; d < days - 1; d++) {
+          if (state.classSubjectDayCount[base + d] > 0 && state.classSubjectDayCount[base + d + 1] > 0) {
+            delta += 1.5;
+          }
+        }
+      }
+    }
+  }
+  return delta;
 }
 
 // FET port — "Min resting hours for a teacher". Penalises teachers
@@ -6515,14 +6595,24 @@ function gaplessCandidatePref(model, state, lessonIdx, slot) {
       const delta = gapPenalty32((mask | addMask) >>> 0) - gapPenalty32(mask);
       if (delta > 0) pen += delta * classW * (manual === 2 ? 8 : 4);
     }
+    const distMode = model.subjectCardDistMode ? model.subjectCardDistMode[subj] : 3;
+    const distWeight = model.subjectCardDistWeight ? model.subjectCardDistWeight[subj] : 1.0;
     const skey = ((c * model.subjectCount) + subj) * model.days + day;
-    let limit = model.subjectDailyLimit ? model.subjectDailyLimit[skey] : -1;
-    if (limit < 0 && model.subjectSpreadTarget) limit = model.subjectSpreadTarget[skey];
-    if (limit >= 0) {
-      const cnt = state.classSubjectDayCount[skey];
-      const before = cnt > limit ? cnt - limit : 0;
-      const after = cnt + span > limit ? cnt + span - limit : 0;
-      if (after > before) pen += (after - before) * subjW * ((model.scorerFlags && model.scorerFlags.spreadPref) ? 2 : 1);
+    if (distMode !== 0) {
+      let limit = model.subjectDailyLimit ? model.subjectDailyLimit[skey] : -1;
+      if (limit < 0 && model.subjectSpreadTarget) limit = model.subjectSpreadTarget[skey];
+      if (limit >= 0) {
+        const cnt = state.classSubjectDayCount[skey];
+        const before = cnt > limit ? cnt - limit : 0;
+        const after = cnt + span > limit ? cnt + span - limit : 0;
+        if (after > before) pen += (after - before) * subjW * distWeight * ((model.scorerFlags && model.scorerFlags.spreadPref) ? 2 : 1);
+      }
+      if (distMode === 4) {
+        if ((day > 0 && state.classSubjectDayCount[skey - 1] > 0) ||
+            (day < model.days - 1 && state.classSubjectDayCount[skey + 1] > 0)) {
+          pen += subjW * 4;
+        }
+      }
     }
   }
   return pen;
@@ -7791,6 +7881,8 @@ function balanceComplete(m, s, deadline, seed, score) {
     // never trade away a teacher consecutive-period violation.
     let value = 900 * s.totalSiblingDeficit + 1200 * preferredCtMisses() + 1450 * classNeedsPrepExcess();
     if (m.scorerFlags && m.scorerFlags.lunch) value += 1100 * classLunchWindowPenalty(m, s);
+    if (m.scorerFlags && m.scorerFlags.classMaxDaysWeek) value += 1500 * classMaxDaysWeekPenalty(m, s);
+    if (m.scorerFlags && m.scorerFlags.subjectCardDist) value += 1200 * subjectCardDistPenalty(m, s);
     if (hasAdvOrSoftRels) value += 1800 * (advancedRelationPenalty(m, s) + softRelationPenalty(m, s));
     for (let cd = 0; cd < s.classDayGap.length; cd++) {
       const cIdx = Math.floor(cd / m.days);
@@ -7831,6 +7923,8 @@ function balanceComplete(m, s, deadline, seed, score) {
     if (preferredCtMisses() > 0) return false;
     if (classNeedsPrepExcess() > 0) return false;
     if (m.scorerFlags && m.scorerFlags.lunch && classLunchWindowPenalty(m, s) > 0) return false;
+    if (m.scorerFlags && m.scorerFlags.classMaxDaysWeek && classMaxDaysWeekPenalty(m, s) > 0) return false;
+    if (m.scorerFlags && m.scorerFlags.subjectCardDist && subjectCardDistPenalty(m, s) > 0) return false;
     if (hasAdvOrSoftRels && (advancedRelationPenalty(m, s) > 0 || softRelationPenalty(m, s) > 0)) return false;
     for (let cd = 0; cd < s.classDayGap.length; cd++) {
       const cIdx = Math.floor(cd / m.days);
