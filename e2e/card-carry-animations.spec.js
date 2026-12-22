@@ -186,6 +186,7 @@ test.describe("Tactile Floating Card Carry & Unplaced Tray Drop", () => {
     const before = await state(page);
     expect(before.held).toBe(true);
 
+    await page.locator("#chrx-curtain-toggle").click();
     const search = page.getByRole("searchbox", { name: "Search unplaced lessons" })
       .or(page.getByLabel("Search unplaced lessons")).first();
     await search.click();

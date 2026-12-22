@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openMenuSheet } from "./helpers.js";
 
 test.describe("Studio polish and timetable assistant (Gemini)", () => {
   test("docked assistant answers, improves and does not cover the grid or the tray", async ({ page }) => {
@@ -12,6 +13,7 @@ test.describe("Studio polish and timetable assistant (Gemini)", () => {
 
     // 2. Open docked AI Copilot via menubar button and verify non-overlapping layout shift
     const trigger = page.locator("[data-copilot-trigger]");
+    await openMenuSheet(page);
     await expect(trigger).toBeVisible();
     await trigger.click();
 

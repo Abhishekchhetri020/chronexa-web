@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, openMenuSheet } from "./helpers.js";
 
 test.use({ viewport: { width: 1440, height: 900 } });
 test.beforeEach(async ({ page }) => loadDemoSchool(page, { view: null }));
@@ -92,6 +92,7 @@ test("Constraint inventory shows school defaults and opens where they are set", 
 });
 
 test("Scoped moves exposes explicit Locked cards policy selector", async ({ page }) => {
+  await openMenuSheet(page);
   await page.locator('[data-menu="options"]').first().click();
   await page.getByText("Tools", { exact: true }).first().click();
   await page.getByText("Move lessons by class", { exact: true }).click();
@@ -407,8 +408,8 @@ test("Scoped moves enforces staggered bell closures and supports Term scope sele
     return name;
   });
 
+  await openMenuSheet(page);
   await page.locator('#chrx-ribbon .chrx-menubar__item[data-menu="options"]').click();
-  await page.locator(".chrx-menu-item__label").filter({ hasText: /^Tools$/ }).first().hover();
   await page.locator(".chrx-menu-item__label").filter({ hasText: /^Move lessons by class/ }).first().click();
 
   const sheet = page.locator(".chrx-ent-sheet, [role='dialog']").last();

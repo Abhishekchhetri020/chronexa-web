@@ -1,11 +1,12 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, openMenuSheet } from "./helpers.js";
 
 test("switch to Student perspective, pick student, verify lessons and drag disabled", async ({ page }) => {
   await loadDemoSchool(page);
 
   // 1. Switch perspective to "Student" using the view picker
   const picker = page.getByTitle("Timetable view", { exact: true });
+  await openMenuSheet(page);
   await picker.click();
   await page.locator(".chrx-menu-panel").getByText("Students", { exact: true }).click();
   await expect(picker).toContainText(/student/i);
@@ -106,6 +107,7 @@ test("student search filter in student rail and picker", async ({ page }) => {
 
   // Rotate to Student perspective
   const picker = page.getByTitle("Timetable view", { exact: true });
+  await openMenuSheet(page);
   await picker.click();
   await page.locator(".chrx-menu-panel").getByText("Students", { exact: true }).click();
   await expect(picker).toContainText(/student/i);

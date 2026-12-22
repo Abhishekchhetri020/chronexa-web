@@ -146,7 +146,7 @@ window.PendingStrip = (function () {
              data-stack-count="${count}"
              data-stack-ids="${esc(allIds)}"
              data-stack-depth="${depth}"
-             style="${team ? "--team-fill:"+team+";" : ""}--chrx-card-hue:${top.hue};--chrx-stack-depth:${depth}${top.solid ? ";--chrx-card-solid:" + top.solid : ""}"
+             style="${team ? "--team-fill:"+team+";" : ""}--chrx-card-hue:${top.hue};--chrx-stack-depth:${depth}${top.solid ? `;--chrx-card-solid:${top.solid.bg};--card-s:${top.solid.s}%` : ""}"
              title="${esc(top.title)}">
           <div class="chrx-vk-line1">${esc(top.subjShort)}</div>
           <div class="chrx-vk-line2">${esc(top.classShort)}${top.span > 1 ? ` · ${top.span}p` : ""}</div>
@@ -807,8 +807,8 @@ window.PendingStrip = (function () {
       const classShort = (L.classIds || []).map(c=>S._idx.classById[c])
         .filter(Boolean).map(c=>c.name).join(", ");
       const title = `${subjShort} · ${classShort}${teacherShort ? ' · ' + teacherShort : ''} — ${missing} more`;
-      const hue = pendingHue(S, L, subj);
-      const solid = window.Editor?.cardSolid?.(S, null, L, subj, hue)?.bg;
+      const hue = window.Editor?.cardHue?.(S, null, L, subj) ?? 200;
+      const solid = window.Editor?.cardSolid?.(S, null, L, subj, hue);
 
       // Filter
       const hay = `${subjShort} ${subj?.name || ""} ${classShort} ${teacherShort}`.toLowerCase();
@@ -892,66 +892,6 @@ window.PendingStrip = (function () {
     }
     window.addEventListener("pointermove", move, true);
     window.addEventListener("pointerup", up, true);
-  }
-
-  // Hue mirror — synced with grid_canvas.
-  const SHORT_HUES = {
-    MA:220,MAT:220,MATH:220,MATHS:220,EN:12,ENG:12,ENGL:12,HI:32,HIN:32,HINDI:32,
-    SC:150,SCI:150,SCIE:150,SS:50,SST:50,SOC:50,MU:285,MUS:285,AR:330,ART:330,
-    PE:110,PT:110,PED:110,SP:110,IT:250,CS:250,COMP:250,LIB:200,
-  };
-  function hueOf(s) {
-    const k = (s || "").toUpperCase().replace(/[^A-Z]/g, "");
-    if (SHORT_HUES[k] != null) return SHORT_HUES[k];
-    let h = 0; for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) & 0xffff;
-    return h % 360;
-  }
-
-  function pendingHue(S, lesson, subject) {
-    const axis = (window.APP && window.APP.editor && window.APP.editor.colorBy) || "subject";
-    if (axis === "subject") return hueOf(subject ? (subject.abbr || subject.name) : "");
-    if (axis === "teacher") {
-      const tid = lesson.teacherIds && lesson.teacherIds[0];
-      const t = tid ? S._idx.teacherById[tid] : null;
-      return (t && hexHue(t.color)) ?? hashHue(t && (t.abbr || t.name || t.id));
-    }
-    if (axis === "class") {
-      const cid = lesson.classIds && lesson.classIds[0];
-      const c = cid ? S._idx.classById[cid] : null;
-      return (c && hexHue(c.color)) ?? hashHue(c && (c.short || c.name || c.id));
-    }
-    if (axis === "room") {
-      const r = lesson.preferredRoomId ? S._idx.classroomById[lesson.preferredRoomId] : null;
-      return (r && hexHue(r.color)) ?? hashHue(r && (r.short || r.name || r.id));
-    }
-    return hueOf(subject ? (subject.abbr || subject.name) : "");
-  }
-
-  function hashHue(key) {
-    if (!key) return 210;
-    let h = 0;
-    const u = String(key).toUpperCase();
-    for (let i = 0; i < u.length; i++) h = (h * 31 + u.charCodeAt(i)) & 0xffff;
-    return h % 360;
-  }
-
-  function hexHue(hex) {
-    if (typeof hex !== "string") return null;
-    const m = hex.replace("#", "");
-    if (m.length !== 6) return null;
-    const r = parseInt(m.slice(0, 2), 16) / 255;
-    const g = parseInt(m.slice(2, 4), 16) / 255;
-    const b = parseInt(m.slice(4, 6), 16) / 255;
-    if ([r, g, b].some(v => Number.isNaN(v))) return null;
-    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
-    if (d === 0) return 210;
-    let h;
-    if (max === r) h = ((g - b) / d) % 6;
-    else if (max === g) h = (b - r) / d + 2;
-    else h = (r - g) / d + 4;
-    h *= 60;
-    if (h < 0) h += 360;
-    return Math.round(h);
   }
 
   function esc(s) {

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, openMenuSheet } from "./helpers.js";
 
 test("overview rows stretch to fill the window like aSc", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -24,6 +24,7 @@ test("the editor bar carries aSc's timetable actions", async ({ page }) => {
   await loadDemoSchool(page, { view: null });
   const bar = page.locator(".chrx-command-strip");
   for (const [event, name] of [["app:generate-cloud", "Generate in cloud"], ["app:verify", "Verification"], ["app:print-preview", "Print preview"]]) {
+    await openMenuSheet(page);
     const btn = bar.getByRole("button", { name, exact: true });
     await expect(btn).toBeVisible();
     const fired = page.evaluate((ev) => new Promise((res) => {
@@ -35,7 +36,7 @@ test("the editor bar carries aSc's timetable actions", async ({ page }) => {
   }
 });
 
-test("vertical tabs switch the overview between classes, teachers, rooms and subjects", async ({ page }) => {
+test("the bar's tabs switch the overview between classes, teachers, rooms and subjects", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await loadDemoSchool(page, { view: null });
   const tabs = page.getByRole("tablist", { name: "Show timetable for" });
@@ -48,7 +49,7 @@ test("vertical tabs switch the overview between classes, teachers, rooms and sub
   await expect.poll(() => page.evaluate(() => window.APP.editor.perspective)).toBe("room");
 });
 
-test("the rail opens the lesson grid and the running period is marked yellow", async ({ page }) => {
+test("the bar opens the lesson grid and the running period is marked yellow", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-14T09:05:00"));
   await page.setViewportSize({ width: 1440, height: 900 });
   await loadDemoSchool(page, { view: null });
@@ -100,16 +101,16 @@ test("the teacher timetable is coloured by teacher until the user picks a colour
   expect(rowColours).toHaveLength(1);
 });
 
-test("the rail opens the lesson grid inline beside the view tabs, with the cell inspector on the right", async ({ page }) => {
+test("the bar opens the lesson grid inline under the view tabs, with the cell inspector on the right", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await loadDemoSchool(page, { view: null });
   await page.getByRole("button", { name: "Lesson grid", exact: true }).click();
   const root = page.locator(".chrx-matrix-root.is-inline");
   await expect(root).toBeVisible();
-  // The rail stays usable; the grid sits where the timetable was.
-  const rail = await page.locator(".chrx-pers-rail").boundingBox();
+  // The bar stays usable; the grid sits where the timetable was.
+  const tabs = await page.locator(".chrx-slim-tabs").boundingBox();
   const box = await root.boundingBox();
-  expect(box.x).toBeGreaterThanOrEqual(rail.x + rail.width - 1);
+  expect(box.y).toBeGreaterThanOrEqual(tabs.y + tabs.height - 1);
   await page.locator(".chrx-matrix-cell input").first().click();
   const table = await page.locator(".chrx-matrix-table").boundingBox();
   const insp = await page.locator(".chrx-matrix-inspector").boundingBox();
@@ -120,24 +121,29 @@ test("the rail opens the lesson grid inline beside the view tabs, with the cell 
   await expect(root).toHaveCount(0);
 });
 
-test("Desktop opens with two rows and keeps the editor grid in view", async ({ page }) => {
+test("Desktop opens with one slim row, every menu one click away, and keeps the editor grid in view", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await loadDemoSchool(page, { view: null });
   const bar = page.locator("#chrx-ribbon .chrx-menubar");
   await expect(page.locator("#editor-toggle-menus")).toHaveCount(0);
-  await expect(bar).toBeVisible();
-  for (const name of ["Main", "Files", "Specification", "View", "Timetable", "Options", "Help"]) {
+  await expect(page.locator(".chrx-slim-view").getByRole("menuitem", { name: "View", exact: true })).toBeVisible();
+  await expect(bar).toBeHidden();
+  await openMenuSheet(page);
+  for (const name of ["Everyday tools", "File", "School data", "Timetable", "Settings", "Help"]) {
     await expect(bar.getByRole("menuitem", { name, exact: true }).or(bar.getByRole("button", { name, exact: true })).first()).toBeVisible();
   }
-  // The grid still fills the space under the menus.
-  const grid = await page.locator("#editor-root .chrx-grid-scroll").boundingBox();
-  const ribbon = await page.locator(".chrx-command-strip").boundingBox();
-  expect(grid.y).toBeGreaterThanOrEqual(ribbon.y + ribbon.height - 1);
-  expect(grid.y).toBeLessThanOrEqual(150);
+  await page.keyboard.press("Escape");
+  await expect(bar).toBeHidden();
+  // The grid fills the space under the bar.
+  const gridTop = async () => (await page.locator("#editor-root .chrx-grid-scroll").boundingBox()).y;
+  await expect.poll(gridTop).toBeLessThanOrEqual(60);
+  const ribbon = await page.locator("header.chrx-topbar").boundingBox();
+  expect(await gridTop()).toBeGreaterThanOrEqual(ribbon.y + ribbon.height - 1);
+  expect(ribbon.height).toBeLessThanOrEqual(50);
   await page.reload();
   await page.waitForFunction(() => window.APP && window.Editor);
   await page.locator("#cta-landing-demo").click();
-  await expect(bar).toBeVisible();
+  await expect(page.locator("#chrx-menu-button")).toBeVisible();
 });
 
 test("the topbar search finds classic menu commands and only one palette opens", async ({ page }) => {
@@ -199,7 +205,7 @@ test("Options > Customize sets theme, card colours, density in one place", async
   await expect.poll(() => page.evaluate(() => window.APP.editor.colorBy)).toBe("teacher");
   await dlg.getByLabel("Grid density").selectOption("mid");
   await expect.poll(() => page.evaluate(() => window.APP.editor.zoom)).toBe("mid");
-  await expect(page.locator("#chrx-ribbon .chrx-menubar")).toBeVisible();
+  await expect(page.locator("#chrx-menu-button")).toBeVisible();
   await dlg.getByLabel("Theme").selectOption("system");
   await expect(page.locator("html")).not.toHaveAttribute("data-theme", /.+/);
 });
@@ -233,10 +239,11 @@ test("Lessons dialog shows every column, through Classrooms, beside the contract
   expect(box.x + box.width).toBeLessThanOrEqual(wrap.x + wrap.width + 1);
 });
 
-test("desktop ribbon fits at 1024px and changes view without leaving the editor", async ({ page }) => {
+test("the menu sheet fits at 1024px and changes view without leaving the editor", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await loadDemoSchool(page, { view: null });
   const strip = page.locator(".chrx-command-strip");
+  await openMenuSheet(page);
   await expect(strip.getByRole("button", { name: "Close editor" })).toBeInViewport({ ratio: 1 });
   await expect(page.locator("#chrx-bottom-entities")).toBeHidden();
   await expect(page.locator("#chrx-tray-stats")).toContainText("placed");
@@ -245,12 +252,16 @@ test("desktop ribbon fits at 1024px and changes view without leaving the editor"
   await picker.click();
   await menu.getByText("Teachers", { exact: true }).click();
   await expect(page.locator("#editor-root .chrx-grid")).toHaveAttribute("data-perspective", "teacher");
+  await openMenuSheet(page);
   await expect(picker).toContainText("Teachers");
   await picker.click();
   await menu.getByText("Lesson grid").click();
   await expect(page.locator(".chrx-matrix-root.is-inline")).toBeVisible();
+  await openMenuSheet(page);
   await expect(picker).toContainText("Lesson grid");
   await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await openMenuSheet(page);
   await expect(picker).toContainText("Teachers");
   await strip.getByRole("button", { name: "More save options" }).click();
   await expect(menu.getByText("Open…")).toBeVisible();

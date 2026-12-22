@@ -1,0 +1,352 @@
+/* The calm editor. Loaded last; ids keep it ahead of the older sheets, whose
+ * rules for the same parts go away as each part is finished.
+ * Red means a clash and nothing else. */
+@font-face { font-family: "IBM Plex Sans"; font-weight: 400; font-display: swap; src: url("../src/fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 500; font-display: swap; src: url("../src/fonts/ibm-plex-sans-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 600 700; font-display: swap; src: url("../src/fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans Condensed"; font-weight: 500; font-display: swap; src: url("../src/fonts/ibm-plex-sans-condensed-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans Condensed"; font-weight: 600 700; font-display: swap; src: url("../src/fonts/ibm-plex-sans-condensed-latin-600-normal.woff2") format("woff2"); }
+
+#chrx-shell.editing, body.chrx-card-in-hand .chrx-card-ghost {
+  --e3-font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --card-font: "IBM Plex Sans Condensed", "Arial Narrow", "IBM Plex Sans", sans-serif;
+  --chrx-font-sans: var(--e3-font); --chrx-font-display: var(--e3-font);
+  --ink: #14201e; --mute: #566461; --rule: #dfe5e3; --soft: #f3f6f5; --sheet: #fff;
+  --brand: #0b6561; --brand-on: #fff;
+  --bad: #c81e1e; --bad-on: #fff; --ok: #0f7a3d; --ok-bg: #c9f2d8; --swap: #1d53c4; --swap-on: #fff;
+  --card-l: 92%; --card-ink-l: 21%; --card-mute: 1;
+  --chrx-bg-canvas: var(--sheet); --chrx-bg-panel: var(--sheet); --chrx-bg-elev: var(--sheet); --chrx-bg-tile: var(--soft);
+  --paper: var(--sheet); --line: var(--rule); --chrx-line: var(--rule); --chrx-fg: var(--ink); --chrx-fg-secondary: #3d4a47;
+  --chrx-fg-tertiary: var(--mute); --chrx-accent: var(--brand); --chrx-accent-on: var(--brand-on);
+}
+:root[data-theme="dark"] :is(#chrx-shell.editing, .chrx-card-ghost),
+:root.e3-system-dark:not([data-theme="light"]) :is(#chrx-shell.editing, .chrx-card-ghost) {
+  --ink: #e6eeec; --mute: #9aaaa6; --rule: #2a3432; --soft: #182120; --sheet: #101615;
+  --brand: #5cc7bf; --brand-on: #06211f;
+  --bad: #ff7b72; --bad-on: #2b0503; --ok: #5fd68c; --ok-bg: #123d25; --swap: #8fb4ff; --swap-on: #0a1c44;
+  --card-l: 21%; --card-ink-l: 86%; --card-mute: .5; --chrx-fg-secondary: #c5d0cd;
+}
+
+@media screen {
+  /* ── Grid frame ── */
+  #editor-root .chrx-grid { padding: 0 10px 0 6px; border-radius: 0; background: var(--sheet); }
+  #editor-root .chrx-grid-scroll { background: var(--sheet); }
+  #editor-root .chrx-overview-body .chrx-row { border: 0; background: none; }
+  #editor-root .chrx-overview-body .chrx-row.chrx-row-head {
+    height: 44px; min-height: 44px; background: var(--sheet); box-shadow: none;
+  }
+  #editor-root .chrx-overview-body .chrx-row--grade { margin-top: 4px; }
+  #editor-root .chrx-overview-body :is(.chrx-day-body-group, .chrx-day-head-group):not(:last-child),
+  #editor-root .chrx-overview-body :is(.chrx-day-body-group, .chrx-day-head-group) { border: 0; margin-left: 5px; }
+  #editor-root .chrx-overview-body .chrx-rowlabel {
+    justify-content: flex-start; text-align: left; border: 0; background: var(--sheet) !important;
+    color: var(--ink); font: 600 13px/1.1 var(--e3-font); padding: 0 4px 0 8px;
+  }
+  #editor-root .chrx-overview-body .chrx-rowlabel[data-unplaced-count]::before { left: auto; right: 2px; background: var(--ink); color: var(--sheet); }
+  #editor-root .chrx-overview-body .chrx-row--selected .chrx-rowlabel { color: var(--brand); box-shadow: inset 3px 0 var(--brand); }
+  #editor-root .chrx-overview-body .chrx-row:not(.chrx-row-head) .chrx-rowlabel:hover { background: var(--soft) !important; }
+
+  /* ── Day and period names ── */
+  #editor-root .chrx-overview-body .chrx-h-day {
+    background: none; color: var(--ink); font: 600 13px/18px var(--e3-font); letter-spacing: 0; padding: 4px 0 1px;
+  }
+  #editor-root .chrx-overview-body .chrx-h-day.is-today { color: var(--brand); }
+  #editor-root .chrx-overview-body .chrx-h-day { cursor: pointer; border-radius: 4px 4px 0 0; }
+  #editor-root .chrx-overview-body .chrx-h-day:hover { background: var(--soft); }
+  #editor-root .chrx-overview-body .chrx-h-day:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+  #editor-root .chrx-overview-body :is(.chrx-day-head-group, .chrx-day-body-group).is-wide { flex-grow: 3; }
+  #editor-root .chrx-overview-body .is-narrow { min-width: 161px; }
+  #editor-root .chrx-overview-body :is(.is-narrow .chrx-period-head-row, .chrx-day-body-group.is-narrow) { grid-template-columns: repeat(var(--chrx-periods, 8), minmax(0, 1fr)); }
+  #editor-root .chrx-overview-body .is-narrow .chrx-slot { min-width: 0; }
+  #editor-root .chrx-overview-body .is-wide .chrx-h-day { background: var(--soft); color: var(--brand); }
+  #editor-root .chrx-overview-body .chrx-h-period[data-start]::after { content: attr(data-start); margin-left: 6px; opacity: .8; font-weight: 400; }
+  #editor-root .chrx-overview-body .chrx-h-period {
+    background: none; border: 0; border-bottom: 2px solid var(--ink); border-radius: 0;
+    color: var(--mute); font: 500 12px/18px var(--card-font); padding: 0; height: 21px; margin-right: 1px;
+  }
+  #editor-root .chrx-overview-body .chrx-h-period.is-now { background: var(--brand); color: var(--brand-on); border-color: var(--brand); }
+  #editor-root .chrx-overview-body .chrx-h-period:is(.is-inspected, .chrx-day-col-active):not(.is-now, [data-availability]) {
+    background: var(--ink); color: var(--sheet);
+  }
+
+  /* ── Cells ── */
+  #editor-root .chrx-overview-body .chrx-slot { border: 0; margin: 0 1px 1px 0; }
+  #editor-root .chrx-overview-body .chrx-slot.empty { background: none; border-radius: 3px; }
+  body:not(.chrx-card-in-hand) #editor-root .chrx-overview-body .chrx-slot.empty:not(.out-of-bell, .is-time-off) {
+    box-shadow: none; border: 1px dashed color-mix(in srgb, var(--mute) 60%, var(--sheet));
+  }
+  #editor-root .chrx-overview-body .chrx-slot.empty.is-time-off { background: var(--soft); }
+
+  /* ── Cards ── */
+  #editor-root .chrx-overview-body .chrx-vkarta {
+    inset: 0; padding: 0; border: 0; border-radius: 3px; box-shadow: none;
+    justify-content: center; align-items: center; gap: 0;
+    font-family: var(--card-font); letter-spacing: 0;
+  }
+  html[data-skin] #editor-root .chrx-overview-body .chrx-vkarta:not(.chrx-vkarta--striped) {
+    background: hsl(var(--chrx-card-hue) calc(var(--card-s, 50%) * var(--card-mute)) var(--card-l));
+  }
+  #editor-root .chrx-overview-body .chrx-vkarta :is(.chrx-vk-line1, .chrx-vk-line2) {
+    display: block; width: 100%; max-width: 100%; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: clip;
+    -webkit-line-clamp: unset; text-align: center; letter-spacing: 0; opacity: 1; transform: none;
+    color: hsl(var(--chrx-card-hue) var(--card-s, 50%) var(--card-ink-l));
+  }
+  #editor-root .chrx-overview-body .chrx-vkarta .chrx-vk-line1 { font: 600 12px/1.15 var(--card-font); }
+  #editor-root .chrx-overview-body .chrx-vkarta .chrx-vk-line2 { font: 500 10.5px/1.15 var(--card-font); }
+  #editor-root .chrx-overview-body .chrx-vkarta .chrx-vk-line1[data-fit="wrap"] { white-space: normal; line-height: 1.05; }
+  #editor-root .chrx-overview-body .chrx-vkarta .chrx-vk-line1[data-fit="truncate"] { text-overflow: ellipsis; }
+  #editor-root .chrx-overview-body :is(.chrx-vkarta--zoom-far, .chrx-vkarta--zoom-mid):not([data-two], .chrx-vkarta--custom-display) .chrx-vk-line2 { display: none; }
+  #editor-root .chrx-overview-body :is(.chrx-slot--split, .chrx-slot--split2) .chrx-vk-line1 { font-size: 11px; line-height: 1; }
+  #editor-root .chrx-overview-body .chrx-vkarta:hover { filter: brightness(.95); }
+
+  #editor-root .chrx-overview-body .chrx-slot--split2 .chrx-vkarta:nth-child(1) { inset: 0 0 calc(50% + .5px); }
+  #editor-root .chrx-overview-body .chrx-slot--split2 .chrx-vkarta:nth-child(2) { inset: calc(50% + .5px) 0 0; }
+  #editor-root .chrx-overview-body .chrx-slot--split .chrx-vkarta { position: relative; inset: auto; }
+
+  /* A clash is the only solid colour on the page. */
+  html #editor-root .chrx-overview-body .chrx-vkarta[data-halo="red"]:not(.chrx-vkarta--striped) { background: var(--bad); box-shadow: none; }
+  html #editor-root .chrx-overview-body .chrx-vkarta[data-halo="red"]:not(.chrx-vkarta--striped) :is(.chrx-vk-line1, .chrx-vk-line2) { color: var(--bad-on); }
+  #editor-root .chrx-overview-body .chrx-vkarta[data-halo="red"]:not(.chrx-vkarta--striped)::after { content: none; }
+
+  /* One lesson for several neighbouring classes is one block. */
+  html #editor-root .chrx-overview-body .chrx-vkarta[data-joint]:not([data-halo="red"]) { --card-s: 8%; --chrx-card-hue: 168; }
+  #editor-root .chrx-overview-body .chrx-vkarta:is([data-join="top"], [data-join="mid"]) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; bottom: -2px; }
+  #editor-root .chrx-overview-body .chrx-vkarta:is([data-join="end"], [data-join="mid"]) { border-top-left-radius: 0; border-top-right-radius: 0; }
+  #editor-root .chrx-overview-body .chrx-row--grade .chrx-vkarta:is([data-join="end"], [data-join="mid"]) { top: -5px; }
+  #editor-root .chrx-vkarta[data-join]:not([data-join-say="name"]) > * { visibility: hidden; }
+  #editor-root .chrx-vkarta[data-join]:not([data-join-say="name"])::after {
+    content: attr(data-join-say); position: absolute; inset: 0; display: grid; place-content: center;
+    background: none; border-radius: 0; width: auto; height: auto;
+    font: 500 11px/1 var(--card-font); color: var(--ink);
+  }
+
+  /* The school's stored colours, when the user asks for them. */
+  html[data-school-colours] #editor-root .chrx-overview-body .chrx-vkarta:not(.chrx-vkarta--striped, [data-halo="red"]) {
+    background: color-mix(in srgb, var(--chrx-card-solid) 46%, white);
+  }
+  html[data-school-colours] #editor-root .chrx-overview-body .chrx-vkarta:not([data-halo="red"]) :is(.chrx-vk-line1, .chrx-vk-line2) { color: #142538; }
+}
+
+/* ── Carrying a card: free, can swap, blocked ── */
+#editor-root :is(.chrx-h-period, .chrx-focus-period)[data-availability="ok"] { background: var(--ok-bg); color: var(--ok); font-weight: 700; }
+#editor-root :is(.chrx-h-period, .chrx-focus-period)[data-availability="soft-conflict"] { background: var(--soft); color: var(--ink); font-weight: 700; }
+#editor-root :is(.chrx-h-period, .chrx-focus-period)[data-availability="hard-conflict"] { background: none; color: var(--mute); }
+@media screen {
+  body.chrx-card-in-hand #editor-root .chrx-overview-body .chrx-row[data-drop-dim] { opacity: .38; }
+  body.chrx-card-in-hand #editor-root .chrx-overview-body .chrx-row[data-drop-target] .chrx-rowlabel { color: var(--brand); }
+  html body.chrx-card-in-hand #editor-root .chrx-overview-body .chrx-slot[data-target] { outline: 0; box-shadow: none; }
+  html body.chrx-card-in-hand #editor-root .chrx-overview-body .chrx-slot[data-target]:not([data-validity]) { background: none; }
+  html body.chrx-card-in-hand #editor-root .chrx-overview-body .chrx-slot[data-target="free"] {
+    background: var(--ok-bg); border: 1.5px solid var(--ok); border-radius: 4px; cursor: pointer;
+  }
+  #editor-root .chrx-overview-body .chrx-slot[data-target="free"]:not([data-validity])::after {
+    content: "✓"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--ok); font: 600 14px/1 var(--e3-font); pointer-events: none;
+  }
+  html body.chrx-card-in-hand #editor-root .chrx-overview-body .chrx-slot[data-target="home"] {
+    background: none; border: 0; outline: 1.5px dashed var(--ink); outline-offset: -2px; border-radius: 4px; cursor: pointer;
+  }
+  #editor-root .chrx-overview-body .chrx-slot[data-target="blocked"] { cursor: not-allowed; }
+  #editor-root .chrx-overview-body .chrx-slot[data-target="blocked"] .chrx-vkarta { opacity: .42; }
+  #editor-root .chrx-overview-body .chrx-slot[data-target] .chrx-vkarta--highlight-swap-target { outline: 0; animation: none; transform: none; opacity: 1; box-shadow: none; }
+  #editor-root .chrx-overview-body .chrx-slot[data-target="swap"] .chrx-vkarta { outline: 2px solid var(--swap); outline-offset: -2px; }
+  #editor-root .chrx-overview-body .chrx-slot[data-target="tray"] .chrx-vkarta { outline: 1.5px dashed var(--mute); outline-offset: -2px; }
+  #editor-root .chrx-overview-body .chrx-slot[data-target="swap"]:not([data-validity])::after {
+    content: ""; position: absolute; z-index: 3; right: 1px; top: 1px; border: 5px solid; border-color: var(--swap) var(--swap) transparent transparent; pointer-events: none;
+  }
+}
+
+/* ── The bar: one slim row. Everything else sits behind Menu. ── */
+.chrx-slimbar, .chrx-menu-sheet { display: none; }
+@media screen and (min-width: 1024px) {
+  #chrx-shell.editing > header.chrx-topbar {
+    display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; height: 48px; min-height: 0; min-width: 0;
+    padding: 0 10px; background: var(--sheet); border-bottom: 1px solid var(--rule);
+  }
+  #chrx-shell.editing .chrx-slimbar { display: contents; }
+  #chrx-shell.editing .chrx-topbar > [data-toggle="side"] { order: 1; width: 32px; height: 34px; flex: none; background: none; border: 0; color: var(--mute); }
+  #chrx-shell.editing .chrx-slim-menu { order: 2; }
+  .chrx-slim-brand { order: 3; font: 600 15px/1 var(--e3-font); color: var(--ink); margin: 0 10px 0 4px; }
+  .chrx-slim-tabs { order: 4; }
+  #chrx-shell.editing .chrx-slim-matrix { order: 5; }
+  #chrx-shell.editing .chrx-slim-matrix.is-on { color: var(--brand); font-weight: 600; }
+  .chrx-slim-view { order: 5; }
+  #chrx-shell.editing .chrx-kbd-search {
+    order: 6; display: flex; flex: 0 1 230px; min-width: 40px; height: 34px; gap: 8px; padding: 0 10px; margin: 0 4px;
+    font: 400 13px/1 var(--e3-font); color: var(--mute); background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px;
+  }
+  #chrx-shell.editing #editor-quick-tools .chrx-history-tool { order: 7; width: 34px; height: 34px !important; padding: 0 !important; justify-content: center; border-radius: 6px; }
+  .chrx-slim-gap { order: 8; flex: 1 1 0; }
+  .chrx-slimbar > .chrx-slim-gap ~ .chrx-slim { order: 9; }
+
+  #chrx-shell.editing :is(.chrx-slim, .chrx-slim-view .chrx-menubar__item) {
+    flex: none; height: 34px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--ink);
+    font: 500 14px/1 var(--e3-font); white-space: nowrap; cursor: pointer;
+  }
+  #chrx-shell.editing :is(.chrx-slim, .chrx-slim-view .chrx-menubar__item):is(:hover, [aria-expanded="true"]) { background: var(--soft); }
+  #chrx-shell.editing .chrx-slim-menu { font-weight: 600; }
+  #chrx-shell.editing .chrx-topbar .chrx-slim.chrx-slim-clash { color: var(--bad); font-weight: 600; }
+  #chrx-shell.editing .chrx-slim[hidden] { display: none; }
+  #chrx-shell.editing .chrx-topbar .chrx-slim.chrx-slim-main { background: var(--brand); color: var(--brand-on); font-weight: 600; padding: 0 18px; margin-left: 4px; }
+  #chrx-shell.editing .chrx-topbar .chrx-slim.chrx-slim-main:hover { background: var(--brand); filter: brightness(1.12); }
+  .chrx-slim-tabs { display: flex; flex: none; background: var(--soft); border-radius: 8px; padding: 2px; }
+  #chrx-shell.editing .chrx-slim-tabs button {
+    height: 30px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--chrx-fg-secondary);
+    font: 500 13px/1 var(--e3-font); cursor: pointer;
+  }
+  #chrx-shell.editing .chrx-slim-tabs button[aria-selected="true"] { background: var(--sheet); color: var(--brand); font-weight: 600; box-shadow: 0 0 0 1px var(--rule); }
+  #chrx-shell.editing .chrx-topbar :focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+  #chrx-shell.editing .chrx-pers-rail { display: none; }
+  /* The whole week still fits beside the open sidebar. */
+  #chrx-shell.editing:not(.is-fullscreen) .chrx-overview-body .chrx-grid { --chrx-cell-min: 24px; }
+  #chrx-shell.editing #editor-root .chrx-grid-scroll { max-height: none; }
+  /* A raised tray takes its room from the grid's own scroll box: every row can
+     be scrolled into view above it, under day names that stay where they are. */
+  #chrx-shell.editing #chrx-main:has(.chrx-overview-body) { overflow: hidden; }
+  #chrx-shell.editing #chrx-main:has(.chrx-overview-body)::after { content: none; }
+  #chrx-shell.editing #editor-root .chrx-overview-body > .chrx-grid-scroll {
+    flex: 1 1 auto; align-self: flex-start; max-height: calc(var(--grid-room, 100dvh) - var(--chrx-tray-space, 0px)); scrollbar-gutter: stable;
+  }
+
+  /* ── Menu: kinds of tools on the left, everything in one of them on the right ── */
+  #chrx-shell.editing .chrx-menu-sheet:not([hidden]) {
+    display: grid; grid-template-columns: 176px minmax(0, 1fr); position: fixed; z-index: 190; left: 10px; top: 52px;
+    width: min(1180px, calc(100vw - 20px)); min-height: min(440px, calc(100vh - 64px)); max-height: calc(100vh - 64px); overflow: hidden;
+    background: var(--sheet); color: var(--ink); border: 1px solid var(--rule); border-radius: 12px; box-shadow: 0 18px 50px rgb(10 20 18 / .22);
+  }
+  #chrx-shell.editing .chrx-menu-sheet .chrx-menubar {
+    display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 2px; margin: 0; padding: 12px 8px;
+    border: 0; border-radius: 0; background: var(--soft); min-height: 0; overflow: auto;
+  }
+  #chrx-shell.editing .chrx-menu-sheet .chrx-menubar__item {
+    height: 38px; padding: 0 12px; border-radius: 6px; background: none; color: var(--ink); text-align: left; font: 500 14px/1 var(--e3-font);
+  }
+  #chrx-shell.editing .chrx-menu-sheet .chrx-menubar__item:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+  #chrx-shell.editing .chrx-menu-sheet .chrx-menubar__item:is([aria-expanded="true"], [aria-current="true"]) { background: var(--sheet); color: var(--brand); font-weight: 600; }
+  /* Everything in "Main" is also on the bar or under File. */
+  #chrx-shell.editing .chrx-menu-sheet .chrx-menubar__item[data-menu="main"] { display: none; }
+  .chrx-sheet-pane { min-width: 0; min-height: 0; overflow: auto; padding: 16px 14px; }
+  .chrx-menu-sheet[data-page] .chrx-command-strip { display: none; }
+  .chrx-command-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+  .chrx-sheet-group { display: flex; flex-direction: column; align-items: stretch; gap: 1px; min-width: 0; }
+  .chrx-sheet-group h3, #chrx-shell.editing ~ .chrx-menu-panel.is-wide .chrx-menu-section, .chrx-menu-sheet .chrx-menu-section {
+    margin: 0 0 6px 10px; padding: 0; font: 500 13px/1.3 var(--e3-font); color: var(--mute); text-transform: none; letter-spacing: 0;
+  }
+  .chrx-menubar__quick, .chrx-pickers { display: flex; flex-direction: column; gap: 1px; }
+  #chrx-shell.editing .chrx-menu-sheet .chrx-command-strip button {
+    display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 6px;
+    background: none; color: var(--ink); text-align: left; font: 500 14px/1.25 var(--e3-font); cursor: pointer;
+  }
+  #chrx-shell.editing .chrx-command-strip button:hover { background: var(--soft); }
+  #chrx-shell.editing .chrx-menu-sheet .chrx-copilot-trigger { margin: 0; }
+  .chrx-command-strip .chrx-ic { display: block; color: var(--brand); }
+
+  /* A menu laid out in columns, in the sheet or under View. */
+  .chrx-menu-panel.is-wide { display: block; box-sizing: border-box; max-width: none; columns: 210px; column-gap: 14px; }
+  .chrx-menu-sheet .chrx-menu-panel.is-wide { position: static; width: auto; min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; animation: none; }
+  body > .chrx-menu-panel.is-wide { width: min(940px, calc(100vw - 20px)); padding: 16px 14px; border-radius: 12px; background: var(--chrx-bg-elev, #fff); backdrop-filter: none; }
+  .chrx-menu-panel.is-wide .chrx-menu-group { break-inside: avoid; margin-bottom: 14px; }
+  .chrx-menu-panel.is-wide .chrx-menu-item { min-height: 34px; padding: 6px 10px; border-radius: 6px; font: 500 14px/1.25 var(--e3-font); }
+  .chrx-menu-panel.is-wide > .chrx-view-tools {
+    display: flex !important; flex-wrap: wrap; column-span: all; gap: 6px; align-items: center; padding: 0 0 12px; margin: 0 0 14px; border-bottom: 1px solid var(--chrx-line);
+  }
+  .chrx-menu-panel.is-wide > .chrx-view-tools > :is(button:not([hidden]), #editor-dated-view) {
+    width: auto; height: 34px; min-width: 0; padding: 0 12px; border: 1px solid var(--chrx-line); border-radius: 7px; background: none; white-space: nowrap; font: 500 14px/1 var(--e3-font);
+  }
+}
+@media screen and (min-width: 1024px) {
+  /* A saved view with its own card text, zoomed far out: one whole line. */
+  #chrx-shell.editing #editor-root .chrx-overview-body .chrx-grid--low-zoom .chrx-vkarta--custom-display .chrx-vk-line1 { font-size: 10px; line-height: 1.2; flex: none; }
+  #chrx-shell.editing #editor-root .chrx-overview-body .chrx-grid--low-zoom .chrx-vkarta--custom-display .chrx-vk-line2 { display: none; }
+}
+@media screen and (min-width: 1024px) and (max-width: 1400px) {
+  /* The whole week, Saturday's last period included, on a small laptop. */
+  #chrx-shell.editing.is-fullscreen .chrx-overview-body :is(.chrx-day-head-group, .chrx-day-body-group) { min-width: calc(var(--chrx-periods, 8) * 22px); }
+  #chrx-shell.editing.is-fullscreen .chrx-overview-body :is(.chrx-period-head-row, .chrx-day-body-group):not(.is-narrow) { grid-template-columns: repeat(var(--chrx-periods, 8), minmax(22px, 1fr)); }
+}
+@media screen and (min-width: 1024px) {
+  :root[data-theme="dark"] #chrx-shell.editing #chrx-curtain #chrx-card-panel { background: hsl(var(--chrx-panel-hue, 200) 22% 13%); }
+}
+/* The Lesson grid is one of the views: the bar stays above it and in use. */
+body.chrx-lesson-grid-inline #chrx-shell.editing .chrx-topbar { z-index: 70; }
+body.chrx-lesson-grid-inline .chrx-slim-tabs button[aria-selected="true"] { background: none; box-shadow: none; }
+#chrx-shell.editing .chrx-matrix-root.is-inline .chrx-matrix-panel { border: 0; border-radius: 0; background: var(--sheet); font-family: var(--e3-font); }
+#chrx-shell.editing .chrx-matrix-root.is-inline :is(.chrx-matrix-corner, .chrx-matrix-subhead, .chrx-matrix-rowtotal) { background: var(--soft); color: var(--ink); }
+#chrx-shell.editing .chrx-matrix-root.is-inline :is(.chrx-matrix-hint, .chrx-matrix-summary) { background: none; border-bottom: 0; font-size: 13px; padding-bottom: 4px; }
+@media screen and (min-width: 1024px) {
+  /* Subjects: a line for every class that has the subject in that period. */
+  #chrx-shell.editing .chrx-grid[data-stacked] .chrx-row:not(.chrx-row-head) {
+    --line: 17px; height: auto; min-height: max(24px, calc(var(--stack, 1) * var(--line) + 2px));
+  }
+  #chrx-shell.editing .chrx-grid[data-stacked] .chrx-slot > .chrx-vkarta { position: relative; inset: auto; flex: 0 0 var(--line); height: var(--line); min-height: 0; }
+  #chrx-shell.editing .chrx-grid[data-stacked] .chrx-slot:not(.empty) { display: flex; flex-direction: column; justify-content: flex-start; gap: 0; }
+  #chrx-shell.editing .chrx-grid[data-stacked] .chrx-slot > .chrx-vkarta + .chrx-vkarta { border-top: 1px solid var(--sheet); }
+  #chrx-shell.editing .chrx-grid[data-stacked] .chrx-vkarta .chrx-vk-line1 { font-size: 12px; line-height: 15px; }
+  .chrx-all-subjects { border: 0; background: none; padding: 2px 0; color: var(--brand); font: 500 12px/1.2 var(--e3-font); text-align: left; cursor: pointer; white-space: nowrap; }
+}
+@media screen and (min-width: 1024px) and (max-width: 1279px) {
+  .chrx-slim-brand, #chrx-shell.editing .chrx-slim-matrix { display: none; }
+  #chrx-shell.editing .chrx-slim-tabs button { padding: 0 9px; }
+  #chrx-shell.editing .chrx-kbd-search { flex-basis: 40px; }
+  #chrx-shell.editing .chrx-kbd-search > :not(.chrx-kbd-search__icon) { display: none; }
+}
+@media screen and (min-width: 1024px) and (max-width: 1500px) {
+  #chrx-shell.editing:not(.is-side-hidden) :is(.chrx-slim-brand, .chrx-slim-matrix) { display: none; }
+  #chrx-shell.editing:not(.is-side-hidden) .chrx-kbd-search { flex-basis: 40px; }
+  #chrx-shell.editing:not(.is-side-hidden) .chrx-kbd-search > :not(.chrx-kbd-search__icon) { display: none; }
+}
+
+/* ── The tray at the bottom ── */
+#chrx-carry-say, #chrx-put-back { display: none; }
+@media screen and (min-width: 901px) {
+  #chrx-shell.editing #chrx-curtain {
+    background: var(--sheet); border-top: 1px solid var(--rule); box-shadow: none; font-family: var(--e3-font);
+  }
+  #chrx-shell.editing #chrx-curtain-handle::before { background: var(--rule); height: 4px; }
+  #chrx-shell.editing #chrx-curtain-handle:hover::before { background: var(--brand); }
+  #chrx-shell.editing #chrx-curtain .chrx-curtain__head { gap: 10px; padding-inline: 12px 10px; border-bottom-color: var(--rule); }
+  #chrx-shell.editing #chrx-curtain .chrx-curtain__handle h3 { font: 600 14px/1.2 var(--e3-font); color: var(--ink); }
+  #chrx-shell.editing #chrx-curtain #pending-count { font: 500 13px/1.2 var(--e3-font); color: var(--mute); }
+  #chrx-shell.editing #chrx-curtain[data-count-nonzero="1"] #pending-count { color: var(--ink); font-weight: 600; }
+  #chrx-shell.editing #chrx-curtain[data-state="collapsed"] #chrx-compact-preview { font: 500 13px/1.3 var(--e3-font); gap: 12px; color: var(--ink); }
+  #chrx-shell.editing #chrx-curtain .chrx-preview-tile:not(button) {
+    border: 0; border-radius: 4px; max-width: 110px; padding: 0 9px; font: 600 13px/26px var(--card-font); color: var(--ink); background: var(--soft);
+  }
+  #chrx-shell.editing #chrx-curtain :is(.cx-add-lesson, #chrx-held-tile, #chrx-put-back, .chrx-curtain__toggle) {
+    height: 28px; border: 1px solid var(--rule); border-radius: 8px; background: var(--sheet); color: var(--ink);
+    font: 500 14px/1 var(--e3-font); padding: 0 12px; box-shadow: none; cursor: pointer;
+  }
+  #chrx-shell.editing #chrx-curtain #chrx-curtain-toggle { width: 28px; padding: 0; }
+  #chrx-shell.editing #chrx-curtain .chrx-curtain__toggle svg { width: 16px; height: 16px; }
+  #chrx-shell.editing #chrx-curtain[data-state="collapsed"] :is(.cx-add-lesson, #chrx-held-tile, #chrx-put-back, .chrx-curtain__toggle) { height: 34px; }
+  #chrx-shell.editing #chrx-curtain :is(.cx-add-lesson, #chrx-held-tile, #chrx-put-back, .chrx-curtain__toggle):hover { background: var(--soft); filter: none; }
+  #chrx-shell.editing #chrx-tray-stats .chrx-ob-stat { font: 400 13px/1 var(--e3-font); color: var(--mute); }
+  #chrx-shell.editing #chrx-tray-stats .chrx-ob-stat b { font: 600 13px/1 var(--e3-font); color: var(--ink); }
+  #chrx-shell.editing #chrx-curtain #editor-unplaced-count {
+    background: none; border: 0; padding: 0 4px; color: var(--mute); font: 500 13px/1 var(--e3-font); height: 28px;
+  }
+  /* While a card is carried, the tray answers "where can this go?". */
+  html body.chrx-card-in-hand #chrx-shell.editing #chrx-curtain :is(#chrx-compact-preview, #chrx-tray-stats, .cx-add-lesson) { display: none; }
+  html body.chrx-card-in-hand #chrx-curtain[data-state="collapsed"] #chrx-curtain-handle h3 { display: none; }
+  body.chrx-card-in-hand #chrx-curtain #chrx-curtain-handle { flex: none; }
+  body.chrx-card-in-hand #chrx-curtain #chrx-carry-say:not(:empty) {
+    display: block; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font: 400 14px/28px var(--e3-font); color: var(--ink);
+  }
+  #chrx-carry-say b { font-weight: 600; margin-right: 8px; }
+  #chrx-shell.editing #chrx-curtain #chrx-put-back { display: block; }
+  #chrx-shell.editing #chrx-curtain[data-unplace-ready="1"] { box-shadow: none; }
+
+  /* Opened: what you point at on the left, lessons without a place on the right. */
+  #chrx-shell.editing #chrx-curtain .chrx-curtain__body { grid-template-columns: 300px minmax(0, 1fr); gap: 16px; padding: 10px 12px 12px; }
+  #chrx-shell.editing #chrx-curtain #chrx-card-panel { background: hsl(var(--chrx-panel-hue, 200) 30% 97%); border: 0; border-left: 4px solid hsl(var(--chrx-panel-hue, 200) 45% 60%); border-radius: 0; padding: 0 4px 0 10px; box-shadow: none; --cur-ink: var(--ink); --cur-ink-strong: var(--ink); --cur-ink-muted: var(--mute); }
+  #chrx-shell.editing #chrx-curtain :is(.chrx-card-panel__eyebrow, .chrx-class-panel__eyebrow) { text-transform: none; letter-spacing: 0; font: 500 12px/1.4 var(--e3-font); color: var(--mute); }
+  #chrx-shell.editing #chrx-curtain #pending-strip-root { background: none; border: 0; box-shadow: none; border-left: 1px solid var(--rule); border-radius: 0; padding-left: 8px; }
+  #chrx-shell.editing #chrx-curtain .chrx-vk-pending {
+    background: hsl(var(--chrx-card-hue, 200) var(--card-s, 40%) var(--card-l)); border: 0; border-radius: 4px; box-shadow: none; font-family: var(--card-font);
+  }
+  #chrx-shell.editing #chrx-curtain .chrx-vk-pending :is(.chrx-vk-line1, .chrx-vk-line2) { color: hsl(var(--chrx-card-hue, 200) var(--card-s, 40%) var(--card-ink-l)); }
+}
+/* Save messages sit in the empty middle of the bar, clear of the lessons. */
+@media screen and (min-width: 1280px) {
+  html body:has(#chrx-shell.editing) #chrx-autosave-pill { top: 10px; right: 440px; }
+}

@@ -6,12 +6,12 @@ test.describe("Phase 2 Speed Engine Benchmark", () => {
 
   test("measures cold render and perspective-switch timings", async ({ page }) => {
     await loadDemoSchool(page, { view: null });
-    await page.waitForSelector(".chrx-pers-tab", { timeout: 10000 });
+    await page.waitForSelector(".chrx-slim-tabs [data-view]", { timeout: 10000 });
 
     const timings = await page.evaluate(() => {
       const host = document.getElementById("editor-root");
       const clickTab = (pers) => {
-        const btn = document.querySelector(`.chrx-pers-tab[data-pers-tab="${pers}"]`);
+        const btn = document.querySelector(`.chrx-slim-tabs [data-view="${pers}"]`);
         const t0 = performance.now();
         btn.click();
         // Force style/layout flush so we measure real main-thread + layout cost, not deferred work

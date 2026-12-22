@@ -4,14 +4,14 @@ import { loadDemoSchool } from "./helpers.js";
 test.describe("Phase 1 UI Polish (Gemini)", () => {
   test.use({ viewport: { width: 1450, height: 659 } });
 
-  test("unclipped left rail, slim empty tray, and card-in-hand cleanup on solve apply", async ({ page }) => {
+  test("lesson grid button in view, slim empty tray, and card-in-hand cleanup on solve apply", async ({ page }) => {
     await loadDemoSchool(page, { view: null });
-    await page.waitForSelector(".chrx-pers-tab--grid", { timeout: 10000 });
+    await page.waitForSelector(".chrx-slim-matrix", { timeout: 10000 });
     await page.waitForSelector("#pending-strip-root", { state: "attached", timeout: 10000 });
 
-    // 1. Left-rail "Lesson grid" tab must fit cleanly inside the viewport (and above the bottom tray if visible)
+    // 1. The "Lesson grid" button must fit cleanly inside the viewport (and above the bottom tray if visible)
     const railGeometry = await page.evaluate(() => {
-      const tab = document.querySelector(".chrx-pers-tab--grid");
+      const tab = document.querySelector(".chrx-slim-matrix");
       const tray = document.getElementById("pending-strip-root");
       const tr = tab.getBoundingClientRect();
       const pr = tray.getBoundingClientRect();

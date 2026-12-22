@@ -17,7 +17,7 @@ test("W3c-1 View menu date field has sufficient width for full date/placeholder 
 
     const measurement = await page.evaluate(() => {
       const input = document.getElementById("editor-date-input");
-      const topbar = document.querySelector(".chrx-menubar");
+      const topbar = document.querySelector(".chrx-slim-view");
       const crumbs = document.getElementById("chrx-crumbs");
       const winW = window.innerWidth;
       const buttons = [...document.querySelectorAll(".chrx-topbar button, .chrx-topbar input, .chrx-topbar .chrx-action-row")]

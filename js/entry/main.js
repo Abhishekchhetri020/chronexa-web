@@ -182,6 +182,7 @@ import "../ui/components/advisor.js";
 import "../ui/components/inputted_constraints_dialog.js";
 import "../solver/improve_mode.js";
 import "../../css/studio-phase4.css";
+import "../../css/editor-calm.css";
 import "../ui/components/ai_copilot.js";
 import "../solver/score_expr.js";
 import "../ui/ribbon/bootstrap.js";

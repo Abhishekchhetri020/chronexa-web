@@ -1629,27 +1629,27 @@ body.chrx-card-in-hand .chrx-shell .chrx-card-panel { display: none; }
 }
 
 /* ─── Wave 2 Lane 5: Availability Shading on Card Select ─── */
-body.chrx-card-in-hand .chrx-shell .chrx-slot.chrx-avail-ok,
-body.chrx-card-in-hand .chrx-shell .chrx-slot[data-availability="ok"] {
+body.chrx-card-in-hand .chrx-shell .chrx-focus-slot.chrx-avail-ok,
+body.chrx-card-in-hand .chrx-shell .chrx-focus-slot[data-availability="ok"] {
   background-color: rgba(22, 163, 74, 0.08) !important;
   box-shadow: inset 0 0 0 1px rgba(22, 163, 74, 0.18);
 }
 
-body.chrx-card-in-hand .chrx-shell .chrx-slot.chrx-avail-soft-conflict,
-body.chrx-card-in-hand .chrx-shell .chrx-slot[data-availability="soft-conflict"] {
+body.chrx-card-in-hand .chrx-shell .chrx-focus-slot.chrx-avail-soft-conflict,
+body.chrx-card-in-hand .chrx-shell .chrx-focus-slot[data-availability="soft-conflict"] {
   background-color: rgba(217, 119, 6, 0.10) !important;
   box-shadow: inset 0 0 0 1px rgba(217, 119, 6, 0.22);
 }
 
-body.chrx-card-in-hand .chrx-shell .chrx-slot.chrx-avail-hard-conflict,
-body.chrx-card-in-hand .chrx-shell .chrx-slot.chrx-avail-forbidden,
-body.chrx-card-in-hand .chrx-shell .chrx-slot[data-availability="hard-conflict"] {
+body.chrx-card-in-hand .chrx-shell .chrx-focus-slot.chrx-avail-hard-conflict,
+body.chrx-card-in-hand .chrx-shell .chrx-focus-slot.chrx-avail-forbidden,
+body.chrx-card-in-hand .chrx-shell .chrx-focus-slot[data-availability="hard-conflict"] {
   background-color: rgba(156, 67, 34, 0.10) !important;
   box-shadow: inset 0 0 0 1px rgba(156, 67, 34, 0.22);
 }
 
-body.chrx-card-in-hand .chrx-shell .chrx-slot.chrx-avail-hard-conflict.empty,
-body.chrx-card-in-hand .chrx-shell .chrx-slot.chrx-avail-forbidden.empty {
+body.chrx-card-in-hand .chrx-shell .chrx-focus-slot.chrx-avail-hard-conflict.empty,
+body.chrx-card-in-hand .chrx-shell .chrx-focus-slot.chrx-avail-forbidden.empty {
   background-image: repeating-linear-gradient(
     -45deg,
     transparent,
@@ -2181,19 +2181,10 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
 /* Desktop editor. The shell owns both rows so the grid can use the entire main area. */
 #chrx-tray-stats { display: none; }
 @media screen and (min-width: 1024px) {
-  #chrx-shell.editing { grid-template-rows: 114px minmax(0,1fr) 58px; grid-template-columns: 216px minmax(0,1fr); }
+  #chrx-shell.editing { grid-template-rows: 48px minmax(0,1fr) 58px; grid-template-columns: 216px minmax(0,1fr); }
   #chrx-shell.editing.is-side-hidden { grid-template-columns: 0 minmax(0,1fr); }
-  #chrx-shell.editing.is-fullscreen { grid-template-rows: 114px minmax(0,1fr) 0; }
-  #chrx-shell.editing > header.chrx-topbar {
-    display: grid; grid-template-columns: auto auto auto minmax(0,1fr);
-    grid-template-rows: 32px 81px; padding: 0; gap: 0 4px; min-width: 0;
-  }
+  #chrx-shell.editing.is-fullscreen { grid-template-rows: 48px minmax(0,1fr) 0; }
   #chrx-shell.editing #chrx-ribbon { display: contents; }
-  .editing .chrx-topbar > [data-toggle=side] { grid-area: 1 / 1; }
-  #chrx-shell.editing .chrx-kbd-search {
-    grid-area: 1 / 2; display: flex; min-width: 0; width: clamp(114px,13vw,196px);
-    height: 25px; gap: 5px; padding: 0 6px; font-size: 11px; border-radius: 4px;
-  }
   #chrx-shell.editing .chrx-kbd-search span { display: block; white-space: nowrap; }
   #chrx-shell.editing .chrx-kbd-search span:nth-child(2) { flex: 1; overflow: hidden; text-overflow: ellipsis; text-align: left; }
   #chrx-shell.editing #chrx-topbar-editor-slot, #chrx-shell.editing #editor-quick-tools { display: contents !important; }
@@ -2202,39 +2193,11 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
   #chrx-shell.editing .chrx-overview-bar, #chrx-shell.editing .chrx-entbar,
   #chrx-shell.editing #entity-toolbar-mount,
   #chrx-shell.editing #editor-banner { display: none !important; }
-  #chrx-shell.editing #editor-quick-tools .chrx-history-tool { grid-area: 1 / 3; width: 29px; height: 26px !important; padding: 0 !important; justify-content: center; }
-  #chrx-shell.editing #editor-undo { margin-right: 30px; }
-  #chrx-shell.editing #editor-redo { margin-left: 30px; }
   #chrx-shell.editing .chrx-history-tool span { display: none !important; }
   #chrx-shell.editing #editor-unplaced-count { font-size: 11px; height: 22px; margin-right: 5px; }
   #chrx-tray-stats .chrx-ob-stat { gap: 3px; padding: 0 6px; }
   #chrx-tray-stats .chrx-ob-stat b { font-size: 12px; }
-  #chrx-ribbon .chrx-menubar { grid-area: 1 / 4; padding: 0; gap: 0; border: 0; min-height: 0; overflow-x: auto; }
-  #chrx-ribbon .chrx-menubar__item { padding: 5px clamp(5px,.75vw,14px); font-size: 12px; line-height: 20px; }
-  .chrx-command-strip {
-    grid-area: 2 / 1 / 3 / -1; display: flex; align-items: stretch; padding: 4px 5px;
-    background: var(--chrx-bg-panel); border-top: 1px solid var(--line); overflow-x: auto;
-  }
-  .chrx-command-strip .chrx-command, .chrx-save-more {
-    display: flex; flex-direction: column; align-items: center; gap: 4px;
-    padding: 5px 2px; min-width: 46px; flex: 1 1 76px; max-width: 90px;
-    font-size: clamp(10px,.91vw,12px); line-height: 1.12; font-weight: 500;
-    border-radius: 5px; color: var(--chrx-fg); cursor: pointer;
-  }
-  .chrx-command-strip .chrx-command svg { color: var(--chrx-accent); stroke-width: 1.65; }
-  .chrx-command-strip .chrx-command:is([data-open-entity=students],[data-entbar-action="app:generate-cloud"],[data-entbar-action="app:print-preview"]) span:last-child { max-width: 6em; }
-  .chrx-command-strip .chrx-command:is([data-open-entity=classrooms],[data-entbar-action="app:verify"]) { flex-basis: 92px; min-width: 62px; }
-  .chrx-command-strip .chrx-command:is(:first-child,:last-child) { max-width: 60px; }
-  .chrx-command-strip .chrx-command:last-child { margin-left: auto; }
-  .chrx-command-strip .chrx-command:last-child svg { color: var(--chrx-red); }
-  .chrx-command-strip .chrx-command[data-entbar-action="app:test"] svg { color: var(--chrx-green); }
-  .chrx-command-strip .chrx-command.chrx-btn--primary { color: var(--chrx-accent-on); }
-  .chrx-command-strip .chrx-command.chrx-btn--primary svg { color: inherit; }
-  .chrx-command-strip .chrx-save-more { flex: 0 0 16px; min-width: 16px; justify-content: center; }
-  .chrx-pickers { display: grid; align-content: center; gap: 4px; padding: 0 6px; flex: 1 0 105px; max-width: 155px; }
-  .chrx-pickers button { text-align: left; background: var(--chrx-bg-elev); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; font-size: 12px; white-space: nowrap; }
-  .chrx-command-strip :is(.chrx-pickers,[data-open-entity=relations],[data-entbar-action="app:verify"],[data-entbar-action="app:print-preview"]) { border-right: 1px solid var(--line); }
-  .chrx-command-strip button:not(.chrx-btn--primary):hover, .chrx-view-tools > button:hover { background: var(--chrx-bg-tile); }
+  .chrx-view-tools > button:hover { background: var(--chrx-bg-tile); }
   #chrx-shell.editing #chrx-tray-stats { display: flex; width: auto; flex-wrap: nowrap; white-space: nowrap; margin: 0 8px; }
   .chrx-view-tools { display: grid; padding: 4px; border-bottom: 1px solid var(--chrx-line); }
   .chrx-view-tools > button:not([hidden]), .chrx-view-tools #editor-dated-view {
@@ -2299,13 +2262,6 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
   overflow-wrap: anywhere;
 }
 #editor-root .chrx-lifted { visibility: hidden; }
-#editor-root .chrx-overview-body .chrx-row[data-drop-target] .chrx-rowlabel,
-#editor-root :is(.chrx-h-period, .chrx-focus-period)[data-availability="ok"] {
-  background: #86e5ac !important; color: #093e26;
-}
-#editor-root :is(.chrx-h-period, .chrx-focus-period)[data-availability="hard-conflict"] {
-  background: #ffa7a3 !important; color: #611b16;
-}
 #editor-root .chrx-slot:has(.chrx-lifted) {
   background-color: var(--chrx-bg-canvas) !important;
   box-shadow: inset 0 0 0 1px #298255;
@@ -2339,20 +2295,6 @@ body:not(.chrx-card-in-hand) .chrx-shell #pending-strip-root.is-empty-tray .chrx
   align-items: center;
 }
 
-/* Visually unify Save + dropdown chevron into a crisp split button */
-.chrx-command-strip .chrx-command:first-child {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-  padding-right: 4px;
-}
-.chrx-command-strip .chrx-save-more {
-  margin-left: -1px;
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
-  padding: 5px 3px;
-}
-
-
 /* === Phase 2 Speed Engine (Gemini): row layout containment + native row virtualization === */
 .chrx-shell .chrx-overview-body .chrx-row:not(.chrx-row-head) {
   contain: layout style;
@@ -2365,74 +2307,6 @@ html[data-grid-overflows-tray] .chrx-shell .chrx-overview-body .chrx-row:not(.ch
   contain-intrinsic-block-size: auto 26px;
 }
 
-
-/* === Phase 3 EduPage Parity (Gemini): crisp green/amber/red headers + responsive quick-tools === */
-#editor-root :is(.chrx-h-period, .chrx-focus-period)[data-availability="ok"] {
-  background: #bbf7d0 !important;
-  color: #064e3b !important;
-  font-weight: 700;
-  box-shadow: inset 0 3px 0 #16a34a;
-}
-#editor-root :is(.chrx-h-period, .chrx-focus-period)[data-availability="soft-conflict"] {
-  background: #fde68a !important;
-  color: #78350f !important;
-  font-weight: 700;
-  box-shadow: inset 0 3px 0 #d97706;
-}
-#editor-root :is(.chrx-h-period, .chrx-focus-period)[data-availability="hard-conflict"] {
-  background: #fecaca !important;
-  color: #7f1d1d !important;
-  font-weight: 700;
-  box-shadow: inset 0 3px 0 #dc2626;
-}
-#editor-root .chrx-day-head-group[data-day-availability="ok"] .chrx-h-day {
-  box-shadow: inset 0 2px 0 #16a34a;
-}
-#editor-root .chrx-day-head-group[data-day-availability="soft-conflict"] .chrx-h-day {
-  box-shadow: inset 0 2px 0 #d97706;
-}
-#editor-root .chrx-day-head-group[data-day-availability="hard-conflict"] .chrx-h-day {
-  box-shadow: inset 0 2px 0 #dc2626;
-}
-
-/* Every tool is also in a menu. One line that takes the room left over:
- * buttons that do not fit whole wrap onto a hidden second line. */
-.chrx-menubar__quick {
-  flex: 1 1 0;
-  min-width: 0;
-  height: 24px;
-  overflow: hidden;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 4px;
-  padding-left: 12px;
-}
-.chrx-quick-pill {
-  font: 600 11px/1.2 var(--chrx-font-sans, system-ui, sans-serif);
-  padding: 3px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--chrx-line, rgba(0,0,0,.14));
-  background: var(--chrx-bg-elev, #fff);
-  color: var(--chrx-fg-secondary, #374151);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background .12s ease, border-color .12s ease, color .12s ease;
-}
-.chrx-quick-pill:hover {
-  background: var(--chrx-accent-bg, rgba(13,79,84,.1));
-  border-color: var(--chrx-accent, #0d4f54);
-  color: var(--chrx-accent, #0d4f54);
-}
-.chrx-quick-pill[data-quick-tool="admin-hub"] {
-  background: var(--chrx-accent-bg, rgba(13,79,84,.1));
-  border-color: var(--chrx-accent, #0d4f54);
-  color: var(--chrx-accent, #0d4f54);
-}
-@media (max-width: 1080px) {
-  .chrx-menubar__quick { display: none; }
-}
 
 /* === Tactile Card-Carry & Unplaced Tray Drop Zone === */
 .chrx-card-ghost.chrx-card-ghost--unplace > .chrx-vkarta,
@@ -2495,22 +2369,7 @@ html[data-grid-overflows-tray] .chrx-shell .chrx-overview-body .chrx-row:not(.ch
   animation: e3-tray-unplaced-flash 340ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.chrx-command-strip .chrx-save-more {
-  align-self: stretch; display: inline-flex; align-items: center; justify-content: center;
-  margin-inline-start: -4px; min-width: 20px; color: inherit; cursor: pointer;
-}
-
 .chrx-row:has(.chrx-vkarta:hover) .chrx-rowlabel,.chrx-rowlabel.is-inspected {box-shadow:inset 3px 0 var(--chrx-accent);background-color:color-mix(in srgb,var(--chrx-accent) 12%,var(--chrx-bg-sheet))}
-
-.chrx-command[data-open-entity], .chrx-command[data-entbar-action="app:generate-cloud"],
-.chrx-command[data-entbar-action="app:print-preview"], .chrx-command[data-entbar-action="app:verify"] {
-  --command-detail:color-mix(in srgb,var(--chrx-fg) 76%,var(--chrx-accent));
-}
-.chrx-command .chrx-ic { display:block; transition:transform 120ms ease-out }
-@media (prefers-reduced-motion:no-preference) {
-  .chrx-command:hover .chrx-ic { transform:translateY(-1px) }
-  .chrx-command:active .chrx-ic { transform:scale(.94) }
-}
 
 /* Saved views & low-zoom clipping guard: keep rows tall enough for 1 crisp line
    and use ellipsis instead of mid-glyph hard clipping. */

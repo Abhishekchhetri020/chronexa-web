@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, openMenuSheet } from "./helpers.js";
 
 
 test("school name in Files is readable and not truncated at 1470px and 1280px", async ({ page }, testInfo) => {
@@ -15,13 +15,14 @@ test("school name in Files is readable and not truncated at 1470px and 1280px", 
   const checkCrumbs = async (width, filename) => {
     await page.setViewportSize({ width, height: 727 });
     await page.waitForTimeout(300);
+    await openMenuSheet(page);
     await page.locator('[data-menu="files"]').click();
-    await expect(page.locator(".chrx-menu-panel > .chrx-menu-section").first()).toBeVisible();
+    await expect(page.locator(".chrx-menu-panel .chrx-menu-section").first()).toBeVisible();
     if (filename) {
       await page.screenshot({ path: testInfo.outputPath(filename) });
     }
     const result = await page.evaluate(() => {
-      const crumbs = document.querySelector(".chrx-menu-panel > .chrx-menu-section");
+      const crumbs = document.querySelector(".chrx-menu-panel .chrx-menu-section");
       const spans = [crumbs];
       const winW = window.innerWidth;
       const buttons = [...document.querySelectorAll(".chrx-topbar button, .chrx-topbar input, .chrx-topbar .chrx-action-row")]
@@ -43,6 +44,7 @@ test("school name in Files is readable and not truncated at 1470px and 1280px", 
         offscreenCount: offscreenButtons.length,
       };
     });
+    await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     return result;
   };

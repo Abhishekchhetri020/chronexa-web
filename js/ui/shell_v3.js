@@ -2,6 +2,7 @@
 import { revealEntity } from "./editor/reveal_entity.js";
 import "./state.js";
 import { ChrxIcons } from "./components/icons.js";
+import { schoolColours } from "./editor/card_tone.js";
 
 /* Studio v3 shell — wraps the existing app DOM in the 3-column layout
  * (sidebar nav + topbar with wordmark + ⌘K palette + main + right rail
@@ -144,12 +145,12 @@ import { ChrxIcons } from "./components/icons.js";
   }
 
   function buildTopbar() {
-    const hamburgerSvg = el("span", { style: "display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px;" });
-    hamburgerSvg.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>';
+    const sideIcon = el("span", { style: "display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px;" });
+    sideIcon.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><rect x="3" y="4" width="18" height="16" rx="2.5"></rect><line x1="9.5" y1="4" x2="9.5" y2="20"></line></svg>';
 
     const sideBtn = el("button", { class: "chrx-shell-toggle", "data-toggle": "side",
       title: "Toggle sidebar  [", "aria-label": "Toggle sidebar",
-      onclick: () => togglePanel("side") }, hamburgerSvg);
+      onclick: () => togglePanel("side") }, sideIcon);
 
     const crumbs = el("div", { class: "chrx-crumbs", id: "chrx-crumbs" });
     crumbs.appendChild(el("span", null, "Untitled"));
@@ -474,13 +475,10 @@ import { ChrxIcons } from "./components/icons.js";
       }));
     } catch (e) {}
   }
-  // The editor's Classic-skin button reflects <html data-skin>. The workspace
-  // forces that attribute on, so without this the button reads "off" while the
-  // skin is on, and its first click appears to do nothing.
   function syncSkinButton() {
     const btn = document.getElementById("editor-toggle-skin");
     if (!btn) return;
-    btn.classList.toggle("is-on", document.documentElement.getAttribute("data-skin") === "classic");
+    btn.classList.toggle("is-on", schoolColours());
   }
 
   function setEditorWorkspace(active) {

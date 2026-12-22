@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { mkdirSync, existsSync } from "node:fs";
 import path from "node:path";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, openMenuSheet } from "./helpers.js";
 
 const SHOTS_DIR = "docs/neon/ui-shots/block-p";
 
@@ -25,8 +25,9 @@ test.describe("Block P — Generate flow & grid clarity", () => {
     const fullGridText = await page.locator("#editor-root .chrx-grid").innerText();
     for (const floor of ["1st Floor", "2nd Floor", "3rd Floor"]) expect(fullGridText).toContain(floor);
     // P7-5: Files must show "Sample school", never "Classic Timetable 2012 XML" or "Untitled"
+    await openMenuSheet(page);
     await page.locator('[data-menu="files"]').click();
-    const obTitle = (await page.locator(".chrx-menu-panel > .chrx-menu-section").first().innerText()).trim();
+    const obTitle = (await page.locator(".chrx-menu-panel .chrx-menu-section").first().innerText()).trim();
     await page.keyboard.press("Escape");
     expect(obTitle).not.toMatch(/Classic Timetable 2012 XML|Untitled/i);
     expect(obTitle).toMatch(/Sample school/i);

@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openMenuSheet } from "./helpers.js";
 
 test.describe("Phase 3 EduPage Feature Parity (Gemini)", () => {
   test("quick-tools ribbon, visual Admin Hub with SVG preview, docked Verification with penalty/filters, and green/red day+period headers", async ({ page }) => {
@@ -12,6 +13,7 @@ test.describe("Phase 3 EduPage Feature Parity (Gemini)", () => {
     await page.locator("#editor-root .chrx-slot").first().waitFor({ state: "visible", timeout: 20000 });
 
     // 1. Verify Phase 3 responsive quick-tools in menubar
+    await openMenuSheet(page);
     for (const key of ["admin-hub", "buildings", "assign-rooms", "lock-all", "unlock-all", "improve", "analyze"]) {
       const btn = page.locator(`.chrx-menubar__quick [data-quick-tool="${key}"]`);
       await expect(btn).toBeVisible();
@@ -66,13 +68,12 @@ test.describe("Phase 3 EduPage Feature Parity (Gemini)", () => {
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await page.locator("#cta-landing-demo").click();
     await page.locator("#editor-root .chrx-vkarta").first().waitFor();
-    for (const width of [1000, 1081, 1100, 1241, 1280, 1421, 1440, 2000]) {
+    await openMenuSheet(page);
+    for (const width of [1024, 1081, 1100, 1241, 1280, 1421, 1440, 2000]) {
       await page.setViewportSize({ width, height: 800 });
       const cut = await page.evaluate(() => {
-        const line = document.querySelector(".chrx-menubar__quick").getBoundingClientRect();
         return [...document.querySelectorAll(".chrx-quick-pill")].filter(pill => {
           const box = pill.getBoundingClientRect();
-          if (!box.width || box.top >= line.bottom) return false; // on the hidden line
           return [box.left + 2, box.right - 3].some(x =>
             document.elementFromPoint(x, box.top + box.height / 2) !== pill);
         }).map(pill => pill.textContent);

@@ -447,6 +447,8 @@ import { betterPatternResult, expectedCardCount, generatorCardModes, blockSchool
     return {
       mode: "auto",
       subscribe: sub.subscribe,
+      // The refiner sends no drafts of its own, so the draft it started from stands.
+      getPartial() { return stage2?.getPartial?.() || draft || stage1.getPartial?.() || null; },
       cancel() { cancelled = true; try { stage1.cancel(); } catch {} try { stage2 && stage2.cancel(); } catch {} sub.emit({ type: "cancelled" }); },
       pause()  {}, resume() {},
     };

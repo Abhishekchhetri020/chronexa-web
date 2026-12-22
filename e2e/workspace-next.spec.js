@@ -1,5 +1,5 @@
 import { expect,test } from "@playwright/test";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, openMenuSheet } from "./helpers.js";
 test.use({viewport:{width:1440,height:900}});
 test.beforeEach(async ({page})=>loadDemoSchool(page,{view:null}));
 test("comparison tiles stay read-only and follow layout controls",async({page})=>{
@@ -33,6 +33,7 @@ test("tray add opens the full form directly and cancel preserves cards",async({p
   await expect(page.locator(".chrx-ent-panel,.chrx-ent-sheet")).toHaveCount(0);
   expect(await page.evaluate(()=>JSON.stringify([APP.school.lessons,APP.school.cards]))).toBe(before);
   const zoom=page.locator(".chrx-tb-zoom__label").locator("..");
+  await openMenuSheet(page);
   await zoom.press("ArrowUp");
   await expect(zoom).toContainText("125%");
   await zoom.press("Home");
@@ -83,6 +84,7 @@ test("scoped shift stages a preview, cancels, applies and undoes",async({page})=
   });
   const sheet=page.locator(".chrx-ent-sheet");
   for(const action of ["Cancel","Apply moves"]){
+    await openMenuSheet(page);
     await page.locator('[data-menu="options"]').first().click();
     await page.getByText("Tools",{exact:true}).first().click();
     await page.getByText("Move lessons by class",{exact:true}).click();
@@ -100,6 +102,7 @@ test("scoped shift stages a preview, cancels, applies and undoes",async({page})=
 test("assistant gap inspection and proposed improvements leave placements alone",async({page})=>{
   const cards=()=>page.evaluate(()=>APP.school.cards.map(({day,period,lessonId})=>[day,period,lessonId]));
   const before=await cards();
+  await openMenuSheet(page);
   await page.locator("[data-copilot-trigger]").click();
   await page.locator('[data-copilot-cmd="gaps"]').click();
   await page.locator(".chrx-copilot-msg-list button").first().click();
@@ -116,6 +119,7 @@ test("assistant gap inspection and proposed improvements leave placements alone"
 
 test("guided setup jumps to a stage and resumes without running generation",async({page})=>{
   const open=async()=>{
+    await openMenuSheet(page);
     await page.locator('[data-menu="help"]').first().click();
     await page.getByText("Guided setup…",{exact:true}).click();
   };

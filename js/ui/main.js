@@ -16,6 +16,7 @@ import "./editor/activator.js";
 import "./editor/grid_canvas.js";
 import "./start_screen.js";
 import { showTimetableImportSummary } from "./io/import_timetable_xml.js";
+import { schoolColours, setSchoolColours } from "./editor/card_tone.js";
 
 /**
  * Orchestrator — step navigation, XML upload, search, language toggle.
@@ -704,18 +705,18 @@ import { showTimetableImportSummary } from "./io/import_timetable_xml.js";
       syncHistoryTools();
     }
 
-    // ─── Classic skin toggle in editor header ──────────────────
+    // ─── Calm subject colours, or the ones stored with the school ──
     const skinBtn = document.getElementById("editor-toggle-skin");
     if (skinBtn) {
+      const paint = () => {
+        document.documentElement.toggleAttribute("data-school-colours", schoolColours());
+        skinBtn.classList.toggle("is-on", schoolColours());
+      };
+      paint();
       skinBtn.onclick = () => {
-        const html = document.documentElement;
-        if (html.getAttribute("data-skin") === "classic") {
-          html.removeAttribute("data-skin");
-          skinBtn.classList.remove("is-on");
-        } else {
-          html.setAttribute("data-skin", "classic");
-          skinBtn.classList.add("is-on");
-        }
+        setSchoolColours(!schoolColours());
+        paint();
+        if (window.APP.school) window.EditorActivator?.activate();
       };
     }
 
