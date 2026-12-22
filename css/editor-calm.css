@@ -258,8 +258,8 @@
   #chrx-shell.editing #editor-root .chrx-overview-body .chrx-grid--low-zoom .chrx-vkarta--custom-display .chrx-vk-line1 { font-size: 10px; line-height: 1.2; flex: none; }
   #chrx-shell.editing #editor-root .chrx-overview-body .chrx-grid--low-zoom .chrx-vkarta--custom-display .chrx-vk-line2 { display: none; }
 }
-@media screen and (min-width: 1024px) and (max-width: 1400px) {
-  /* The whole week, Saturday's last period included, on a small laptop. */
+@media screen and (min-width: 1024px) {
+  /* The whole week, Saturday's last period included, on a laptop. */
   #chrx-shell.editing.is-fullscreen .chrx-overview-body :is(.chrx-day-head-group, .chrx-day-body-group) { min-width: calc(var(--chrx-periods, 8) * 22px); }
   #chrx-shell.editing.is-fullscreen .chrx-overview-body :is(.chrx-period-head-row, .chrx-day-body-group):not(.is-narrow) { grid-template-columns: repeat(var(--chrx-periods, 8), minmax(22px, 1fr)); }
 }
@@ -281,6 +281,11 @@ body.chrx-lesson-grid-inline .chrx-slim-tabs button[aria-selected="true"] { back
   #chrx-shell.editing .chrx-grid[data-stacked] .chrx-slot:not(.empty) { display: flex; flex-direction: column; justify-content: flex-start; gap: 0; }
   #chrx-shell.editing .chrx-grid[data-stacked] .chrx-slot > .chrx-vkarta + .chrx-vkarta { border-top: 1px solid var(--sheet); }
   #chrx-shell.editing .chrx-grid[data-stacked] .chrx-vkarta .chrx-vk-line1 { font-size: 12px; line-height: 15px; }
+  /* Three lessons side by side in one period: a line each. */
+  #chrx-shell.editing .chrx-grid .chrx-row[data-tall] { height: calc(var(--stack) * 13px); min-height: 0; }
+  #chrx-shell.editing .chrx-grid .chrx-row[data-tall] .chrx-slot { height: 100%; }
+  #chrx-shell.editing .chrx-grid .chrx-row[data-tall] .chrx-slot--split { display: flex; flex-direction: column; gap: 1px; }
+  #chrx-shell.editing .chrx-grid .chrx-row[data-tall] .chrx-slot--split > .chrx-vkarta { flex: 1 1 0; min-height: 0; height: auto; }
   .chrx-all-subjects { border: 0; background: none; padding: 2px 0; color: var(--brand); font: 500 12px/1.2 var(--e3-font); text-align: left; cursor: pointer; white-space: nowrap; }
 }
 @media screen and (min-width: 1024px) and (max-width: 1279px) {

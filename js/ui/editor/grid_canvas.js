@@ -1977,7 +1977,7 @@ window.Editor = (function () {
   function cardLabels(S, lesson, card) {
     const persp = window.APP.editor.perspective || "class";
     const named = (ids, byId) => (ids || []).map(id => byId[id]).filter(Boolean);
-    const classes = () => classLabels(named(lesson.classIds, S._idx.classById).map(c => c.name));
+    const classes = () => classLabels(named(lesson.classIds, S._idx.classById).map(c => c.name), (S.classes || []).map(c => c.name));
     const people = () => personLabels(named(lesson.teacherIds, S._idx.teacherById).map(t => t.abbr || t.name));
     const subject = S._idx.subjectById[lesson.subjectId];
     const topic = () => subject ? subjectLabels(S.subjects || [], subject, codeCandidates(subject)) : [];
@@ -2100,6 +2100,8 @@ window.Editor = (function () {
     const runs = [];
     const open = new Map();
     for (const el of rootEl.querySelectorAll(".chrx-vkarta[data-joint]")) {
+      // Beside another lesson there is no room to be a block: it keeps its name.
+      if (el.parentElement.matches(".chrx-slot--split, .chrx-slot--split2")) { delete el.dataset.join; delete el.dataset.joinSay; continue; }
       const row = el.closest(".chrx-row"), at = [el.dataset.lessonId, el.dataset.day, el.dataset.period].join("|");
       const run = open.get(at);
       if (run && run.row.nextElementSibling === row) { run.els.push(el); run.row = row; }
@@ -3548,6 +3550,7 @@ window.Editor = (function () {
   // only the visible portion of this grid, never the size of its cells.
   const FIT_ROW_MAX = 36;
   const FIT_ROW_MIN = 16;
+  const TALL_LINE = 13; // --line of .chrx-row[data-tall] in editor-calm.css
   function fitRowsToHeight(rootEl) {
     const grid = rootEl.querySelector(".chrx-grid");
     const scroll = rootEl.querySelector(".chrx-grid-scroll");
@@ -3575,13 +3578,20 @@ window.Editor = (function () {
     // class in its busiest period has a line of its own.
     const stacked = window.APP.editor.perspective === "subject";
     grid.toggleAttribute("data-stacked", stacked);
-    if (stacked) for (const row of rows) {
-      row.style.setProperty("--stack", Math.max(1, ...Array.from(row.querySelectorAll(".chrx-slot"), s => s.childElementCount)));
+    // Elsewhere only a row with three lessons side by side (Hindi, Urdu and
+    // Sanskrit groups) needs more height than its neighbours.
+    let tall = 0, tallH = 0;
+    for (const row of rows) {
+      const most = Math.max(1, ...Array.from(row.querySelectorAll(stacked ? ".chrx-slot" : ".chrx-slot--split"), s => s.childElementCount));
+      const grows = !stacked && most > 2 && window.innerWidth >= 1024;
+      row.toggleAttribute("data-tall", grows);
+      if (grows) { tall++; tallH += most * TALL_LINE; }
+      if (stacked || grows) row.style.setProperty("--stack", most); else row.style.removeProperty("--stack");
     }
     const avail = Math.floor(window.innerHeight - reserve - 1 - gradeGaps - Math.max(firstTop, top + headH));
     // Fractional heights: rounding each of ~23 rows down to whole pixels left
     // a visible blank band under the last class.
-    const fit = Math.max(FIT_ROW_MIN, Math.min(FIT_ROW_MAX, Math.floor(avail / rows.length * 100) / 100));
+    const fit = Math.max(FIT_ROW_MIN, Math.min(FIT_ROW_MAX, Math.floor((avail - tallH) / Math.max(1, rows.length - tall) * 100) / 100));
     if (!Number.isFinite(fit)) return;
     // The fit is what 100% means; picture zoom scales it. A larger density,
     // or a phone's touch-sized rows, is a size the user needs: those may grow
@@ -3591,7 +3601,7 @@ window.Editor = (function () {
     const mayShrink = currentZoom() === "far" && window.innerWidth > 767;
     const rowH = mayShrink ? Math.max(FIT_ROW_MIN, scaled) : Math.max(current, scaled);
     // Virtualise large grids independently of the tray position.
-    if (stacked || rowH * rows.length > avail + 1) document.documentElement.setAttribute("data-grid-overflows-tray", "");
+    if (stacked || rowH * (rows.length - tall) + tallH > avail + 1) document.documentElement.setAttribute("data-grid-overflows-tray", "");
     if (mayShrink || rowH > current) {
       grid.style.setProperty("--chrx-fit-row-h", rowH.toFixed(2) + "px");
       grid.setAttribute("data-fit-rows", "");

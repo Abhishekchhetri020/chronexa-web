@@ -56,8 +56,17 @@ export function subjectLabels(subjects, subject, codes) {
 }
 
 const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
-/** ["VIII A", "VIII B"] → "VIII A, VIII B", "VIIIA, VIIIB", "8A, 8B", "8AB", "2 classes", "2 cl" */
-export function classLabels(names) {
+/** "1st Floor" → "1st F", "1st"; "Nursery" → "Nurs", "Nur"; "Class 10" → "C 10" */
+function shortForms(name) {
+  const words = name.trim().split(/\s+/), first = words[0], last = words.at(-1);
+  if (words.length < 2) return first.length > 4 ? [first.slice(0, 4), first.slice(0, 3)] : [];
+  if (last.length < 3) return [`${first[0]} ${last}`];
+  return [`${first.slice(0, 3)} ${last[0]}`, first.slice(0, 3)];
+}
+
+/** ["VIII A", "VIII B"] → "VIII A, VIII B", "VIIIA, VIIIB", "8A, 8B", "8AB", "2 classes", "2 cl"
+ *  With every class name given, one class may also use a short form no other class could. */
+export function classLabels(names, all = []) {
   if (!names.length) return [];
   const tight = names.map(n => n.replace(/\s+/g, ""));
   const parts = names.map(n => /^([IVX]+)\s*(.*)$/.exec(n)).map(m => m && ROMAN.includes(m[1]) ? [ROMAN.indexOf(m[1]), m[2].trim()] : null);
@@ -69,6 +78,10 @@ export function classLabels(names) {
     }
   }
   if (names.length > 1) out.push(`${names.length} classes`, `${names.length} cl`);
+  else if (!parts[0] && all.length) {
+    const taken = new Set(all.filter(n => n !== names[0]).flatMap(n => [n, ...shortForms(n)]).map(key));
+    out.push(...shortForms(names[0]).filter(f => !taken.has(key(f))));
+  }
   return [...new Set(out)];
 }
 
