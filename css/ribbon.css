@@ -249,31 +249,10 @@
 .chrx-tb-me:hover { background: var(--chrx-bg-tile); }
 
 /* ───── Print preview mode swap ───── */
-.chrx-ribbon-host[data-ribbon-mode="preview"] .chrx-menubar,
-.chrx-ribbon-host[data-ribbon-mode="preview"] .chrx-topbar { display: none; }
-.chrx-ribbon-host[data-ribbon-mode="preview"] .chrx-preview-bar {
-  display: flex; align-items: center; gap: 6px; padding: 8px 10px; flex-wrap: wrap;
-  background: var(--chrx-bg-panel); border-bottom: 1px solid var(--chrx-line);
-}
-.chrx-preview-bar { display: none; }
 
 /* Print preview body */
-.chrx-preview-overlay {
-  position: fixed; inset: 0; z-index: 9000;
-  background: rgba(0,0,0,0.55); display: none;
-  align-items: stretch; justify-content: center;
-}
+.chrx-preview-overlay { display: none; }
 .chrx-preview-overlay.is-open { display: flex; }
-.chrx-preview-shell {
-  margin: 16px; width: min(1200px, 100% - 32px);
-  background: var(--chrx-bg-canvas); border-radius: var(--chrx-radius-lg);
-  overflow: hidden; display: flex; flex-direction: column;
-  box-shadow: var(--chrx-shadow-sheet);
-}
-.chrx-preview-doc {
-  flex: 1; overflow: auto; background: #ddd; padding: 16px;
-  display: flex; align-items: flex-start; justify-content: center;
-}
 .chrx-preview-page {
   background: white; color: black;
   width: 210mm; min-height: 297mm; box-shadow: 0 2px 8px rgba(0,0,0,0.18);

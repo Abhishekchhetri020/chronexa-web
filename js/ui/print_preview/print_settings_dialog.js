@@ -46,7 +46,7 @@ import "./cell_style_dialog.js";
     multiCardMode: "merged",
     headerPrefix: "",
     companionReports: [],
-    skipEmptyPages: false,
+    skipEmptyPages: true,
     fitToPage: false,
     imposition: "none",
     pageNumberFormat: "of-total",
@@ -62,8 +62,12 @@ import "./cell_style_dialog.js";
     try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); } catch {}
     APP.printSettings = Object.assign({}, DEFAULTS, saved);
   }
-  function save() {
+  /** Remember the settings on this computer. */
+  function store() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(APP.printSettings)); } catch {}
+  }
+  function save() {
+    store();
     // The printed school name belongs to the FILE (aSc keeps it in the report
     // settings; an imported aSc XML only carries a placeholder displayname), so
     // write it onto the school too.
@@ -369,7 +373,7 @@ import "./cell_style_dialog.js";
     D.openSheet(wrap, { title: "Print settings", onClose() { if (!committed) APP.printSettings = original; } });
   }
 
-  global.PrintSettingsDialog = { open, load };
+  global.PrintSettingsDialog = { open, load, store };
   load();
 })(window);
 

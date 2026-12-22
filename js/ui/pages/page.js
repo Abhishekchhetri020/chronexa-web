@@ -5,6 +5,7 @@ import { teachersPage, classesPage, classroomsPage, subjectsPage, lessonsPage, a
 import { checkPage, checkGo, forget } from "./check_page.js";
 import { rulesPage, rulesGo, rulesChange } from "./rules_page.js";
 import { substitutionsPage, substitutionsGo, substitutionsChange, substitutionsInput, substitutionsSubmit, openSubstitutions } from "./substitutions_page.js";
+import { reportsPage, reportsGo } from "./reports_page.js";
 import { esc, plural, undo } from "./parts.js";
 import "../entities/dialog_shell.js";
 import "../state.js";
@@ -14,6 +15,9 @@ const JOBS = {
   rules: { label: "Rules", render: rulesPage, go: rulesGo, change: rulesChange },
   check: { label: "Check", render: checkPage, go: checkGo, forget },
   substitutions: { label: "Substitutions", render: substitutionsPage, go: substitutionsGo, change: substitutionsChange, input: substitutionsInput, submit: substitutionsSubmit, open: openSubstitutions },
+  reports: { label: "Reports", render: reportsPage, go: reportsGo },
+  // Print keeps its own sheet of paper: it stands beside the page, not in it.
+  print: { label: "Print", mount: () => app().printPreview.mount(), unmount: () => app().printPreview.unmount() },
 };
 const TABS = [["teachers", "Teachers"], ["classes", "Classes"], ["subjects", "Subjects"], ["classrooms", "Classrooms"], ["lessons", "Lessons"]];
 const RENDER = { teachers: teachersPage, classes: classesPage, subjects: subjectsPage, classrooms: classroomsPage, lessons: lessonsPage };
@@ -40,13 +44,18 @@ export function open(next, detail = {}) {
     wire();
   }
   if (!kind) opener = document.activeElement;
-  else view().top = root.querySelector(".pg-main")?.scrollTop || 0;
-  document.body.append(root);
+  else leave();
+  if (JOBS[next]?.mount) root.remove(); else document.body.append(root);
   document.body.classList.add("chrx-page-open");
   document.getElementById("chrx-main")?.setAttribute("inert", "");
   const again = kind === next;
   kind = next;
   if (RENDER[next]) last = next;
+  if (JOBS[next]?.mount) {
+    if (!again || detail.fresh) JOBS[next].mount();
+    fire("page:changed", { kind });
+    return true;
+  }
   const v = view();
   if (detail.selectId) Object.assign(v, { chosen: detail.selectId, picked: [], filter: "", find: "" });
   if (next === "check") { v.scope = detail.rowId != null || detail.card ? detail : null; forget(); }
@@ -61,9 +70,13 @@ export function open(next, detail = {}) {
   fire("page:changed", { kind });
   return true;
 }
+function leave() {
+  if (JOBS[kind]?.unmount) JOBS[kind].unmount();
+  else view().top = root.querySelector(".pg-main")?.scrollTop || 0;
+}
 export function close() {
   if (!kind) return;
-  view().top = root.querySelector(".pg-main")?.scrollTop || 0;
+  leave();
   kind = null; model = null;
   root.remove();
   document.body.classList.remove("chrx-page-open");
@@ -148,7 +161,7 @@ function hold() {
 function stale() {
   model = null;
   for (const job of Object.values(JOBS)) job.forget?.();
-  if (!kind || queued) return;
+  if (!kind || queued || JOBS[kind]?.mount) return;
   queued = true;
   requestAnimationFrame(() => { if (queued) render(); });
 }
@@ -277,6 +290,7 @@ for (const target of [window, document]) {
 window.addEventListener("app:close", close);
 const needsFile = () => { if (!app().school) { say("Open a timetable first.", "error"); return true; } };
 window.addEventListener("app:list-constraints", () => { if (!needsFile()) open("rules"); });
+window.addEventListener("app:statistics", () => { if (!needsFile()) open("reports"); });
 window.addEventListener("app:substitutions", e => { if (!needsFile()) open("substitutions", e.detail || {}); });
 for (const name of ["app:verify", "app:verification-pro"]) window.addEventListener(name, e => { if (!needsFile()) open("check", e.detail || {}); });
 document.addEventListener("step:changed", close);

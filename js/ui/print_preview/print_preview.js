@@ -38,7 +38,7 @@ import { supportsSupervisionSection } from "./supervision_section.js";
   function ensureOverlay() {
     if (overlay) return overlay;
     overlay = document.createElement("div");
-    overlay.className = "chrx-preview-overlay";
+    overlay.className = "chrx-preview-overlay pg";
     overlay.innerHTML = '<div class="chrx-preview-shell"></div>';
     document.body.appendChild(overlay);
     return overlay;
@@ -56,322 +56,156 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     return n;
   }
 
-  function buildPreviewBar() {
-    const bar = el("div", { class: "chrx-preview-controls",
-      style: "display:flex;gap:6px;align-items:center;padding:8px 12px;background:var(--chrx-bg-panel);border-bottom:1px solid var(--chrx-line);flex-wrap:wrap" });
+  const button = (label, onclick, cls = "", attrs = {}) => el("button", { type: "button", class: "pg-btn " + cls, onclick, ...attrs }, label);
 
-    const prev   = el("button", { class: "chrx-tb-btn", type: "button", onclick: () => stepPage(-1) }, "◀ Prev");
-    const next   = el("button", { class: "chrx-tb-btn", type: "button", onclick: () => stepPage(1)  }, "Next ▶");
-    const print  = el("button", { class: "chrx-tb-btn chrx-tb-btn--primary", type: "button",
-      onclick: printAllPages }, "🖨 Print");
-    const indicator = el("button", { type:"button",title:"Go to page or sheet", onclick:()=>{
-      const per = sheetMode()?.perSheet || 1;
-      const total = Math.ceil(pages.length/per);
-      const chosen = Number(prompt("Go to " + (per===1?"page":"sheet") + " (1–"+total+")",String(Math.floor(pageIdx/per)+1)));
-      if (Number.isInteger(chosen) && chosen>=1 && chosen<=total) stepPage(chosen-1-Math.floor(pageIdx/per));
-    }, class: "chrx-pp-indicator", style: "min-width:80px;text-align:center;font-variant-numeric:tabular-nums" }, "Page 1 / 1");
-    // Print-area fit readout — turns red when the page is bigger than the paper.
-    const fitBadge = el("span", { class: "chrx-pp-fit", style: "font-size:11px;white-space:nowrap;color:#047857" }, "");
-
-    const sel = el("select", { class: "chrx-tb-btn", "aria-label": "Report template",
-      onchange: (e) => {
-        if (String(e.target.value).startsWith("layout:") && window.SavedReports) {
-          const id = String(e.target.value).slice("layout:".length);
-          window.SavedReports.apply(id);
-          const row = window.SavedReports.find(id);
-          if (row) { render(row.baseTemplate); sel.value = "layout:" + row.id; }
-          return;
-        }
-        // Reset any per-report customisations when switching reports
-        if (APP.activePrintReport && APP.activePrintReport._presetId !== e.target.value) {
-          const wasColor = APP.activePrintReport.colors?.cardOn;
-          if (wasColor != null) APP.printColorOn = wasColor;
-          APP.activePrintReport = null;
-        }
-        render(e.target.value);
-        if (typeof bar._updateColorUI === "function") bar._updateColorUI();
-      } });
-    // Pull the full template list from the registry if it loaded; fall back
-    // to the legacy 5-template hardcoded list otherwise.
-    const reg = APP.printTemplates;
-    const templates = reg ? reg.list() : [
-      { id: "class",   name: "Timetable for each class" },
-      { id: "teacher", name: "Timetable for each teacher" },
-      { id: "room",    name: "Timetable for each room" },
-      { id: "summary", name: "Summary of classes" },
-      { id: "poster",  name: "Wall poster (landscape)" },
-    ];
-    const remaining = new Map(templates.map(t => [t.id, t]));
-    function group(label, ids) {
-      const section = el("optgroup", { label });
-      for (const id of ids) {
-        const template = remaining.get(id);
-        if (!template) continue;
-        section.appendChild(el("option", { value: id }, template.name));
-        remaining.delete(id);
-      }
-      if (section.childElementCount) sel.appendChild(section);
+  /** The report on screen, made from its preset the first time it is changed. */
+  function ensureActiveReport() {
+    const Schema = APP.PrintReportSchema, Presets = APP.PrintPresets;
+    if (!Schema || !Presets) return null;
+    if (APP.activePrintReport?._presetId !== currentTemplate) {
+      const preset = Presets.get(currentTemplate);
+      const r = Schema.create({ context: preset ? preset.context : "class" });
+      if (preset) Schema.applyPreset(r, preset);
+      else r.name = APP.printTemplates?.get?.(currentTemplate)?.name || currentTemplate;
+      r._presetId = currentTemplate;
+      if (APP.printColorOn != null) r.colors.cardOn = !!APP.printColorOn;
+      APP.activePrintReport = r;
     }
+    return APP.activePrintReport;
+  }
+  const elementOn = key => !!(APP.activePrintReport?._presetId === currentTemplate ? APP.activePrintReport
+    : APP.PrintReportSchema?.create({ context: APP.PrintPresets?.get(currentTemplate)?.context || "class" }))?.elementStyles.find(x => x.key === key)?.enabled;
+
+  /* What each of the four usual prints is, and what it can leave out. */
+  const FOR = [["class", "Each class", "classes", "classes"], ["teacher", "Each teacher", "teachers", "teachers"], ["room", "Each room", "classrooms", "rooms"], ["summary", "Whole school"]];
+  const PAPER = [["A4", "landscape", "A4 wide"], ["A4", "portrait", "A4 tall"], ["A3", "landscape", "A3 wide"]];
+
+  /** The screen around the paper: what to print, and what to save instead. */
+  function buildPanels() {
+    const wrap = el("div", { class: "chrx-preview-controls" });
+    const choices = el("div", { class: "chrx-pp-choices" });
+    let choosing = false;
+    const chips = (label, list) => el("div", { class: "chrx-pp-group", role: "group", "aria-label": label }, el("h2", null, label), el("div", { class: "pg-row" }, ...list));
+    const chip = (label, on, onclick) => el("button", { type: "button", class: "chrx-pp-chip", "aria-pressed": String(!!on), onclick }, label);
+    const change = fn => { fn(ensureActiveReport()); render(currentTemplate); };
+    const setting = fn => { fn(APP.printSettings ??= {}); window.PrintSettingsDialog?.store?.(); render(currentTemplate); };
+    const choose = id => {
+      if (APP.activePrintReport && APP.activePrintReport._presetId !== id) {
+        APP.printColorOn = APP.activePrintReport.colors?.cardOn ?? APP.printColorOn;
+        APP.activePrintReport = null;
+      }
+      choosing = false;
+      render(id);
+    };
+
+    // Every other report, and the layouts saved in this file.
+    const sel = el("select", { "aria-label": "Report template", onchange: () => {
+      const saved = sel.value.startsWith("layout:") && window.SavedReports?.find(sel.value.slice(7));
+      if (saved) { window.SavedReports.apply(saved.id); render(saved.baseTemplate); sel.value = "layout:" + saved.id; }
+      else choose(sel.value);
+    } });
+    const remaining = new Map((APP.printTemplates?.list() || []).map(t => [t.id, t]));
+    const group = (label, ids) => {
+      const section = el("optgroup", { label });
+      for (const id of [...ids]) if (remaining.has(id)) { section.append(el("option", { value: id }, remaining.get(id).name)); remaining.delete(id); }
+      if (section.childElementCount) sel.append(section);
+    };
     group("Individual timetables", ["class", "teacher", "timetable_for_student", "room", "timetable_for_each_subject"]);
-    group("Summaries and posters", ["summary", "summary_of_teachers", "summary_of_classrooms",
-      "poster", "wall_poster_teachers", "wall_poster_classrooms", "lesson_grid", "summary_of_students", "summary_of_subjects"]);
+    group("Summaries and posters", ["summary", "summary_of_teachers", "summary_of_classrooms", "poster", "wall_poster_teachers", "wall_poster_classrooms", "lesson_grid", "summary_of_students", "summary_of_subjects"]);
     group("Custom", ["custom_1", "custom_2"]);
     group("More reports", remaining.keys());
-    sel.value = currentTemplate;
+    const layouts = window.SavedReports?.list() || [];
+    if (layouts.length) sel.append(el("optgroup", { label: "Saved layouts (this file)" }, ...layouts.map(r => el("option", { value: "layout:" + r.id }, r.name))));
 
-    // Saved layouts live on the school (aSc stores these as ttreports), so the
-    // picker lists them next to the built-in reports.
-    if (window.SavedReports) {
-      try {
-        const layouts = window.SavedReports.list();
-        if (layouts.length) {
-          const group = el("optgroup", { label: "Saved layouts (this file)" });
-          for (const r of layouts) {
-            group.appendChild(el("option", { value: "layout:" + r.id }, r.name));
-          }
-          sel.appendChild(group);
-        }
-      } catch {}
+    function drawChoices() {
+      const s = APP.school, PS = APP.printSettings || {}, mine = FOR.find(f => f[0] === currentTemplate);
+      const custom = typeof APP.PrintPresets?.get(currentTemplate)?.render === "function";
+      const report = APP.activePrintReport?._presetId === currentTemplate ? APP.activePrintReport : null;
+      if (![...sel.options].some(o => o.selected && o.value.startsWith("layout:"))) sel.value = currentTemplate;
+      const placed = { classes: s._idx?.cardsByClass, teachers: s._idx?.cardsByTeacher, classrooms: s._idx?.cardsByRoom }[mine?.[2]];
+      const list = (mine?.[2] ? s[mine[2]] || [] : []).filter(e => !PS.skipEmptyPages || !placed || placed[e.id]?.length), ids = report?.filters[mine?.[3]] || [];
+      const which = list.length > 1 && chips(`Which ${mine[2]}`, [
+        chip(`All ${list.length}`, !ids.length && !choosing, () => { choosing = false; change(r => { r.filters[mine[3]] = []; }); }),
+        chip(ids.length ? `${ids.length} chosen` : "Choose", ids.length || choosing, () => { choosing = !choosing; drawChoices(); }),
+        choosing && el("div", { class: "chrx-pp-pick" }, ...list.map(e => el("label", null, el("input", { type: "checkbox", ...(ids.includes(e.id) ? { checked: "" } : {}),
+          onchange: ev => { const at = choices.querySelector(".chrx-pp-pick").scrollTop; change(r => { const f = r.filters, k = mine[3]; f[k] = ev.target.checked ? [...f[k], e.id] : f[k].filter(x => x !== e.id); });
+            const box = choices.querySelector(".chrx-pp-pick"); box.scrollTop = at; box.querySelectorAll("input")[list.indexOf(e)].focus({ preventScroll: true }); } }), e.name))),
+      ].filter(Boolean));
+      const inBox = [["teacher", "Teacher"], ["classroom", "Room"], ["class", "Class"]].filter(([k]) => k !== ({ class: "class", teacher: "teacher", room: "classroom" })[currentTemplate])
+        .map(([k, label]) => chip(label, elementOn(k), () => change(r => { const e = r.elementStyles.find(x => x.key === k); e.enabled = !e.enabled; })));
+      const size = PS.pageSize || "A4", way = PS.orientation === "portrait" ? "portrait" : "landscape";
+      const duties = supportsSupervisionSection(report || APP.PrintPresets?.get(currentTemplate)) && !custom && s.classroomsupervisions?.length;
+      choices.replaceChildren(
+        el("h1", { tabindex: "-1" }, "Print"),
+        chips("For", FOR.map(([id, label]) => chip(label, id === currentTemplate, () => choose(id)))),
+        el("label", { class: "chrx-pp-other" }, el("span", null, mine ? "Or another report" : "Report"), sel),
+        which || "",
+        custom ? "" : chips("Show in each box", [...inBox,
+          chip("Times", PS.showBellTimes !== false, () => setting(p => { p.showBellTimes = p.showBellTimes === false; })),
+          chip("Colours", report ? report.colors?.cardOn : APP.printColorOn, () => change(r => { APP.printColorOn = r.colors.cardOn = !r.colors.cardOn; })),
+          duties ? chip("Supervision duties", report?.printsubstduty, () => change(r => { r.printsubstduty = !r.printsubstduty; })) : null].filter(Boolean)),
+        chips("Paper", [...PAPER.map(([p, o, label]) => chip(label, size === p && way === o, () => { setting(x => { x.pageSize = p; x.orientation = o; if (APP.activePrintReport) APP.activePrintReport.pageSetup.orientation = o; }); })),
+          PAPER.some(([p, o]) => p === size && o === way) ? null : chip(`${size} ${way === "portrait" ? "tall" : "wide"}`, true, () => window.PrintSettingsDialog.open("sizes"))].filter(Boolean)),
+        el("div", { class: "pg-row" }, button("Print", printAllPages, "is-main", { "data-print": "" }), button("Save as PDF", () => { notify("Choose “Save as PDF” in the window that opens."); printAllPages(); })),
+        moreChoices);
+      countPages();
     }
-    const layoutsBtn = el("button", {
-      class: "chrx-tb-btn", type: "button",
-      title: "Save this print setup inside the timetable file, or load a saved one",
-      onclick: () => {
-        if (!window.SavedReports) return;
-        window.SavedReports.migrateFromLocalStorage();
-        window.SavedReports.openManager();
-      },
-    }, "\ud83d\udcbe Layouts");
+    const countPages = () => { const b = choices.querySelector("[data-print]"); if (b) b.textContent = pages.length > 1 ? `Print ${pages.length} pages` : "Print"; };
 
-    const colorToggleBtn = el("button", {
-      class: "chrx-tb-btn",
-      type: "button",
-      title: "Color toggle — switch between clean monochrome and colorful print",
-      onclick: () => {
-        ensureActiveReport();
-        const active = APP.activePrintReport;
-        const currentVal = active ? !!active.colors?.cardOn : !!APP.printColorOn;
-        const nextVal = !currentVal;
-        APP.printColorOn = nextVal;
-        if (active) {
-          active.colors = active.colors || {};
-          active.colors.cardOn = nextVal;
-        }
-        updateColorToggleUI();
-        render(currentTemplate);
-      }
-    });
+    const withReport = open => () => { if (ensureActiveReport()) open(APP.activePrintReport, () => render(currentTemplate)); };
+    const tool = (label, hint, onclick) => el("button", { type: "button", class: "chrx-print-command", onclick }, el("b", null, label), el("span", null, hint));
+    const moreChoices = el("details", { class: "chrx-pp-more" }, el("summary", null, "More layout choices"),
+      tool("Letters and borders", "Size, spacing and lines in every box", toggleTuningDrawer), buildTuningDrawer(),
+      tool("Style", "Where each name stands in a box", () => window.CellStyleDialog.open(currentTemplate, APP.printCellStyles?.[currentTemplate], () => render(currentTemplate))),
+      tool("Filter", "Leave out subjects, days or periods", withReport((r, done) => APP.PrintFilterDialog.open(r, done))),
+      tool("Sizes/widths", "Rows, columns, copies, pages on a sheet", withReport((r, done) => APP.PrintSizesDialog.open(r, done))),
+      tool("Design", "School badge, words above and below", withReport((r, done) => APP.PrintDesignDialog.open(r, done))),
+      tool("Colors", "Which colours to use", withReport((r, done) => APP.PrintColorsDialog.open(r, done))),
+      tool("Modify structure", "What stands in pages, rows and columns", withReport((r, done) => APP.ModifyStructureDialog.open(r, done))),
+      tool("Extra columns/rows", "Totals and counts at the edge", withReport((r, done) => APP.PrintExtrasDialog.open(r, done))),
+      tool("Global settings", "For every report: names, times, page numbers", () => window.PrintSettingsDialog.open("globals")),
+      tool("Layouts", "Keep this setup in the file, or use a saved one", () => { window.SavedReports.migrateFromLocalStorage(); window.SavedReports.openManager(); }));
 
-    function updateColorToggleUI() {
-      const active = APP.activePrintReport;
-      const isColor = active ? !!active.colors?.cardOn : !!APP.printColorOn;
-      colorToggleBtn.textContent = isColor ? "Color: On" : "Color: Off";
-      colorToggleBtn.style.fontWeight = isColor ? "700" : "500";
-      if (isColor) {
-        colorToggleBtn.classList.add("chrx-tb-btn--primary");
-      } else {
-        colorToggleBtn.classList.remove("chrx-tb-btn--primary");
-      }
-    }
-    updateColorToggleUI();
-    bar._updateColorUI = updateColorToggleUI;
+    const indicator = el("button", { type: "button", class: "chrx-pp-indicator", title: "Go to a page", onclick: () => {
+      const box = el("input", { type: "number", min: "1", max: String(pageCount()), "aria-label": "Page number", class: "chrx-pp-goto" });
+      const done = go => { if (!box.isConnected) return; const n = Number(box.value); box.replaceWith(indicator); if (go && n >= 1 && n <= pageCount()) stepPage(n - 1 - pageNow()); indicator.focus(); };
+      box.addEventListener("keydown", e => { if (e.key === "Enter") done(true); if (e.key === "Escape") { e.stopPropagation(); done(false); } });
+      box.addEventListener("blur", () => done(true));
+      indicator.replaceWith(box); box.focus();
+    } }, "Page 1 of 1");
+    const paperBar = el("div", { class: "chrx-pp-bar" },
+      el("div", null, indicator, el("span", { class: "chrx-pp-fit", role: "status" })),
+      el("div", { class: "pg-row" }, el("div", { class: "chrx-pp-zooms", role: "group", "aria-label": "Zoom" },
+        el("button", { type: "button", "aria-label": "Zoom out", onclick: () => setZoom(zoom - .1) }, "−"),
+        el("button", { type: "button", class: "chrx-pp-zoom", title: "Fit the page to the screen", onclick: fitToWidth }, "100%"),
+        el("button", { type: "button", "aria-label": "Zoom in", onclick: () => setZoom(zoom + .1) }, "+")),
+        button("Previous", () => stepPage(-1)), button("Next", () => stepPage(1))));
 
-    const dutiesToggleBtn = el("button", {
-      class: "chrx-tb-btn",
-      type: "button",
-      title: "Include supervision duties on each timetable",
-      "aria-pressed": "false",
-      onclick: () => {
-        ensureActiveReport();
-        const active = APP.activePrintReport;
-        if (active) active.printsubstduty = !active.printsubstduty;
-        render(currentTemplate);
-      },
-    }, "Supervision duties");
-    function updateDutiesToggleUI() {
-      const preset = APP.PrintPresets?.get(currentTemplate);
-      const active = APP.activePrintReport?._presetId === currentTemplate ? APP.activePrintReport : null;
-      const isOn = Boolean(active?.printsubstduty);
-      dutiesToggleBtn.hidden = !supportsSupervisionSection(active || preset) || typeof preset?.render === "function";
-      // .chrx-tb-btn sets display, which beats the [hidden] attribute.
-      dutiesToggleBtn.style.display = dutiesToggleBtn.hidden ? "none" : "";
-      dutiesToggleBtn.setAttribute("aria-pressed", String(isOn));
-      dutiesToggleBtn.classList.toggle("chrx-tb-btn--primary", isOn);
-    }
-    updateDutiesToggleUI();
-    bar._updateDutiesUI = updateDutiesToggleUI;
-
-    const filterBtn  = el("button", { class: "chrx-tb-btn", type: "button",
-      title: "Filter — pick which classes / teachers / rooms / subjects / periods / days to print",
-      onclick: () => {
-        const FilterDlg = window.APP && window.APP.PrintFilterDialog;
-        const Schema = window.APP && window.APP.PrintReportSchema;
-        const Presets = window.APP && window.APP.PrintPresets;
-        if (FilterDlg && ensureActiveReport()) {
-          FilterDlg.open(APP.activePrintReport, () => render(currentTemplate));
-          return;
-        }
-        // Fallback: legacy prompt
-        const q = prompt("Filter rows (subject / teacher / class — leave empty to clear):", APP.printFilter || "");
-        if (q == null) return;
-        APP.printFilter = q.trim();
-        render(currentTemplate);
-        notify(q ? ("Filter: " + q) : "Filter cleared");
-      } }, "⚙︎ Filter");
-    function ensureActiveReport() {
-      const Schema = window.APP && window.APP.PrintReportSchema;
-      const Presets = window.APP && window.APP.PrintPresets;
-      if (!Schema || !Presets) return false;
-      if (!APP.activePrintReport || APP.activePrintReport._presetId !== currentTemplate) {
-        const preset = Presets.get(currentTemplate);
-        const r = Schema.create({ context: preset ? preset.context : "class" });
-        if (preset) Schema.applyPreset(r, preset);
-        else r.name = (APP.printTemplates && APP.printTemplates.get && APP.printTemplates.get(currentTemplate)?.name) || currentTemplate;
-        r._presetId = currentTemplate;
-        if (APP.printColorOn != null) {
-          r.colors = r.colors || {};
-          r.colors.cardOn = !!APP.printColorOn;
-        }
-        APP.activePrintReport = r;
-      }
-      return !!APP.activePrintReport;
-    }
-    const sizeBtn    = el("button", { class: "chrx-tb-btn", type: "button",
-      title: "Sizes / widths — orientation, pages per sheet, copies",
-      onclick: () => {
-        if (ensureActiveReport() && window.APP?.PrintSizesDialog) {
-          window.APP.PrintSizesDialog.open(APP.activePrintReport, () => render(currentTemplate));
-          return;
-        }
-        window.PrintSettingsDialog && window.PrintSettingsDialog.open("sizes");
-      } }, "📐 Sizes/widths");
-    const styleBtn   = el("button", { class: "chrx-tb-btn", type: "button",
-      title: "Cell style — per-element layout, font, B/I/U for every card",
-      onclick: () => {
-        if (!window.CellStyleDialog) { notify("Cell-style dialog not loaded", "error"); return; }
-        const cur = (APP.printCellStyles || {})[currentTemplate];
-        window.CellStyleDialog.open(currentTemplate, cur, () => render(currentTemplate));
-      } }, "🎨 Style");
-    const designBtn  = el("button", { class: "chrx-tb-btn", type: "button",
-      title: "Design — print logo + header / footer text",
-      onclick: () => {
-        if (ensureActiveReport() && window.APP?.PrintDesignDialog) {
-          window.APP.PrintDesignDialog.open(APP.activePrintReport, () => render(currentTemplate));
-          return;
-        }
-      } }, "🖼 Design");
-    const colorBtn   = el("button", { class: "chrx-tb-btn", type: "button",
-      title: "Colors — card / row-header / column-header",
-      onclick: () => {
-        if (ensureActiveReport() && window.APP?.PrintColorsDialog) {
-          window.APP.PrintColorsDialog.open(APP.activePrintReport, () => render(currentTemplate));
-          return;
-        }
-        window.PrintSettingsDialog && window.PrintSettingsDialog.open("globals");
-      } }, "🌈 Colors");
-    const structBtn  = el("button", { class: "chrx-tb-btn", type: "button",
-      title: "Modify structure — choose what's in pages / rows / columns / cells",
-      onclick: () => {
-        // Open the new Modify-Structure dialog if pivot engine is loaded
-        const ModDlg = window.APP && window.APP.ModifyStructureDialog;
-        const Schema = window.APP && window.APP.PrintReportSchema;
-        const Presets = window.APP && window.APP.PrintPresets;
-        if (ModDlg && Schema && Presets) {
-          // Lazily create activePrintReport from the current preset
-          if (!APP.activePrintReport || APP.activePrintReport._presetId !== currentTemplate) {
-            const preset = Presets.get(currentTemplate);
-            if (preset) {
-              const r = Schema.create({ context: preset.context });
-              Schema.applyPreset(r, preset);
-              r._presetId = preset.id;
-              APP.activePrintReport = r;
-            }
-          }
-          if (APP.activePrintReport) {
-            ModDlg.open(APP.activePrintReport, () => render(currentTemplate));
-            return;
-          }
-        }
-        // Fallback to legacy structure tab
-        window.PrintSettingsDialog && window.PrintSettingsDialog.open("structure");
-      } }, "🏗 Modify structure");
-    const extraBtn   = el("button", { class: "chrx-tb-btn", type: "button",
-      title: "Add / edit extra columns and rows (subject counts, lesson totals, …)",
-      onclick: () => {
-        const ExtrasDlg = window.APP && window.APP.PrintExtrasDialog;
-        const Schema = window.APP && window.APP.PrintReportSchema;
-        const Presets = window.APP && window.APP.PrintPresets;
-        if (ExtrasDlg && Schema && Presets) {
-          if (!APP.activePrintReport || APP.activePrintReport._presetId !== currentTemplate) {
-            const preset = Presets.get(currentTemplate);
-            if (preset) {
-              const r = Schema.create({ context: preset.context });
-              Schema.applyPreset(r, preset);
-              r._presetId = preset.id;
-              APP.activePrintReport = r;
-            }
-          }
-          if (APP.activePrintReport) {
-            ExtrasDlg.open(APP.activePrintReport, () => render(currentTemplate));
-            return;
-          }
-        }
-        // Fallback: legacy toggle
-        APP.printExtras = !APP.printExtras;
-        host.classList.toggle("chrx-pp-extras", !!APP.printExtras);
-        render(currentTemplate);
-        notify(APP.printExtras ? "Extras: on" : "Extras: off");
-      } }, "➕ Extra columns/rows");
-    const globalBtn  = el("button", { class: "chrx-tb-btn", type: "button",
-      title: "Bell-times / teacher-names / room-names print toggles",
-      onclick: () => window.PrintSettingsDialog && window.PrintSettingsDialog.open("globals") }, "🛠 Global");
-
-    const tuningBtn = el("button", { class: "chrx-tb-btn", type: "button",
-      title: "Live aesthetics tuning drawer — card padding, font sizes, colors, and visibility",
-      onclick: toggleTuningDrawer }, "🎚 Tuning");
-
-    const zoomOut = el("button", { class: "chrx-tb-btn", type: "button", title: "Zoom out", onclick: () => setZoom(zoom - 0.1) }, "➖");
-    const zoomReadout = el("span", { class: "chrx-pp-zoom", title: "Reset zoom to 100%",
-      style: "min-width:46px;text-align:center;font-variant-numeric:tabular-nums;cursor:pointer;user-select:none", onclick: () => setZoom(1) }, "100%");
-    const zoomIn = el("button", { class: "chrx-tb-btn", type: "button", title: "Zoom in", onclick: () => setZoom(zoom + 0.1) }, "➕");
-    const fitBtn = el("button", { class: "chrx-tb-btn", type: "button", title: "Fit page to width", onclick: fitToWidth }, "⤢ Fit");
-
-    const close = el("button", { class: "chrx-tb-btn chrx-tb-btn--danger chrx-preview-close", type: "button",
-      style: "margin-left:auto", onclick: closePreview }, "✕ Close preview");
-
-    const primaryRow = el("div", { class: "chrx-preview-controls__primary" });
-    const toolsRow = el("div", { class: "chrx-preview-controls__tools" });
-    const picker = el("div", { class: "chrx-report-picker" }, sel, el("div", null, indicator, fitBadge));
-    for (const [button, icon, caption] of [
-      [prev, "chevL", "Prev"], [next, "chevR", "Next"], [print, "print", "Print"],
-      [filterBtn, "search", "Filter"], [globalBtn, "globe", "Global settings"],
-      [structBtn, "grid", "Modify structure"], [extraBtn, "rows", "Extra columns/rows"],
-      [styleBtn, "layers", "Style"], [sizeBtn, "expand", "Sizes/widths"],
-      [designBtn, "image", "Design"], [colorBtn, "palette", "Colors"],
-      [tuningBtn, "table", "Tuning"], [layoutsBtn, "save", "Layouts"],
-      [close, "x", "Close preview"],
-    ]) {
-      button.classList.add("chrx-print-command");
-      button.replaceChildren(window.ChrxIcons.node(icon, 19), el("span", null, caption));
-    }
-    zoomIn.textContent = "+";
-    zoomOut.textContent = "−";
-    fitBtn.textContent = "Fit";
-    [prev, next, print, picker, close].forEach(c => primaryRow.appendChild(c));
-    [filterBtn, globalBtn, structBtn, extraBtn, styleBtn, sizeBtn, designBtn, colorBtn,
-      tuningBtn, layoutsBtn, colorToggleBtn, dutiesToggleBtn, zoomOut, zoomReadout, zoomIn, fitBtn]
-      .forEach(c => toolsRow.appendChild(c));
-    bar.appendChild(primaryRow);
-    bar.appendChild(toolsRow);
-    bar._indicator = indicator;
-    return bar;
+    const fire = (name, detail) => () => window.dispatchEvent(new CustomEvent(name, { detail: detail || {} }));
+    const file = (label, ext, onclick) => el("li", null, el("button", { type: "button", onclick }, el("b", null, label), el("span", null, ext)));
+    const share = el("aside", { class: "chrx-pp-share", "aria-label": "Save or share" }, el("h2", null, "Save or share"), el("ul", null,
+      file("Excel workbook", ".xlsx", fire("app:export-excel", { kind: "timetable" })),
+      file("Free teachers list", ".xlsx", fire("app:export-excel", { kind: "available" })),
+      file("Table for other apps", ".csv", fire("app:export-csv")),
+      file("Picture", ".png", fire("app:export-png")),
+      file("Calendar", ".ics", fire("app:export-ics")),
+      file("Timetable file", ".xml", fire("app:export-timetable-xml"))),
+      el("p", null, "Only one class or teacher? ", el("button", { type: "button", class: "pg-link", onclick: fire("app:export-dialog") }, "Choose what to save"), "."),
+      el("h2", null, "Web page for staff"), el("p", null, "Makes one file that opens in any browser. Staff can look at every timetable but not change it."),
+      el("div", null, button("Make the file", fire("app:publish-timetable"))));
+    wrap.append(choices, paperBar, share);
+    wrap._draw = drawChoices;
+    wrap._count = countPages;
+    return wrap;
   }
+
+  const perSheet = () => sheetMode()?.perSheet || 1;
+  const pageCount = () => Math.ceil(pages.length / perSheet());
+  const pageNow = () => Math.floor(pageIdx / perSheet());
 
   function toggleTuningDrawer() {
     const drawer = document.getElementById("chrx-preview-tuning");
-    if (!drawer) return;
-    const isHidden = drawer.style.display === "none";
-    drawer.style.display = isHidden ? "flex" : "none";
+    if (drawer) drawer.hidden = !drawer.hidden;
   }
 
   /**
@@ -385,17 +219,7 @@ import { supportsSupervisionSection } from "./supervision_section.js";
    * pivot renderer reads them back as cellTuning.
    */
   function pushTuningToReport(t) {
-    const Schema = window.APP && window.APP.PrintReportSchema;
-    const Presets = window.APP && window.APP.PrintPresets;
-    if (!Schema || !Presets) return;
-    if (!APP.activePrintReport || APP.activePrintReport._presetId !== currentTemplate) {
-      const preset = Presets.get(currentTemplate);
-      if (!preset) return;
-      const report = Schema.create({ context: preset.context });
-      Schema.applyPreset(report, preset);
-      report._presetId = preset.id;
-      APP.activePrintReport = report;
-    }
+    if (!ensureActiveReport()) return;
     const rep = APP.activePrintReport;
     rep.cellTuning = {
       padding: t.padding,
@@ -432,115 +256,48 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     APP.printTuning = APP.printTuning || defaults;
     const t = APP.printTuning;
 
-    const drawer = el("div", {
-      id: "chrx-preview-tuning",
-      class: "chrx-tuning-drawer",
-      style: "width:280px; min-width:280px; max-width:280px; background:var(--chrx-bg-panel); border-left:1px solid var(--chrx-line); display:none; flex-direction:column; padding:16px; overflow-y:auto; gap:16px; box-sizing:border-box;"
-    });
-
-    const title = el("h3", {
-      style: "font-family:var(--chrx-font-display); font-weight:700; font-size:15px; margin:0 0 4px; color:var(--ink);"
-    }, "Aesthetic Tuning");
-
-    drawer.appendChild(title);
+    const drawer = el("div", { id: "chrx-preview-tuning", class: "chrx-tuning-drawer", hidden: "" });
 
     function createSlider(label, key, min, max, step, unit = "") {
-      const group = el("div", { style: "display:flex; flex-direction:column; gap:4px;" });
-      const header = el("div", { style: "display:flex; justify-content:space-between; font-size:11.5px; color:var(--ink-2); font-weight:500;" });
-      const valueSpan = el("span", { style: "font-family:var(--chrx-font-mono); font-size:10.5px;" }, t[key] + unit);
-      
-      header.appendChild(el("span", null, label));
-      header.appendChild(valueSpan);
-      group.appendChild(header);
-
-      const slider = el("input", {
-        type: "range",
-        min: String(min),
-        max: String(max),
-        step: String(step),
-        value: String(t[key]),
-        style: "width:100%; cursor:pointer; accent-color:var(--teal); margin:0;",
-        oninput: (e) => {
-          t[key] = parseFloat(e.target.value);
-          valueSpan.textContent = e.target.value + unit;
-          applyTuning(t);
-        }
-      });
-      group.appendChild(slider);
-      return group;
+      const shown = el("output", null, t[key] + unit);
+      return el("label", null, el("span", null, label, shown), el("input", { type: "range", min: String(min), max: String(max), step: String(step), value: String(t[key]),
+        oninput: (e) => { t[key] = parseFloat(e.target.value); shown.textContent = e.target.value + unit; applyTuning(t); } }));
     }
-
-    drawer.appendChild(createSlider("Cell Padding", "padding", 2, 16, 1, "px"));
-    drawer.appendChild(createSlider("Font Size", "fontSize", 8, 16, 0.5, "px"));
-    drawer.appendChild(createSlider("Border Width", "borderWidth", 0, 3, 1, "px"));
-
-    const themeGroup = el("div", { style: "display:flex; flex-direction:column; gap:4px;" });
-    themeGroup.appendChild(el("label", { style: "font-size:11.5px; color:var(--ink-2); font-weight:500;" }, "Card Theme"));
-    const themeSel = el("select", {
-      class: "chrx-tb-btn",
-      style: "width:100%; font-size:12px; padding:4px 6px;",
-      onchange: (e) => {
-        t.theme = e.target.value;
-        applyTuning(t);
-      }
-    });
-    [
-      { value: "pastel", name: "Soft Pastel" },
-      { value: "mono", name: "Monochrome" },
-      { value: "neon", name: "Vibrant Neon" },
-      { value: "classic", name: "Classic XML" }
-    ].forEach(opt => {
-      themeSel.appendChild(el("option", { value: opt.value, selected: t.theme === opt.value ? "true" : null }, opt.name));
-    });
-    themeGroup.appendChild(themeSel);
-    drawer.appendChild(themeGroup);
-
-    const contentGroup = el("div", { style: "display:flex; flex-direction:column; gap:8px;" });
-    contentGroup.appendChild(el("label", { style: "font-size:11.5px; color:var(--ink-2); font-weight:500; margin-bottom:2px;" }, "Visible Elements"));
-    
-    function createCheckbox(label, key) {
-      const row = el("label", { style: "display:flex; align-items:center; gap:8px; font-size:12px; color:var(--ink-2); cursor:pointer; user-select:none;" });
-      const cb = el("input", {
-        type: "checkbox",
-        checked: t[key] ? "true" : null,
-        style: "cursor:pointer; accent-color:var(--teal); margin:0;",
-        onchange: (e) => {
-          t[key] = e.target.checked;
-          applyTuning(t);
-        }
-      });
-      row.appendChild(cb);
-      row.appendChild(document.createTextNode(label));
-      return row;
-    }
-
-    contentGroup.appendChild(createCheckbox("Subject Code", "showSubject"));
-    contentGroup.appendChild(createCheckbox("Teacher Initials", "showTeacher"));
-    contentGroup.appendChild(createCheckbox("Class Name", "showClass"));
-    contentGroup.appendChild(createCheckbox("Room Name", "showRoom"));
-    drawer.appendChild(contentGroup);
-
+    drawer.append(createSlider("Space inside", "padding", 2, 16, 1, "px"), createSlider("Letter size", "fontSize", 8, 16, 0.5, "px"), createSlider("Line width", "borderWidth", 0, 3, 1, "px"));
+    const themeSel = el("select", { onchange: (e) => { t.theme = e.target.value; applyTuning(t); } },
+      ...[["pastel", "Soft colours"], ["mono", "Black and white"], ["neon", "Strong colours"], ["classic", "Colours from the file"]].map(([value, name]) =>
+        el("option", { value, selected: t.theme === value ? "true" : null }, name)));
+    drawer.append(el("label", null, el("span", null, "Box colours"), themeSel));
     return drawer;
   }
 
+  /** Print, from anywhere: the page opens, or an empty file says what is missing. */
   function openPreview() {
     if (!APP.school) { notify("Open a timetable first.", "error"); return; }
-    if (!(APP.school.lessons && APP.school.lessons.length) && !(APP.school.cards && APP.school.cards.length)) {
+    if (!APP.school.lessons?.length && !APP.school.cards?.length) {
       notify("Nothing to print yet — add lessons and build your timetable first.", "warn");
       return;
     }
+    window.ChrxPages.open("print");
+  }
+  const closePreview = () => { if (window.ChrxPages?.current() === "print") window.ChrxPages.close(); else unmount(); };
+
+  function makePaper() {
+    docShell = el("div", { class: "chrx-preview-doc", tabindex: "0", role: "region", "aria-label": "Print preview document" });
+    return docShell;
+  }
+
+  function mount() {
     ensureOverlay();
     const shell = overlay.querySelector(".chrx-preview-shell");
-    shell.innerHTML = "";
-    const bar = buildPreviewBar();
-    shell.appendChild(bar);
-    
-    const mainArea = el("div", { class: "chrx-preview-main-area", style: "display:flex; flex:1; overflow:hidden;" });
-    docShell = el("div", { class: "chrx-preview-doc", style: "flex:1; overflow:auto;", tabindex: "0", role: "region", "aria-label": "Print preview document" });
-    // aSc's gesture: right-click a card or a table header to style it.
+    shell.classList.remove("is-direct");
+    shell.replaceChildren();
+    overlay.classList.add("is-open");
+    document.body.classList.add("chrx-previewing");
+    const panels = buildPanels();
+    makePaper();
+    // Right-click a card or a table header to style it.
     try { attachContextMenu(docShell); } catch (e) { console.warn("[print] context menu:", e); }
-    docShell.title = "Double-click the page to zoom · Shift + double-click to zoom out";
-    docShell.style.userSelect = "none";
     docShell.addEventListener("dblclick", e => {
       if (e.target.closest("td.chrx-pivot-datacell,button,input,a")) return;
       e.preventDefault();
@@ -550,55 +307,22 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     docShell.addEventListener("wheel", (e) => {
       if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom(zoom + (e.deltaY < 0 ? 0.08 : -0.08)); }
     }, { passive: false });
-    // Click any timetable cell to open the per-element style dialog for that
-    // card (aSc parity). Edits apply to the live report and re-render.
+    // Click any timetable cell to style that card.
     docShell.addEventListener("click", (e) => {
-      const td = e.target && e.target.closest && e.target.closest("td.chrx-pivot-datacell");
-      if (!td || !td._cards) return;
-      if (!window.CellStyleDialog) { notify("Cell-style dialog not loaded", "error"); return; }
-      const Schema = window.APP && window.APP.PrintReportSchema;
-      const Presets = window.APP && window.APP.PrintPresets;
-      if (Schema && Presets && (!APP.activePrintReport || APP.activePrintReport._presetId !== currentTemplate)) {
-        const preset = Presets.get(currentTemplate);
-        if (preset) {
-          const r = Schema.create({ context: preset.context });
-          Schema.applyPreset(r, preset);
-          r._presetId = preset.id;
-          APP.activePrintReport = r;
-        }
-      }
-      if (!APP.activePrintReport) return;
-      window.CellStyleDialog.open({
-        mode: "single-card", report: APP.activePrintReport, cards: td._cards,
-        onSave: () => render(currentTemplate),
-      });
+      const td = e.target.closest?.("td.chrx-pivot-datacell");
+      if (!td?._cards || !window.CellStyleDialog || !ensureActiveReport()) return;
+      window.CellStyleDialog.open({ mode: "single-card", report: APP.activePrintReport, cards: td._cards, onSave: () => render(currentTemplate) });
     });
-    mainArea.appendChild(docShell);
-    
-    const tuningDrawer = buildTuningDrawer();
-    mainArea.appendChild(tuningDrawer);
-    
-    shell.appendChild(mainArea);
+    shell.append(panels, docShell);
     autoZoom = true;
-    overlay.classList.add("is-open");
-    // App chrome (onboarding tour, notebook tips) must not sit over the sheet.
-    document.body.classList.add("chrx-previewing");
-
-    // Set ribbon mode (other agents may want to know)
-    const host = document.getElementById("chrx-ribbon");
-    if (host) host.setAttribute("data-ribbon-mode", "preview");
-
     render(currentTemplate);
-
     document.addEventListener("keydown", onKey);
+    panels.querySelector("h1").focus({ preventScroll: true });
   }
 
-  function closePreview() {
+  function unmount() {
     document.body.classList.remove("chrx-previewing");
-    if (!overlay) return;
-    overlay.classList.remove("is-open");
-    const host = document.getElementById("chrx-ribbon");
-    if (host) host.removeAttribute("data-ribbon-mode");
+    overlay?.classList.remove("is-open");
     document.removeEventListener("keydown", onKey);
   }
 
@@ -768,7 +492,7 @@ import { supportsSupervisionSection } from "./supervision_section.js";
   // output as our Print button.
   if (typeof window !== "undefined") {
     window.addEventListener("beforeprint", () => {
-      try { if (!printSession) beginPrint(); } catch (e) { console.warn("[print] beforeprint:", e); }
+      try { if (!printSession && overlay?.classList.contains("is-open")) beginPrint(); } catch (e) { console.warn("[print] beforeprint:", e); }
     });
     window.addEventListener("afterprint", () => {
       try { endPrint(); } catch (e) { console.warn("[print] afterprint:", e); }
@@ -874,30 +598,30 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     const badge = overlay && overlay.querySelector(".chrx-pp-fit");
     if (!badge) return;
     const page = pages[pageIdx];
-    if (!page) { badge.textContent = ""; badge.style.color = "#666"; return; }
+    if (!page) { badge.textContent = ""; badge.dataset.fit = "yes"; return; }
     let res = null;
     try { res = checkPage(page, APP.printSettings || {}); } catch { res = null; }
     if (!res) { badge.textContent = ""; return; }
     const paper = (APP.printSettings || {}).pageSize || "A4";
     const appliedScale = applyFitToPage(page, res);
     if (res.ok) {
-      badge.textContent = "Fits " + paper;
-      badge.style.color = "#047857";
+      badge.textContent = "fits on one page";
+      badge.dataset.fit = "yes";
       badge.title = "Content fits the printable area of this paper.";
     } else if (appliedScale && tooBigToFit(res)) {
-      badge.textContent = "⚠ too big for " + paper + " even at 50%";
-      badge.style.color = "#b91c1c";
+      badge.textContent = "too big for " + paper + ", even at half size";
+      badge.dataset.fit = "no";
       badge.title = "Shrinking stops at 50% so the text stays readable. This page prints on more than one sheet. Use bigger paper or filter the report.";
     } else if (appliedScale && appliedScale < 1) {
-      badge.textContent = "Scaled to " + Math.round(appliedScale * 100) + "% for " + paper;
-      badge.style.color = "#b45309";
+      badge.textContent = "made smaller to fit, " + Math.round(appliedScale * 100) + "%";
+      badge.dataset.fit = "small";
       badge.title = "Fit to page is on, so this page is shrunk to the printable area.";
     } else {
       const parts = [];
       if (!res.okX) parts.push("width +" + res.overflowXMm + "mm");
       if (!res.okY) parts.push("height +" + res.overflowYMm + "mm");
-      badge.textContent = "⚠ overflows " + parts.join(", ");
-      badge.style.color = "#b91c1c";
+      badge.textContent = "too big for the paper: " + parts.join(", ");
+      badge.dataset.fit = "no";
       badge.title = "This page is larger than the printable area of " + paper +
         ". Reduce the cell size, choose a bigger paper, or turn on fit-to-page.";
     }
@@ -943,7 +667,7 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     if (ind) {
       const first = sheetIndex * plan.perSheet + 1;
       const last = Math.min(pages.length, first + group.length - 1);
-      ind.textContent = `Sheet ${sheetIndex + 1} / ${groups.length} · pages ${first}–${last}`;
+      ind.textContent = `Sheet ${sheetIndex + 1} of ${groups.length}, pages ${first} to ${last}`;
     }
   }
 
@@ -954,7 +678,7 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     docShell.innerHTML = "";
     docShell.appendChild(pages[i]);
     const ind = overlay.querySelector(".chrx-pp-indicator");
-    if (ind) ind.textContent = `Page ${i + 1} / ${pages.length}`;
+    if (ind) ind.textContent = `Page ${i + 1} of ${pages.length}`;
     // Now the page is in the live DOM with real geometry — run the measure-
     // and-fit pass so cell text shrinks to fit instead of ballooning rows.
     try { autofitMountedPage(pages[i]); } catch (e) { /* never break preview */ }
@@ -990,9 +714,9 @@ import { supportsSupervisionSection } from "./supervision_section.js";
   }
 
   function fitToWidth() {
-    const page = pages[pageIdx];
-    if (!page || !docShell) return;
-    setZoom(widthScale(page));
+    if (!pages.length || !docShell) return;
+    autoZoom = true;
+    showPage(pageIdx);
   }
 
   /* aSc-style shrink-to-fit. The CSS cqi+clamp() in the cell renderer is a
@@ -1176,8 +900,7 @@ import { supportsSupervisionSection } from "./supervision_section.js";
   function render(template) {
     currentTemplate = template;
     try { APP.activePrintTemplate = template; } catch {}
-    overlay?.querySelector(".chrx-preview-controls")?._updateDutiesUI?.();
-    pageIdx = 0;
+      pageIdx = 0;
     pages = [];
     const s = APP.school;
     // Guard: the preview can be opened (or re-rendered from a settings change)
@@ -1194,6 +917,7 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     // win. `builtin:true` registry entries are placeholders without a real
     // render fn, so we only honour registry when a non-builtin render exists.
     pages = pagesFor(template);
+    overlay?.querySelector(".chrx-preview-controls")?._draw();
     if (!pages.length) pages = [el("div", { class: "chrx-preview-page" }, el("h2", null, "No data"))];
     showPage(0);
   }
@@ -1482,8 +1206,8 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     ensureOverlay();
     const shell = overlay.querySelector(".chrx-preview-shell");
     shell.innerHTML = "";
-    docShell = el("div", { class: "chrx-preview-doc", style: "flex:1; overflow:auto;", tabindex: "0", role: "region", "aria-label": "Print preview document" });
-    shell.appendChild(docShell);
+    shell.classList.add("is-direct");
+    shell.appendChild(makePaper());
 
     const scopePages = renderPagesForScope(scope);
     pages = scopePages;
@@ -1493,8 +1217,6 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     overlay.classList.add("is-open");
     // App chrome (onboarding tour, notebook tips) must not sit over the sheet.
     document.body.classList.add("chrx-previewing");
-    const host = document.getElementById("chrx-ribbon");
-    if (host) host.setAttribute("data-ribbon-mode", "preview");
 
     enterPrintLayout();
     while (docShell.firstChild) docShell.removeChild(docShell.firstChild);
@@ -1505,7 +1227,7 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     }
 
     document.addEventListener("keydown", onKey);
-    const closeAfterPrint = () => closePreview();
+    const closeAfterPrint = () => unmount();
     window.addEventListener("afterprint", closeAfterPrint, { once: true });
 
     try {
@@ -1562,6 +1284,7 @@ import { supportsSupervisionSection } from "./supervision_section.js";
   APP.printPreview = {
     open: openPreview,
     close: closePreview,
+    mount, unmount,
     render,
     renderPagesForScope,
     printScope,
