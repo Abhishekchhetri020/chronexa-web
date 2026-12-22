@@ -1475,6 +1475,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                         for ps in covered:
                             locked = room_is_locked(card, r)
                             room_occ[(r, ps, sl)].append((card["students"], yv, locked))
+    homeroom_cards = set()                  # cards that can fill a marked class teacher period
     for cls in school.get("classes", []):
         cons = cls.get("constraints") or {}
         if cons.get("teacherPositionMode") != "mandatory":
@@ -1504,6 +1505,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
         # (e.g. 5 lessons for 6 mornings), enforce coverage on the mathematical
         # maximum (min(feasible_slots, distinct_cards)) instead of INFEASIBLE.
         max_cov = min(len(feasible_slots), len(distinct_cards))
+        homeroom_cards |= distinct_cards
         if max_cov >= len(marked_slots):
             for _d, _p, svars in marked_slots:
                 m.Add(sum(svars) >= 1)
@@ -3561,6 +3563,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                         _add_hint(yv, 0)
 
     draft_hints = 0
+    draft_start = {}                        # card -> its start in the draft
     for lid, cis in lesson_cards.items():
         sc = sorted(saved.get(lid, []), key=lambda c: (c["day"], c["period"]))
         length = cards[cis[0]]["length"]
@@ -3592,6 +3595,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                     _hint_card_assignment(ci, None, None)
                     continue
                 _hint_card_assignment(ci, s, c.get("classroomId"))
+                draft_start[ci] = s
                 draft_hints += 1
 
     # ---- soft objective --------------------------------------------------
@@ -4093,7 +4097,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
     early_stops = []
 
     def _solve_with_plateau(s, report, *, plateau_sec=None, is_minimize=False, require_all_placed=False,
-                            phase_name="", stop_when_perfect=True):
+                            phase_name="", stop_when_perfect=True, model=None):
         done_ev = threading.Event()
         state = {
             "best_obj": None,
@@ -4180,7 +4184,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
             watcher = threading.Thread(target=_watch, daemon=True)
             watcher.start()
         try:
-            st = s.Solve(m, cb)
+            st = s.Solve(m if model is None else model, cb)
         finally:
             done_ev.set()
             if watcher is not None:
@@ -4215,6 +4219,42 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
         if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
             draft_accepted = True
 
+    # A draft that breaks a rule, or lacks some lessons, cannot be pinned whole.
+    # Repair it first: each lesson keeps its draft period or steps aside, and
+    # only class teacher lessons and lessons without a draft period may move.
+    # That model is tiny, so even a slow server gets a real starting timetable
+    # instead of rebuilding the whole school from nothing.
+    draft_repaired = 0
+    if (draft_start and status not in (cp_model.OPTIMAL, cp_model.FEASIBLE)
+            and remaining_time() > 5 and not cancelled()):
+        repair = m.clone()
+        repair.ClearHints()
+
+        def _in_repair(var):
+            return repair.GetBoolVarFromProtoIndex(var.Index())
+
+        for ci, keep in draft_start.items():
+            if ci in homeroom_cards or cards[ci]["is_locked"]:
+                continue
+            repair.AddHint(_in_repair(assign[ci][keep]), 1)
+            for start, avar in assign[ci].items():
+                if start != keep:
+                    repair.Add(_in_repair(avar) == 0)
+        repair.Maximize(sum(_in_repair(p) for p in placed))
+        # On a busy server the short pass may find nothing. Then wait for the
+        # first timetable, because everything after this builds on it.
+        for share, plateau in ((0.12, None), (0.5, 0.0)):
+            solver = _new_solver(remaining_time() * share)
+            repair_status = _solve_with_plateau(solver, None, plateau_sec=plateau, phase_name="repair",
+                                                stop_when_perfect=False, model=repair)
+            elapsed += solver.WallTime()
+            if repair_status != cp_model.UNKNOWN or cancelled():
+                break
+        if repair_status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            repaired, draft_repaired = solver, sum(int(solver.Value(p)) for p in placed)
+            _hint_from(solver)
+            m.Add(sum(placed) >= draft_repaired)
+
     # PHASE 1 — maximize placement while rewarding even spread.
     # (A lexicographic placed weight of spread_ub+1 was tried for the
     # benchmark and reverted: it changed the search path enough to break
@@ -4226,10 +4266,27 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
     lock_weight = 100 * total_cards + spread_upper_bound + 1
     p1_terms.extend(lock_weight * lock for lock in pattern_locks)
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-        m.Maximize(sum(p1_terms))
-        solver = _new_solver(remaining_time() * (0.6 if do_quality else 1.0))
-        status = _solve_with_plateau(solver, None, plateau_sec=12.0, require_all_placed=True, phase_name="p1")
+        share = 0.6 if do_quality else 1.0
+        if draft_repaired:
+            # The spread goals slow this climb down, and phase 2 owns them. A
+            # short run has no time for phase 2, so it spends all of it here.
+            m.Maximize(sum(100 * p for p in placed) + sum(lock_weight * lock for lock in pattern_locks))
+            if remaining_time() < 45:
+                share = 1.0
+        else:
+            m.Maximize(sum(p1_terms))
+        solver = _new_solver(remaining_time() * share)
+        if draft_repaired and total_cards > 100:
+            # Improve the repaired timetable in place. A proof is out of reach
+            # at this size, and probing the model costs seconds of a short run.
+            solver.parameters.use_lns_only = True
+            solver.parameters.cp_model_probing_level = 0
+            solver.parameters.symmetry_level = 0
+        status = _solve_with_plateau(solver, None, plateau_sec=12.0, require_all_placed=True, phase_name="p1",
+                                     stop_when_perfect=not draft_repaired)
         elapsed += solver.WallTime()
+        if draft_repaired and status == cp_model.UNKNOWN:
+            solver, status = repaired, cp_model.FEASIBLE
     pstar = sum(int(solver.Value(p)) for p in placed) if status in (cp_model.OPTIMAL, cp_model.FEASIBLE) else 0
 
     if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
@@ -4389,6 +4446,7 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
             "objective": n_placed,
             "wallSec": round(elapsed, 2),
             **({"draftHints": draft_hints, "draftAccepted": draft_accepted} if draft_hints else {}),
+            **({"draftRepaired": draft_repaired} if draft_repaired else {}),
             **({"earlyStop": early_stops} if early_stops else {}),
             **({"phase2Note": phase2_note} if phase2_note else {}),
             **({"movedLockedRooms": moved_locked_rooms} if moved_locked_rooms else {}),
