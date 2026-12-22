@@ -1119,7 +1119,7 @@ function buildModel(school, { relationTest = false } = {}) {
     // (e.g. 5 lessons for 6 mornings), hard-banning non-homeroom teachers on all 6 days
     // leaves an unfillable empty hole. Keep requiredStarts so ALL eligible homeroom cards
     // land in Period 1, and downgrade mask 2->1 so the remaining day(s) can be filled.
-    if (cIdx != null && eligible.length < markedCount) {
+    if (cIdx != null && eligible.length > 0 && eligible.length < markedCount) {
       for (let d = 0; d < days; d++) {
         for (let p = 0; p < periodsPerDay; p++) {
           const idx = (cIdx * days + d) * periodsPerDay + p;
