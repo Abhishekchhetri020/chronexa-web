@@ -2369,7 +2369,8 @@ html[data-grid-overflows-tray] .chrx-shell .chrx-overview-body .chrx-row:not(.ch
   animation: e3-tray-unplaced-flash 340ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.chrx-row:has(.chrx-vkarta:hover) .chrx-rowlabel,.chrx-rowlabel.is-inspected {box-shadow:inset 3px 0 var(--chrx-accent);background-color:color-mix(in srgb,var(--chrx-accent) 12%,var(--chrx-bg-sheet))}
+/* No :has(…:hover) here: it made every pointer move restyle the whole page. */
+.chrx-rowlabel.is-inspected {box-shadow:inset 3px 0 var(--chrx-accent);background-color:color-mix(in srgb,var(--chrx-accent) 12%,var(--chrx-bg-sheet))}
 
 /* Saved views & low-zoom clipping guard: keep rows tall enough for 1 crisp line
    and use ellipsis instead of mid-glyph hard clipping. */

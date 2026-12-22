@@ -18,5 +18,7 @@ export async function loadDemoSchool(page, { view = "focus" } = {}) {
 /** Open the sheet behind "Menu" on the desktop bar: every tool that is not on the bar itself. */
 export async function openMenuSheet(page) {
   const button = page.locator("#chrx-menu-button");
+  // Phones and tablets have no slim bar: the tools are on the screen already.
+  if (page.viewportSize()?.width < 1024) return;
   if (await button.getAttribute("aria-expanded") !== "true") await button.click();
 }

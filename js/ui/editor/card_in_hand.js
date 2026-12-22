@@ -1804,9 +1804,14 @@ import { subjectTone } from "./card_tone.js";
     if (!el) return;
     const S = window.APP.school, lesson = S._idx.lessonById[inHand.lessonId];
     const name = (list, index) => (list || []).map(id => index[id]?.name).filter(Boolean).join(", ");
-    const what = document.createElement("b");
-    what.textContent = [S._idx.subjectById[lesson.subjectId]?.name, name(lesson.classIds, S._idx.classById)].filter(Boolean).join(" · ");
-    el.replaceChildren(what, " " + text);
+    // Written into the same nodes on every slot: adding nodes while a card is
+    // carried makes the browser re-check the whole grid.
+    if (!el.firstChild) {
+      const what = document.createElement("b");
+      what.textContent = [S._idx.subjectById[lesson.subjectId]?.name, name(lesson.classIds, S._idx.classById)].filter(Boolean).join(" · ");
+      el.append(what, " ");
+    }
+    if (el.lastChild.data !== " " + text) el.lastChild.data = " " + text;
   }
 
   // The one card that could trade places with the card in hand, with every hard
