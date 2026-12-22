@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, openMenuSheet } from "./helpers.js";
 
 // Defaults to CI's Chromium. With the matching Playwright binaries installed,
 // run this file with --browser=all to repeat the same journeys in Firefox/WebKit.
@@ -60,14 +60,17 @@ for (const [width, height] of [[1440, 900], [1280, 720], [820, 1180], [390, 844]
       await fits(generate);
     }
     for (const entity of ["Lessons", "Teachers"]) {
+      await openMenuSheet(page);
       await toolbar.getByTitle("Open " + entity, { exact: true }).click();
       const panel = page.locator(`.chrx-ent-dialog[data-entity="${entity.toLowerCase()}"]`);
       await dismiss(panel, panel.getByRole("button", { name: "Close", exact: true }));
     }
     await page.getByRole("button", { name: "Lesson grid", exact: true }).click();
     await dismiss(page.locator(".chrx-matrix-root"), page.locator(".chrx-matrix-save"));
+    await openMenuSheet(page);
     await toolbar.getByTitle("Verification", { exact: true }).click();
     await dismiss(page.locator(".chrx-vpro-panel"), page.locator(".chrx-vpro-close"));
+    await openMenuSheet(page);
     await toolbar.getByTitle("Print preview", { exact: true }).click();
     const preview = page.locator(".chrx-preview-overlay");
     const sheet = preview.locator(".chrx-preview-page").first();

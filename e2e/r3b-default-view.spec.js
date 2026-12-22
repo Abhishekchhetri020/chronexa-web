@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, openMenuSheet } from "./helpers.js";
 
 test("first run on a laptop opens the whole school in Compact; the choice is remembered", async ({ page }) => {
   await page.setViewportSize({ width: 1470, height: 900 });
@@ -23,6 +23,7 @@ test("specification buttons sit in the ribbon and open their dialogs", async ({ 
   const bar = page.locator(".chrx-command-strip");
   await expect(bar.locator("[data-open-entity]")).toHaveCount(8);
   const fired = page.evaluate(() => new Promise((res) => window.addEventListener("app:open-entity", (e) => res(e.detail.kind), { once: true })));
+  await openMenuSheet(page);
   await bar.locator('[data-open-entity="teachers"]').click();
   expect(await fired).toBe("teachers");
 });

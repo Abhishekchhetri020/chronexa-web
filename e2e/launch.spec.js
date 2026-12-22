@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, openMenuSheet } from "./helpers.js";
 
 test.describe("Public launch", () => {
   // Blocking registration injects a Playwright warning and skips the real first visit.
@@ -19,7 +19,7 @@ test.describe("Public launch", () => {
     await page.waitForFunction(() => navigator.serviceWorker.controller && performance.getEntriesByType("navigation")[0].type === "reload");
     await loadDemoSchool(page, { view: null });
     const toolbar = page.getByRole("navigation", { name: "Specification" });
-    const open = title => toolbar.getByTitle(title, { exact: true }).click();
+    const open = async title => { await openMenuSheet(page); await toolbar.getByTitle(title, { exact: true }).click(); };
     async function dismiss(dialog) {
       await expect(dialog).toBeVisible();
       await page.keyboard.press("Escape");

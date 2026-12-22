@@ -302,7 +302,7 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
     panel.appendChild(el("div", { class: "chrx-matrix-hint" },
       "Red badge = periods without a teacher. Pink corner = cards not yet placed on the timetable. ★ = parallel group stream. Right-click a cell, class or subject for more; double-click a cell for its lessons."));
     panel.appendChild(summary);
-    const context = el("div",{class:"chrx-matrix-summary",style:"align-items:center;gap:10px"});
+    const context = el("div",{class:"chrx-matrix-context"});
     const contextLabel = el("strong");
     const weekly = el("input",{type:"text",inputmode:"numeric",maxlength:"2",style:"width:46px;border:1px solid #869da5;padding:3px", "aria-label":"Selected weekly count",
       oninput: () => {
@@ -318,7 +318,6 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
     const status = el("span",{style:"flex:1;min-width:0;overflow:auto;white-space:nowrap"});
     context.append(contextLabel, "Weekly", weekly, options);
     context.style.visibility = "hidden";
-    panel.appendChild(context);
 
     // aSc view tools: zoom, a filter for classes/subjects, header direction.
     const prefs = (() => { try { return JSON.parse(localStorage.getItem("chronexa.lessonGrid.view") || "{}"); } catch { return {}; } })();
@@ -335,7 +334,7 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
       title: "Show subject names across instead of rotated",
       onclick: () => { horizontal = !horizontal; applyView(); savePrefs(); } }, "Horizontal headers");
     panel.appendChild(el("div", { class: "chrx-matrix-viewbar" },
-      el("label", null, "Zoom ", zoomSel), search, headBtn));
+      el("label", null, "Zoom ", zoomSel), search, headBtn, context));
 
     const body = el("div", { class: "chrx-matrix-body" });
     const wrap = el("div", { class: "chrx-matrix-wrap" });
@@ -367,7 +366,8 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
       el("button", { class: "chrx-matrix-save", onclick: () => save() }, "Save Lesson Grid")));
 
     root.appendChild(panel);
-    document.body.appendChild(root);
+    // Inside the editor, so the bar and its menus can open above the grid.
+    ((inline && document.getElementById("chrx-shell")) || document.body).appendChild(root);
     placeInline();
     if (inline) {
       document.body.classList.add("chrx-lesson-grid-inline");
@@ -386,6 +386,7 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
     }
 
     const onKeyDown = (e) => {
+      if (e.defaultPrevented) return;   // a menu above the grid took it
       if (e.key === "Escape" && closeMenu()) { e.preventDefault(); return; }
       if (menuEl) return;
       // Keys belong to a dialog opened on top of the grid, not to the grid.
@@ -428,8 +429,20 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
       wrap.scrollTo(left || 0, top || 0);
     }
 
+    // The question sits in the grid itself: a browser pop-up can be suppressed,
+    // which left no way out of the grid.
+    let leaveBar = null;
     function tryClose() {
-      if (!dirty || confirm("Discard unsaved Lesson Grid changes?")) cleanupAndRemove();
+      if (!dirty || JSON.stringify(draft.lessons) === initialLessons) { cleanupAndRemove(); return; }
+      if (!leaveBar?.isConnected) {
+        leaveBar = el("div", { class: "chrx-matrix-leave", role: "alertdialog", "aria-label": "Unsaved Lesson grid changes" },
+          el("strong", null, "Save your changes before leaving?"),
+          el("button", { type: "button", onclick: () => leaveBar.remove() }, "Keep editing"),
+          el("button", { type: "button", onclick: cleanupAndRemove }, "Discard changes"),
+          el("button", { type: "button", class: "chrx-matrix-save", onclick: () => save() }, "Save changes"));
+        panel.appendChild(leaveBar);
+      }
+      leaveBar.lastChild.focus();
     }
 
     function createStream(classId, subjectId, count) {
@@ -1339,7 +1352,7 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
     s.id = "chrx-matrix-styles";
     s.textContent = `
 .chrx-matrix-root{position:fixed;inset:0;background:rgba(15,23,42,.58);display:flex;align-items:flex-start;justify-content:center;padding:18px;z-index:1000;overflow:auto;font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:#0f172a}
-.chrx-matrix-panel{background:#fff;border-radius:16px;width:min(1500px,98vw);max-height:94vh;display:flex;flex-direction:column;box-shadow:0 24px 70px rgba(0,0,0,.32);overflow:hidden}
+.chrx-matrix-panel{position:relative;background:#fff;border-radius:16px;width:min(1500px,98vw);max-height:94vh;display:flex;flex-direction:column;box-shadow:0 24px 70px rgba(0,0,0,.32);overflow:hidden}
 .chrx-matrix-panel header,.chrx-matrix-pivot header{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid #e2e8f0;gap:12px}
 .chrx-matrix-heading{display:flex;align-items:baseline;gap:10px}.chrx-matrix-panel h2,.chrx-matrix-pivot h3{margin:0;font-size:17px;font-family:var(--chrx-font-sans);color:var(--chrx-fg,#0f172a)}.chrx-matrix-subtitle{font-size:11px;color:#64748b}
 .chrx-matrix-header-actions,.chrx-matrix-inspector-actions,.chrx-matrix-stream-head>div{display:flex;gap:6px;flex-wrap:wrap}.chrx-matrix-header-actions button,.chrx-matrix-inspector-actions button,.chrx-matrix-stream-head button{border:1px solid #cbd5e1;background:#fff;border-radius:7px;padding:5px 9px;font-size:11px;cursor:pointer}.chrx-matrix-header-actions button:hover,.chrx-matrix-inspector-actions button:hover{background:#eff6ff}.chrx-matrix-inspector-actions .is-primary{background:var(--chrx-accent,#0d4f54);color:#fff;border-color:var(--chrx-accent,#0d4f54)}.chrx-matrix-stream-head .is-danger{color:#b91c1c}.chrx-matrix-header-actions button:disabled,.chrx-matrix-inspector-actions button:disabled,.chrx-matrix-stream-head button:disabled{opacity:.4;cursor:not-allowed}
@@ -1354,7 +1367,7 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
 .chrx-matrix-pivot-root{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;justify-content:center;align-items:flex-start;padding:48px;z-index:1010}.chrx-matrix-pivot{background:#fff;border-radius:14px;width:min(1200px,94vw);max-height:84vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.3)}.chrx-matrix-pivot-wrap{overflow:auto;padding:10px}.chrx-matrix-pivot-table{border-collapse:collapse;font-size:10px}.chrx-matrix-pivot-table th,.chrx-matrix-pivot-table td{border:1px solid #cbd5e1;padding:4px 7px;text-align:right;white-space:nowrap}.chrx-matrix-pivot-table th{background:#f1f5f9;color:#1e3a8a;text-align:left;position:sticky;left:0}.chrx-matrix-pivot-table thead th{top:0;z-index:2}.chrx-matrix-pivot-table .is-total{font-weight:700;background:#ecfdf5}
 .chrx-matrix-unplaced{position:absolute;left:5px;top:1px;min-width:11px;padding:0 2px;border-radius:6px;background:#fbcfe8;color:#9d174d;font-size:8px;line-height:11px;font-weight:700;pointer-events:none}.chrx-matrix-unplaced-total.is-on{color:#be185d;font-weight:700}
 .chrx-matrix-body.has-contracts .chrx-matrix-inspector{flex-basis:320px}.chrx-matrix-body.has-contracts .chrx-matrix-inspector .chrx-matrix-stream-fields{grid-template-columns:1fr}.chrx-matrix-body.has-contracts .chrx-matrix-contracts{flex-basis:250px}
-.chrx-matrix-viewbar{display:flex;align-items:center;gap:10px;padding:6px 16px;border-bottom:1px solid #e2e8f0;font-size:11px;color:#475569}.chrx-matrix-viewbar select,.chrx-matrix-viewbar input{font:inherit;border:1px solid #cbd5e1;border-radius:6px;padding:3px 6px}.chrx-matrix-search{width:200px}.chrx-matrix-headdir{border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:3px 8px;font:inherit;cursor:pointer}.chrx-matrix-headdir[aria-pressed=true]{background:#dbeafe;border-color:#3b82f6}
+.chrx-matrix-viewbar{display:flex;align-items:center;gap:10px;padding:6px 16px;border-bottom:1px solid #e2e8f0;font-size:11px;color:#475569}.chrx-matrix-viewbar select,.chrx-matrix-viewbar input{font:inherit;border:1px solid #cbd5e1;border-radius:6px;padding:3px 6px}.chrx-matrix-search{width:200px}.chrx-matrix-context{display:flex;flex:1;min-width:0;align-items:center;gap:10px}.chrx-matrix-leave{position:absolute;inset:auto 0 0;z-index:20;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 16px;background:var(--chrx-bg-elev,#fff);color:var(--chrx-fg,#0f172a);border-top:2px solid var(--chrx-accent,#0d4f54);font-size:14px}.chrx-matrix-leave strong{flex:1}.chrx-matrix-leave button{font:600 13px/1 inherit;padding:9px 14px;border-radius:7px;cursor:pointer}.chrx-matrix-leave button:not(.chrx-matrix-save){background:none;border:1px solid #94a3b8;color:inherit}.chrx-matrix-headdir{border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:3px 8px;font:inherit;cursor:pointer}.chrx-matrix-headdir[aria-pressed=true]{background:#dbeafe;border-color:#3b82f6}
 .chrx-matrix-table{--mx-zoom:1;font-size:calc(11px * var(--mx-zoom))}.chrx-matrix-table .chrx-matrix-cell input{width:calc(38px * var(--mx-zoom));height:calc(27px * var(--mx-zoom));font-size:calc(12px * var(--mx-zoom))}.chrx-matrix-table .chrx-matrix-subhead{min-width:calc(30px * var(--mx-zoom));height:calc(82px * var(--mx-zoom))}.chrx-matrix-table.is-horizontal .chrx-matrix-subhead{writing-mode:horizontal-tb;height:auto;min-width:calc(44px * var(--mx-zoom));white-space:nowrap;padding:6px}
 .chrx-matrix-menu{position:fixed;z-index:1100;min-width:200px;background:#fff;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 10px 30px rgba(15,23,42,.22);padding:4px;display:flex;flex-direction:column;font:12px -apple-system,BlinkMacSystemFont,sans-serif}.chrx-matrix-menu button{border:0;background:none;text-align:left;padding:6px 10px;border-radius:5px;cursor:pointer;color:#0f172a;font:inherit}.chrx-matrix-menu button:hover,.chrx-matrix-menu button:focus{background:#eff6ff;outline:none}.chrx-matrix-menu button:disabled{opacity:.4;cursor:not-allowed}.chrx-matrix-menu button.is-danger{color:#b91c1c}.chrx-matrix-menu-sep{height:1px;background:#e2e8f0;margin:3px 0}.chrx-matrix-menu-head{padding:4px 10px 2px;font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:.04em}
 .chrx-matrix-root.is-inline{position:fixed;inset:auto;background:none;padding:0;display:block;overflow:visible;z-index:60}.chrx-matrix-root.is-inline .chrx-matrix-panel{width:100%;height:100%;max-height:none;border-radius:14px;box-shadow:none;border:1px solid #cbd5e1}

@@ -19,6 +19,7 @@ import "../../state.js";
         { sep: true },
         { icon: "save", label: "Save",        hint: "⌘S",  disabled: !has(), run: () => fire("app:save") },
         { icon: "save", label: "Save as…",    hint: "⇧⌘S", disabled: !has(), run: () => fire("app:save-as") },
+        { icon: "camera", label: "Snapshot…",   disabled: !has(), run: () => fire("app:save-as", { snapshotOnly: true }) },
         { icon: "clock", label: "Version history…",             disabled: !has(), run: () => fire("app:open-version-history") },
         { icon: "layers", label: "Custom fields…",               disabled: !has(), run: () => fire("app:open-custom-fields") },
         { icon: "play", label: "Show demo file",            run: () => fire("app:open-demo") },

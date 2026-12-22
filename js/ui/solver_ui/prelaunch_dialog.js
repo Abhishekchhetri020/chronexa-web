@@ -78,6 +78,7 @@ import "./backend_client.js";
       const lab = el("label", { class: "csu-radio", for: id },
         input,
         el("span", { class: "csu-radio__title" }, o.label),
+        o.tag ? el("span", { class: "csu-radio__tag" }, o.tag) : null,
         o.hint ? el("span", { class: "csu-radio__hint" }, o.hint) : null,
       );
       wrap.appendChild(lab);
@@ -183,10 +184,10 @@ import "./backend_client.js";
     ], "relax");
     const cloudReady = !!(global.CHRONEXA_BACKEND_URL && global.CHRONEXA_BACKEND_URL.length > 0);
     const algorithm = radioGroup("algorithm", [
-      { value: "auto", label: "Best timetable", hint: "Sprint first, then Weave when time permits." },
-      { value: "browser", label: "Chronexa Sprint", hint: "Build a local draft quickly. Useful for frequent edits." },
-      { value: "wasm",    label: "Chronexa Weave", hint: "Refine a local draft on this device. Uses more memory and may return the draft if refinement stops." },
-      { value: "cloud",   label: "Run on cloud",          hint: cloudReady ? "Send the timetable to the configured online solver." : "Cloud service is not configured." },
+      { value: "auto", label: "Best timetable", tag: "Both solvers on this device", hint: "Sprint makes a draft, then Weave improves it when time permits. Suits most schools." },
+      { value: "browser", label: "Chronexa Sprint", tag: "JS solver · this device", hint: "The quickest. Good for a first draft and frequent edits." },
+      { value: "wasm",    label: "Chronexa Weave", tag: "CP-SAT solver · this device", hint: "Searches more carefully. Slower, and uses more memory." },
+      { value: "cloud",   label: "Run on cloud", tag: "CP-SAT solver · online", hint: cloudReady ? "The careful search on a server. Your timetable is sent there." : "Cloud service is not configured." },
     ], "browser");
     algorithm.addEventListener("change", () => {
       if (selectedRadio(dialog,"algorithm")==="auto") setMode("best");
@@ -226,8 +227,9 @@ import "./backend_client.js";
       el("span", { id: "csu-run-location" }));
     const actions = el("div", { class: "csu-dialog__actions" }, cancelBtn, startBtn);
 
-    dialog.append(titleEl, sub, summary, genModeStrip,
-      el("div",{id:"csu-algo-section"},sectionTitle("Build with"),algorithm),
+    dialog.append(titleEl, sub, summary,
+      el("div",{id:"csu-algo-section"},sectionTitle("Which solver"),algorithm),
+      genModeStrip,
       presetStrip, advanced, footNote, actions);
     advanced.querySelector(".csu-advanced__body").prepend(ccRow);
     complexity.addEventListener("change", () => {
@@ -332,6 +334,11 @@ import "./backend_client.js";
 
   function updateRunLocation() {
     const cloud = dialog.dataset.mode !== "test" && selectedRadio(dialog, "algorithm") === "cloud";
+    dialog.querySelector("#csu-prelaunch-title").textContent = cloud ? "Generate in cloud" : "Generate timetable";
+    dialog.querySelector(".csu-dialog__sub").textContent = cloud
+      ? "Your timetable goes to the online solver. A failed request stops the run."
+      : "Choose a solver, what may move and how long to search. You review the result before anything changes.";
+    dialog.querySelector(".csu-modebtn[data-mode=best]").style.display = cloud ? "none" : "";
     const unavailable = cloud && (!global.CHRONEXA_BACKEND_URL?.trim() || navigator.onLine === false);
     dialog.querySelector("#csu-prelaunch-start").disabled = unavailable;
     const policy = selectedRadio(dialog,"conditions");
@@ -494,14 +501,6 @@ import "./backend_client.js";
       : 0;
     const defaultAlgorithm = current.defaultAlgorithm || "browser";
     delete dialog.dataset.policyOverride;
-    const online = defaultAlgorithm === "cloud";
-    dialog.querySelector("#csu-prelaunch-title").textContent = online ? "Generate in cloud" : "Generate timetable";
-    dialog.querySelector(".csu-dialog__sub").textContent = online
-      ? "Send this timetable to the configured online solver. A failed request stops the run."
-      : "Choose what may move, how to build and how long to search. You review the result before anything changes.";
-    dialog.querySelectorAll('input[name="algorithm"]').forEach(input => {
-      input.closest("label").style.display = (input.value === "cloud") === online ? "" : "none";
-    });
     dialog.querySelectorAll('input[name="algorithm"]').forEach(radio => {
       radio.checked = radio.value === defaultAlgorithm;
     });
@@ -512,7 +511,6 @@ import "./backend_client.js";
     setSummary(targetSchool);
     applySuggestedComplexity(targetSchool);
     dialog.querySelector("#csu-advanced").open = false;
-    dialog.querySelectorAll(".csu-modebtn[data-mode=best]").forEach(btn=>btn.style.display=online?"none":"");
     dialog.scrollTop = 0;
     updateRunLocation();
     host.classList.add("is-open");

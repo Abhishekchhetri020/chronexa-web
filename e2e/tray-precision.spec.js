@@ -80,6 +80,7 @@ test("Escape during pickup and editing a search do not unplace lessons", async (
   await page.keyboard.press("Escape");
   await card.click();
   await expect(page.locator("#chrx-held-tile")).toBeVisible();
+  await page.locator("#chrx-curtain-toggle").click();
   const search = page.getByLabel("Search unplaced lessons").first();
   await search.fill("test");
   await search.press("Backspace");

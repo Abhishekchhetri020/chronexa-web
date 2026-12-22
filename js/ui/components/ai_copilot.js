@@ -619,15 +619,14 @@ import { computeFreeTeachers } from "../io/free_teachers.js";
     else open();
   }
 
-  // Mount the "Assistant" trigger button inside .chrx-menubar without editing topbar.js
+  // Mount the "Assistant" trigger button among the quick tools of the Menu sheet
   function ensureMenubarButton() {
     if (typeof document === "undefined") return;
-    const mb = document.querySelector(".chrx-menubar");
+    const mb = document.querySelector(".chrx-menubar__quick");
     if (!mb || mb.querySelector("[data-copilot-trigger]")) return;
     const btn = el("button", {
       type: "button",
-      role: "menuitem",
-      class: "chrx-copilot-trigger",
+      class: "chrx-quick-pill chrx-copilot-trigger",
       "data-copilot-trigger": "1",
       title: "Timetable assistant (⌘⇧A)",
       onclick: (e) => { e.stopPropagation(); toggle(); },

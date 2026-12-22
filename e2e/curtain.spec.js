@@ -179,13 +179,17 @@ test.describe("bottom curtain", () => {
     await page.mouse.up();
     await expect(page.locator(CURTAIN)).toHaveAttribute("data-state", "expanded");
     expect(await geometry()).toEqual(before);
-    await page.locator("#chrx-main").evaluate(el => { el.scrollTop = el.scrollHeight; });
-    const scrolled = await geometry();
-    expect(await mainScrollTop(page)).toBeGreaterThan(0);
+    // The grid scrolls in its own box above the tray, so the last class comes clear of it.
+    const grid = page.locator("#editor-root .chrx-overview-body .chrx-grid-scroll");
+    await grid.hover({ position: { x: 300, y: 60 } });
+    await page.mouse.wheel(0, 3000);
+    await expect.poll(() => page.evaluate(() => {
+      const last = [...document.querySelectorAll("#editor-root .chrx-row[data-row]")].at(-1).getBoundingClientRect();
+      return last.bottom <= document.querySelector("#chrx-curtain").getBoundingClientRect().top + 1;
+    })).toBe(true);
+    // Lowering the tray gives the whole grid back at once.
     await setCurtainState(page, "collapsed");
-    expect(await geometry()).toEqual(scrolled);
-    await page.locator("#chrx-main").evaluate(el => { el.scrollTop = 0; });
-    expect(await geometry()).toEqual(before);
+    await expect.poll(geometry).toEqual(before);
   });
 
   test("zooming in still enlarges fitted rows, and the last class stays reachable", async ({ page }) => {

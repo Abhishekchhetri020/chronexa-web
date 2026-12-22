@@ -1,9 +1,9 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, openMenuSheet } from "./helpers.js";
 
 async function menu(page, key, label) {
+  if (key !== "view") await openMenuSheet(page);
   await page.locator(`#chrx-ribbon .chrx-menubar__item[data-menu="${key}"]`).click();
-  if (key === "options") await page.locator(".chrx-menu-item__label").filter({ hasText: /^Tools$/ }).click();
   await page.locator(".chrx-menu-item__label").filter({ hasText: label }).first().click();
 }
 

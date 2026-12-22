@@ -766,7 +766,6 @@
 }
 /* The heatmap was a decorative wave, not live data — retire it from view
    (the element stays mounted so progress events still have a target). */
-.csu-progress .csu-heatmap { display: none; }
 .csu-progress .chrx-btn[disabled] { opacity: 0.45; cursor: not-allowed; }
 
 /* ---- Land: verdict-first; density grid capped so issues stay above ---- */
@@ -1165,12 +1164,33 @@
 
 .csu-backdrop > .csu-prelaunch {display:block;overflow-y:auto;max-height:94dvh;scroll-padding-block:12px 76px}
 .csu-prelaunch .csu-advanced,.csu-prelaunch .csu-advanced__body {max-height:none;overflow:visible;display:block}
-.csu-prelaunch .csu-dialog__actions {position:sticky;bottom:-20px;z-index:2;background:var(--chrx-bg-sheet,#fff);padding-block:12px}
-.cx-building {display:grid;grid-template-columns:repeat(5,12px);gap:3px;margin-left:auto}
-.cx-building i {height:10px;border-radius:2px;background:var(--csu-acc,#17655c);opacity:.7}
-@media(prefers-reduced-motion:no-preference) {
- .cx-building i {animation:cx-weave 2.8s ease-in-out calc(-.18s * var(--beat)) infinite}
- @keyframes cx-weave {0%,60%,100%{opacity:.2;transform:translateY(0)} 75%{opacity:.55;transform:translateY(-4px)} 85%{opacity:1;transform:translateY(0)}}
+.csu-prelaunch .csu-dialog__actions {position:sticky;bottom:-20px;z-index:2;background:var(--chrx-bg-panel,#fff);padding-block:12px}
+/* ---- Which solver: the mixed run across the top, the three solvers below ---- */
+.csu-backdrop > .csu-prelaunch { width: min(780px, 100%); }
+.csu-backdrop > .csu-prelaunch #csu-algo-section .csu-radio-row {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; border: 0; border-radius: 0; overflow: visible;
+}
+.csu-backdrop > .csu-prelaunch #csu-algo-section .csu-radio { align-content: start; border: 1.5px solid var(--csu-line); border-radius: 12px; }
+.csu-backdrop > .csu-prelaunch #csu-algo-section .csu-radio:has(input:checked) { border-color: var(--csu-acc); }
+.csu-backdrop > .csu-prelaunch #csu-algo-section .csu-radio:first-child { grid-column: 1 / -1; }
+.csu-backdrop > .csu-prelaunch .chrx-genmode-strip { margin: 0; padding: 0; border: 0; background: none; }
+.csu-backdrop > .csu-prelaunch .csu-radio__tag { grid-column: 2; font-size: 12px; font-weight: 600; color: var(--csu-acc); }
+@media (max-width: 640px) { .csu-backdrop > .csu-prelaunch #csu-algo-section .csu-radio-row { grid-template-columns: 1fr; } }
+
+/* ---- The timetable filling in while the solver works ---- */
+.csu-backdrop > .csu-progress.has-live { width: min(860px, 100%); }
+.csu-live { margin: 4px 0 14px; color: var(--csu-ink-2); font-family: inherit; }
+.csu-live[hidden] { display: none; }
+.csu-live__stage { position: relative; overflow: hidden; }
+.csu-live canvas { display: block; width: 100%; }
+.csu-live__stage i {
+  position: absolute; inset: 18px auto 0 0; width: 22%; mix-blend-mode: multiply; pointer-events: none; opacity: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--csu-acc) 16%, transparent), transparent);
+}
+.csu-live__caption { margin: 8px 0 0; font-size: 12.5px; color: var(--csu-ink-3); }
+@media (prefers-reduced-motion: no-preference) {
+  .csu-live__stage i { opacity: 1; animation: csu-live-sweep 3.2s linear infinite; }
+  @keyframes csu-live-sweep { from { transform: translateX(-100%); } to { transform: translateX(460%); } }
 }
 
 .csu-tests { display: grid; gap: 8px; margin: 12px 0; }

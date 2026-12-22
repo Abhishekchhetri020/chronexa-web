@@ -146,25 +146,29 @@ window.Curtain = (function () {
   // A shorter scroll range would clamp scrollTop and move the grid on
   // release. Keep just the space in use until the user scrolls back up.
   let releaseSpace = null;
-  function updateScrollRoom(height) {
+  function updateScrollRoom(height, user) {
     const main = document.getElementById("chrx-main");
     if (!main) return;
     releaseSpace?.();
+    // The whole-week grid scrolls inside itself, so its day names stay put.
+    const scroller = () => (innerWidth >= 1024 && main.querySelector(".chrx-overview-body .chrx-grid-scroll")) || main;
+    const box = scroller();
     const wanted = Math.max(0, Math.ceil(height) - collapsedHeight());
     const old = parseFloat(main.style.getPropertyValue("--chrx-tray-space")) || 0;
     const set = px => main.style.setProperty("--chrx-tray-space", px + "px");
-    if (wanted >= old || !main.scrollTop) return set(wanted);
-    const natural = main.scrollHeight - main.clientHeight - old;
+    // Someone who lowers the tray wants the grid back at once.
+    if (user || wanted >= old || !box.scrollTop) return set(wanted);
+    const natural = box.scrollHeight - box.clientHeight - old;
     const adjust = () => {
-      const keep = Math.min(old, Math.max(wanted, Math.ceil(main.scrollTop - natural)));
+      const keep = Math.min(old, Math.max(wanted, Math.ceil(scroller().scrollTop - natural)));
       set(keep);
-      if (keep === wanted || !main.scrollTop) releaseSpace();
+      if (keep === wanted || !scroller().scrollTop) releaseSpace();
     };
     releaseSpace = () => {
-      main.removeEventListener("scroll", adjust);
+      main.removeEventListener("scroll", adjust, true);
       releaseSpace = null;
     };
-    main.addEventListener("scroll", adjust, { passive: true });
+    main.addEventListener("scroll", adjust, { passive: true, capture: true });
     adjust();
   }
 
@@ -178,12 +182,12 @@ window.Curtain = (function () {
    * measured it a frame earlier is looking at where it no longer is. User 
    * gestures (drag, key, toggle, open) animate normally.
    */
-  function applyHeight(h, instant) {
+  function applyHeight(h, instant, user) {
     if (!root) return;
     const px = Math.round(h) + "px";
     // Changing the scroll room lays out the whole grid again, which dropped
     // frames on every step of a drag. Releasing applies the final height.
-    if (!dragging) updateScrollRoom(h);
+    if (!dragging) updateScrollRoom(h, user);
     if (!instant) {
       root.style.setProperty("--chrx-curtain-h", px);
       return;
@@ -251,7 +255,7 @@ window.Curtain = (function () {
     state = next;
     if (next !== "collapsed") lastNonCollapsed = next;
     if (opts.user) manualDuringEmpty = count === 0;
-    applyHeight(heightFor(state), opts.instant === true);
+    applyHeight(heightFor(state), opts.instant === true, opts.user === true);
     persist();
     reflect();
     if (!opts.silent) {
@@ -525,6 +529,7 @@ window.Curtain = (function () {
              'aria-orientation="horizontal" tabindex="0" ' +
              'aria-label="Resize the lesson curtain"></div>' +
         '<div id="chrx-compact-preview"></div>' +
+        '<div id="chrx-carry-say" role="status"></div>' +
         '<button class="cx-add-lesson chrx-btn" type="button" aria-label="Add lesson">+<span> Lesson</span></button>' +
         '<div class="chrx-ob-stats" id="chrx-tray-stats"></div>' +
         '<button type="button" class="chrx-curtain__toggle" id="chrx-curtain-toggle" ' +
@@ -666,18 +671,11 @@ window.Curtain = (function () {
   }
 
   // ── document-level API events (the stable seam for other lanes) ──────────
-  // A click or keyboard pickup shows the availability legend in the inspector, which an
-  // empty (collapsed) tray hides: rise to peek for it. Never during a drag —
-  // the drop surface must not move under the pointer. Placing or Escape lets
-  // reapplyEmptyRule collapse it again via watchHand().
-  // Keyboard pickup reuses the drag path (mode "drag"), so the test is whether
-  // a pointer is actually held down, not the reported mode.
-  let pointerHeld = false;
-  document.addEventListener("pointerdown", () => { pointerHeld = true; }, true);
-  document.addEventListener("pointerup", () => { pointerHeld = false; }, true);
-  document.addEventListener("pointercancel", () => { pointerHeld = false; }, true);
+  // The resting tray's own line says where a card can go, so a pickup never
+  // raises the tray over the last rows. One-class view keeps the legend.
   document.addEventListener("editor:pickup", () => {
-    if (!pointerHeld && !pinned && mounted && !dragging && count === 0 && state === "collapsed") setState("peek", { instant: true });
+    const overview = document.querySelector("#editor-root .chrx-overview-body");
+    if (!overview && !pinned && mounted && !dragging && count === 0 && state === "collapsed") setState("peek", { instant: true });
   });
   document.addEventListener("curtain:open", (e) => open(e.detail || {}));
   document.addEventListener("curtain:close", () => close());

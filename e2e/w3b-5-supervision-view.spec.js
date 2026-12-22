@@ -1,9 +1,10 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, openMenuSheet } from "./helpers.js";
 
 /** Select the perspective so the Supervision view is active. */
 async function switchToSupervision(page) {
   const picker = page.getByTitle("Timetable view", { exact: true });
+  await openMenuSheet(page);
   await picker.click();
   await page.locator(".chrx-menu-panel").getByText("Supervision", { exact: true }).click();
   await expect(picker).toContainText(/supervision/i);
@@ -127,6 +128,7 @@ test("Supervision view is read-only: chips cannot be picked up, dropped or right
 
   // Returning to the By-Class grid still works and still drags.
   const picker = page.getByTitle("Timetable view", { exact: true });
+  await openMenuSheet(page);
   await picker.click();
   await page.locator(".chrx-menu-panel").getByText("Classes", { exact: true }).click();
   await expect(picker).toContainText(/class/i);

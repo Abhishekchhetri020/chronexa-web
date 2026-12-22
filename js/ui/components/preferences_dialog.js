@@ -2,6 +2,7 @@
 // preferences in one place. Each control drives the same switch the editor
 // toolbar uses, so both always agree.
 import "../state.js";
+import { schoolColours } from "../editor/card_tone.js";
 
 (function () {
   "use strict";
@@ -29,7 +30,6 @@ import "../state.js";
     const box = el("input", { type: "checkbox", checked: on, onchange: e => onChange(e.target.checked) });
     return el("label", { class: "chrx-prefs-row" }, el("span", null, label, hint ? el("small", null, hint) : null), box);
   }
-  const html = () => document.documentElement;
   const clickIf = (id, want, isOn) => { const b = document.getElementById(id); if (b && isOn() !== want) b.click(); };
 
   function open() {
@@ -39,9 +39,9 @@ import "../state.js";
       select("Theme", theme === "dark" || theme === "light" ? theme : "system",
         [["system", "Follow the system"], ["light", "Light"], ["dark", "Dark"]],
         v => fire("app:appearance", { mode: v })),
-      toggle("Classic aSc colours", html().getAttribute("data-skin") === "classic",
-        on => clickIf("editor-toggle-skin", on, () => html().getAttribute("data-skin") === "classic"),
-        "Solid card colours and crisp grid lines"),
+      toggle("School's own card colours", schoolColours(),
+        on => clickIf("editor-toggle-skin", on, schoolColours),
+        "The colours stored in your aSc file, with a band for each teacher"),
       el("h4", null, "Timetable editor"),
       select("Colour cards by", get("chronexa.editor.colorBy", "subject"),
         [["subject", "Subject"], ["teacher", "Teacher"], ["class", "Class"], ["room", "Classroom"], ["building", "Building"]],

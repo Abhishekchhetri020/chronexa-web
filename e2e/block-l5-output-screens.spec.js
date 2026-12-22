@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, openMenuSheet } from "./helpers.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -203,6 +203,7 @@ test.describe("Block L5/L6 — Output screens, local-date exports & strict subst
     await page.waitForTimeout(150);
 
     // 1. Pre-launch 4 conflicts + progress hides Balance + Result explains earlier conflicts resolved
+    await openMenuSheet(page);
     await page.locator(".chrx-command-strip button", { hasText: "Generate" }).first().click();
     await expect(page.locator(".csu-prelaunch")).toBeVisible({ timeout: 5_000 });
     expect(await page.locator("#csu-prelaunch-summary").innerText()).toMatch(/4 conflicts/i);

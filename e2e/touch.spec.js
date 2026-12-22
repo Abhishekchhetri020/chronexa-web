@@ -44,7 +44,7 @@ for (const [name, width, height] of [["tablet", 1180, 820], ["phone", 390, 844]]
     await card.scrollIntoViewIfNeeded();
     await card.tap();
     await expect.poll(() => page.evaluate(() => !!APP.editor.cardInHand)).toBe(true);
-    await page.locator("#chrx-curtain-handle h3").tap();
+    await page.locator("#chrx-held-tile").tap();
     await expect.poll(() => page.evaluate(() => APP.school.cards.length)).toBeLessThan(JSON.parse(before).length);
     await page.keyboard.press("ControlOrMeta+z");
     await expect.poll(() => cards(page)).toBe(before);

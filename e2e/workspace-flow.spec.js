@@ -1,8 +1,10 @@
 import {test,expect} from "@playwright/test";
-import {loadDemoSchool} from "./helpers.js";
+import { loadDemoSchool, openMenuSheet } from "./helpers.js";
 
 test.use({viewport:{width:1440,height:850}});
 test.beforeEach(async ({page})=>{
+  // Striped co-teaching cards belong to the school's own colours.
+  await page.addInitScript(()=>localStorage.setItem("chronexa.editor.cardColours","school"));
   await loadDemoSchool(page,{view:null});
 });
 
@@ -99,7 +101,7 @@ test("find resolves a teacher, lesson opens and chooser cancels",async({page})=>
   await handle.press("Shift+ArrowRight");
   await handle.press("Enter");
 });
-test("cloud is separate and manual policy stays selected",async({page})=>{
+test("all solvers are offered together and manual policy stays selected",async({page})=>{
   const fire=name=>page.evaluate(name=>window.dispatchEvent(new CustomEvent(name)),name);
   await fire("app:generate");
   await page.locator("#csu-advanced summary").click();
@@ -110,7 +112,12 @@ test("cloud is separate and manual policy stays selected",async({page})=>{
   await page.keyboard.press("Escape");
   await fire("app:generate-cloud");
   await expect(page.locator("#csu-algorithm-cloud")).toBeChecked();
-  await expect(page.locator("#csu-algorithm-browser")).toBeHidden();
+  await expect(page.locator("#csu-prelaunch-title")).toHaveText("Generate in cloud");
+  // The two solvers on this device stay one click away, and back again.
+  for (const id of ["auto", "browser", "wasm", "cloud"]) {
+    await page.locator("#csu-algorithm-" + id).check();
+    await expect(page.locator("#csu-run-location")).toContainText(id === "cloud" ? "online solver" : "on your device");
+  }
 });
 
 test("manager drag, resize, imported divisions and mixed class teacher slots",async({page,browserName})=>{
@@ -245,15 +252,17 @@ test("explicit cloud failure has no local retry",async({page})=>{
   expect(result).toEqual({type:"error",sent:["https://offline.invalid/solve/start"],local:[]});
 });
 
-test("Files flyouts support keyboard entry, switching and return",async({page})=>{
+test("Files lies open on a wide screen and the arrow keys walk through its groups",async({page})=>{
+  await openMenuSheet(page);
   await page.locator('[data-menu="files"]').first().click();
-  const item=page.locator(".chrx-menu-item__label").filter({hasText:/^Import$/}).first().locator("..");
-  await item.focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(item.locator(".chrx-menu-item[tabindex]").first()).toBeFocused();
-  await page.keyboard.press("ArrowLeft");
-  await expect(item).toBeFocused();
-  await expect(item).toHaveAttribute("aria-expanded","false");
+  const group=page.locator(".chrx-menu-group").filter({has:page.locator(".chrx-menu-section",{hasText:/^Import$/})});
+  const items=group.getByRole("menuitem");
+  await items.first().focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(items.nth(1)).toBeFocused();
+  await items.last().focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(group.locator("xpath=following-sibling::*[1]").getByRole("menuitem").first()).toBeFocused();
 });
 
 test("coverage opens the affected class and the verification toolbar toggles closed",async({page})=>{

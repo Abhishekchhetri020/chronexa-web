@@ -208,7 +208,8 @@ import "./placement_validator.js";
 
   function renderLegend(counts) {
     const host = document.getElementById("editor-inspector-root");
-    if (!host) return;
+    // The whole-week grid says this in the tray line instead.
+    if (!host || document.querySelector("#editor-root .chrx-overview-body")) return;
 
     let legend = document.getElementById("chrx-availability-legend");
     if (!legend) {

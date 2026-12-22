@@ -9,6 +9,7 @@ import "./placement_validator.js";
 import "./placement_suggestions.js";
 import "./availability_shading.js";
 import { groupBlocks } from "./bulk_ops.js";
+import { subjectTone } from "./card_tone.js";
 
 /**
  * CardInHand — cursor-following ghost overlay.
@@ -35,16 +36,7 @@ import { groupBlocks } from "./bulk_ops.js";
   const REDUCED_MOTION = typeof matchMedia === "function" &&
     matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  const HUE = { MA:220,MAT:220,MATH:220,MATHS:220,EN:12,ENG:12,ENGL:12,HI:32,HIN:32,HINDI:32,
-    SC:150,SCI:150,SCIE:150,SS:50,SST:50,SOC:50,MU:285,MUS:285,AR:330,ART:330,
-    PE:110,PT:110,PED:110,SP:110,IT:250,CS:250,COMP:250,LIB:200 };
-  function subjectHue(s) {
-    if (!s) return 210;
-    const k = (s.abbr || s.name || "").toUpperCase().replace(/[^A-Z]/g, "");
-    if (HUE[k] != null) return HUE[k];
-    let h = 0; for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) & 0xffff;
-    return h % 360;
-  }
+  const subjectHue = subject => subjectTone(subject).h;
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g,
     c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 
@@ -159,7 +151,12 @@ import { groupBlocks } from "./bulk_ops.js";
           tile.addEventListener("click", () => {
             if (inHand === held && !collisionMenu) unplaceToPending();
           });
-          document.querySelector(".chrx-curtain__head #chrx-curtain-toggle")?.before(tile);
+          const back = document.createElement("button");
+          back.type = "button";
+          back.id = "chrx-put-back";
+          back.textContent = "Put back";
+          back.addEventListener("click", () => { if (inHand === held && !collisionMenu) cancel(); });
+          document.querySelector(".chrx-curtain__head #chrx-curtain-toggle")?.before(back, tile);
         }
       }
 
@@ -475,6 +472,7 @@ import { groupBlocks } from "./bulk_ops.js";
       status.dataset.state = "tray";
       status.textContent = "Drop here to unplace";
       if (consequenceEl) consequenceEl.hidden = true;
+      say("Drop here to unplace");
     }
   }
 
@@ -983,7 +981,8 @@ import { groupBlocks } from "./bulk_ops.js";
       }
     }
 
-    const targetRemoved = replace && slot ? getCollidingCards(lessonId, day, period, slot).map(c => ({ ...c })) : [];
+    const swap = options?.swap || null;
+    const targetRemoved = swap ? [{ ...swap }] : replace && slot ? getCollidingCards(lessonId, day, period, slot).map(c => ({ ...c })) : [];
 
     function applyPlacement() {
       if (!S) return;
@@ -993,7 +992,7 @@ import { groupBlocks } from "./bulk_ops.js";
           if (oi !== -1) S.cards.splice(oi, 1);
         }
       }
-      if (replace && targetRemoved.length) {
+      if (targetRemoved.length) {
         for (const removed of targetRemoved) {
           const ri = S.cards.findIndex(c =>
             c.lessonId === removed.lessonId &&
@@ -1012,6 +1011,7 @@ import { groupBlocks } from "./bulk_ops.js";
             ...(explicit ? { span: blockLen } : {}),
           });
       }
+      if (swap) S.cards.push({ ...swap, day: originDay, period: originPeriod });
     }
     function revertPlacement() {
       if (!S) return;
@@ -1043,7 +1043,7 @@ import { groupBlocks } from "./bulk_ops.js";
     // replay adapter here: its callback-based undo restores by semantic lookup
     // and can change cards-array ordering, whereas C1 patches restore it exactly.
     if (window.APP && typeof window.APP.mutate === "function" && !isSameSlot) {
-      const label = fromPending ? "Place card" : "Move card";
+      const label = fromPending ? "Place card" : swap ? "Swap cards" : "Move card";
       window.APP.mutate(label, () => {
         applyPlacement();
         rerender({ lessonId, day, period }, before);
@@ -1060,7 +1060,7 @@ import { groupBlocks } from "./bulk_ops.js";
     // A drop that displaced cards used to leave the header saying "0 unplaced"
     // while a card had quietly left the timetable. Say what happened, and force
     // the counts to re-derive from (lessons × periodsPerWeek) − placed.
-    if (targetRemoved.length) {
+    if (targetRemoved.length && !swap) {
       const n = cardBlocks(targetRemoved, S._idx.lessonById).size;   // a double is one card
       (window._chrxNotify || function () {})(
         n + " card" + (n > 1 ? "s" : "") + " moved to Unplaced — re-place " +
@@ -1117,6 +1117,7 @@ import { groupBlocks } from "./bulk_ops.js";
       return po ? (po.label || getOrdinal(p)) : getOrdinal(p);
     })()}`;
     const n = allColliding.length;
+    const swap = swapPartner(S, slot);
 
     const backdrop = document.createElement("div");
     backdrop.className = "chrx-modal-backdrop";
@@ -1139,6 +1140,7 @@ import { groupBlocks } from "./bulk_ops.js";
         </div>
         <div class="chrx-collision-popup__options">
           ${isRuleOnly ? "" : `<button type="button" class="chrx-collision-popup__option chrx-collision-popup__option--replace" data-act="replace">Remove collisions and place the card</button>`}
+          ${swap ? `<button type="button" class="chrx-collision-popup__option chrx-collision-popup__option--swap" data-act="swap">Swap the two lessons</button>` : ""}
           <button type="button" class="chrx-collision-popup__option chrx-collision-popup__option--force" data-act="force">${isRuleOnly ? "Place anyway" : "Ignore conflicts and place the card"}</button>
           <button type="button" class="chrx-collision-popup__option chrx-collision-popup__option--cancel" data-act="cancel">Cancel</button>
         </div>
@@ -1162,6 +1164,7 @@ import { groupBlocks } from "./bulk_ops.js";
       const act = option.dataset.act;
       if (act === "cancel") return cancel();
       if (act === "force") return commit(d, p, slot, { force: true });
+      if (act === "swap") return commit(d, p, slot, { swap, force: true });
       if (act === "replace") return commit(d, p, slot, { replace: true, force: true });
     });
     
@@ -1367,9 +1370,14 @@ import { groupBlocks } from "./bulk_ops.js";
     if (handChip && handChip.parentNode) handChip.parentNode.removeChild(handChip);
     
     document.getElementById("chrx-held-tile")?.remove();
+    document.getElementById("chrx-put-back")?.remove();
+    document.getElementById("chrx-carry-say")?.replaceChildren();
     document.querySelectorAll(".chrx-vk-taken").forEach(el => el.classList.remove("chrx-vk-taken"));
     document.querySelectorAll(".chrx-lifted").forEach(el => el.classList.remove("chrx-lifted"));
-    document.querySelectorAll("[data-validity-highlight]").forEach(el => el.removeAttribute("data-validity-highlight"));
+    document.querySelectorAll("[data-validity-highlight]").forEach(el => {
+      el.removeAttribute("data-validity-highlight");
+      el.removeAttribute("data-target");
+    });
     // Clear click mode highlights
     document.querySelectorAll(".chrx-vkarta--selected").forEach(el => el.classList.remove("chrx-vkarta--selected"));
     document.querySelectorAll(".chrx-slot--highlight-place").forEach(el => {
@@ -1632,21 +1640,21 @@ import { groupBlocks } from "./bulk_ops.js";
   }
 
   function updateCarryPanel(slot, validity) {
-    if (!carryPanel) return;
-    const status = carryPanel.querySelector(".chrx-carry-panel__status");
-    if (!status) return;
     const d = slot ? parseInt(slot.dataset.day, 10) : NaN;
     const p = slot ? parseInt(slot.dataset.period, 10) : NaN;
     const label = Number.isFinite(d) && Number.isFinite(p)
       ? `${dayLabel(d)} P${p}`
       : "Choose a slot";
-    status.dataset.state = validity.validity || "idle";
+    const outcome = describeConsequence(slot, validity);
     const why = summariseReasons(validity.reasons);
+    say(`${label}: ${validity.validity === "red" && why ? why : slot?.dataset.target === "free" ? "free" : outcome || "free"}`);
+    const status = carryPanel?.querySelector(".chrx-carry-panel__status");
+    if (!status) return;
+    status.dataset.state = validity.validity || "idle";
     status.textContent = why ? `${label}: ${why}` : `${label}: clean placement`;
     // Validity answers "may I drop here?". The next question is "and then what
     // happens?" — which is what a coordinator actually weighs. Say it before
     // they commit: what this move frees, and what it displaces.
-    const outcome = describeConsequence(slot, validity);
     if (consequenceEl) {
       consequenceEl.textContent = outcome || "";
       consequenceEl.hidden = !outcome;
@@ -1664,6 +1672,7 @@ import { groupBlocks } from "./bulk_ops.js";
       && inHand.originPeriod === parseInt(slot.dataset.period, 10);
     if (sameAsOrigin) return "back where it started";
     const occupants = targetCardsForSlot(slot);
+    if (slot.dataset.target === "swap") return `can swap places with ${subjectOfLesson(occupants[0].lessonId) || "the lesson here"}`;
     if (occupants.length) {
       const subj = subjectOfLesson(occupants[0].lessonId);
       const n = occupants.length;
@@ -1745,6 +1754,7 @@ import { groupBlocks } from "./bulk_ops.js";
     const slots = rowKey && document.querySelector("#editor-root .chrx-row[data-row]")
       ? document.querySelectorAll(`.chrx-editor .chrx-row[data-row="${CSS.escape(String(rowKey))}"] .chrx-slot:not(.out-of-bell)`)
       : document.querySelectorAll(".chrx-editor .chrx-slot:not(.out-of-bell)");
+    const count = { free: 0, swap: 0 };
     for (const slot of slots) {
       const d = parseInt(slot.dataset.day, 10);
       const p = parseInt(slot.dataset.period, 10);
@@ -1752,6 +1762,7 @@ import { groupBlocks } from "./bulk_ops.js";
 
       if (inHand.sourceRetained && inHand.originDay === d && inHand.originPeriod === p) {
         slot.dataset.validityHighlight = "green";
+        slot.dataset.target = "home";
         continue;
       }
 
@@ -1774,11 +1785,53 @@ import { groupBlocks } from "./bulk_ops.js";
         }
       }
       slot.dataset.validityHighlight = validity;
+      const target = validity === "red" ? "blocked" : !occupants.length ? "free" : swapPartner(S, slot) ? "swap" : "tray";
+      slot.dataset.target = target;
+      if (target in count) count[target]++;
       if (!click || validity === "red") continue;
       slot.classList.add(occupants.length ? "chrx-slot--highlight-swap" : "chrx-slot--highlight-place");
       if (occupants.length) slot.querySelectorAll(".chrx-vkarta").forEach(vk =>
         vk.classList.add("chrx-vkarta--highlight-swap-target"));
     }
+    say(inHand.fromPending
+      ? `${count.free} free. Dropping on a lesson asks what to do with it.`
+      : `${count.free} free, ${count.swap} can swap. Point at a slot to see why.`);
+  }
+
+  // The line in the resting tray that answers "where can this go?".
+  function say(text) {
+    const el = document.getElementById("chrx-carry-say");
+    if (!el) return;
+    const S = window.APP.school, lesson = S._idx.lessonById[inHand.lessonId];
+    const name = (list, index) => (list || []).map(id => index[id]?.name).filter(Boolean).join(", ");
+    // Written into the same nodes on every slot: adding nodes while a card is
+    // carried makes the browser re-check the whole grid.
+    if (!el.firstChild) {
+      const what = document.createElement("b");
+      what.textContent = [S._idx.subjectById[lesson.subjectId]?.name, name(lesson.classIds, S._idx.classById)].filter(Boolean).join(" · ");
+      el.append(what, " ");
+    }
+    if (el.lastChild.data !== " " + text) el.lastChild.data = " " + text;
+  }
+
+  // The one card that could trade places with the card in hand, with every hard
+  // rule still kept on both sides. Null when a plain swap would not work.
+  function swapPartner(S, slot) {
+    if (inHand.fromPending || inHand.blockLen !== 1) return null;
+    const byId = S._idx.lessonById;
+    const d = +slot.dataset.day, p = +slot.dataset.period;
+    const a = S.cards.find(c => c.lessonId === inHand.lessonId && c.day === inHand.originDay && c.period === inHand.originPeriod);
+    const clashing = getCollidingCards(inHand.lessonId, d, p, slot);
+    const b = clashing[0];
+    if (!a || clashing.length !== 1 || b.locked || b.period !== p) return null;
+    const other = byId[b.lessonId];
+    if ((b.span || other.lessonLength || other.periodsPerCard || (other.isLabDouble ? 2 : 1)) !== 1) return null;
+    const rest = S.cards.filter(c => c !== a && c !== b);
+    const moved = { ...a, day: d, period: p, classroomId: classroomForSlot(inHand.lessonId, slot) };
+    const back = { ...b, day: a.day, period: a.period };
+    const fits = (card, partner) => !checkPlacement({ ...S, cards: [...rest, partner] },
+      card.lessonId, card.day, card.period, card.classroomId, card).hard.length;
+    return fits(moved, back) && fits(back, moved) ? b : null;
   }
 
   function swapValidity(S, cardA, cardB, day, period, room) {

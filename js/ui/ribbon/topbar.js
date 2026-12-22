@@ -116,7 +116,7 @@ import { ChrxIcons } from "../components/icons.js";
         item.addEventListener("click", (ev) => { ev.stopPropagation(); openSub(); });
       } else if (e.run && !e.disabled) {
         item.addEventListener("click", (ev) => {
-          ev.stopPropagation(); closeAllMenus();
+          ev.stopPropagation(); closeAllMenus(); closeSheet();
           try { e.run(); } catch (err) { console.error(err); notify("Action failed: " + err.message, "error"); }
         });
       }
@@ -128,7 +128,8 @@ import { ChrxIcons } from "../components/icons.js";
         if (ev.target !== item) return;
         if (["ArrowDown","ArrowUp"].includes(ev.key)) {
           ev.preventDefault();
-          const rows = [...panel.querySelectorAll(':scope > [role="menuitem"][tabindex]')];
+          const rows = [...panel.querySelectorAll('[role="menuitem"][tabindex]')]
+            .filter(r => r.closest(".chrx-menu-panel, .chrx-menu-children") === panel);
           rows[(rows.indexOf(item) + (ev.key==="ArrowDown" ? 1 : -1) + rows.length) % rows.length]?.focus();
         }
         if (ev.key === "ArrowLeft" && panel.classList.contains("chrx-menu-item__sub")) {
@@ -156,6 +157,26 @@ import { ChrxIcons } from "../components/icons.js";
       }
     }
   });
+
+  /** Wide screens: submenus lie open under their own heading and every group is
+   *  a block, so a menu fills columns instead of running off the screen. */
+  function buildWidePanel(entries) {
+    const flat = [];
+    for (const e of entries) {
+      if (e?.sub) flat.push({ sep: true }, { section: e.label }, ...e.sub, { sep: true });
+      else flat.push(e);
+    }
+    const panel = buildMenuPanel(flat);
+    panel.classList.add("is-wide");
+    let group = null;
+    for (const node of [...panel.children]) {
+      const heading = node.classList.contains("chrx-menu-section");
+      if (!node.matches('[role="menuitem"]') && !heading) { node.remove(); group = null; continue; }
+      if (!group || heading) panel.appendChild(group = el("div", { class: "chrx-menu-group" }));
+      group.appendChild(node);
+    }
+    return panel;
+  }
 
   const MENUS = []; let activeMenu = null, activePanel = null;
   function registerMenu(m) { MENUS.push(m); renderMenubar(); }
@@ -188,20 +209,45 @@ import { ChrxIcons } from "../components/icons.js";
     for (const [node, marker] of parked) marker.replaceWith(node);
     parked.clear();
     if (activePanel) activePanel.remove();
+    if (sheet) { delete sheet.dataset.page; sheet.querySelector(".chrx-sheet-home")?.setAttribute("aria-current", "true"); }
     if (activeMenu) activeMenu.setAttribute("aria-expanded", "false");
     activePanel = null; activeMenu = null;
+  }
+  // The sheet behind "Menu": every tool that is not on the bar itself.
+  let sheet = null, sheetButton = null;
+  function openSheet() {
+    if (!sheet?.hidden) return;
+    sheet.hidden = false;
+    sheetButton.setAttribute("aria-expanded", "true");
+  }
+  function closeSheet() {
+    if (!sheet || sheet.hidden) return;
+    if (sheet.contains(document.activeElement)) sheetButton.focus();
+    sheet.hidden = true;
+    sheetButton.setAttribute("aria-expanded", "false");
   }
   function openMenu(key, anchor) {
     closeAllMenus();
     const def = MENUS.find(m => m.key === key); if (!def) return;
     const btn = anchor || document.querySelector(`[data-menu="${key}"]`); if (!btn) return;
-    const panel = buildMenuPanel(def.build(), key === "timetable" || innerWidth < 768);
+    if (sheet?.contains(btn)) openSheet(); else closeSheet();
+    const wide = innerWidth >= 1024;
+    const inSheet = wide && sheet?.contains(btn);
+    const panel = wide ? buildWidePanel(def.build()) : buildMenuPanel(def.build(), key === "timetable" || innerWidth < 768);
     panel.setAttribute("aria-label", def.label);
     if (key === "help" && !panel.querySelector('[role="menuitem"]')) {
       dispatch("app:help-center");
       return;
     }
     if (key === "view" && matchMedia("(min-width:1024px)").matches) addViewTools(panel);
+    if (inSheet) {
+      sheet.querySelector(".chrx-sheet-pane").appendChild(panel);
+      sheet.dataset.page = key;
+      sheet.querySelector(".chrx-sheet-home").removeAttribute("aria-current");
+      btn.setAttribute("aria-expanded", "true");
+      activeMenu = btn; activePanel = panel;
+      return;
+    }
     const r = btn.getBoundingClientRect();
     Object.assign(panel.style, { position: "fixed", left: r.left + "px", top: (r.bottom + 2) + "px" });
     if (["view", "timetable", "spec", "help"].includes(key) || innerWidth < 768) Object.assign(panel.style, { maxHeight: (innerHeight - r.bottom - 12) + "px", overflowY: "auto" });
@@ -217,13 +263,20 @@ import { ChrxIcons } from "../components/icons.js";
       else openMenu(anchor.dataset.editorMenu, anchor);
       return;
     }
-    if (!activePanel) return;
-    if (activePanel.contains(e.target)) return;
-    if (activeMenu && activeMenu.contains(e.target)) return;
-    closeAllMenus();
+    if (activePanel?.contains(e.target)) return;
+    if (!sheet?.contains(e.target) && !sheetButton?.contains(e.target)) closeSheet();
+    if (activePanel && !activeMenu?.contains(e.target)) closeAllMenus();
   });
+  // First in line: Escape closes the open menu only, and must not also take
+  // the editor out of fullscreen.
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeAllMenus();
+    if (e.key !== "Escape" || !(activePanel || sheet?.hidden === false)) return;
+    e.preventDefault();
+    const inSheet = activePanel && sheet?.contains(activePanel);
+    if (activePanel) closeAllMenus();
+    if (inSheet || !sheet?.hidden) closeSheet();
+  }, true);
+  document.addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key === "s") { e.preventDefault(); dispatch("app:save"); }
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === "S" || e.key === "s")) { e.preventDefault(); dispatch("app:save-as"); }
     if ((e.metaKey || e.ctrlKey) && (e.key === "z" || e.key === "Z") && !e.shiftKey) { e.preventDefault(); dispatch("app:undo"); }
@@ -247,36 +300,53 @@ import { ChrxIcons } from "../components/icons.js";
   function mount(host) {
     if (!host) return;
     host.innerHTML = ""; host.classList.add("chrx-ribbon-host");
-    host.appendChild(el("nav", { class: "chrx-menubar", role: "menubar" }));
+    const bar = el("nav", { class: "chrx-slimbar", "aria-label": "Editor" });
+    const act = (label, title, event, cls = "") => el("button", { type: "button", class: "chrx-slim " + cls, title, "data-entbar-action": event,
+      onclick: () => { closeSheet(); dispatch(event); } }, label);
+    sheetButton = el("button", { type: "button", class: "chrx-slim chrx-slim-menu", id: "chrx-menu-button", "aria-expanded": "false",
+      "aria-controls": "chrx-menu-sheet", onclick: () => { closeAllMenus(); if (sheet.hidden) openSheet(); else closeSheet(); } }, "Menu");
+    const tabs = el("div", { class: "chrx-slim-tabs", role: "tablist", "aria-label": "Show timetable for" });
+    for (const kind of ["class", "teacher", "room", "subject"]) tabs.appendChild(el("button", { type: "button", role: "tab",
+      "data-view": kind, onclick: () => setPerspective(kind) }, views[kind]));
+    const matrix = el("button", { type: "button", class: "chrx-slim chrx-slim-matrix", title: "Lesson grid: classes by subjects",
+      onclick: () => {
+        closeSheet();
+        // A second click goes back to the timetable that was open before.
+        setPerspective(activeView() === "lesson" ? APP.editor.perspective || "class" : "lesson");
+      } }, "Lesson grid");
+    const clash = el("button", { type: "button", class: "chrx-slim chrx-slim-clash", id: "chrx-clash", hidden: true,
+      title: "Show the next clash", onclick: () => dispatch("app:next-clash") });
+    bar.append(sheetButton, el("b", { class: "chrx-slim-brand" }, "Chronexa"), tabs, matrix, el("span", { class: "chrx-slim-view", role: "menubar" }),
+      el("span", { class: "chrx-slim-gap" }), clash,
+      act("Check", "Check the timetable for clashes and broken rules", "app:verify"),
+      act("Print", "Print preview", "app:print-preview"),
+      act("Generate", "Generate the timetable", "app:generate", "chrx-slim-main chrx-btn--primary"));
+    host.appendChild(bar);
 
+    sheet = el("div", { class: "chrx-menu-sheet", id: "chrx-menu-sheet", role: "region", "aria-label": "All tools", hidden: true });
+    host.appendChild(sheet);
     const tb = el("nav", { class: "chrx-command-strip", "aria-label": "Specification" });
-    host.appendChild(tb);
+    sheet.append(el("nav", { class: "chrx-menubar", role: "menubar", "aria-label": "All menus" }), el("div", { class: "chrx-sheet-pane" }, tb));
+    let group;
+    const section = (title, ...kids) => { group = el("section", { class: "chrx-sheet-group" }, el("h3", null, title), ...kids); tb.appendChild(group); };
     function command(icon, label, event, kind) {
       const btn = el("button", { type: "button", class: "chrx-command",
         title: kind ? "Open " + label : label, "data-open-entity": kind,
         "data-entbar-action": kind ? null : event,
-        onclick: () => dispatch(event, kind ? { kind } : {}) },
-        el("span", { html: window.ChrxIcons.commandSvg(icon) }), el("span", null, label));
-      tb.appendChild(btn);
+        onclick: () => { closeSheet(); dispatch(event, kind ? { kind } : {}); } },
+        el("span", { html: window.ChrxIcons.svg(icon, 18) }), el("span", null, label));
+      group.appendChild(btn);
       return btn;
     }
-    command("save", "Save", "app:save").setAttribute("aria-label", "Save project");
-    const more = el("button", { type: "button", class: "chrx-save-more", "aria-label": "More save options" }, "▾");
-    tb.appendChild(more);
-    popup(more, () => [
-      { label: "Open…", hint: "⌘O", run: () => dispatch("app:open-file") },
-      { label: "Save as…", hint: "⇧⌘S", run: () => dispatch("app:save-as") },
-      { label: "Download project", run: () => dispatch("app:download-project") },
-      { label: "Version history…", run: () => dispatch("app:open-version-history") },
-    ]);
     const picker = el("button", { type: "button", title: "Timetable view" });
     const zoom = el("button", { type: "button", title: "Zoom" }, "Zoom ", el("span", { class: "chrx-tb-zoom__label" }, "100%"), " ▾");
-    tb.appendChild(el("div", { class: "chrx-pickers" }, picker, zoom));
     const activeView = () => document.body.classList.contains("chrx-lesson-grid-inline") ? "lesson" : APP.editor?.perspective;
     function syncPicker() {
       const kind = activeView();
       picker.setAttribute("aria-label", "View by " + (views[kind] || views.class));
       picker.textContent = (views[kind] || views.class) + " ▾";
+      matrix.classList.toggle("is-on", kind === "lesson");
+      for (const tab of tabs.children) tab.setAttribute("aria-selected", String(tab.dataset.view === (kind || "class")));
     }
     syncPicker();
     // Saved views and the lesson matrix can also change the active view.
@@ -305,16 +375,30 @@ import { ChrxIcons } from "../components/icons.js";
       ...levels.map(z => ({
       icon: z === _zoom ? "✓" : " ", label: z + "%", run: () => setZoom(z),
     }))]);
+    section("School data");
     for (const [kind, icon, label] of [
       ["school", "school", "School"], ["subjects", "subject", "Subjects"], ["classes", "class", "Classes"],
       ["classrooms", "room", "Classrooms"], ["teachers", "teacher", "Teachers"], ["lessons", "lesson", "Lessons"],
       ["students", "users", "Students / Seminars"], ["relations", "link", "Relations"],
     ]) command(icon, label, "app:open-entity", kind);
+    section("Timetable");
     command("flask", "Test", "app:test");
-    command("bolt", "Generate", "app:generate").classList.add("chrx-btn--primary");
+    command("bolt", "Generate", "app:generate");
     command("cloud", "Generate in cloud", "app:generate-cloud");
     command("shield", "Verification", "app:verify");
+    section("Quick tools", el("div", { class: "chrx-menubar__quick", role: "group", "aria-label": "Quick timetable tools" }));
+    section("File");
+    command("save", "Save", "app:save").setAttribute("aria-label", "Save project");
+    const more = el("button", { type: "button", class: "chrx-save-more", "aria-label": "More save options" }, "Open, save as… ▾");
+    group.appendChild(more);
+    popup(more, () => [
+      { label: "Open…", hint: "⌘O", run: () => dispatch("app:open-file") },
+      { label: "Save as…", hint: "⇧⌘S", run: () => dispatch("app:save-as") },
+      { label: "Download project", run: () => dispatch("app:download-project") },
+      { label: "Version history…", run: () => dispatch("app:open-version-history") },
+    ]);
     command("print", "Print preview", "app:print-preview");
+    section("View and help", el("div", { class: "chrx-pickers" }, picker, zoom));
     command("info", "Help", "app:help-center");
     command("x", "Close", "app:close").setAttribute("aria-label", "Close editor");
     renderMenubar();
@@ -337,26 +421,31 @@ import { ChrxIcons } from "../components/icons.js";
     });
   }
 
+  const PLAIN_NAMES = { files: "File", spec: "School data", options: "Settings", ai: "Automatic tools" };
   function renderMenubar() {
     const mb = document.querySelector(".chrx-menubar"); if (!mb) return;
-    mb.innerHTML = "";
+    const onBar = document.querySelector(".chrx-slim-view");
+    mb.innerHTML = ""; onBar.innerHTML = "";
+    mb.appendChild(el("button", { type: "button", role: "menuitem", class: "chrx-menubar__item chrx-sheet-home", "aria-current": "true",
+      onclick: e => { e.stopPropagation(); closeAllMenus(); } }, "Everyday tools"));
     for (const def of MENUS) {
       const b = el("button", {
         class: "chrx-menubar__item", "data-menu": def.key, type: "button", role: "menuitem",
         "aria-haspopup": "menu", "aria-expanded": "false",
         onclick: (e) => { e.stopPropagation(); openMenu(def.key); },
-        onmouseenter: () => { if (activeMenu?.dataset.menu && activeMenu !== document.querySelector(`[data-menu="${def.key}"]`)) openMenu(def.key); },
-      }, def.label);
-      mb.appendChild(b);
+        onmouseenter: () => { if (innerWidth < 1024 && activeMenu?.dataset.menu && activeMenu !== document.querySelector(`[data-menu="${def.key}"]`)) openMenu(def.key); },
+      }, PLAIN_NAMES[def.key] || def.label);
+      // View is used all the time (zoom, colours, density), so it stays in reach.
+      (def.key === "view" ? onBar : mb).appendChild(b);
     }
-    const quick = el("div", { class: "chrx-menubar__quick", role: "group", "aria-label": "Quick timetable tools" });
+    const quick = document.querySelector(".chrx-menubar__quick");
+    quick.querySelectorAll("[data-quick-tool]").forEach(n => n.remove());
     const qbtn = (label, title, action, dataKey) => el("button", {
       type: "button",
-      role: "menuitem",
       class: "chrx-quick-pill",
       title,
       "data-quick-tool": dataKey,
-      onclick: (e) => { e.stopPropagation(); closeAllMenus(); action(); },
+      onclick: (e) => { e.stopPropagation(); closeAllMenus(); closeSheet(); action(); },
     }, label);
     quick.appendChild(qbtn("Admin Hub", "Open visual multi-timetable Admin Hub & version history", () => dispatch("app:open-admin-hub"), "admin-hub"));
     quick.appendChild(qbtn("Buildings", "Manage school buildings & transfer rules", () => dispatch("app:open-entity", { kind: "buildings" }), "buildings"));
@@ -365,7 +454,6 @@ import { ChrxIcons } from "../components/icons.js";
     quick.appendChild(qbtn("Unlock all", "Unlock all fixed lessons", () => window.APP?.ai?.unlockAllPlacedCells?.(), "unlock-all"));
     quick.appendChild(qbtn("Improve", "Improve current schedule quality", () => dispatch("app:improve"), "improve"));
     quick.appendChild(qbtn("Analyze", "Analyze timetable by generation", () => dispatch("app:test"), "analyze"));
-    mb.appendChild(quick);
   }
 
   APP.ribbon = {

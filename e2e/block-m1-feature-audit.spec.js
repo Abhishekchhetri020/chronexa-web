@@ -2,7 +2,7 @@
 // Zero .catch(() => {}) on clicks; fails immediately if any clicked button produces
 // no observable UI/state/download/print/toast effect, or if Escape focuses <aside>.
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, openMenuSheet } from "./helpers.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -71,7 +71,7 @@ async function captureSignature(page) {
         });
 
     const overlays = visibleSel(
-      "[role='dialog'], [role='menu'], .chrx-dlg-scrim.is-open, .chrx-ent-dialog, .chrx-ent-sheet, .chrx-timeoff-body, .chrx-ent-tomatrix, .chrx-vh-panel, .chrx-vh-dialog, .chrx-exp-dialog, .chrx-export-dialog, .chrx-pub-dialog, .chrx-publish-dialog, .chrx-pp-overlay, #chrx-print-preview, .chrx-ver-drawer, .chrx-adv-dialog, .chrx-matrix-root, .chrx-sub-dialog, .chrx-sub-shell, .chrx-preview-overlay.is-open, .chrx-preview-shell, .chrx-popover, .chrx-menu-panel, .chrx-ctx-menu, #chrx-card-ctx, #chrx-row-ctx, #chrx-help-guide-scrim, .csu-dialog, .chrx-sv-pop, .chrx-vf-pop"
+      "[role='dialog'], [role='menu'], .chrx-dlg-scrim.is-open, .chrx-ent-dialog, .chrx-ent-sheet, .chrx-timeoff-body, .chrx-ent-tomatrix, .chrx-vh-panel, .chrx-vh-dialog, .chrx-exp-dialog, .chrx-export-dialog, .chrx-pub-dialog, .chrx-publish-dialog, .chrx-pp-overlay, #chrx-print-preview, .chrx-ver-drawer, .chrx-adv-dialog, .chrx-matrix-root, .chrx-sub-dialog, .chrx-sub-shell, .chrx-preview-overlay.is-open, .chrx-preview-shell, .chrx-popover, .chrx-menu-panel, .chrx-ctx-menu, #chrx-card-ctx, #chrx-row-ctx, #chrx-help-guide-scrim, .csu-dialog, .chrx-sv-pop, .chrx-vf-pop, .chrx-menu-sheet"
     );
     const toastTexts = Array.from(document.querySelectorAll(".chrx-toast, [role='status'], #chrx-toast"))
       .filter((el) => el.offsetParent !== null)
@@ -301,7 +301,9 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
     }
 
     // 2. TOPBAR — click EVERY visible topbar button and assert observable effect
+    // The Menu sheet holds most tools, so read the bar with it open.
     await ensureSidebarOpen(page);
+    await openMenuSheet(page);
     const topbarSelectors = await page.evaluate(() => {
       let seq = 0;
       return Array.from(document.querySelectorAll(".chrx-topbar button"))
@@ -311,16 +313,22 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
           if (!label || label === "×") return null;
           const tag = "tb-" + (seq++);
           el.setAttribute("data-m1-tb", tag);
-          return { tag, label };
+          return { tag, label, inSheet: !!el.closest(".chrx-menu-sheet") };
         })
         .filter(Boolean);
     });
+    await page.keyboard.press("Escape");
 
     // Close ends the editing session, so exercise it after the board controls.
     for (const b of topbarSelectors.filter(b => b.label !== "Close")) {
       const btn = page.locator(`.chrx-topbar button[data-m1-tb="${b.tag}"]`).first();
+      if (b.inSheet) await openMenuSheet(page);
       if (!(await btn.isVisible())) continue;
+      // The tab or menu page already showing has nothing to change.
+      if (await btn.evaluate(el => el.getAttribute("aria-selected") === "true" || el.getAttribute("aria-current") === "true")) continue;
       const before = await captureSignature(page);
+      // The sheet closing by itself does not count as the tool working.
+      if (b.inSheet) before.overlays = before.overlays.filter(o => !o.includes("chrx-menu-sheet"));
       await btn.click();
       const { effect } = await waitForEffect(page, before, `Topbar: ${b.label}`);
       await assertNoComingSoon(page, `Topbar: ${b.label}`);
@@ -372,6 +380,7 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
       }
     }
 
+    await openMenuSheet(page);
     await page.getByRole("button", { name: "Close editor" }).click();
     await expect(page.locator("#step-1")).toBeVisible();
     fs.writeFileSync(path.resolve("docs/neon/m1b-shell-effects.json"), JSON.stringify(report, null, 2));

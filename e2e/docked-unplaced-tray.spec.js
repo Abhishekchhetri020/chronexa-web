@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, openMenuSheet } from "./helpers.js";
 
 test.describe("UI_SPEC 1.6 & GAPS #12 · docked unplaced tray", () => {
   test("ribbon shows quick-jump entity icons even when empty and opens dialogs", async ({ page }) => {
@@ -9,6 +9,7 @@ test.describe("UI_SPEC 1.6 & GAPS #12 · docked unplaced tray", () => {
     await loadDemoSchool(page);
 
     const bar = page.locator(".chrx-command-strip");
+    await openMenuSheet(page);
     await expect(bar).toBeVisible();
     for (const kind of ["school", "classes", "teachers", "subjects", "classrooms"]) {
       await expect(bar.locator(`[data-open-entity="${kind}"]`)).toBeVisible();
@@ -23,6 +24,7 @@ test.describe("UI_SPEC 1.6 & GAPS #12 · docked unplaced tray", () => {
     await expect(page.locator('.chrx-ent-dialog[data-entity="teachers"]')).toBeVisible({ timeout: 5_000 });
     await page.keyboard.press("Escape");
 
+    await openMenuSheet(page);
     await bar.locator('[data-open-entity="classes"]').click();
     await expect(page.locator('.chrx-ent-dialog[data-entity="classes"]')).toBeVisible({ timeout: 5_000 });
     await page.keyboard.press("Escape");

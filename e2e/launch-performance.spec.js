@@ -18,7 +18,7 @@ test("2,800-card overview, scroll, drag, lesson grid, verification and Quick gen
       const start = performance.now();
       if (action === "overview") window.Editor.render(document.querySelector("#editor-root"));
       if (action === "verification") window.dispatchEvent(new CustomEvent("app:verify"));
-      if (action === "lessonGrid") document.querySelector(".chrx-pers-tab--grid").click();
+      if (action === "lessonGrid") document.querySelector(".chrx-slim-matrix").click();
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       return Math.round(performance.now() - start);
     }, name);

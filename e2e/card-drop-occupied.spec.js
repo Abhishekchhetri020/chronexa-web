@@ -122,7 +122,7 @@ test("dropping on an occupied slot opens the collision menu there; Cancel change
   const menu = page.locator(MENU);
   await expect(menu).toContainText("Collisions found");
   await expect(menu.locator(".chrx-collision-popup__item")).toHaveCount(1);
-  await expect(menu.locator("button")).toHaveText([
+  await expect(menu.locator("button:not([data-act=swap])")).toHaveText([
     "Remove collisions and place the card", "Ignore conflicts and place the card", "Cancel"]);
   await expect(menu.locator("button").first()).toBeFocused();
   // Beside the drop, not a dialog in the middle of the screen.

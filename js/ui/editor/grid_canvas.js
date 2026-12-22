@@ -13,6 +13,8 @@ import "./card_selection.js";
 import { classGroupConflict, classGroupMask } from "../../solver/constraints.js";
 import * as BulkOps from "./bulk_ops.js";
 import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
+import { subjectTone, schoolColours } from "./card_tone.js";
+import { subjectLabels, classLabels, personLabels } from "./card_labels.js";
 
 /**
  * Editor.render(rootEl) — writable timetable grid.
@@ -193,6 +195,7 @@ window.Editor = (function () {
     if (window.APP.editor.viewMode === "focus") autoFitRowLabels(rootEl);
     fitRowsToHeight(rootEl);
     autoFitSubjectCodes(rootEl);
+    refitWhenFontsArrive(rootEl);
     // Layout can settle after this render (landing overlay closing, toolbar
     // wrapping, window resize): refit whenever the editor box changes size.
     if (!rootEl._chrxFitObserver && typeof ResizeObserver === "function") {
@@ -223,6 +226,15 @@ window.Editor = (function () {
     initRovingTabindex(rootEl);
     syncSelectionUi(rootEl);
     if (window.TimeOffMarks) window.TimeOffMarks.markTimeOff(rootEl, S, perspective);
+  }
+
+  // Names are measured, so measure again once the real typeface is in.
+  let fontsAsked = false;
+  function refitWhenFontsArrive(rootEl) {
+    if (fontsAsked || !document.fonts?.load) return;
+    fontsAsked = true;
+    Promise.all(["600 12px 'IBM Plex Sans Condensed'", "500 10px 'IBM Plex Sans Condensed'", "600 13px 'IBM Plex Sans'"]
+      .map(f => document.fonts.load(f))).then(() => { fitRowsToHeight(rootEl); autoFitSubjectCodes(rootEl); }, () => {});
   }
 
   /* Hook for dated substitution overrides (Lane W2-4). */
@@ -983,6 +995,22 @@ window.Editor = (function () {
     );
   }
 
+  /** Subjects nobody teaches only push the real ones off the screen. */
+  function visibleSubjects(S) {
+    const all = S.subjects || [];
+    if (window.APP.editor.allSubjects) return all;
+    const used = new Set((S.lessons || []).map(l => l.subjectId));
+    const some = all.filter(s => used.has(s.id));
+    return some.length ? some : all;
+  }
+
+  function subjectToggleHtml(S) {
+    if (window.APP.editor.perspective !== "subject") return "";
+    const total = (S.subjects || []).length, open = !!window.APP.editor.allSubjects;
+    if (!open && visibleSubjects(S).length === total) return "";
+    return `<button type="button" class="chrx-all-subjects" title="${open ? "Hide subjects that have no lessons" : "Also show subjects that have no lessons"}">${open ? "Hide empty" : `Show all ${total}`}</button>`;
+  }
+
   function rowsFor(S, perspective) {
     const rows = baseRowsFor(S,perspective);
     const ids = resolveDisplayRowIds(S, displayFor(S), perspective);
@@ -1004,7 +1032,7 @@ window.Editor = (function () {
       return S.classrooms.map(r => ({ key: r.id, label: r.name, sub: "" }));
     }
     if (perspective === "subject") {
-      return (S.subjects || []).map(s => ({
+      return visibleSubjects(S).map(s => ({
         key: s.id,
         label: s.name,
         sub: s.abbr && s.abbr !== s.name ? s.abbr : "",
@@ -1021,7 +1049,16 @@ window.Editor = (function () {
     return S.classes.map(c => ({ key: c.id, label: c.name, sub: "" }));
   }
 
+  /** Rows that open a new grade ("VII B" → "VIII A") get a little air above. */
+  function gradeOf(row) { return /^(.*\S)\s+\S+$/.exec(row?.label || "")?.[1] || ""; }
+  function opensGrade(rows, i) {
+    if (!i || (window.APP.editor.perspective || "class") !== "class") return false;
+    const [a, b, c, d] = [rows[i - 2], rows[i - 1], rows[i], rows[i + 1]].map(gradeOf);
+    return b !== c && (a === b || c === d) && Boolean(b || c);
+  }
+
   function html(S, rows, periods, mobileDay, cardLookup) {
+    rows.forEach((row, i) => { row.opensGrade = opensGrade(rows, i); });
     const numDays = dayCount(S);
     const headerHtml = headerRowHtml(periods, mobileDay, numDays);
     const dayTabsHtml = dayTabsHtml_(mobileDay, numDays);
@@ -1358,6 +1395,16 @@ window.Editor = (function () {
     });
   }
 
+  // The bar's red button walks through the clashing cards one by one.
+  let _clashAt = -1;
+  function nextClash() {
+    const cards = [...document.querySelectorAll('#editor-root .chrx-vkarta[data-halo="red"]')];
+    if (!cards.length) { window.dispatchEvent(new CustomEvent("app:verification-pro")); return; }
+    _clashAt = (_clashAt + 1) % cards.length;
+    document.dispatchEvent(new CustomEvent("editor:focusCard", { detail: { cardId: cards[_clashAt].dataset.cardId } }));
+  }
+  window.addEventListener("app:next-clash", nextClash);
+
   let _chipConflictTimer = null; // B1: debounced hard-conflict recount
   let _chipConflicts = 0; // B1: cached hard-conflict count for the chip
   function syncUnplacedCount(S) {
@@ -1380,6 +1427,7 @@ window.Editor = (function () {
     document.getElementById("chrx-compact-preview")?.replaceChildren();
     refreshInspectedCard(S);
     const elc = document.getElementById("editor-unplaced-count");
+    const clash = document.getElementById("chrx-clash");
     const n = pendingCount(S);
     if (elc) {
       // B1 — the chip is truthful and opens Verification on click.
@@ -1397,6 +1445,10 @@ window.Editor = (function () {
         });
       }
       const paintChip = () => {
+        if (clash) {
+          clash.hidden = !_chipConflicts;
+          clash.textContent = _chipConflicts === 1 ? "1 clash" : _chipConflicts + " clashes";
+        }
         if (!S || !(S.lessons || []).length) {
           elc.textContent = "No lessons yet";
           elc.classList.remove("is-pending", "is-conflict");
@@ -1504,25 +1556,36 @@ window.Editor = (function () {
     return " · " + esc(bell.name || "Custom") + (end ? " " + esc(end) : "");
   }
 
+  function dayWidth(d) {
+    const { wideDay } = window.APP.editor;
+    return wideDay == null ? "" : d === wideDay ? " is-wide" : " is-narrow";
+  }
+
   function headerRowHtml(periods, mobileDay, numDays) {
     const S = window.APP.school;
     const dayBlocks = [];
+    const { wideDay } = window.APP.editor;
     for (let d = 0; d < numDays; d++) {
+      const start = p => {
+        const time = d === wideDay && (weekdayTime(S, d, p.index).split("–")[0] || p.start || p.startTime ||
+          (Number.isFinite(p.startMin) ? Math.floor(p.startMin / 60) + ":" + String(p.startMin % 60).padStart(2, "0") : ""));
+        return time ? ` data-start="${esc(time)}"` : "";
+      };
       const cells = periods.map(p => weekdayClosed(S, d, p.index)
         ? `<div class="chrx-h chrx-h-period out-of-bell" role="columnheader" data-day="${d}" data-period="${p.index}" title="Outside weekday bell">–</div>`
         :
-        `<div class="chrx-h chrx-h-period${p.synthetic ? " is-synthetic" : ""}" role="columnheader" data-day="${d}" data-period="${p.index}" title="${esc(weekdayTime(S, d, p.index) || p.label || ("Period " + p.index))}">${p.synthetic ? esc(p.label || ("P" + p.index)) : p.index}</div>`
+        `<div class="chrx-h chrx-h-period${p.synthetic ? " is-synthetic" : ""}" role="columnheader" data-day="${d}" data-period="${p.index}" title="${esc(weekdayTime(S, d, p.index) || p.label || ("Period " + p.index))}"${start(p)}>${p.synthetic ? esc(p.label || ("P" + p.index)) : p.index}</div>`
       ).join("");
       dayBlocks.push(`
-        <div class="chrx-day-head-group ${d !== mobileDay ? "mobile-hidden" : ""}" data-day="${d}">
-          <div class="chrx-h-day" role="columnheader" data-day="${d}" title="${esc(DAY_NAMES_FULL[d])}"><span class="chrx-h-day__full">${esc(DAY_NAMES_FULL[d])}${profileLabel(S, d)}</span><span class="chrx-h-day__short" aria-hidden="true">${esc(DAY_LABELS_EN[d])}</span></div>
+        <div class="chrx-day-head-group ${d !== mobileDay ? "mobile-hidden" : ""}${dayWidth(d)}" data-day="${d}">
+          <div class="chrx-h-day" role="columnheader" tabindex="0" aria-expanded="${d === wideDay}" data-day="${d}" title="${d === wideDay ? "Back to the whole week" : "Open " + esc(DAY_NAMES_FULL[d]) + " wide"}"><span class="chrx-h-day__full">${esc(DAY_NAMES_FULL[d])}${profileLabel(S, d)}</span><span class="chrx-h-day__short" aria-hidden="true">${esc(DAY_LABELS_EN[d])}</span></div>
           <div class="chrx-period-head-row">${cells}</div>
         </div>
       `);
     }
     return `
       <div class="chrx-row chrx-row-head" role="row" data-row="head">
-        <div class="chrx-rowlabel chrx-h chrx-corner" role="columnheader"><span class="chrx-sr-only">${esc(PERSPECTIVE_LABEL[(window.APP.editor && window.APP.editor.perspective) || "class"].replace("By ", ""))}</span></div>
+        <div class="chrx-rowlabel chrx-h chrx-corner" role="columnheader"><span class="chrx-sr-only">${esc(PERSPECTIVE_LABEL[(window.APP.editor && window.APP.editor.perspective) || "class"].replace("By ", ""))}</span>${subjectToggleHtml(S)}</div>
         ${dayBlocks.join("")}
       </div>
     `;
@@ -1556,7 +1619,7 @@ window.Editor = (function () {
     const bellPeriodSet = bellSetFor(S, row, persp);
     for (let d = 0; d < numDays; d++) {
       dayBlocks.push(`
-        <div class="chrx-day-body-group ${d !== mobileDay ? "mobile-hidden" : ""}" data-day="${d}">
+        <div class="chrx-day-body-group ${d !== mobileDay ? "mobile-hidden" : ""}${dayWidth(d)}" data-day="${d}">
           ${dayBodyHtml(S, row, periods, d, rowBucket, bellPeriodSet)}
         </div>
       `);
@@ -1651,7 +1714,7 @@ window.Editor = (function () {
 
   function rowTailHtml(row, selected, dayBlocks) {
     return `
-      <div class="chrx-row${selected ? " chrx-row--selected" : ""}" role="row" data-row="${esc(row.key)}">
+      <div class="chrx-row${selected ? " chrx-row--selected" : ""}${row.opensGrade ? " chrx-row--grade" : ""}" role="row" data-row="${esc(row.key)}">
         <div role="rowheader" style="display:contents"><div class="chrx-rowlabel" title="${esc(row.label)}" role="button" tabindex="0" aria-pressed="${selected ? "true" : "false"}">
           <span class="chrx-rowlabel-main">${esc(row.label)}</span>
           ${row.sub ? `<span class="chrx-rowlabel-sub">${esc(row.sub)}</span>` : ""}
@@ -1887,12 +1950,10 @@ window.Editor = (function () {
   // "UR", "Sports" as "Spo" — each reads as a real, different code.
   // Measured with canvas (accurate, reflow-free). By-Class only — other
   // perspectives carry class lists that legitimately wrap.
-  const FIT_MIN_PX = 8.5;    // below this a 1-line code stops being readable
-  const FIT_COMFORT_PX = 10; // prefer a shorter rung over type smaller than this
-  const FIT_MIN_CHARS = 3;   // the code floor: 3 characters identify a subject
+  const FIT_MIN_PX = 8.5;    // below this a name stops being readable
+  const FIT_COMFORT_PX = 10; // use a shorter name before type smaller than this
   const FIT_STEP_PX = 0.5;
-  const WRAP_LINE_H = 1.05; // line-height of a wrapped name (css [data-fit="wrap"])
-  const WRAP_MIN_PX = 8;    // a whole word at 8px beats a 3-letter code (aSc prints ~8-9px)
+  const WRAP_LINE_H = 1.05;  // line-height of a wrapped name (css [data-fit="wrap"])
 
   function cellBox(rootEl) {
     const slot = rootEl.querySelector(".chrx-slot:not(.empty)");
@@ -1912,189 +1973,147 @@ window.Editor = (function () {
     return !text || words(spoken).includes(words(text)) ? spoken : `${text}: ${spoken}`;
   }
 
+  /** What a card may say on its two lines, fullest first. */
+  function cardLabels(S, lesson, card) {
+    const persp = window.APP.editor.perspective || "class";
+    const named = (ids, byId) => (ids || []).map(id => byId[id]).filter(Boolean);
+    const classes = () => classLabels(named(lesson.classIds, S._idx.classById).map(c => c.name), (S.classes || []).map(c => c.name));
+    const people = () => personLabels(named(lesson.teacherIds, S._idx.teacherById).map(t => t.abbr || t.name));
+    const subject = S._idx.subjectById[lesson.subjectId];
+    const topic = () => subject ? subjectLabels(S.subjects || [], subject, codeCandidates(subject)) : [];
+    if (persp === "teacher") return [classes().length ? classes() : topic(), topic()];
+    if (persp === "subject") return [classes().length ? classes() : people(), people()];
+    if (persp === "room") return [topic(), classes()];
+    return [topic(), people()];
+  }
+
+  /** Give every card the fullest name that fits its cell whole. */
   function autoFitSubjectCodes(rootEl, scopeEl) {
     if (rootEl && !scopeEl) rootEl._chrxFitBox = cellBox(rootEl);
-    if(displayFor(window.APP.school)?.fields?.some?.(Boolean)) return;
-    if (!rootEl || (window.APP.editor.perspective || "class") !== "class") return;
-    // Focus view prints the FULL subject name and wraps it to two lines — that is
-    // its design, so the code-fitting pass stays out of it.
-    if (window.APP.editor.viewMode === "focus") return;
     const S = window.APP && window.APP.school;
-    if (!S) return;
-    const scope = scopeEl || rootEl;
-    const slot = scope.querySelector(".chrx-slot:not(.empty)");
-    const lines = scope.querySelectorAll(".chrx-vk-line1");
-    if (!slot || !lines.length) return;
-    const cs = getComputedStyle(lines[0]);
-    const fam = cs.fontFamily || "sans-serif";
-    const weight = cs.fontWeight || "700";
-    const fontPx = parseFloat(cs.fontSize) || 11.5;
-    const slotW = Math.max(10, slot.clientWidth - 12);
+    if (!rootEl || !S || displayFor(S)?.fields?.some?.(Boolean)) return;
+    const { perspective = "class", viewMode, wideDay } = window.APP.editor;
+    // The Focus board prints full names over two lines by design.
+    if (viewMode === "focus" || perspective === "supervision") return;
+    markJoint(rootEl);
+    const lines = (scopeEl || rootEl).querySelectorAll(".chrx-vk-line1");
+    if (!lines.length) return;
     const ctx = (autoFitSubjectCodes._c || (autoFitSubjectCodes._c = document.createElement("canvas").getContext("2d")));
-    // A weekly subject repeats across many rows. Measure each text and
-    // font-size pair once per render, scoped to this font and zoom level.
     const widths = new Map();
-    const wOf = (t, size, boldness = weight) => {
-      const key = boldness + ":" + (size || fontPx) + ":" + t;
-      if (!widths.has(key)) {
-        ctx.font = `${boldness} ${size || fontPx}px ${fam}`;
-        widths.set(key, ctx.measureText(t).width);
-      }
-      return widths.get(key);
-    };
-    // Measure every target BEFORE writing anything: the write pass below mutates
-    // text and font, which invalidates layout, so interleaving the two would
-    // force a reflow per card. 971 cards must stay one layout.
-    //
-    // Per-element widths, not one width for the whole grid: a split cell (two
-    // co-taught subjects stacked) is 7px narrower than a plain one, and measuring
-    // the first line only meant 'Sans' was kept at 22px inside an 18px box — the
-    // last 37 mid-glyph cuts on Compact.
-    // Phase 2 Speed Engine: sample layout metrics ONCE per card type (normal vs split)
-    // instead of 971× getComputedStyle() + clientWidth + clientHeight reads.
-    // Striped cards are sampled apart: their border and weight differ.
+    // Measure every cell before writing anything: interleaving the two would
+    // lay the page out once per card. Cells of one kind share one measurement.
     const samples = new Map();
-    const measureAs = (weightOf) => (t, s) => weightOf === weight ? wOf(t, s) : wOf(t, s, weightOf);
-    const targets = new Array(lines.length);
-    for (let i = 0; i < lines.length; i++) {
-      const el = lines[i];
-      const card = el.parentElement;
-      const isSplit = !!(card && card.parentElement && card.parentElement.classList.contains("chrx-slot--split2"));
-      // A double is twice as wide as a single, so it never stands in for one.
-      const kind = [isSplit, card?.classList.contains("chrx-vkarta--striped"), card?.dataset.blockLen].join();
-      let metrics = samples.get(kind);
-      if (!metrics) {
-        metrics = {
-          avail: Math.max(10, el.clientWidth || slotW),
-          size: parseFloat(getComputedStyle(el).fontSize) || fontPx,
-          cardH: card ? card.clientHeight - (isSplit ? 0 : 2) : 0,
-          kind, w: measureAs(getComputedStyle(el).fontWeight || weight),
-        };
-        samples.set(kind, metrics);
-      }
+    const sample = (el, size) => {
+      const cs = getComputedStyle(el);
+      const font = `${cs.fontWeight || 600} `, family = cs.fontFamily || "sans-serif";
+      return {
+        size: parseFloat(cs.fontSize) || size,
+        width(text, px) {
+          const k = font + px + text;
+          if (!widths.has(k)) { ctx.font = `${font}${px}px ${family}`; widths.set(k, ctx.measureText(text).width); }
+          return widths.get(k);
+        },
+      };
+    };
+    const targets = [];
+    for (const el of lines) {
+      const card = el.parentElement, slot = card?.parentElement;
       const lesson = card && S._idx.lessonById[card.dataset.lessonId];
-      const subject = lesson && S._idx.subjectById[lesson.subjectId];
-      targets[i] = { el, subject, ...metrics };
-    }
-    // aSc prints the school's own short name ("Hindi Gram", "Sleeping Time")
-    // over up to two lines instead of a derived 4-letter code. Largest size at
-    // which `text` word-wraps into the box, or null (a word wider than the box,
-    // more than two lines, or taller than the card).
-    const wrapSize = (text, avail, h, size, wOf) => {
-      const words = text.split(" ");
-      for (let s = size; s >= WRAP_MIN_PX; s -= FIT_STEP_PX) {
-        let lines = 1, cur = "", ok = true;
-        for (const w of words) {
-          if (wOf(w, s) > avail) {
-            ok = false;
-            break;
-          }
-          const t = cur ? cur + " " + w : w;
-          if (wOf(t, s) <= avail) cur = t; else { lines++; cur = w; }
-        }
-        if (ok && lines <= 2 && lines * s * WRAP_LINE_H <= h) return s;
+      if (!lesson || !slot) continue;
+      const split = slot.classList.contains("chrx-slot--split2") || slot.classList.contains("chrx-slot--split");
+      const joint = card.hasAttribute("data-join");
+      const kind = [split && slot.children.length, joint, card.dataset.blockLen, slot.dataset.day === String(wideDay)].join();
+      let box = samples.get(kind);
+      if (!box) {
+        const second = card.querySelector(".chrx-vk-line2");
+        const inline = el.style.fontSize, inline2 = second?.style.fontSize;
+        el.style.fontSize = "";
+        if (second) second.style.fontSize = "";
+        box = { avail: Math.max(10, el.clientWidth) - 1, height: card.clientHeight, one: sample(el, 11.5),
+          two: second && !split && !joint && currentZoom() !== "near" ? sample(second, 10.5) : null, split, joint };
+        el.style.fontSize = inline;
+        if (second) second.style.fontSize = inline2;
+        samples.set(kind, box);
       }
+      targets.push({ el, card, lesson, kind, box });
+    }
+    const done = new Map(), labels = new Map();
+    for (const { el, card, lesson, kind, box } of targets) {
+      if (!labels.has(lesson.id)) labels.set(lesson.id, cardLabels(S, lesson, card));
+      const [first, second] = labels.get(lesson.id);
+      const id = kind + "|" + first.join("|") + "||" + second.join("|");
+      let fit = done.get(id);
+      if (!fit) done.set(id, fit = fitCard(first, second, box));
+      if (el.textContent !== fit.text) el.textContent = fit.text;
+      if (el.style.fontSize !== fit.px) el.style.fontSize = fit.px;
+      if (fit.fit) el.dataset.fit = fit.fit; else delete el.dataset.fit;
+      const under = el.nextElementSibling;
+      if (box.two && under) {
+        if (under.textContent !== fit.under) under.textContent = fit.under;
+        if (under.style.fontSize !== fit.underPx) under.style.fontSize = fit.underPx;
+        card.toggleAttribute("data-two", Boolean(fit.under));
+      }
+      card._chrxSpoken ||= card.getAttribute("aria-label") || "";
+      card.setAttribute("aria-label", nameWithText(nameWithText(card._chrxSpoken, fit.under), fit.text));
+    }
+  }
+
+  function fitCard(first, second, { avail, height, one, two, split, joint }) {
+    const sizeOf = (text, floor) => {
+      for (let px = one.size; px >= floor; px -= FIT_STEP_PX) if (one.width(text, px) <= avail) return px;
       return null;
     };
-    const cache = new Map();
-    const fitResultCache = new Map();
-    for (let ti = 0; ti < targets.length; ti++) {
-      const { el, subject, kind, avail, size, cardH, w: wOf } = targets[ti];
-      if (!subject) {
-        if (el.style.fontSize) el.style.fontSize = "";
-        if (el.style.textOverflow) el.style.textOverflow = "";
-        if (el.dataset.fit) delete el.dataset.fit;
-        continue;
+    const out = (text, px, fit = "", below = "") => ({
+      text, px: px < one.size ? px + "px" : "", fit: fit || (px < one.size ? "shrink" : ""),
+      under: below ? below[0] : "", underPx: below && below[1] < two.size ? below[1] + "px" : "",
+    });
+    const under = (px) => {
+      if (!two || (one.size + two.size) * 1.15 > height) return "";
+      for (const text of second) for (let s2 = two.size; s2 >= 9; s2 -= FIT_STEP_PX) if (two.width(text, s2) <= avail) return [text, s2];
+      return "";
+    };
+    const full = first[0] || "?";
+    const whole = sizeOf(full, one.size - 1);
+    if (whole) return out(full, whole, "", under(whole));
+    // Two lines, broken between words only.
+    if (!split && !joint && full.includes(" ")) {
+      for (let px = one.size; px >= FIT_COMFORT_PX; px -= FIT_STEP_PX) {
+        if (2 * px * WRAP_LINE_H > height) continue;
+        const words = full.split(" ");
+        if (words.some((_, i) => i && one.width(words.slice(0, i).join(" "), px) <= avail &&
+          one.width(words.slice(i).join(" "), px) <= avail)) return out(full, px, "wrap");
       }
-      const rk = subject.id + ":" + kind;
-      let res = fitResultCache.get(rk);
-      if (res) {
-        if (el.textContent !== res.text) el.textContent = res.text;
-        if (el.style.fontSize !== res.fontSize) el.style.fontSize = res.fontSize;
-        if (el.style.textOverflow !== res.textOverflow) el.style.textOverflow = res.textOverflow;
-        if (res.fit) { if (el.dataset.fit !== res.fit) el.dataset.fit = res.fit; }
-        else if (el.dataset.fit) delete el.dataset.fit;
-        continue;
-      }
-      // Reset whatever a previous pass (or a post-drag re-fit of this row) left
-      // behind, so the pass is idempotent and always re-measures the natural code.
-      el.style.fontSize = "";
-      el.style.textOverflow = "";
-      delete el.dataset.fit;
-      if (!subject) continue;
-      const own = String(subject.abbr || subject.name || "").replace(/\s+/g, " ").trim();
-      const ws = own && cardH ? wrapSize(own, avail, cardH, size, wOf) : null;
-      if (ws) {
-        const fs = ws < size ? ws + "px" : "";
-        fitResultCache.set(rk, { text: own, fit: "wrap", fontSize: fs, textOverflow: "" });
-        if (el.textContent !== own) el.textContent = own;
-        el.dataset.fit = "wrap";
-        if (el.style.fontSize !== fs) el.style.fontSize = fs;
-        if (el.style.textOverflow) el.style.textOverflow = "";
-        continue;
-      }
-      const preferred = subjectCode(subject);
-      if (el.textContent !== preferred) el.textContent = preferred;
-      let ladder = cache.get(subject.id);
-      if (!ladder) { ladder = codeCandidates(subject); cache.set(subject.id, ladder); }
-      // Largest font size at which `cand` fits, from `size` down to `floor`; null
-      // when it cannot be shown whole at any size we are willing to print.
-      const sizeFor = (cand, floor) => {
-        for (let s = size; s >= floor; s -= FIT_STEP_PX) {
-          if (wOf(cand, s) <= avail) return s;
-        }
-        return null;
-      };
-      // Largest size at which each rung fits whole, or null when it cannot be
-      // shown at any size we are willing to print.
-      const sizes = ladder.map(c => [c, sizeFor(c, FIT_MIN_PX)]);
-      // A rung below the 3-character floor is only a candidate when it IS the
-      // subject's own code — GK, ML, FM, LA are genuinely two characters, and a
-      // derived 4-character stem must never outrank them.
-      const long = sizes.filter(([c]) => c.length >= FIT_MIN_CHARS || c === preferred);
-      // Pick the biggest size in a pool, breaking ties by the ladder's order
-      // (most informative first).
-      const pickFrom = (pool, floor) => {
-        let best = null;
-        for (const [cand, s] of pool) {
-          if (s === null || s < floor) continue;
-          if (!best || s > best[1]) best = [cand, s];
-        }
-        return best;
-      };
-      // The rounds, in the order the cell should sacrifice information: hold the
-      // 3-character floor while it is still readable, then prefer readable type
-      // over characters, then the floor, then a shorter code. Nothing fits whole
-      // at all → the ellipsis branch below, never a silent mid-glyph cut.
-      const chosen = pickFrom(long, FIT_COMFORT_PX) || pickFrom(sizes, FIT_COMFORT_PX) ||
-                     pickFrom(long, FIT_MIN_PX) || pickFrom(sizes, FIT_MIN_PX);
-      if (chosen) {
-        const [cand, s] = chosen;
-        const fs = s < size ? s + "px" : "";
-        const fit = s < size ? "shrink" : "";
-        fitResultCache.set(rk, { text: cand, fit, fontSize: fs, textOverflow: "" });
-        if (el.textContent !== cand) el.textContent = cand;
-        if (el.style.fontSize !== fs) el.style.fontSize = fs;
-        if (el.style.textOverflow) el.style.textOverflow = "";
-        if (fit) el.dataset.fit = fit; else if (el.dataset.fit) delete el.dataset.fit;
-        continue;
-      }
-      // Nothing fits whole even at the floor: the shortest rung plus an ellipsis,
-      // so the cell reads as abbreviated rather than as a wrong code.
-      const shortest = ladder[ladder.length - 1] || preferred;
-      const fs = FIT_MIN_PX + "px";
-      fitResultCache.set(rk, { text: shortest, fit: "truncate", fontSize: fs, textOverflow: "ellipsis" });
-      if (el.textContent !== shortest) el.textContent = shortest;
-      el.style.fontSize = fs;
-      el.style.textOverflow = "ellipsis";
-      el.dataset.fit = "truncate";
     }
-    for (const { el } of targets) {
-      const card = el.parentElement;
-      if (!card) continue;
-      card._chrxSpoken ||= card.getAttribute("aria-label") || "";
-      card.setAttribute("aria-label", nameWithText(card._chrxSpoken, el.textContent));
+    for (const floor of [Math.min(one.size, FIT_COMFORT_PX), FIT_MIN_PX]) {
+      for (const text of first) {
+        const px = sizeOf(text, floor);
+        if (px) return out(text, px, "", under(px));
+      }
     }
+    // Not even the shortest name fits: dots, so it cannot pass for another code.
+    return out(first.at(-1) || "?", FIT_MIN_PX, "truncate");
+  }
+
+  /** A lesson shared by neighbouring rows reads as one block: the name sits on
+   *  one row and the number of classes under it. Every row keeps its own card. */
+  function markJoint(rootEl) {
+    const runs = [];
+    const open = new Map();
+    for (const el of rootEl.querySelectorAll(".chrx-vkarta[data-joint]")) {
+      // Beside another lesson there is no room to be a block: it keeps its name.
+      if (el.parentElement.matches(".chrx-slot--split, .chrx-slot--split2")) { delete el.dataset.join; delete el.dataset.joinSay; continue; }
+      const row = el.closest(".chrx-row"), at = [el.dataset.lessonId, el.dataset.day, el.dataset.period].join("|");
+      const run = open.get(at);
+      if (run && run.row.nextElementSibling === row) { run.els.push(el); run.row = row; }
+      else { const next = { els: [el], row }; runs.push(next); open.set(at, next); }
+    }
+    for (const { els } of runs) els.forEach((el, i) => {
+      const n = els.length, name = (n - 1) >> 1;
+      const join = n < 2 ? null : i === 0 ? "top" : i === n - 1 ? "end" : "mid";
+      const say = n < 2 ? null : i === name ? "name" : i === name + 1 ? `${n} classes` : "";
+      if (join) { el.dataset.join = join; el.dataset.joinSay = say; }
+      else { delete el.dataset.join; delete el.dataset.joinSay; }
+    });
   }
 
   function vkartaHtml(S, card, day, period, rowKey, blockLen) {
@@ -2152,14 +2171,16 @@ window.Editor = (function () {
       (lesson.teacherIds || []).includes(rowKey) && lesson.teacherIds[0] !== rowKey)
       ? { ...lesson, teacherIds: [rowKey, ...lesson.teacherIds.filter(t => t !== rowKey)] }
       : lesson;
+    const persp = window.APP.editor.perspective;
+    const inFocus = window.APP.editor.viewMode === "focus";
     const hue = cardHue(S, card, colourLesson, subject);
     const solid = cardSolid(S, card, colourLesson, subject, hue);
     // In Color:Teacher mode a lesson with N teachers (Sci Lab = 3 teachers,
     // Activity = 6+) renders as N diagonal stripes, one band per teacher's
     // colour (aSc-style). Single-teacher cards stay a flat colour.
     let stripeBg = window.APP.editor.perspective === "teacher" ? null : teamFill(S,lesson);
+    const joint = persp === "class" && !inFocus && !stripeBg && (lesson?.classIds || []).length > 2;
     const cardId = `placed_${card.lessonId}_${day}_${period}`;
-    const persp = window.APP.editor.perspective;
     const locked = (card.locked || lesson?.fixedDay != null || lesson?.fixedPeriod != null) ? " locked" : "";
     // Prominent (line1) text is the field that VARIES within this row — the
     // row's own dimension is already known, so repeating it big is wasted
@@ -2174,7 +2195,6 @@ window.Editor = (function () {
     // the cell isn't a clipped 3-line cram.
     let line1, line2;
     const zoom = currentZoom();
-    const inFocus = window.APP.editor.viewMode === "focus";
     if (persp === "teacher") { line1 = classShort || subjShort; line2 = subjShort; }
     else if (persp === "subject") { line1 = classShort || teacherShort; line2 = teacherShort; }
     else if (persp === "room") { line1 = subjFull; line2 = classShort; }
@@ -2192,10 +2212,6 @@ window.Editor = (function () {
       if (inFocus) {
         line1 = subjFull;
         line2 = [teacherShort, roomShort].filter(Boolean).join(" · ");
-      } else if (zoom === "far") {
-        // aSc density mode (26px row pitch): crisp subject code, fits full school
-        line1 = subjCode;
-        line2 = "";
       } else if (zoom === "near") {
         // Reading zoom: spend the extra row height on the fields you would
         // otherwise have to hover for. Still the code, not the full name — the
@@ -2203,8 +2219,9 @@ window.Editor = (function () {
         line1 = subjCode;
         line2 = [teacherCompact, roomShort].filter(Boolean).join(" · ");
       } else {
+        // The fitting pass shows the teacher only where a second line has room.
         line1 = subjCode;
-        line2 = "";
+        line2 = teacherCompact;
       }
     } // class
     const display=displayFor(S);
@@ -2231,19 +2248,19 @@ window.Editor = (function () {
     const dayName = DAY_LABELS_EN[day] || ("Day " + (day + 1));
     const spoken = [subjFull, classShort, teacherShort, roomShort]
       .filter(Boolean).join(", ") + ` — ${dayName} period ${period}` + (card.span > 1 ? `–${period + card.span - 1}` : "") + (locked ? ", locked" : "");
-    // Overview class cards get their final text, and so this name, when fitted.
-    const ariaLabel = persp === "class" && !inFocus && !display ? spoken : nameWithText(spoken, [line1, line2].filter(Boolean).join(" "));
+    // Overview cards get their final text, and so this name, when fitted.
+    const ariaLabel = !inFocus && !display ? spoken : nameWithText(spoken, [line1, line2].filter(Boolean).join(" "));
     return `
       <div class="chrx-vkarta${locked}${zoomClass}${stripeBg ? " chrx-vkarta--striped" : ""}"
            data-card-id="${cardId}"
            data-lesson-id="${esc(card.lessonId)}"
            data-day="${day}"
            data-period="${period}"
-           data-block-len="${blockLen || 1}"
+           data-block-len="${blockLen || 1}"${joint ? " data-joint" : ""}
            data-classroom-id="${esc(card.classroomId || "")}"
            role="button" tabindex="0" aria-label="${esc(ariaLabel)}"
            aria-roledescription="timetable card"
-           style="--chrx-card-hue:${hue};--chrx-card-solid:${solid.bg};--chrx-card-ink:${solid.ink}${bgStyle}">
+           style="--chrx-card-hue:${hue};--chrx-card-solid:${solid.bg};--chrx-card-ink:${solid.ink};--card-s:${solid.s}%${bgStyle}">
         ${subject?.pictureUrl ? `<img class="chrx-subject-picture" src="${esc(subject.pictureUrl)}" alt="" loading="lazy" draggable="false" referrerpolicy="no-referrer">` : ""}
         ${line1 ? `<div class="chrx-vk-line1">${esc(line1)}</div>` : ""}
         ${line2 ? `<div class="chrx-vk-line2">${esc(line2)}</div>` : ""}
@@ -2364,18 +2381,6 @@ window.Editor = (function () {
     label.classList.add("is-inspected");
   }
 
-  function subjectHueForId(subjectId, subject) {
-    const HUE = { MA:220, MAT:220, MATH:220, MATHS:220, EN:12, ENG:12, ENGL:12, HI:32, HIN:32,
-      HINDI:32, SC:150, SCI:150, SS:50, SST:50, SOC:50, MU:285, MUS:285, AR:330, ART:330,
-      PE:110, PT:110, PED:110, SP:110, IT:250, CS:250, COMP:250, LIB:200,
-      EVS:130, HINDI:32, DRAW:300 };
-    const k = (subject ? (subject.abbr || subject.name || "") : "").toUpperCase().replace(/[^A-Z]/g, "");
-    if (HUE[k] != null) return HUE[k];
-    let h = 0;
-    for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) & 0xffff;
-    return h % 360;
-  }
-
   function onFocusIn(ev) {
     const vk = ev.target.closest(".chrx-vkarta");
     const slot = ev.target.closest(".chrx-slot");
@@ -2405,7 +2410,24 @@ window.Editor = (function () {
     label.classList.remove("is-inspected");
   }
 
+  // A click on a day's name gives that day about three times the room; a second
+  // click brings the even week back. Held for this visit only.
+  function toggleWideDay(head) {
+    const day = +head.dataset.day, editor = window.APP.editor;
+    editor.wideDay = editor.wideDay === day ? null : day;
+    const root = document.querySelector("#editor-root");
+    window.Editor.render(root);   // the wrapped one, which also marks clashes
+    root.querySelector(`.chrx-h-day[data-day="${day}"]`)?.focus({ preventScroll: true });
+  }
+
   function onRootClick(ev) {
+    const dayHead = ev.target.closest(".chrx-h-day");
+    if (ev.target.closest(".chrx-all-subjects")) {
+      window.APP.editor.allSubjects = !window.APP.editor.allSubjects;
+      window.Editor.render(document.getElementById("editor-root"));
+      return;
+    }
+    if (dayHead && !window.APP.editor.cardInHand) { toggleWideDay(dayHead); return; }
     const skipBtn = ev.target.closest("[data-skip-to-grid]");
     if (skipBtn) {
       ev.preventDefault();
@@ -2751,7 +2773,7 @@ window.Editor = (function () {
         `<span title="${esc(value || "")}">${icon(kind, 12)}${esc(value || "—")}</span>`).join("")}</div>
         <span>${esc(position)}</span>`;
     }
-    panel.style.setProperty("--chrx-panel-hue", subjectHueForId(L.subjectId, subject));
+    panel.style.setProperty("--chrx-panel-hue", subjectTone(subject).h);
     const row = (ic, label, value) =>
       `<div class="chrx-card-panel__row">${icon(ic, 15)}<dt>${label}</dt><dd title="${esc(value || "")}">${esc(value || "—")}</dd></div>`;
     panel.innerHTML = `
@@ -3123,7 +3145,7 @@ window.Editor = (function () {
 
   function onGridKeyDown(ev) {
     const key = ev.key;
-    if ((key === "Enter" || key === " ") && ev.target.matches(".chrx-rowlabel[data-unplaced-count]")) {
+    if ((key === "Enter" || key === " ") && ev.target.matches(".chrx-rowlabel[data-unplaced-count], .chrx-h-day")) {
       ev.preventDefault();
       ev.target.click();
       return;
@@ -3393,28 +3415,6 @@ window.Editor = (function () {
   }
 
 
-  // Subject hue: known short codes match design tokens, else hash.
-  const SHORT_HUES = {
-    MA: 220, MAT: 220, MATH: 220, MATHS: 220,
-    EN: 12,  ENG: 12,  ENGL: 12,
-    HI: 32,  HIN: 32,  HINDI: 32,
-    SC: 150, SCI: 150, SCIE: 150,
-    SS: 50,  SST: 50,  SOC: 50,
-    MU: 285, MUS: 285,
-    AR: 330, ART: 330,
-    PE: 110, PT: 110, PED: 110, SP: 110,
-    IT: 250, CS: 250, COMP: 250,
-    LIB: 200,
-  };
-  function subjectHue(subject) {
-    if (!subject) return 210;
-    const key = (subject.abbr || subject.name || "").toUpperCase().replace(/[^A-Z]/g, "");
-    if (SHORT_HUES[key] != null) return SHORT_HUES[key];
-    let h = 0;
-    for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) & 0xffff;
-    return h % 360;
-  }
-
   // Pick the colour of a placed card based on APP.editor.colorBy:
   //   "subject" (default) — use the legacy subject-hue palette
   //   "teacher" — use the first teacher's stored colour, hash-fallback
@@ -3425,6 +3425,8 @@ window.Editor = (function () {
   // --chrx-card-hue CSS variable used by chrx-vkarta.
   // Diagonal N-colour stripes (one band per teacher) for a co-taught card.
   function teamFill(school, lesson) {
+    // Bands say who teaches, so they belong to the teacher colours only.
+    if (!schoolColours() && colorAxis() !== "teacher") return null;
     return teacherStripes((lesson?.teacherIds || []).map(id => {
       const teacher = school._idx.teacherById[id];
       return hexHue(teacher?.color) ?? hashHue(teacher?.abbr || teacher?.name || id);
@@ -3490,12 +3492,16 @@ window.Editor = (function () {
       const bid = room && (room.buildingId || room.buildingid);
       ent = bid ? (S.buildings || []).find((b) => b && b.id === bid) : null;
     }
+    if (!schoolColours()) {
+      const s = axis === "subject" ? subjectTone(subject).s : 55;
+      return { bg: hslHex(hue, s, 92), ink: hslHex(hue, s, 21), s };
+    }
     const hex = ent && /^#?[0-9a-f]{6}$/i.test(String(ent.color || "")) ? "#" + String(ent.color).replace("#", "")
       : hslHex(hue, 62, 60);
     const n = parseInt(hex.slice(1), 16);
     const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
     const L = 0.2126 * lin(n >> 16) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
-    return { bg: hex, ink: L > 0.22 ? "#111" : "#fff" };
+    return { bg: hex, ink: L > 0.22 ? "#111" : "#fff", s: 62 };
   }
   function hslHex(h, s, l) {
     s /= 100; l /= 100;
@@ -3506,7 +3512,7 @@ window.Editor = (function () {
 
   function cardHue(S, card, lesson, subject) {
     const axis = colorAxis();
-    if (axis === "subject") return subjectHue(subject);
+    if (axis === "subject") return subjectTone(subject).h;
     if (axis === "teacher") {
       const tid = (lesson && lesson.teacherIds && lesson.teacherIds[0]);
       const t = tid ? S._idx.teacherById[tid] : null;
@@ -3529,7 +3535,7 @@ window.Editor = (function () {
       const b = bid ? (S.buildings || []).find((x) => x && x.id === bid) : null;
       return (b && hexHue(b.color)) ?? hashHue(b && (b.short || b.name)) ?? hashHue(bid);
     }
-    return subjectHue(subject);
+    return subjectTone(subject).h;
   }
 
   /**
@@ -3544,6 +3550,7 @@ window.Editor = (function () {
   // only the visible portion of this grid, never the size of its cells.
   const FIT_ROW_MAX = 36;
   const FIT_ROW_MIN = 16;
+  const TALL_LINE = 13; // --line of .chrx-row[data-tall] in editor-calm.css
   function fitRowsToHeight(rootEl) {
     const grid = rootEl.querySelector(".chrx-grid");
     const scroll = rootEl.querySelector(".chrx-grid-scroll");
@@ -3564,10 +3571,27 @@ window.Editor = (function () {
     // borders and toolbars above it are all accounted for.
     const firstTop = rows[0].getBoundingClientRect().top + scroll.scrollTop + offset;
     const reserve = window.Curtain?.collapsedHeight?.() ?? (window.innerWidth >= 901 ? 58 : 32);
-    const avail = Math.floor(window.innerHeight - reserve - 1 - Math.max(firstTop, top + headH));
+    // Room for the grid above the resting tray; a raised tray takes its share in CSS.
+    rootEl.style.setProperty("--grid-room", Math.floor(window.innerHeight - reserve - top) + "px");
+    const gradeGaps = 4 * grid.querySelectorAll(".chrx-row--grade").length;
+    // One subject runs in several classes at once. Its row grows until every
+    // class in its busiest period has a line of its own.
+    const stacked = window.APP.editor.perspective === "subject";
+    grid.toggleAttribute("data-stacked", stacked);
+    // Elsewhere only a row with three lessons side by side (Hindi, Urdu and
+    // Sanskrit groups) needs more height than its neighbours.
+    let tall = 0, tallH = 0;
+    for (const row of rows) {
+      const most = Math.max(1, ...Array.from(row.querySelectorAll(stacked ? ".chrx-slot" : ".chrx-slot--split"), s => s.childElementCount));
+      const grows = !stacked && most > 2 && window.innerWidth >= 1024;
+      row.toggleAttribute("data-tall", grows);
+      if (grows) { tall++; tallH += most * TALL_LINE; }
+      if (stacked || grows) row.style.setProperty("--stack", most); else row.style.removeProperty("--stack");
+    }
+    const avail = Math.floor(window.innerHeight - reserve - 1 - gradeGaps - Math.max(firstTop, top + headH));
     // Fractional heights: rounding each of ~23 rows down to whole pixels left
     // a visible blank band under the last class.
-    const fit = Math.max(FIT_ROW_MIN, Math.min(FIT_ROW_MAX, Math.floor(avail / rows.length * 100) / 100));
+    const fit = Math.max(FIT_ROW_MIN, Math.min(FIT_ROW_MAX, Math.floor((avail - tallH) / Math.max(1, rows.length - tall) * 100) / 100));
     if (!Number.isFinite(fit)) return;
     // The fit is what 100% means; picture zoom scales it. A larger density,
     // or a phone's touch-sized rows, is a size the user needs: those may grow
@@ -3577,7 +3601,7 @@ window.Editor = (function () {
     const mayShrink = currentZoom() === "far" && window.innerWidth > 767;
     const rowH = mayShrink ? Math.max(FIT_ROW_MIN, scaled) : Math.max(current, scaled);
     // Virtualise large grids independently of the tray position.
-    if (rowH * rows.length > avail + 1) document.documentElement.setAttribute("data-grid-overflows-tray", "");
+    if (stacked || rowH * (rows.length - tall) + tallH > avail + 1) document.documentElement.setAttribute("data-grid-overflows-tray", "");
     if (mayShrink || rowH > current) {
       grid.style.setProperty("--chrx-fit-row-h", rowH.toFixed(2) + "px");
       grid.setAttribute("data-fit-rows", "");
@@ -3619,7 +3643,7 @@ window.Editor = (function () {
     for (const m of mains) {
       const text = m.textContent.trim();
       let w = textW(text);
-      if (twoLines) {
+      if (twoLines && w > 76) {
         const words = text.split(/\s+/);
         for (let i = 1; i < words.length; i++) {
           w = Math.min(w, Math.max(textW(words.slice(0, i).join(" ")), textW(words.slice(i).join(" "))));
@@ -3815,7 +3839,7 @@ window.Editor = (function () {
     return true;
   }
 
-  return { render, teamFill, cardSolid, displayPeriods, setPerspective, patchCells, snapshotCards, cancelPendingCardClick };
+  return { render, refit: autoFitSubjectCodes, teamFill, cardSolid, cardHue, displayPeriods, setPerspective, patchCells, snapshotCards, cancelPendingCardClick };
 })();
 
 // [vite-esm] exports auto-generated by the 2026-07 Vite migration.

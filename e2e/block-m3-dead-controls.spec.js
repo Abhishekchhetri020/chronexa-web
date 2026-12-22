@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, openMenuSheet } from "./helpers.js";
 
 test("M3-1: school toolbar actions reach their dialogs", async ({ page }) => {
   await loadDemoSchool(page);
@@ -9,6 +9,7 @@ test("M3-1: school toolbar actions reach their dialogs", async ({ page }) => {
     await page.getByRole("button", { name: "Toggle fullscreen editor" }).click();
   }
   const toolbar = page.getByRole("navigation", { name: "Specification" });
+  await openMenuSheet(page);
   await toolbar.getByTitle("Test", { exact: true }).click();
   await expect(page.getByRole("heading", { name: "Test the timetable", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -16,26 +17,30 @@ test("M3-1: school toolbar actions reach their dialogs", async ({ page }) => {
   const generate = page.locator(".csu-dialog").filter({
     has: page.getByRole("heading", { name: "Generate timetable", exact: true }),
   });
-  // Online and on-device generation are separate flows.
+  // One dialog with every solver; each entry preselects its own.
   const online = page.locator(".csu-dialog").filter({
     has: page.getByRole("heading", { name: "Generate in cloud", exact: true }),
   });
+  await openMenuSheet(page);
   await toolbar.getByTitle("Generate in cloud", { exact: true }).click();
   await expect(online).toBeVisible();
   await expect(online.locator('input[name="algorithm"][value="cloud"]')).toBeChecked();
   await expect(online.getByText("Run on cloud", { exact: true })).toBeVisible();
   await online.getByRole("button", { name: "Cancel", exact: true }).click();
 
+  await openMenuSheet(page);
   await toolbar.getByTitle("Generate", { exact: true }).click();
   await expect(generate).toBeVisible();
   await expect(generate.locator('input[name="algorithm"][value="auto"]')).toBeChecked();
   await generate.getByRole("button", { name: "Cancel", exact: true }).click();
 
+  await openMenuSheet(page);
   await toolbar.getByTitle("Verification", { exact: true }).click();
   const verification = page.getByRole("dialog", { name: "Verification and suggested fixes" });
   await expect(verification).toBeVisible();
   await verification.getByRole("button", { name: "Close", exact: true }).click();
 
+  await openMenuSheet(page);
   await toolbar.getByTitle("Print preview", { exact: true }).click();
   await expect(page.locator(".chrx-preview-overlay")).toBeVisible();
 });
@@ -52,6 +57,7 @@ test("M3: toolbar cloud generation stops and says why after a 503", async ({ pag
     await page.getByRole("button", { name: "Toggle fullscreen editor" }).click();
   }
   const toolbar = page.getByRole("navigation", { name: "Specification" });
+  await openMenuSheet(page);
   await toolbar.getByTitle("Generate in cloud", { exact: true }).click();
   const response = page.waitForResponse(startUrl);
   await page.getByRole("button", { name: "Build timetable", exact: true }).click();
@@ -77,6 +83,7 @@ test("M3: toolbar cloud generation keeps Best timetable in the cloud", async ({ 
     await page.locator('[data-menu="view"]').click();
     await page.getByRole("button", { name: "Toggle fullscreen editor" }).click();
   }
+  await openMenuSheet(page);
   await page.getByRole("navigation", { name: "Specification" })
     .getByTitle("Generate in cloud", { exact: true }).click();
   const generate = page.getByRole("dialog", { name: "Generate in cloud", exact: true });
@@ -118,6 +125,7 @@ test("M3: cloud generation stops after repeated polling failures and cancels the
     await page.locator('[data-menu="view"]').click();
     await page.getByRole("button", { name: "Toggle fullscreen editor" }).click();
   }
+  await openMenuSheet(page);
   await page.getByRole("navigation", { name: "Specification" })
     .getByTitle("Generate in cloud", { exact: true }).click();
   const generate = page.locator(".csu-dialog").filter({
@@ -163,6 +171,7 @@ test("M3: cancelling cloud generation before start returns retires the late job"
     await page.locator('[data-menu="view"]').click();
     await page.getByRole("button", { name: "Toggle fullscreen editor" }).click();
   }
+  await openMenuSheet(page);
   await page.getByRole("navigation", { name: "Specification" })
     .getByTitle("Generate in cloud", { exact: true }).click();
   const started = page.waitForRequest(startUrl);
@@ -198,15 +207,17 @@ test("M3-2: ribbon applies view changes and offers working cloud generation", as
   await choose("Teacher");
   await expect(page.locator("#editor-color-by")).toHaveText("Colour: Teacher");
 
+  await openMenuSheet(page);
   await ribbon.locator('[data-menu="files"]').click();
   await expect(menu.getByText("Back", { exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
+  await openMenuSheet(page);
   await ribbon.locator('[data-menu="ai"]').click();
   await expect(menu.getByText("AI assist", { exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
+  await openMenuSheet(page);
   await ribbon.locator('[data-menu="timetable"]').click();
-  await choose("Generation tools");
   await choose("Generate in cloud");
   await expect(page.getByText("Run on cloud", { exact: true })).toBeVisible();
   await expect(page.locator('input[name="algorithm"][value="cloud"]')).toBeChecked();

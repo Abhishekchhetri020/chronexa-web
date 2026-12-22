@@ -1,7 +1,7 @@
 import { test as base, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, openMenuSheet } from "./helpers.js";
 
 const test = base.extend({
   page: async ({ page }, use) => {
@@ -106,7 +106,8 @@ test("blank school through verification, print and file recovery", async ({ page
   await button(page, "Done").click();
   await page.keyboard.press("Escape");
 
-  await button(page, "Lesson grid").click();
+  await page.locator('[data-menu="view"]').click();
+  await page.locator(".chrx-menu-panel").getByText("Lesson grid", { exact: true }).click();
   const music = page.locator(".chrx-matrix-cell input").nth(4); // Elm × Music
   await music.click();
   await music.fill("2");
@@ -114,9 +115,11 @@ test("blank school through verification, print and file recovery", async ({ page
   await teacher.selectOption(await teacher.locator("option").filter({ hasText: "Bob" }).getAttribute("value"));
   await button(page, "Save Lesson Grid").click();
   await generate(page);
+  await openMenuSheet(page);
   await button(page, "Verification").click();
   await expect(page.getByText("No violations found for this selection.")).toBeVisible();
   await page.keyboard.press("Escape");
+  await openMenuSheet(page);
   await button(page, "Print preview").click();
   const preview = page.locator(".chrx-preview-doc .chrx-preview-page").first();
   await expect(preview).toContainText("Oak");
