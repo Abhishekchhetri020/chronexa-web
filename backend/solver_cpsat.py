@@ -1478,7 +1478,12 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
         if cons.get("teacherPositionMode") != "mandatory":
             continue
         wire = cons.get("classTeacherPos") or cons.get("classteacherpos") or [[[]]]
-        for d, row in zip(days, wire[0][0]):
+        if isinstance(wire, str):
+            try:
+                wire = json.loads(wire)
+            except Exception:
+                wire = [[[]]]
+        for d, row in zip(days, (wire[0][0] if isinstance(wire, list) and wire and isinstance(wire[0], list) and wire[0] else [])):
             for p, mark in zip(periods, row):
                 if mark == "1":
                     m.Add(sum(homeroom_slots[cls["id"], (d, p)]) >= 1)
@@ -3762,10 +3767,15 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
         for c in (school.get("classes") or []):
             cons = c.get("constraints") or {}
             wire = cons.get("classTeacherPos") or cons.get("classteacherpos")
+            if isinstance(wire, str):
+                try:
+                    wire = json.loads(wire)
+                except Exception:
+                    wire = None
             homeroom = c.get("_teacherId") or c.get("teacherId")
             if not wire or not homeroom or cons.get("teacherPositionMode") in ("mandatory", "disabled"):
                 continue
-            grid = wire[0][0] if isinstance(wire, list) and wire and isinstance(wire[0], list) else None
+            grid = wire[0][0] if isinstance(wire, list) and wire and isinstance(wire[0], list) and wire[0] else None
             if not isinstance(grid, list):
                 continue
             for di, row in enumerate(grid):

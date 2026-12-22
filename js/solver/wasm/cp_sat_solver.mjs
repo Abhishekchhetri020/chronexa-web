@@ -409,13 +409,16 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
   }
 
   // Require an actual class-teacher assignment, including on an otherwise empty day.
+  const _ctBellPeriods = (school.bell && school.bell.periods) || [];
+  const _ctBellPos = new Map(_ctBellPeriods.map((bp, i) => [bp && bp.index, i]));
   for (const cls of school.classes || []) {
     if (cls.constraints?.teacherPositionMode !== "mandatory") continue;
     const teacher = classTeacherIdOf(cls);
     const grid = parseClassTeacherGrid(cls.constraints?.classTeacherPos);
     if (!teacher || !Array.isArray(grid)) continue;
     for (const [d, p] of slots) {
-      if (grid[d]?.[p - 1] !== "1") continue;
+      const pos = _ctBellPos.has(p) ? _ctBellPos.get(p) : (p - 1);
+      if (grid[d]?.[pos] !== "1") continue;
       const eligible = [];
       cards.forEach((card, i) => {
         if (!card.classes.includes(cls.id) || !card.teachers.includes(teacher)) return;
@@ -3315,29 +3318,41 @@ async function solveFixedPatterns(school, options, shareBudget = false) {
         }
       }
 
-      if (!skipExtSoftForMemory) {
-      // ---- 12. classTeacherPos (homeroom teacher at marked slots) ---------
+      // ---- 12. classTeacherPos (preferred homeroom teacher at marked slots)
+      // Always active (never skipped by skipExtSoftForMemory) and uses a miss
+      // BoolVar so both wrong-teacher and empty marked slots are penalized,
+      // matching Cloud CP-SAT parity.
       if (jm.classTeacherPosMask && jm.classHomeroomTeacher) {
-        for (let ci = 0; ci < cards.length; ci++) {
-          const card = cards[ci];
-          for (const c of card.classes) {
-            const cx = cIdxOf.get(c);
-            if (cx == null) continue;
-            const hrT = jm.classHomeroomTeacher[cx];
-            if (hrT < 0) continue;
-            const hrId = jm.teacherIds[hrT];
-            if (card.teachers.includes(hrId)) continue;
-            for (const [skey, avar] of assign[ci]) {
-              const [d, P] = skey.split(',').map(Number);
-              const pos = bellPosOf.get(P);
-              if (pos == null) continue;
-              if (jm.classTeacherPosMask[(cx * days.length + d) * ppdJS + pos]) {
-                softTerms.push([W.teacherPos, avar]);
+        const ctWeight = Math.max(W.teacherPos, 120 * S);
+        for (const cls of school.classes || []) {
+          if (cls.constraints?.teacherPositionMode === "mandatory" || cls.constraints?.teacherPositionMode === "disabled") continue;
+          const cx = cIdxOf.get(cls.id);
+          if (cx == null) continue;
+          const hrT = jm.classHomeroomTeacher[cx];
+          if (hrT < 0) continue;
+          const hrId = jm.teacherIds[hrT];
+          for (const [d, P] of slots) {
+            const pos = bellPosOf.has(P) ? bellPosOf.get(P) : (P - 1);
+            if (jm.classTeacherPosMask[(cx * days.length + d) * ppdJS + pos] !== 1) continue;
+            const hrVars = [];
+            for (let ci = 0; ci < cards.length; ci++) {
+              const card = cards[ci];
+              if (!card.classes.includes(cls.id) || !card.teachers.includes(hrId)) continue;
+              for (const [skey, avar] of assign[ci]) {
+                if (cover(card, skey.split(',').map(Number)).some(([day, period]) => day === d && period === P)) {
+                  hrVars.push(avar);
+                }
               }
             }
+            if (!hrVars.length) continue;
+            const miss = m.newBoolVar(`ctp_miss_${cx}_${d}_${P}`);
+            atLeast(m, LinearExpr.sum([miss, ...hrVars]), 1);
+            softTerms.push([ctWeight, miss]);
           }
         }
       }
+
+      if (!skipExtSoftForMemory) {
 
       // ---- 13. min resting hours between days ------------------------------
       {
