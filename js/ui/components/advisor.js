@@ -6,7 +6,6 @@ import "../editor/placement_validator.js";
 import "../ribbon/topbar.js";
 import "./approbation_matrix.js";
 import "./color_taxonomy.js";
-import "./master_solver_wizard.js";
 import { testRelations } from "../../solver/relation_test.js";
 import { relationKey } from "../../solver/relation_enforcer.js";
 import { contractLimitOf } from "../entities/contract_totals.js";
@@ -26,7 +25,7 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
  *
  *   2. Suggestions & 1-click apply actions:
  *      - Per-card placement conflicts (open Verification)
- *      - Unplaced card summary (Master Solver Wizard)
+ *      - Unplaced card summary (opens Generate)
  *      - Configuration gaps (open Lessons/Teachers entities)
  *      - Improvement opportunities (ImproveMode.run)
  *      - Quality-of-life suggestions (ColorTaxonomy.autoColor, ApprobationMatrix.open)
@@ -748,8 +747,8 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
         severity: pct < 80 ? "high" : "med",
         kind: "placement",
         text: `${placed} / ${totalNeeded} cards placed (${pct}%). ${scoped.hasTermFilter ? `In ${scoped.summaryLabel}` : "Across all weeks and terms"}, remaining cards: ${totalNeeded - placed}.`,
-        apply: () => window.MasterSolverWizard?.open?.(),
-        applyLabel: "Solve",
+        apply: () => window.dispatchEvent(new CustomEvent("app:generate")),
+        applyLabel: "Generate",
       });
     } else if (pct === 0 && totalNeeded > 0) {
       suggestions.push({
@@ -757,9 +756,9 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
         section: "suggestions",
         severity: "high",
         kind: "placement",
-        text: "No cards placed yet. Open Timetable → Master Solve to generate.",
-        apply: () => window.MasterSolverWizard?.open?.(),
-        applyLabel: "Solve",
+        text: "No cards placed yet. Generate the timetable to place them.",
+        apply: () => window.dispatchEvent(new CustomEvent("app:generate")),
+        applyLabel: "Generate",
       });
     }
 
@@ -795,7 +794,7 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
         severity: "low",
         kind: "improvement",
         text: "Cards are placed. Run Improve mode to lower soft penalties and optimize card distribution.",
-        apply: () => window.ImproveMode?.run?.(school, { timeLimitSec: 30 }),
+        apply: () => window.dispatchEvent(new CustomEvent("app:improve")),
         applyLabel: "Run Improve",
       });
     }
@@ -1186,7 +1185,7 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
           if (s.apply) {
             const btnLabel = s.applyLabel ||
               (s.kind === "improvement" ? "Run Improve" :
-               s.kind === "placement" ? "Solve" :
+               s.kind === "placement" ? "Generate" :
                s.kind === "polish" ? "Auto-color" : "Apply");
             const actBtn = el("button", {
               class: "chrx-adv-btn chrx-adv-btn--primary",

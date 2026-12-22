@@ -23,7 +23,7 @@ import "./verification.js";
         <ol>
           <li><strong>Click ✨ Create new timetable</strong> on the start screen.</li>
           <li>The 5-step wizard walks you through: <em>Subjects → Teachers → Classes → Classrooms → Lessons</em>. Skip any step you'll fill in later.</li>
-          <li>When done, click <strong>⚡ Generate</strong> (top-right) or open <em>Timetable → 🚀 Master Solve</em> for the one-click pipeline.</li>
+          <li>When done, click <strong>⚡ Generate</strong> (top-right) or open <em>Timetable → Generate</em>.</li>
           <li>Drag any card to a different slot to fine-tune.</li>
           <li>Export with <em>Files → Export → Timetable XML</em> or print via <em>Files → Print preview</em>.</li>
         </ol>`,
@@ -48,8 +48,7 @@ import "./verification.js";
         <ul>
           <li><strong>🧪 Test</strong> — checks constraints without moving cards.</li>
           <li><strong>⚡ Generate</strong> — clears placement and runs from scratch.</li>
-          <li><strong>🚀 Master Solve (one-click)</strong> — runs Generate → Improve → Auto-fix → Verify in one click. Use this for a guaranteed result.</li>
-          <li><strong>✨ Improve</strong> — takes your current placement and tries to lower soft penalties without unplacing.</li>
+          <li><strong>✨ Improve</strong> — looks for a better version of your current timetable. You see the result first; nothing changes until you apply it.</li>
         </ul>
         <p>The solver uses Min-Conflicts + iterative repair + displacement chains. Target placement rate: 80%+ on real schools (verified at 92% on a 951-card school).</p>`,
     },
@@ -60,7 +59,7 @@ import "./verification.js";
       content: `
         <h3>Constraints, two layers</h3>
         <p><strong>Hard relations</strong> (Specification → Relations…) — 15 Classic-standard rules: "two subjects can't follow", "same period each day", "first or last", etc. Each rule has 3-step wizard.</p>
-        <p><strong>Soft scoring rules</strong> (Options → Constraints library…) — 12 friendly templates like "Teacher X prefers morning periods" or "Subject Y should be first or last". Each rule has a weight; higher = stronger preference.</p>
+        <p><strong>Rules</strong> (Timetable → Rules…) — every rule in one list. Use “Add a rule” for wishes such as "Teacher X not on Saturday" or "Subject Y only up to period 4", as “Always” or “If possible”.</p>
         <p><strong>Per-entity constraints</strong> — open any teacher / class / classroom / subject dialog and click <em>Time off</em> or <em>Constraints</em>. 14 fields per class, 11 per teacher.</p>`,
     },
     {
@@ -268,7 +267,7 @@ import "./verification.js";
       keywords: ["auto-fix", "fix", "repair", "automatic"],
       content: `
         <h3>Auto-fix</h3>
-        <p>Open <em>Timetable → 🔧 Verification Pro</em>. Each violation has a 🔧 Suggest fix button → preview → apply. Or use 🪄 Auto-fix all hard violations to bulk-apply every clean suggestion.</p>`,
+        <p>Open <em>Timetable → Verification</em>. Each violation has a 🔧 Suggest fix button → preview → apply. Or use 🪄 Auto-fix all hard violations to bulk-apply every clean suggestion.</p>`,
     },
   ];
 

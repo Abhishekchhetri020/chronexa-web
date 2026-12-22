@@ -46,17 +46,12 @@ test("extended tests isolate a cross-half conflict and open the exact rule", asy
   await expect(page.getByPlaceholder("Optional note")).toHaveValue("Conflict 2");
 });
 
-test("Timetable Analyze menu starts a cancellable worker", async ({ page }) => {
+test("the Test menu command leads to a cancellable trial generation", async ({ page }) => {
   await loadDemoSchool(page);
-  await page.evaluate(() => {
-    const entries = window.APP.ribbon.menus.find(menu => menu.key === "timetable").build();
-    const analyze = entries.find(entry => entry.label === "Analyze");
-    analyze.sub.find(entry => entry.label === "Analyze by generation").run();
-    const sheet = document.querySelector(".chrx-relation-test");
-    if (!sheet.querySelector("progress") || sheet.querySelector("button").textContent !== "Cancel") {
-      throw new Error("Missing progress or cancellation");
-    }
-    sheet.querySelector("button").click();
-  });
-  await expect(page.getByRole("dialog", { name: "Analyze by generation" })).toHaveCount(0);
+  await page.evaluate(() => window.APP.ribbon.menus.find(menu => menu.key === "timetable").build().find(entry => entry.label === "Test…").run());
+  await page.getByRole("button", { name: "Analyze by generation" }).click();
+  const sheet = page.getByRole("dialog", { name: "Analyze by generation" });
+  await expect(sheet.locator("progress")).toBeVisible();
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await expect(sheet).toHaveCount(0);
 });

@@ -3,7 +3,6 @@ import "../state.js";
 import { gridSizeError, periodCount, resizePeriods } from "../entities/school_grid.js";
 import "../entities/dialog_shell.js";
 import "../entities/custom_fields.js";
-import "../entities/bells.js";
 import "../entities/bell_times.js";
 import "../entities/days.js";
 import "../entities/terms.js";
@@ -13,13 +12,12 @@ import { classesNoGapsOn } from "../../solver/constraints.js";
 /* School settings dialog — window.SchoolSettings.open().
  *
  * Centralized place for school-wide settings: name, year, country/region,
- * days/week, periods/day, multi-term toggle, default time-zone, and the
- * 23 `globals.settings` fields documented in legacy-research.
+ * days/week and periods/day, with links to the editors that own the rest.
  *
  * Now mirrors the Classic "Settings" dialog layout:
  *   - "Bell times & breaks" link → BellTimes (sub-sheet over this one)
- *   - "Rename days" link → EntityDays
- *   - "Define terms" / "Define weeks" shown when multi-term is checked
+ *   - "Day patterns" → EntityDays, "Terms" / "Weeks" → their lists
+ *   - "Print settings" → PrintSettingsDialog, the only home of print options
  *
  * Backs the "school" route in entity_router (replacing the previous stub).
  * Settings persist on `school.settings = {...}`.
@@ -28,16 +26,6 @@ import { classesNoGapsOn } from "../../solver/constraints.js";
   "use strict";
   const D = window.EntityDialog;
   if (!D) return;
-
-  const COUNTRIES = ["India", "USA", "UK", "Slovakia", "Australia", "Singapore", "UAE", "Other"];
-  const TIMEZONES = ["Asia/Kolkata", "Asia/Dubai", "Europe/Bratislava", "America/New_York", "America/Los_Angeles", "Europe/London", "Australia/Sydney", "Asia/Singapore", "UTC"];
-  const WEEKENDS = [
-    "Saturday - Sunday",
-    "Sunday",
-    "Friday - Saturday",
-    "Saturday",
-    "None",
-  ];
 
   function open() {
     const school = window.APP.school;
@@ -52,21 +40,10 @@ import { classesNoGapsOn } from "../../solver/constraints.js";
       timezone:   s.timezone || "Asia/Kolkata",
       daysPerWeek:    school.daysPerWeek || s.daysPerWeek || 6,
       periodsPerDay:  periodCount(school),
-      multiTerm:      !!s.multiTerm,
-      multiWeek:      !!s.multiWeek,
-      zeroPeriods:    !!s.zeroPeriods,
-      showDayNumbers: !!s.showDayNumbers,
-      weekend:        s.weekend || (Number(school.daysPerWeek || s.daysPerWeek || 6) === 6 ? "Sunday" : "Saturday - Sunday"),
-      maxCardsPerCell: s.maxCardsPerCell || 1,
       defaultLessonDuration: s.defaultLessonDuration || 40,
       transferTimePeriods: s.transferTimePeriods || 0,
       classInOneBuildingPerDay: !!s.classInOneBuildingPerDay,
       classesNoGaps: classesNoGapsOn(school),
-      printShowBellTimes:  s.printShowBellTimes !== false,
-      printShowTeacherNames: s.printShowTeacherNames !== false,
-      printShowClassroomNames: s.printShowClassroomNames !== false,
-      mode: s.mode || "",
-      afternoonStartsAt: s.afternoonStartsAt || "",
     };
 
     function section(title) {
@@ -110,12 +87,6 @@ import { classesNoGapsOn } from "../../solver/constraints.js";
       return btn;
     }
 
-    // Multi-term conditional fields — these will be shown/hidden dynamically
-    const termsRow = field("", D.el("div", { style: "display:flex;gap:8px" },
-      actionBtn("Define terms", () => { if (window.EntityTerms) window.EntityTerms.open(); }),
-      actionBtn("Define weeks", () => { if (window.EntityWeeks) window.EntityWeeks.open(); }),
-    ));
-
     // Keep the draft bell out of undo history, autosave and solver input.
     let previewing = false;
     function previewPeriods(count) {
@@ -138,8 +109,7 @@ import { classesNoGapsOn } from "../../solver/constraints.js";
         section("School"),
         field("Name of the school:", text(draft.schoolName, 120, v => draft.schoolName = v)),
         field("School year:", select(draft.year,
-          [`${new Date().getFullYear()}/${(new Date().getFullYear() + 1) % 100}`,
-           `${new Date().getFullYear() - 1}/${new Date().getFullYear() % 100}`],
+          [...new Set([draft.year, ...[1, 0, -1].map(n => new Date().getFullYear() + n).map(y => `${y}/${(y + 1) % 100}`)])],
           v => draft.year = v)),
 
         section("Periods and days"),
@@ -153,61 +123,36 @@ import { classesNoGapsOn } from "../../solver/constraints.js";
           // Opens ON TOP of this sheet (sub-sheet) with periods and breaks
           // on one timeline; adding/removing periods there updates this field.
           wrap.appendChild(actionBtn("Bell times & breaks", () => {
-            if (window.BellTimes) window.BellTimes.open({ onApplied: ({ periodsPerDay }) => {
+            if (window.BellTimes) window.BellTimes.open({ onTop: true, onApplied: ({ periodsPerDay }) => {
               draft.periodsPerDay = periodsPerDay;
               ppd.value = String(periodsPerDay);
             } });
           }));
           return wrap;
         })()),
-        field("Work with zero periods", bool(draft.zeroPeriods, v => draft.zeroPeriods = v)),
 
         field("Number of days:", (() => {
           const wrap = D.el("span", { class: "chrx-school-number" });
           wrap.appendChild(num(draft.daysPerWeek, 1, 7, 1, v => draft.daysPerWeek = v));
-          wrap.appendChild(link("Rename days", () => {
+          wrap.appendChild(link("Day patterns", () => {
             if (window.EntityDays) window.EntityDays.open();
           }));
           return wrap;
         })()),
-        field("Weekend:", select(draft.weekend, WEEKENDS, v => draft.weekend = v)),
-
-        field("Show day number instead of day name", bool(draft.showDayNumbers, v => draft.showDayNumbers = v)),
 
         section("Terms and weeks"),
 
-        // ── Multi-term/week ──
-        field("Use multiple terms or weeks", (() => {
-          const cb = bool(draft.multiTerm, v => {
-            draft.multiTerm = v;
-            // Toggle visibility of Define terms/weeks buttons
-            const btnsRow = document.querySelector("[data-settings-terms]");
-            if (btnsRow) btnsRow.style.display = v ? "flex" : "none";
-          });
-          return cb;
-        })()),
-        // Conditional buttons
-        (() => {
-          const r = field("", D.el("div", {
-            "data-settings-terms": "1",
-            style: `display:${draft.multiTerm ? "flex" : "none"};gap:8px`,
-          },
-            actionBtn("Define terms", () => { if (window.EntityTerms) window.EntityTerms.open(); }),
-            actionBtn("Define weeks", () => { if (window.EntityWeeks) window.EntityWeeks.open(); }),
-          ));
-          return r;
-        })(),
+        field("Terms and weeks:", D.el("div", { style: "display:flex;gap:8px" },
+          actionBtn("Terms…", () => { if (window.EntityTerms) window.EntityTerms.open(); }),
+          actionBtn("Weeks…", () => { if (window.EntityWeeks) window.EntityWeeks.open(); }))),
 
         section("Solver hints"),
-        field("Max cards per slot", num(draft.maxCardsPerCell, 1, 10, 1, v => draft.maxCardsPerCell = v)),
         field("Building transfer periods", num(draft.transferTimePeriods, 0, 5, 1, v => draft.transferTimePeriods = v)),
         field("Class in one building per day", bool(draft.classInOneBuildingPerDay, v => draft.classInOneBuildingPerDay = v)),
         field("Classes have no gaps", bool(draft.classesNoGaps, v => draft.classesNoGaps = v)),
 
-        section("Print defaults"),
-        field("Show bell times", bool(draft.printShowBellTimes, v => draft.printShowBellTimes = v)),
-        field("Show teacher names", bool(draft.printShowTeacherNames, v => draft.printShowTeacherNames = v)),
-        field("Show classroom names", bool(draft.printShowClassroomNames, v => draft.printShowClassroomNames = v)),
+        section("Printing"),
+        field("What prints on timetables:", actionBtn("Print settings…", () => window.PrintSettingsDialog?.open("globals"))),
 
         section("Custom fields"),
         field("Entity custom fields:", actionBtn("Manage custom fields…", () => {
@@ -227,8 +172,12 @@ import { classesNoGapsOn } from "../../solver/constraints.js";
             currentSchool.daysPerWeek = draft.daysPerWeek;
           }
           if (draft.periodsPerDay !== periodCount(currentSchool)) resizePeriods(currentSchool, draft.periodsPerDay);
-          currentSchool.settings = { ...draft };
-          delete currentSchool.settings.schoolName; // already on school root
+          // Change only what this sheet shows; other settings live elsewhere.
+          const { schoolName, ...shown } = draft;
+          currentSchool.settings = { ...currentSchool.settings, ...shown };
+          // Older versions saved a blank here, which the solver read as
+          // "the afternoon starts at period 0".
+          if (currentSchool.settings.afternoonStartsAt === "") delete currentSchool.settings.afternoonStartsAt;
         });
         if (window.APP.audit && window.APP.audit.append) {
           window.APP.audit.append({ entity: "school", op: "settings", before, after: { schoolName: school.schoolName, settings: school.settings } });
@@ -237,7 +186,7 @@ import { classesNoGapsOn } from "../../solver/constraints.js";
         // Refresh title bar
         const title = document.querySelector("#school-title, [data-school-name]");
         if (title) title.textContent = school.schoolName;
-        // Fire entity:changed so School Hub refreshes
+        // Fire entity:changed so open screens refresh
         document.dispatchEvent(new CustomEvent("entity:changed", { detail: { source: "school-settings-dialog" } }));
         if (window.AutoSave && typeof window.AutoSave.save === "function") {
           try { window.AutoSave.save({ autoRestore: true }); } catch (_) {}

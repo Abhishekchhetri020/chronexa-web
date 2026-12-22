@@ -71,7 +71,7 @@ async function captureSignature(page) {
         });
 
     const overlays = visibleSel(
-      "[role='dialog'], [role='menu'], .chrx-dlg-scrim.is-open, .chrx-ent-dialog, .chrx-ent-sheet, .chrx-timeoff-body, .chrx-ent-tomatrix, .chrx-vh-panel, .chrx-vh-dialog, .chrx-exp-dialog, .chrx-export-dialog, .chrx-pub-dialog, .chrx-publish-dialog, .chrx-pp-overlay, #chrx-print-preview, .chrx-ver-drawer, .chrx-adv-dialog, .chrx-matrix-root, .chrx-sub-dialog, .chrx-sub-shell, .chrx-preview-overlay.is-open, .chrx-preview-shell, .chrx-popover, .chrx-menu-panel, .chrx-ctx-menu, #chrx-card-ctx, #chrx-row-ctx, #chrx-help-guide-scrim, .csu-dialog, .chrx-sv-pop, .chrx-vf-pop, .chrx-menu-sheet"
+      "[role='dialog'], dialog[open], [role='menu'], .chrx-dlg-scrim.is-open, .chrx-ent-dialog, .chrx-ent-sheet, .chrx-timeoff-body, .chrx-ent-tomatrix, .chrx-vh-panel, .chrx-vh-dialog, .chrx-exp-dialog, .chrx-export-dialog, .chrx-pub-dialog, .chrx-publish-dialog, .chrx-pp-overlay, #chrx-print-preview, .chrx-ver-drawer, .chrx-adv-dialog, .chrx-matrix-root, .chrx-sub-dialog, .chrx-sub-shell, .chrx-preview-overlay.is-open, .chrx-preview-shell, .chrx-popover, .chrx-menu-panel, .chrx-ctx-menu, #chrx-card-ctx, #chrx-row-ctx, #chrx-help-guide-scrim, .csu-dialog, .chrx-sv-pop, .chrx-vf-pop, .chrx-menu-sheet"
     );
     const toastTexts = Array.from(document.querySelectorAll(".chrx-toast, [role='status'], #chrx-toast"))
       .filter((el) => el.offsetParent !== null)
@@ -162,7 +162,7 @@ async function closeAnyOverlay(page) {
     await page.keyboard.press("Escape");
     await page.waitForTimeout(70);
     const stillOpen = await page.evaluate(() =>
-      Boolean(document.querySelector(".chrx-ent-dialog, .chrx-ent-sheet, .chrx-dlg-scrim.is-open, .csu-dialog, .chrx-export-dialog, .chrx-publish-dialog, .chrx-vh-panel, .chrx-matrix-root, #chrx-help-guide-scrim"))
+      Boolean(document.querySelector("dialog[open], .chrx-ent-dialog, .chrx-ent-sheet, .chrx-dlg-scrim.is-open, .csu-dialog, .chrx-export-dialog, .chrx-publish-dialog, .chrx-vh-panel, .chrx-matrix-root, #chrx-help-guide-scrim"))
     );
     if (!stillOpen) break;
   }

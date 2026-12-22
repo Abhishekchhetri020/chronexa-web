@@ -27,7 +27,9 @@ export function saveDefaultPeriods(s, periods) {
   s.settings.periodsPerDay = periods.length;
   // Never edit a short-day profile through the usual day's settings.
   const named = s.bells?.find(b => b.id && b.id === bell?.id) || s.bells?.[0];
-  if (named && !Object.values(s.weekdayBellIds || {}).includes(named.id)) {
+  // A schedule linked by id is the usual day itself, whichever weekdays name it.
+  const linked = named?.id && named.id === bell?.id;
+  if (named && (linked || !Object.values(s.weekdayBellIds || {}).includes(named.id))) {
     named.periods = periods.map(p => ({
       index: p.index, label: p.label, isTeaching: p.isTeaching !== false,
       starttime: clock(p.startMin), endtime: clock(p.endMin),

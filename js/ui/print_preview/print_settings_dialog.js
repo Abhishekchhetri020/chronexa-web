@@ -4,19 +4,12 @@ import "../entities/dialog_shell.js";
 import "../ribbon/topbar.js";
 import "./cell_style_dialog.js";
 
-/* Print Settings — tabbed dialog covering 7 of the 9 Classic sub-flows.
- *
- * Replaces three "coming soon"/redirect ribbon buttons (Sizes, Globals,
- * Structure, Colors) and adds three never-shipped Classic dialogs
- * (Supervision style, Page header, Grid header text). Together with the
- * existing CellStyleDialog (Top-30 #22 first row), this covers 8 of 9.
- * The 9th — Card-cell layout designer — was the original CellStyleDialog,
- * so the suite is functionally complete.
+/* Print settings — paper, sheets, what a cell shows, layout and page header.
+ * Colours and cell design of one report live in the preview's own dialogs.
  *
  * Public API:
  *   window.PrintSettingsDialog.open(tab)
- *     tab ∈ "sizes" | "globals" | "structure" | "colors"
- *         | "supervision" | "header" | "gridtext"   (default "sizes")
+ *     tab ∈ "sizes" | "sheet" | "globals" | "structure" | "header" (default "sizes")
  *
  * Persists to APP.printSettings (also mirrored to localStorage so settings
  * survive reload). Dispatches `app:print-settings-changed` after save so
@@ -34,19 +27,12 @@ import "./cell_style_dialog.js";
     pageSize: "A4",
     orientation: "portrait",
     marginMM: 0,
-    scalePct: 100,
     showBellTimes: true,
-    showTeacherNames: true,
-    showClassroomNames: true,
-    showSubjectColors: true,
     showLogo: false,
     logoUrl: "",
     headerText: "",
     footerText: "",
     structure: "rows-days",
-    dozorColor: "#fef3c7",
-    headerFont: "system",
-    headerAlign: "center",
     // aSc ttreports: repeatpage / splitpage_w / splitpage_h / splitpageorder /
     // hideemptyrows / hideemptycolumns / pageheaderprefixenabled
     splitW: 1,
@@ -143,12 +129,6 @@ import "./cell_style_dialog.js";
     }
     return s;
   }
-  function color(key) {
-    return el("input", { type: "color", value: APP.printSettings[key] || "#fef3c7",
-      style: "width:50px;height:28px;border:1px solid #cbd5e1;border-radius:4px;cursor:pointer",
-      oninput: e => APP.printSettings[key] = e.target.value });
-  }
-
   // ─── Tabs (each returns a Node of form controls) ─────────────────────
 
   /**
@@ -203,18 +183,27 @@ import "./cell_style_dialog.js";
       row("Orientation",   pick("orientation", ["portrait","landscape"])),
       row("Margin (mm)",   num("marginMM", 0, 40, 1)),
       el("p", { style: "color:#475569;font-size:11px;margin:2px 0 0" },
-        "Pages already carry their own margins as page padding — keep this at 0 unless you want the printer to add more."),
-      row("Scale (%)",     num("scalePct", 50, 200, 5)));
+        "Pages already carry their own margins as page padding — keep this at 0 unless you want the printer to add more."));
+  }
+  // What every printed timetable shows belongs to the school file, so it prints
+  // the same on any computer. The renderers read these keys.
+  const SCHOOL_PRINT = [["printShowBellTimes", "Show bell times"], ["printShowTeacherNames", "Show teacher names"],
+    ["printShowClassroomNames", "Show classroom names"]];
+  let schoolPrint = null; // this dialog's draft of those three
+  function saveSchoolPrint() {
+    const now = APP.school?.settings || {};
+    // The old per-computer switch would override the school's choice.
+    APP.printSettings.showBellTimes = true;
+    if (!schoolPrint || SCHOOL_PRINT.every(([key]) => (now[key] !== false) === schoolPrint[key])) return;
+    APP.mutate("Change print settings", s => { s.settings = { ...s.settings, ...schoolPrint }; });
   }
   function tabGlobals() {
     return el("div", null,
       row("What a cell shows", pick("cellText",
         ["subject", "subject-abbr", "subject-teacher", "teacher", "subject-room", "group"])),
       row("Lessons sharing a slot", pick("multiCardMode", [["merged", "Together in one box"], ["split", "One box each"]])),
-      row("Show bell times",       bool("showBellTimes")),
-      row("Show teacher names",    bool("showTeacherNames")),
-      row("Show classroom names",  bool("showClassroomNames")),
-      row("Show subject colors",   bool("showSubjectColors")));
+      ...(schoolPrint ? SCHOOL_PRINT.map(([key, label]) => row(label, el("input", { type: "checkbox",
+        checked: schoolPrint[key] ? "checked" : null, onchange: e => { schoolPrint[key] = e.target.checked; } }))) : []));
   }
   function tabStructure() {
     const wrap = el("div", null,
@@ -257,16 +246,6 @@ import "./cell_style_dialog.js";
       wrap.appendChild(row2);
     }
     return wrap;
-  }
-  function tabColors() {
-    return el("div", null,
-      el("p", { style: "color:#475569;font-size:11px;margin:0 0 8px" },
-        "Per-subject colours are edited in Specification → Subjects. The toggle below controls whether the printer prints with those colours or in monochrome."),
-      row("Print with subject colors", bool("showSubjectColors")));
-  }
-  function tabSupervision() {
-    return el("div", null,
-      row("Supervision cell color", color("dozorColor")));
   }
   function tabHeader() {
     return el("div", null,
@@ -337,21 +316,12 @@ import "./cell_style_dialog.js";
       })());
   }
 
-  function tabGridText() {
-    return el("div", null,
-      row("Header font",   pick("headerFont",  ["system","serif","monospace"])),
-      row("Header align",  pick("headerAlign", ["left","center","right"])));
-  }
-
   const TABS = [
     { id: "sizes",       label: "Sizes",       build: tabSizes },
     { id: "sheet",       label: "Sheet & PDF", build: tabSheet },
-    { id: "globals",     label: "Globals",     build: tabGlobals },
+    { id: "globals",     label: "What to show",    build: tabGlobals },
     { id: "structure",   label: "Structure",   build: tabStructure },
-    { id: "colors",      label: "Colors",      build: tabColors },
-    { id: "supervision", label: "Supervision", build: tabSupervision },
     { id: "header",      label: "Page Header", build: tabHeader },
-    { id: "gridtext",    label: "Header text", build: tabGridText },
   ];
 
   function open(activeTabId) {
@@ -359,6 +329,8 @@ import "./cell_style_dialog.js";
     const original = APP.printSettings;
     APP.printSettings = structuredClone(original);
     let committed = false;
+    schoolPrint = APP.school && Object.fromEntries(SCHOOL_PRINT.map(([key]) => [key, APP.school.settings?.[key] !== false]));
+    if (schoolPrint && original.showBellTimes === false) schoolPrint.printShowBellTimes = false;
     activeTabId = activeTabId || "sizes";
     const tabBar = el("div", { style: "display:flex;flex-wrap:wrap;gap:2px;margin-bottom:12px;border-bottom:1px solid #e2e8f0" });
     const body = el("div", { style: "min-height:160px;padding:4px 2px" });
@@ -389,7 +361,7 @@ import "./cell_style_dialog.js";
           if (APP.mutate) APP.mutate("Set school logo",set);
           else set(APP.school);
         }
-        committed = true; save(); D.closeSheet(); } }, "Save");
+        committed = true; saveSchoolPrint(); save(); D.closeSheet(); } }, "Save");
     const actions = el("div", { style: "display:flex;justify-content:flex-end;gap:8px;margin-top:14px;border-top:1px solid #e2e8f0;padding-top:10px" },
       closeBtn, saveBtn);
 

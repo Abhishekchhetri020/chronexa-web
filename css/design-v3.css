@@ -1471,15 +1471,6 @@ body:has(#step-1:not(.hidden)) .chrx-main{ overflow:visible; height:auto; }
 .chrx-side-group[open] > .chrx-side-section--toggle::after {
   transform: rotate(90deg);
 }
-.chrx-hub__navicon svg, .chrx-hub__headicon svg {
-  display: block;
-  width: 16px;
-  height: 16px;
-  color: var(--chrx-fg-secondary, #475569);
-}
-.chrx-hub__navbtn.is-active .chrx-hub__navicon svg {
-  color: var(--chrx-accent, #0d4f54);
-}
 
 /* Block L2: global dark-mode secondary button contrast (works on empty-school & all dialogs) */
 :root[data-theme="dark"] .chrx-btn:not(.chrx-btn--primary):not(.chrx-btn--danger),

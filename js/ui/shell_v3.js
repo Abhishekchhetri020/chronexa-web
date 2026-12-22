@@ -293,7 +293,7 @@ import { schoolColours } from "./editor/card_tone.js";
     items.push({ icon: "↘",  label: "Export XML",          sub: "⌘E", run: () => fire("app:export-timetable-xml") });
     items.push({ icon: "📊", label: "Statistics",          sub: "",   run: () => fire("app:statistics") });
     items.push({ icon: "💡", label: "Advisor",             sub: "",   run: () => fire("app:advisor") });
-    items.push({ icon: "📜", label: "List inputted constraints", sub: "", run: () => fire("app:list-constraints") });
+    items.push({ icon: "📜", label: "Rules", sub: "", run: () => fire("app:list-constraints") });
     items.push({ icon: "🛡", label: "Verify all",          sub: "⌘V", run: () => fire("app:verify") });
     // Every menu command, dialog and school entity, so the search box finds
     // what the classic menus hold (Compare, Lock all, Print defaults…).

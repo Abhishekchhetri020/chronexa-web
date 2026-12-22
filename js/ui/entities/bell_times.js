@@ -1,290 +1,257 @@
-import { bellGuide } from "./bell_timeline.js";
-// Bell times editor — window.BellTimes.open({ onApplied }).
+// Bell times — the one place to set when the school day runs.
 //
-// One timeline of the school day: periods and breaks in time order, the way
-// aSc's "Bell times" and EduPage's period setup show it. Breaks are the
-// existing `school.breaks` entities (name + start/end, the same records the
-// print engine already draws between period columns), so nothing new is
-// invented in the data model.
+// window.BellTimes.open() shows every schedule (the usual day, a short
+// Saturday, separate primary times…), its periods, the breaks between them and
+// which weekday follows which schedule. Menu > School data, School settings,
+// the search box and help all open this same editor.
 //
-// Editing behaves like EduPage: changing a period's or break's length moves
-// everything after it, "+ Add break" opens a gap and pushes the rest of the
-// day later, and "Re-time the day" lays every period out from one start time
-// and one period length, keeping each break's length.
-//
-// Opens as a sub-sheet so it sits ON TOP of School settings. The previous
-// link opened the Bell schedules list, which mounted under the settings
-// sheet (z-index 80 vs 5000) and, because the dialog shell has one sheet
-// slot, any edit sheet opened from it silently closed School settings.
+// Nothing is written until "Save bell times", and then as one undo step.
 import "../state.js";
 import "./dialog_shell.js";
-import { saveDefaultPeriods } from "./school_grid.js";
+import { gridSizeError } from "./school_grid.js";
+import { newBreak, periodsBefore, problemIn, readSchedules, toClock, toMin, usedBy, writeSchedules } from "./bell_schedules.js";
 
-(function (global) {
-  "use strict";
-  const D = window.EntityDialog;
-  if (!D) return;
-  const el = D.el;
+const D = window.EntityDialog;
+const { el, uid } = D;
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const LABEL = "Edit bell times";
+const lengthOf = it => it.start != null && it.end != null ? it.end - it.start : null;
+const count = (n, word, many = word + "s") => n + " " + (n === 1 ? word : many);
 
-  const toMin = (t) => {
-    const m = String(t == null ? "" : t).match(/^(\d{1,2}):(\d{2})$/);
-    return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : null;
+function open(opts = {}) {
+  const school = window.APP?.school;
+  if (!school) return;
+  const drafts = readSchedules(school, uid);
+  const { schedules, breaks, weekdays } = drafts;
+  let current = schedules.find(s => s.id === opts.scheduleId) || schedules[0];
+  const openBreaks = new Set(); // breaks whose options are showing
+
+  const root = el("div", { class: "chrx-bt" }), body = el("div");
+  const status = el("p", { class: "chrx-bt-status", role: "status" });
+  // The sheet asks before it throws unsaved work away.
+  const changed = () => {
+    status.textContent = "";
+    const sheet = root.closest(".chrx-ent-sheet-scrim");
+    if (sheet) sheet.dataset.unsaved = "true";
   };
-  const toHHMM = (m) => {
-    if (m == null || !isFinite(m)) return "";
-    const v = ((Math.round(m) % 1440) + 1440) % 1440;
-    return `${String(Math.floor(v / 60)).padStart(2, "0")}:${String(v % 60).padStart(2, "0")}`;
+  root.addEventListener("input", changed);
+  const button = (label, onclick, attrs) => el("button", { type: "button", class: "chrx-btn", onclick, ...attrs }, label);
+
+  // ── One day as a line of periods and breaks ──────────────────────────────
+  // Breaks belong to the usual day.
+  function timeline() {
+    if (!current.isDefault) return [...current.periods];
+    const after = b => periodsBefore(current.periods, b.start);
+    const sorted = [...breaks].sort((a, b) => (a.start ?? 1e9) - (b.start ?? 1e9));
+    return [-1, ...current.periods.keys()].flatMap(i =>
+      [...(i < 0 ? [] : [current.periods[i]]), ...sorted.filter(b => after(b) === i + 1)]);
+  }
+  function shiftAfter(item, delta) {
+    if (!delta) return;
+    const day = timeline();
+    for (const it of day.slice(day.indexOf(item) + 1)) {
+      if (it.start != null) it.start += delta;
+      if (it.end != null) it.end += delta;
+    }
+  }
+  // A field reports its change as the pointer goes down on the next control.
+  // Redraw after that click, or the control would vanish from under it.
+  let pressed = false, stale = false;
+  root.addEventListener("pointerdown", () => {
+    pressed = true;
+    addEventListener("pointerup", () => setTimeout(() => { pressed = false; if (stale && root.isConnected) render(); }), { once: true });
+  });
+  const edit = run => e => {
+    run(e);
+    changed();
+    if (pressed && e.type === "change") stale = true; else render();
   };
-  const len = (it) => (it.start != null && it.end != null ? it.end - it.start : null);
 
-  function open(opts) {
-    opts = opts || {};
-    const school = window.APP && window.APP.school;
-    if (!school) return;
+  function timeInput(it, key) {
+    const what = it.kind === "p" ? "Period " + it.label : it.name;
+    return el("input", { type: "time", value: toClock(it[key]), "aria-label": what + (key === "start" ? " start" : " end"),
+      onchange: edit(e => {
+        const v = toMin(e.target.value);
+        const delta = v != null && it[key] != null ? v - it[key] : 0;
+        // Moving a start slides the slot; moving an end moves the rest of the day.
+        if (key === "start" && delta && it.end != null) it.end += delta;
+        shiftAfter(it, delta);
+        it[key] = v;
+      }) });
+  }
+  function minutesInput(it) {
+    return el("input", { type: "number", min: "1", max: "240", value: String(lengthOf(it) ?? ""), "aria-label": "Length in minutes",
+      onchange: edit(e => {
+        const v = parseInt(e.target.value, 10);
+        if (!(v > 0) || it.start == null) return;
+        const delta = v - (lengthOf(it) || 0);
+        shiftAfter(it, delta);
+        it.end = it.start + v;
+      }) });
+  }
+  const check = (label, on, set) => el("label", { class: "chrx-bt-check" },
+    el("input", { type: "checkbox", checked: on ? "checked" : null, onchange: edit(e => set(e.target.checked)) }), label);
 
-    // ── Working copy ─────────────────────────────────────────────────────
-    const srcPeriods = ((school.bell && school.bell.periods) || []).slice()
-      .sort((a, b) => (a.index || 0) - (b.index || 0));
-    const periods = srcPeriods.map((p, i) => ({
-      kind: "p", src: p,
-      label: p.label != null ? String(p.label) : String(p.index != null ? p.index : i + 1),
-      start: p.startMin != null ? p.startMin : null,
-      end: p.endMin != null ? p.endMin : null,
-    }));
-    const breaks = (school.breaks || []).map((b) => ({
-      kind: "b", src: b,
-      name: b.name || "Break",
-      start: toMin(b.starttime), end: toMin(b.endtime),
-    }));
-
-    // Breaks are slotted into the gap after the last period that ends at or
-    // before the break starts (5-minute tolerance, as the print engine uses).
-    function timeline() {
-      const out = [];
-      const placed = new Set();
-      const gapOf = (b) => {
-        if (b.start == null) return periods.length;
-        let g = 0;
-        periods.forEach((p, i) => { if (p.end != null && p.end <= b.start + 5) g = i + 1; });
-        return g;
-      };
-      const byGap = new Map();
-      for (const b of breaks) {
-        const g = gapOf(b);
-        if (!byGap.has(g)) byGap.set(g, []);
-        byGap.get(g).push(b);
-      }
-      for (const list of byGap.values()) list.sort((a, b) => (a.start ?? 1e9) - (b.start ?? 1e9));
-      const pushGap = (g) => (byGap.get(g) || []).forEach((b) => { out.push(b); placed.add(b); });
-      pushGap(0);
-      periods.forEach((p, i) => { out.push(p); pushGap(i + 1); });
-      breaks.forEach((b) => { if (!placed.has(b)) out.push(b); });
-      return out;
-    }
-
-    // Move every item after `item` in the day by `delta` minutes.
-    function shiftAfter(item, delta) {
-      if (!delta) return;
-      const tl = timeline();
-      const k = tl.indexOf(item);
-      for (let i = k + 1; i < tl.length; i++) {
-        if (tl[i].start != null) tl[i].start += delta;
-        if (tl[i].end != null) tl[i].end += delta;
-      }
-    }
-
-    // ── UI ───────────────────────────────────────────────────────────────
-    const firstStart = periods.find((p) => p.start != null);
-    const firstLen = periods.map(len).find((v) => v != null && v > 0);
-    const fStart = el("input", { type: "time", value: toHHMM(firstStart ? firstStart.start : 8 * 60),
-      "aria-label": "First period starts at" });
-    const fLen = el("input", { type: "number", min: "5", max: "180", step: "5", value: String(firstLen || 40),
-      style: "width:64px", "aria-label": "Period length in minutes" });
-    const retime = el("button", { type: "button", class: "chrx-btn",
-      title: "Lay out every period from this start time and length; breaks keep their length",
-      onclick: () => {
-        let t = toMin(fStart.value);
-        const L = parseInt(fLen.value, 10);
-        if (t == null || !(L > 0)) return;
-        for (const it of timeline()) {
-          const d = it.kind === "p" ? L : (len(it) > 0 ? len(it) : 15);
-          it.start = t; it.end = t + d; t += d;
-        }
-        render();
-      } }, "Re-time the day");
-
-    const quick = el("div", { class: "chrx-bt-quick" },
-      el("label", null, "First period starts ", fStart),
-      el("label", null, "Period length ", fLen, " min"),
-      retime);
-
-    const tbl = el("table", { class: "chrx-ent-subtable chrx-bt-table" });
-    const summary = el("div", { class: "chrx-bt-summary", "aria-live": "polite" });
-
-    function timeInput(item, key) {
-      return el("input", { type: "time", value: toHHMM(item[key]),
-        "aria-label": (item.kind === "p" ? "Period " + item.label : item.name) + (key === "start" ? " start" : " end"),
-        onchange: (e) => {
-          const v = toMin(e.target.value);
-          if (key === "end" && item.end != null && v != null) {
-            // Moving an end moves the rest of the day with it.
-            const delta = v - item.end;
-            item.end = v;
-            shiftAfter(item, delta);
-          } else if (key === "start" && item.start != null && v != null && item.end != null) {
-            // Moving a start keeps the length: the slot slides.
-            const delta = v - item.start;
-            item.start = v; item.end += delta;
-            shiftAfter(item, delta);
-          } else {
-            item[key] = v;
-          }
-          render();
-        } });
-    }
-    function minutesInput(item) {
-      return el("input", { type: "number", min: "1", max: "240", value: len(item) != null ? String(len(item)) : "",
-        style: "width:58px", "aria-label": "Length in minutes",
-        onchange: (e) => {
-          const v = parseInt(e.target.value, 10);
-          if (!(v > 0) || item.start == null) return;
-          const old = len(item) || 0;
-          item.end = item.start + v;
-          shiftAfter(item, v - old);
-          render();
-        } });
-    }
-    function addBreakAfter(p) {
-      const tl = timeline();
-      const next = tl[tl.indexOf(p) + 1];
-      const start = p.end != null ? p.end : null;
-      const gap = next && next.start != null && start != null ? next.start - start : 0;
-      const d = gap > 0 ? gap : 15;
-      const b = { kind: "b", src: null, name: "Break", start, end: start != null ? start + d : null };
-      breaks.push(b);
-      // No free gap: open one by pushing the rest of the day later.
-      if (gap <= 0) shiftAfter(b, d);
-      render();
-    }
-
-    function render() {
-      tbl.innerHTML = "";
-      tbl.appendChild(el("thead", null, el("tr", null,
-        el("th", null, ""), el("th", null, "Name"), el("th", null, "Start"),
-        el("th", null, "End"), el("th", null, "Min"), el("th", null, ""))));
-      const tb = el("tbody");
-      const tl = timeline();
-      if (!tl.length) {
-        tb.appendChild(el("tr", null, el("td", { colspan: "6", class: "chrx-ent-empty" },
-          "No periods yet. Use ‘+ Add period’ below.")));
-      }
-      tl.forEach((it, k) => {
-        if (it.kind === "p") {
-          const pi = periods.indexOf(it);
-          tb.appendChild(el("tr", { class: "chrx-bt-period" },
-            el("td", { class: "chrx-bt-num" }, String(pi + 1)),
-            el("td", null, el("input", { type: "text", value: it.label, maxlength: "12", style: "width:72px",
-              "aria-label": "Period name", oninput: (e) => { it.label = e.target.value; } })),
-            el("td", null, timeInput(it, "start")),
-            el("td", null, timeInput(it, "end")),
-            el("td", null, minutesInput(it)),
-            el("td", null, "")));
-          const next = tl[k + 1];
-          if (!next || next.kind === "p") {
-            const gap = next && it.end != null && next.start != null ? next.start - it.end : 0;
-            tb.appendChild(el("tr", { class: "chrx-bt-gap" },
-              el("td", null, ""),
-              el("td", { colspan: "5" },
-                el("button", { type: "button", class: "chrx-bt-addbreak",
-                  onclick: () => addBreakAfter(it) },
-                  "+ Add break after period " + (pi + 1)),
-                gap > 0 ? el("span", { class: "chrx-bt-gapnote" }, ` ${gap} min free gap`) : null)));
-          }
-        } else {
-          tb.appendChild(el("tr", { class: "chrx-bt-break" },
-            el("td", { class: "chrx-bt-num" }, "☕"),
-            el("td", null, el("input", { type: "text", value: it.name, maxlength: "30", style: "width:120px",
-              "aria-label": "Break name", oninput: (e) => { it.name = e.target.value; } })),
-            el("td", null, timeInput(it, "start")),
-            el("td", null, timeInput(it, "end")),
-            el("td", null, minutesInput(it)),
-            el("td", null, el("button", { type: "button", class: "chrx-btn chrx-btn--danger",
-              title: "Remove this break and pull the rest of the day earlier",
-              onclick: () => {
-                const d = len(it) || 0;
-                shiftAfter(it, -d);
-                breaks.splice(breaks.indexOf(it), 1);
-                render();
-              } }, "Remove"))));
-        }
-      });
-      tbl.appendChild(tb);
-      const last = tl.filter((x) => x.end != null).pop();
-      const first = tl.find((x) => x.start != null);
-      summary.textContent = `${periods.length} periods · ${breaks.length} break${breaks.length === 1 ? "" : "s"}`
-        + (first && last ? ` · day ${toHHMM(first.start)}–${toHHMM(last.end)}` : "");
-    }
-
-    const addPeriod = el("button", { type: "button", class: "chrx-btn", onclick: () => {
-      const tl = timeline();
-      const lastT = tl.filter((x) => x.end != null).pop();
-      const L = parseInt(fLen.value, 10) || 40;
-      const start = lastT ? lastT.end : toMin(fStart.value);
-      periods.push({ kind: "p", src: null, label: String(periods.length + 1),
-        start, end: start != null ? start + L : null });
-      render();
-    } }, "+ Add period");
-    const removePeriod = el("button", { type: "button", class: "chrx-btn", onclick: () => {
-      if (periods.length <= 1) return;
-      periods.pop();
-      render();
-    } }, "− Remove last period");
-
-    const done = el("button", { type: "button", class: "chrx-btn chrx-btn--primary", onclick: save }, "Save bell times");
-    const cancel = el("button", { type: "button", class: "chrx-btn", onclick: () => D.closeSubSheet() }, "Cancel");
-
-    function save() {
-      for (const b of breaks) {
-        if (b.start == null || b.end == null || b.end <= b.start) {
-          summary.textContent = `“${b.name || "Break"}” needs a start and an end time.`;
-          return;
-        }
-      }
-      window.APP.mutate("Edit bell times", (s) => {
-        const newPeriods = periods.map((p, i) => {
-          const base = p.src ? { ...p.src } : { isTeaching: true };
-          return { ...base,
-            index: p.src && p.src.index != null ? p.src.index : (i + (srcPeriods[0] && srcPeriods[0].index === 0 ? 0 : 1)),
-            label: p.label || String(i + 1),
-            startMin: p.start, endMin: p.end };
-        });
-        saveDefaultPeriods(s, newPeriods);
-        s.breaks = breaks.slice().sort((a, b) => a.start - b.start).map((b) => {
-          const base = b.src ? { ...b.src } : { id: D.uid("break"), short: "BRK",
-            daydata: [true, true, true, true, true, true],
-            printinsummary: true, printinclasses: true, printinteachers: true, printinclassrooms: true };
-          return { ...base, name: b.name || "Break", starttime: toHHMM(b.start), endtime: toHHMM(b.end) };
-        });
-      });
-      if (typeof opts.onApplied === "function") {
-        try { opts.onApplied({ periodsPerDay: periods.length }); } catch (_) {}
-      }
-      document.dispatchEvent(new CustomEvent("entity:changed", { detail: { source: "bell-times" } }));
-      D.closeSubSheet();
-    }
-
-    render();
-    D.openSubSheet(el("div", { class: "chrx-bt" },
-      el("p", { class: "chrx-bt-help" },
-        "Periods and breaks in the order the day runs. Change a length and everything after it moves. "
-        + "Breaks print between period columns and never take lessons. Set named schedules in Specification → Bell times / Periods. "+bellGuide),
-      quick, tbl,
-      el("div", { class: "chrx-ent-row chrx-bt-rowbtns" }, addPeriod, removePeriod, summary),
-      el("div", { class: "chrx-ent-form__foot" }, cancel, done)),
-    { title: "Bell times" });
+  function addBreakAfter(p) {
+    const day = timeline(), next = day[day.indexOf(p) + 1];
+    const gap = next?.start != null && p.end != null ? next.start - p.end : 0;
+    const minutes = gap > 0 ? gap : 15;
+    const b = newBreak(p.end, p.end == null ? null : p.end + minutes);
+    if (gap <= 0) shiftAfter(p, minutes); // no free gap: the rest of the day moves later
+    breaks.push(b);
   }
 
-  global.BellTimes = { open };
-})(window);
+  // ── Schedules ────────────────────────────────────────────────────────────
+  function scheduleTabs() {
+    const tabs = el("div", { class: "chrx-bt-tabs", role: "group", "aria-label": "Schedules" });
+    for (const s of schedules) tabs.append(el("button", { type: "button", "aria-pressed": String(s === current),
+      onclick: () => { current = s; render(); } }, s.name || "Unnamed"));
+    tabs.append(el("button", { type: "button", class: "chrx-bt-new", onclick: edit(() => {
+      let n = 2, name = "New schedule";
+      while (schedules.some(s => s.name === name)) name = "New schedule " + n++;
+      current = { src: null, id: uid("bell"), isDefault: false, name, short: "",
+        periods: current.periods.map(p => ({ ...p, src: { ...p.src } })) };
+      schedules.push(current);
+      queueMicrotask(() => root.querySelector("[data-schedule-name]")?.select());
+    }) }, "+ New schedule"));
+    return tabs;
+  }
+  function scheduleHead() {
+    const use = usedBy(school, current, weekdays);
+    const busy = use.classes.length || use.days.length || use.others;
+    const name = el("input", { type: "text", maxlength: "40", value: current.name, "data-schedule-name": "", "aria-label": "Schedule name",
+      oninput: e => { current.name = e.target.value; root.querySelector('.chrx-bt-tabs [aria-pressed="true"]').textContent = current.name || "Unnamed"; } });
+    const who = [current.isDefault ? "The usual day" : "", use.classes.length ? count(use.classes.length, "class", "classes") : "",
+      use.days.length ? use.days.map(d => DAYS[d]).join(", ") : ""].filter(Boolean).join(" · ");
+    return el("div", { class: "chrx-bt-head" }, name,
+      el("span", { class: "chrx-bt-who" }, who || "Not used yet. Pick it for a weekday below, or for a class in Classes."),
+      current.isDefault ? null : button("Delete schedule", edit(() => {
+        schedules.splice(schedules.indexOf(current), 1);
+        current = schedules[0];
+      }), { class: "chrx-btn chrx-btn--danger", disabled: busy ? "disabled" : null,
+        title: busy ? "Give its classes, rooms and weekdays another schedule first" : null }));
+  }
 
-export const BellTimes = window.BellTimes;
+  // Both apply at once: there is no value here that Save could miss.
+  function quickRetime() {
+    const first = timeline().find(it => it.start != null);
+    const lengths = new Set(current.periods.map(lengthOf));
+    const start = el("input", { type: "time", value: toClock(first?.start ?? 480), "aria-label": "Day starts at", onchange: edit(e => {
+      const v = toMin(e.target.value);
+      if (v == null) return;
+      if (first) { const delta = v - first.start; shiftAfter(first, delta); first.start += delta; if (first.end != null) first.end += delta; }
+      else layOut(v, 40);
+    }) });
+    const minutes = el("input", { type: "number", min: "1", max: "240", "aria-label": "Minutes for every period",
+      value: lengths.size === 1 ? String([...lengths][0] ?? "") : "", placeholder: "mixed", onchange: edit(e => {
+        const each = parseInt(e.target.value, 10);
+        if (each > 0) layOut(first?.start ?? 480, each);
+      }) });
+    return el("div", { class: "chrx-bt-quick" }, el("label", null, "Day starts at ", start), el("label", null, "Every period ", minutes, " min"),
+      el("span", { class: "chrx-bt-gapnote" }, "Moves the whole day. Breaks keep their length."));
+  }
+  /** Give every period one length; breaks and free gaps stay as long as they are. */
+  function layOut(from, each) {
+    const day = timeline();
+    const gaps = day.map((it, i) => i && it.start != null && day[i - 1].end != null ? Math.max(0, it.start - day[i - 1].end) : 0);
+    let t = from;
+    day.forEach((it, i) => {
+      const length = it.kind === "p" ? each : lengthOf(it) || 15;
+      it.start = t + gaps[i]; it.end = t = it.start + length;
+    });
+  }
+
+  function periodRow(p, next) {
+    const gap = next && p.end != null && next.start != null ? next.start - p.end : 0;
+    const rows = [el("tr", { class: "chrx-bt-period" + (p.teaching ? "" : " is-off") },
+      el("td", { class: "chrx-bt-num" }, String(p.index)),
+      el("td", null, el("input", { type: "text", value: p.label, maxlength: "12", "aria-label": "Period name", oninput: e => { p.label = e.target.value; } })),
+      el("td", null, timeInput(p, "start")), el("td", null, timeInput(p, "end")), el("td", null, minutesInput(p)),
+      el("td", { class: "chrx-bt-flags" }, check("Lessons", p.teaching, v => { p.teaching = v; if (v) p.transfer = false; }),
+        p.teaching ? null : check("Time to change building", p.transfer, v => { p.transfer = v; })))];
+    if (!next || next.kind === "p") rows.push(el("tr", { class: "chrx-bt-gap" }, el("td"), el("td", { colspan: "5" },
+      current.isDefault ? el("button", { type: "button", class: "chrx-bt-addbreak", onclick: edit(() => addBreakAfter(p)) }, "+ Add break after period " + p.index) : null,
+      gap > 0 ? el("span", { class: "chrx-bt-gapnote" }, ` ${gap} min without lessons`) : null)));
+    return rows;
+  }
+  function breakRow(b) {
+    const showing = openBreaks.has(b);
+    const rows = [el("tr", { class: "chrx-bt-break" },
+      el("td", { class: "chrx-bt-num", "aria-hidden": "true" }, "–"),
+      el("td", null, el("input", { type: "text", value: b.name, maxlength: "30", "aria-label": "Break name", oninput: e => { b.name = e.target.value; } })),
+      el("td", null, timeInput(b, "start")), el("td", null, timeInput(b, "end")), el("td", null, minutesInput(b)),
+      el("td", { class: "chrx-bt-flags" },
+        button("Options", () => { showing ? openBreaks.delete(b) : openBreaks.add(b); render(); }, { "aria-expanded": String(showing) }),
+        button("Remove", edit(() => { shiftAfter(b, -(lengthOf(b) || 0)); breaks.splice(breaks.indexOf(b), 1); }),
+          { class: "chrx-btn chrx-btn--danger", title: "Remove this break and start the rest of the day earlier" })))];
+    if (showing) rows.push(el("tr", { class: "chrx-bt-break" }, el("td"), el("td", { colspan: "5" }, el("div", { class: "chrx-bt-options" },
+      check("Long enough to change building", b.transfer, v => { b.transfer = v; }),
+      el("label", null, "Printed text ", el("input", { type: "text", value: b.printtext, placeholder: b.name, oninput: e => { b.printtext = e.target.value; } }))))));
+    return rows;
+  }
+
+  function weekdayChoices() {
+    const days = school.daysPerWeek || school.settings?.daysPerWeek || 6;
+    return el("fieldset", { class: "chrx-bt-week" }, el("legend", null, "Days with different times"),
+      el("p", null, "On such a day every class follows that schedule. A period it leaves out takes no lessons."),
+      el("div", null, ...DAYS.slice(0, days).map((day, i) => {
+        const pick = el("select", { "aria-label": day, onchange: edit(e => {
+          if (e.target.value) weekdays[i] = e.target.value; else delete weekdays[i];
+        }) }, el("option", { value: "" }, "As usual"), ...schedules.map(s => el("option", { value: s.id }, s.name || "Unnamed")));
+        pick.value = weekdays[i] || "";
+        return el("label", null, day, pick);
+      })));
+  }
+
+  function render() {
+    stale = false;
+    const day = timeline();
+    const last = day.findLast(it => it.end != null), first = day.find(it => it.start != null);
+    const focus = document.activeElement?.closest(".chrx-bt") === root && document.activeElement.getAttribute("aria-label");
+    body.replaceChildren(scheduleTabs(), scheduleHead(), quickRetime(),
+      el("table", { class: "chrx-ent-subtable chrx-bt-table" },
+        el("thead", null, el("tr", null, ...["", "Name", "Start", "End", "Min", ""].map(h => el("th", null, h)))),
+        el("tbody", null, ...day.flatMap((it, i) => it.kind === "p" ? periodRow(it, day[i + 1]) : breakRow(it)))),
+      el("div", { class: "chrx-bt-rowbtns" },
+        button("+ Add period", edit(() => {
+          const minutes = current.periods.map(lengthOf).findLast(v => v > 0) || 40;
+          const index = Math.max(0, ...current.periods.map(p => p.index)) + 1;
+          const start = last ? last.end : 480;
+          current.periods.push({ kind: "p", src: null, index, label: String(index), start, end: start + minutes, teaching: true, transfer: false });
+        })),
+        button("− Remove last period", edit(() => { if (current.periods.length > 1) current.periods.pop(); })),
+        el("span", { class: "chrx-bt-summary" }, count(current.periods.length, "period")
+          + (current.isDefault ? " · " + count(breaks.length, "break") : "") + (first && last ? ` · ${toClock(first.start)}–${toClock(last.end)}` : ""))),
+      weekdayChoices());
+    if (focus) [...root.querySelectorAll("[aria-label]")].find(n => n.getAttribute("aria-label") === focus)?.focus();
+  }
+
+  function save() {
+    const wrong = problemIn(drafts);
+    if (wrong) {
+      if (current !== wrong.schedule) { current = wrong.schedule; render(); }
+      status.textContent = wrong.text;
+      return;
+    }
+    const usual = schedules.find(s => s.isDefault).periods;
+    const blocked = gridSizeError(school, school.daysPerWeek || school.settings?.daysPerWeek || 6, usual.length);
+    if (blocked) { status.textContent = blocked; return; }
+    window.APP.mutate(LABEL, s => writeSchedules(s, drafts, uid));
+    window.APP.audit?.append?.({ entity: "bells", op: "edit", schedules: schedules.map(s => s.name) });
+    opts.onApplied?.({ periodsPerDay: usual.length });
+    opts.onTop ? D.closeSubSheet() : D.closeSheet();
+  }
+
+  root.append(body, status, el("div", { class: "chrx-ent-form__foot" },
+    button("Cancel", () => opts.onTop ? D.closeSubSheet() : D.dismissSheet()),
+    button("Save bell times", save, { class: "chrx-btn chrx-btn--primary" })));
+  render();
+  (opts.onTop ? D.openSubSheet : D.openSheet)(root, { title: "Bell times" });
+}
+
+// The grid redraws on entity:changed; undo and redo only say the school changed.
+document.addEventListener("app:school-changed", ({ detail }) => {
+  if (detail?.label === LABEL) document.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "bells", source: "bell-times" } }));
+});
+
+export const BellTimes = window.BellTimes = { open };

@@ -100,11 +100,8 @@ test("blank school through verification, print and file recovery", async ({ page
   await page.keyboard.press("Escape");
 
   await sidebar(page, "Bells");
-  await page.getByText("Default", { exact: true }).last().click();
-  await button(page, "Periods").click();
   await page.locator("input[type=time]").first().fill("08:00");
-  await button(page, "Done").click();
-  await page.keyboard.press("Escape");
+  await button(page, "Save bell times").click();
 
   await page.locator('[data-menu="view"]').click();
   await page.locator(".chrx-menu-panel").getByText("Lesson grid", { exact: true }).click();

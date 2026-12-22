@@ -176,12 +176,10 @@ test.describe("Block J — First-run experience (empty school -> printed timetab
 
     await page.screenshot({ path: path.join(shotDir, "2-empty-school-after.png") });
 
-    // 4. School Info subtitle is plain English (not "parsed from your XML") and sub-nav uses SVG line icons, zero emoji
+    // 4. School Info subtitle is plain English (not "parsed from your XML")
     await page.evaluate(() => window.showStep && window.showStep(2));
     await expect(page.locator("#step-2")).not.toHaveClass(/hidden/);
     const step2Desc = await page.locator('#step-2 [data-i18n="step2Desc"]').innerText();
     expect(step2Desc).not.toMatch(/parsed from your XML/i);
-    const svgCount = await page.locator("#step-2 .chrx-hub__navicon svg").count();
-    expect(svgCount).toBe(8);
   });
 });

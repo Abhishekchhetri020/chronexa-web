@@ -41,19 +41,13 @@ test("tray add opens the full form directly and cancel preserves cards",async({p
 });
 
 test("save a named class bell, inspect its timeline, print it and undo",async({page})=>{
-  await page.evaluate(()=>EntityBells.open());
+  await page.evaluate(()=>BellTimes.open());
   const action=act=>page.locator('.chrx-ent-btn[data-act="'+act+'"]').click();
   const sheet=page.locator(".chrx-ent-sheet");
-  await action("new");
-  await sheet.locator('input[type="text"]').first().fill("Early start");
-  await sheet.getByText("Save",{exact:true}).click();
-  await page.locator(".chrx-ent-rows").getByText("Early start").click();
-  await action("periods");
-  await sheet.getByText("Copy school periods").click();
+  await sheet.getByRole("button",{name:"+ New schedule"}).click();
+  await sheet.getByLabel("Schedule name").fill("Early start");
   await sheet.locator('input[type="time"]').first().fill("07:07");
-  await expect(sheet.locator(".cx-bells")).toContainText("07:07");
-  await sheet.getByText("Done",{exact:true}).click();
-  await page.keyboard.press("Escape");
+  await sheet.getByRole("button",{name:"Save bell times"}).click();
   const id=await page.evaluate(()=>{
     EntityClasses.open({selectId:APP.school.classes[0].id});
     return APP.school.bells.at(-1).id;
@@ -185,7 +179,7 @@ test("constraint inventory restores the rule and search after cancel",async({pag
   const filter=page.getByLabel("Filter by rule");
   await filter.selectOption("lesson-room");
   const text=await page.locator(".chrx-cst-title").first().innerText();
-  const query=page.getByLabel("Search constraints");
+  const query=page.getByLabel("Search rules");
   await query.fill(text);
   await page.locator(".chrx-cst-row").first().click();
   await page.getByRole("button",{name:"More teachers",exact:true}).waitFor();

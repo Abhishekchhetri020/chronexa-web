@@ -490,7 +490,7 @@
 
 <!-- ─────────────────────── SCRIPTS ─────────────────────── -->
 <!-- Bump APP_VER on every deploy so the browser refetches the JS bundle -->
-<script>window.APP_VER = "20261222-p408-class-teacher";</script>
+<script>window.APP_VER = "20261223-p409-one-screen";</script>
 <!-- Nuclear SW migration: if an old cache-first SW is still controlling,
      unregister it and reload to pick up the new network-first SW. -->
 <script>
@@ -596,12 +596,12 @@
           window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: "lessons" } }));
         };
       }
-      function openGenerate(defaultAlgorithm) {
+      function openGenerate(defaultAlgorithm, improve) {
         if (!window.APP || !window.APP.school) return;
         var lessons = (window.APP.school.lessons || []);
         if (lessons.length === 0) { showNoLessonsPrompt(); return; }
         window.SolverUI.PreLaunch.open({
-          defaultMode: defaultAlgorithm === "cloud" ? "generate" : "best",
+          defaultMode: improve ? "improve" : defaultAlgorithm === "cloud" ? "generate" : "best",
           defaultAlgorithm: defaultAlgorithm,
           school: window.APP.school,
           onConfirm: function (cfg) {
@@ -674,6 +674,9 @@
         window.SolverUI.Test.open({ school: window.APP.school });
       });
       window.addEventListener("app:generate", function () { openGenerate(); });
+      // Improve never changes the timetable by itself: it opens Generate set to
+      // "Improve only", and the result is reviewed before it is applied.
+      window.addEventListener("app:improve", function () { openGenerate(undefined, true); });
       window.addEventListener("app:generate-cloud", function () { openGenerate("cloud"); });
     }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);

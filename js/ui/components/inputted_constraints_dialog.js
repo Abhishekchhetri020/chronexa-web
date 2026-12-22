@@ -2,11 +2,14 @@
 import { revealEntity } from "../editor/reveal_entity.js";
 import { findRow, hasValue } from "../../solver/constraint_keys.js";
 import "../state.js";
+import { openAddRule } from "./add_rule.js";
+import { timeOffState } from "../../solver/time_off.js";
 
-/* List of Inputted Constraints — mirrors aSc's "List of inputted constraints" dialog.
+/* Rules — the one list of everything the timetable must respect.
  *
  * Surfaces every rule, relation, time-off block, and locked card currently
- * defined in the timetable file in one searchable, filterable catalog.
+ * defined in the timetable file in one searchable, filterable catalog, and
+ * "Add a rule" writes new ones (add_rule.js).
  *
  * Triggered by `app:list-constraints`.
  */
@@ -43,7 +46,27 @@ import "../state.js";
     if (Array.isArray(value)) {
       return value.flat(Infinity).some(cell => Number(cell) > 0 || cell === "-");
     }
+    // Older files keep {"day_period": "blocked"}.
+    if (value && typeof value === "object") return Object.values(value).some(v => v && v !== "available" && v !== "0");
     return typeof value === "string" && (value.includes("1") || value.includes("2") || value.includes("-"));
+  }
+
+  /** "Never: every day period 7 · If possible not: Mon all day" */
+  function describeTimeOff(school, raw) {
+    const names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].slice(0, school.daysPerWeek || 6);
+    const periods = school.periodsPerDay || school.bell?.periods?.length || 0;
+    const part = (level, label) => {
+      const byPeriods = new Map(); // the same closed periods → the days that have them
+      names.forEach((name, day) => {
+        const closed = [];
+        for (let p = 1; p <= periods; p++) if (timeOffState(raw, day, p) === level) closed.push(p);
+        const what = closed.length === periods ? "all day" : `period${closed.length === 1 ? "" : "s"} ${closed.join(", ")}`;
+        if (closed.length) byPeriods.set(what, [...(byPeriods.get(what) || []), name]);
+      });
+      return byPeriods.size ? label + [...byPeriods].map(([what, days]) =>
+        `${days.length === names.length ? "every day" : days.join(", ")} ${what}`).join("; ") : "";
+    };
+    return [part(2, "Never: "), part(1, "If possible not: ")].filter(Boolean).join(" · ");
   }
 
   function hasConstraintValue(value) {
@@ -209,7 +232,7 @@ import "../state.js";
             kind: "Time-off",
             type: `${set.label.toLowerCase()}-timeoff`,
             target: name,
-            details: `${set.label} availability restrictions applied`,
+            details: describeTimeOff(school, entity.timeOff ?? entity.timeoff) || `${set.label} availability restrictions applied`,
             badge: set.label,
             action: openEntity(set.route, { focusTimeoff: entity.id }),
             show: [set.axis, entity.id],
@@ -346,19 +369,29 @@ import "../state.js";
       "aria-labelledby": "chrx-cst-title" });
 
     panel.appendChild(el("header", { class: "chrx-cst-head" },
-      el("h2", { id: "chrx-cst-title" }, "List of inputted constraints"),
+      el("h2", { id: "chrx-cst-title" }, "Rules"),
+      el("button", { type: "button", class: "chrx-btn chrx-btn--primary chrx-cst-add", onclick: addRule }, "+ Add a rule"),
       el("button", { class: "chrx-cst-close", "aria-label": "Close", onclick: close }, "×"),
     ));
 
     const count = el("span", { class: "chrx-cst-count", "aria-live": "polite" });
     const summary = el("div", { class: "chrx-cst-summary" }, count,
-      el("span", { class: "chrx-cst-hint" }, "Configured rules only. Select a row to edit. Use Verification for violations."),
+      el("span", { class: "chrx-cst-hint" }, "Select a rule to change it. Verification shows which ones are broken."),
     );
     panel.appendChild(summary);
+    // Rules from the old Constraints library were saved, but nothing ever read them.
+    const idle = Array.isArray(school.scoreRules) ? school.scoreRules : [];
+    if (idle.length) panel.appendChild(el("div", { class: "chrx-cst-idle", role: "note" },
+      el("p", null, `${idle.length} old rule${idle.length === 1 ? "" : "s"} never had any effect: ${idle.map(r => r.name || "Custom rule").join("; ")}. Add the ones you want again with “Add a rule”.`),
+      el("button", { type: "button", class: "chrx-btn", onclick: () => {
+        window.APP.mutate("Remove unused rules", s => { delete s.scoreRules; });
+        window.APP.audit?.append?.({ entity: "scoreRules", op: "clear", count: idle.length });
+        close(); open(window.APP.school);
+      } }, "Remove them")));
 
     const search = el("input", { class: "chrx-cst-search", type: "search",
-      placeholder: "Search constraints…", "aria-label": "Search constraints" });
-    const filter = el("select", { class: "chrx-cst-filter", "aria-label": "Filter by constraint type" },
+      placeholder: "Search rules…", "aria-label": "Search rules" });
+    const filter = el("select", { class: "chrx-cst-filter", "aria-label": "Filter by type" },
       el("option", { value: "" }, "All types"));
     [...new Set(constraints.map(c => c.kind))].sort().forEach(kind =>
       filter.appendChild(el("option", { value: kind }, kind)));
@@ -389,12 +422,12 @@ import "../state.js";
         return [c.kind, c.type, c.target, c.details, c.badge]
           .some(value => String(value || "").toLowerCase().includes(query));
       });
-      count.textContent = `${visible.length} of ${constraints.length} inputted constraint${constraints.length === 1 ? "" : "s"}`;
+      count.textContent = `${visible.length} of ${constraints.length} rule${constraints.length === 1 ? "" : "s"}`;
       list.replaceChildren();
       if (!visible.length) {
         list.appendChild(el("div", { class: "chrx-cst-empty" }, constraints.length
-          ? "No constraints match this search. Clear the search or choose another type."
-          : "No constraints are defined yet. Add a relation, availability rule, or entity constraint to see it here."));
+          ? "No rules match this search. Clear the search or choose another type."
+          : "No rules yet. Use “Add a rule” to write the first one."));
         return;
       }
       const place=()=>({query:search.value,kind:filter.value,rule:rules.value,top:list.scrollTop});
@@ -434,6 +467,11 @@ import "../state.js";
     if(saved) list.scrollTop=saved.top;
     search.focus();
 
+    function addRule() {
+      const before = { query: search.value, kind: filter.value, rule: rules.value, top: list.scrollTop };
+      close();
+      openAddRule({ onDone: name => open(window.APP.school, name ? { query: name, kind: "", rule: "", top: 0 } : before) });
+    }
     function close() {
       root.remove();
       if (activeRoot === root) activeRoot = null;
@@ -460,7 +498,7 @@ import "../state.js";
     const back = el("button", { type: "button", class: "chrx-cst-back chrx-btn chrx-btn--primary", onclick: () => {
       back.remove();
       if (window.APP.school === school) open(school, state);
-    } }, "← Back to constraints");
+    } }, "← Back to rules");
     document.body.appendChild(back);
   }
 
@@ -474,6 +512,8 @@ import "../state.js";
 .chrx-cst-head{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--chrx-line)}
 .chrx-cst-head h2{margin:0;font-family:var(--chrx-font-display);font-size:var(--chrx-font-h2);color:var(--chrx-fg)}
 .chrx-cst-close{background:none;border:0;border-radius:var(--chrx-radius-sm);font-size:22px;cursor:pointer;color:var(--chrx-fg-tertiary)}
+.chrx-cst-add{margin-left:auto;margin-right:10px}
+.chrx-cst-idle{display:flex;gap:14px;align-items:center;padding:10px 18px;border-bottom:1px solid var(--chrx-line);font-size:var(--chrx-font-small);color:var(--chrx-fg-secondary)}.chrx-cst-idle p{flex:1;margin:0}.chrx-cst-idle button{flex:none}
 .chrx-cst-close:hover{background:var(--chrx-bg-tile);color:var(--chrx-fg)}
 .chrx-cst-summary{display:flex;justify-content:space-between;gap:16px;align-items:center;padding:9px 18px;background:var(--chrx-bg-tile);font-size:var(--chrx-font-small);color:var(--chrx-fg-secondary);border-bottom:1px solid var(--chrx-line)}
 .chrx-cst-count{font-weight:600}.chrx-cst-hint{color:var(--chrx-fg-tertiary)}

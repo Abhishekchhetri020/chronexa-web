@@ -113,6 +113,9 @@ export function schoolTools() {
   ];
 }
 
+/** Lock all / Unlock all: the same command from every menu. */
+export const runLockAll = lock => schoolTools().find(t => t.label === (lock ? "Lock all" : "Unlock all")).run();
+
 // History replay rebuilds indexes but does not emit entity:changed.
 const labels = new Set([...schoolTools().map(tool => tool.label), "Change classroom"]);
 document.addEventListener("app:school-changed", ({ detail }) => {

@@ -267,7 +267,7 @@ import { supportsSupervisionSection } from "./supervision_section.js";
           window.APP.PrintColorsDialog.open(APP.activePrintReport, () => render(currentTemplate));
           return;
         }
-        window.PrintSettingsDialog && window.PrintSettingsDialog.open("colors");
+        window.PrintSettingsDialog && window.PrintSettingsDialog.open("globals");
       } }, "🌈 Colors");
     const structBtn  = el("button", { class: "chrx-tb-btn", type: "button",
       title: "Modify structure — choose what's in pages / rows / columns / cells",

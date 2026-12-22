@@ -214,17 +214,12 @@ describe("Advisor - Pre-generation Model Advisor & 1-Click Suggestions", () => {
     expect(improveSugg.section).toBe("suggestions");
     expect(typeof improveSugg.apply).toBe("function");
 
-    // Test working apply() calls window.ImproveMode.run
-    let improveCalledWith = null;
-    window.ImproveMode = {
-      run: (sch, opts) => {
-        improveCalledWith = { sch, opts };
-      },
-    };
+    // It opens the reviewed Improve run; it must not change the timetable itself.
+    let asked = 0, ran = 0;
+    window.ImproveMode = { run: () => { ran++; } };
+    window.addEventListener("app:improve", () => { asked++; }, { once: true });
     improveSugg.apply();
-    expect(improveCalledWith).toBeDefined();
-    expect(improveCalledWith.sch).toBe(school);
-    expect(improveCalledWith.opts).toEqual({ timeLimitSec: 30 });
+    expect([asked, ran]).toEqual([1, 0]);
 
     // 2. Auto-color suggestion appears in Suggestions section
     const colorSugg = allItems.find(s => s.kind === "polish" && /color/i.test(s.text));

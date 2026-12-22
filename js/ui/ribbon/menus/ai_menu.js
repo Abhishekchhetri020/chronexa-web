@@ -9,30 +9,6 @@ import "../topbar.js";
   const fire = (n, d) => window.dispatchEvent(new CustomEvent(n, { detail: d || {} }));
   const notify = (m, k) => (window._chrxNotify || console.log)(m, k);
 
-  // Unlock every lesson currently pinned via fixedDay/fixedPeriod.
-  // Counterpart to lockAllPlacedCells — recovers from an over-locked
-  // schedule so the next Generate run can move cards again. Audit §6.11
-  // (bulk Lock/Unlock).
-  function unlockAllPlacedCells() {
-    const s = APP.school;
-    if (!s || !Array.isArray(s.lessons)) {
-      notify("Open a timetable first.", "error"); return;
-    }
-    let unlocked = 0;
-    APP.mutate("Unlock all placed lessons", (school) => {
-      for (const l of school.lessons) {
-        if (l.fixedDay != null || l.fixedPeriod != null) {
-          delete l.fixedDay;
-          delete l.fixedPeriod;
-          unlocked++;
-        }
-      }
-    });
-    if (APP.audit && APP.audit.append) APP.audit.append({ entity: "lessons", op: "unlock-all-placed", unlocked });
-    notify("Unlocked " + unlocked + " lesson placement" + (unlocked === 1 ? "" : "s") + ".");
-    window.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "lessons", source: "unlock-all" } }));
-  }
-
   // Bulk Assign Classrooms — fill in every card that has no classroomId
   // with the parent lesson's preferredRoomId (or first allowed room).
   // Cheap room-assignment pass that mirrors Classic's "Assign classrooms"
@@ -43,36 +19,6 @@ import "../topbar.js";
       notify("Open a timetable first.", "error"); return;
     }
     window.dispatchEvent(new CustomEvent("app:assign-rooms"));
-  }
-
-  // Mark every lesson that has at least one placed card as fixed to that
-  // (day, period). Future Generate runs will refuse to move them. Useful
-  // after a hand-tuned schedule the user wants to keep.
-  function lockAllPlacedCells() {
-    const s = APP.school;
-    if (!s) { notify("Open a timetable first.", "error"); return; }
-    const cards = s.cards || [];
-    if (!cards.length) { notify("No placed cards to lock.", "error"); return; }
-    const lessonById = Object.fromEntries((s.lessons || []).map(l => [l.id, l]));
-    let locked = 0, alreadyFixed = 0;
-    APP.mutate("Lock all placed lessons", (school) => {
-      for (const c of school.cards || []) {
-        // Strip the #N suffix the solver appends to expanded cards.
-        const srcId = String(c.lessonId).replace(/#\d+$/, "");
-        const lesson = lessonById[srcId] || lessonById[c.lessonId];
-        if (!lesson) continue;
-        if (lesson.fixedDay != null && lesson.fixedPeriod != null) { alreadyFixed++; continue; }
-        // fixedDay is 0-based to match card.day; fixedPeriod is 1-based to
-        // match card.period and CLASSIC's convention.
-        lesson.fixedDay = c.day | 0;
-        lesson.fixedPeriod = c.period | 0;
-        locked++;
-      }
-    });
-    if (APP.audit && APP.audit.append) APP.audit.append({ entity: "lessons", op: "lock-all-placed", locked, alreadyFixed });
-    notify(`Locked ${locked} placement${locked === 1 ? "" : "s"} as fixed.${alreadyFixed ? ` ${alreadyFixed} already fixed.` : ""}`);
-    // Re-render the editor so the UI reflects the new lock state.
-    window.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "lessons", source: "lock-all" } }));
   }
 
   const has = () => !!APP.school;
@@ -91,7 +37,5 @@ import "../topbar.js";
   });
 
   APP.ai = APP.ai || {};
-  APP.ai.lockAllPlacedCells = lockAllPlacedCells;
-  APP.ai.unlockAllPlacedCells = unlockAllPlacedCells;
   APP.ai.assignClassroomsBulk = assignClassroomsBulk;
 })();

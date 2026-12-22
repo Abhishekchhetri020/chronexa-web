@@ -3,24 +3,16 @@ import { loadDemoSchool } from "./helpers.js";
 
 test("a short Saturday reaches the grid, print and generated demo timetable", async ({ page }) => {
   await loadDemoSchool(page);
-  await page.evaluate(() => window.EntityBells.open());
-  const action = name => page.locator(`.chrx-ent-btn[data-act="${name}"]`).click();
+  await page.evaluate(() => window.BellTimes.open());
   const sheet = page.locator(".chrx-ent-sheet");
-  await action("new");
-  await sheet.locator('input[type="text"]').first().fill("Short day");
-  await sheet.getByText("Save", { exact:true }).click();
-  await page.locator(".chrx-ent-rows").getByText("Short day").click();
-  await action("periods");
-  await sheet.getByText("Copy school periods").click();
-  const rows = sheet.locator("tbody tr");
+  await sheet.getByRole("button", { name: "+ New schedule" }).click();
+  await sheet.getByLabel("Schedule name").fill("Short day");
+  const rows = sheet.locator(".chrx-bt-period");
   expect(await rows.count()).toBeGreaterThan(5);
-  while (await rows.count() > 5) await rows.last().getByText("Delete").click();
-  await rows.last().locator('input[type="time"]').last().fill("12:30");
-  await sheet.getByText("Done").click();
-  await action("weekdays");
-  await sheet.getByLabel("Saturday").selectOption({ label:"Short day (5 teaching periods)" });
-  await sheet.getByText("Save", { exact:true }).click();
-  await page.keyboard.press("Escape");
+  while (await rows.count() > 5) await sheet.getByRole("button", { name: /Remove last period/ }).click();
+  await rows.last().getByLabel(/ end$/).fill("12:30");
+  await sheet.getByLabel("Saturday").selectOption({ label: "Short day" });
+  await sheet.getByRole("button", { name: "Save bell times" }).click();
   await expect(page.locator('.chrx-focus-day[data-day="5"]')).toContainText("12:30");
   await expect(page.locator('.chrx-focus-slot[data-day="5"][data-period="6"]')).toHaveClass(/out-of-bell/);
   const preview = await page.evaluate(() => {

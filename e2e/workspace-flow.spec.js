@@ -50,7 +50,8 @@ test("count clear and retype keeps the whole school",async({page})=>{
 test("print settings are foreground and cancel restores options",async({page})=>{
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent("app:print-preview")));
   const global=page.locator(".chrx-preview-overlay button").filter({hasText:"Global"}).first();
-  const settings=()=>page.evaluate(()=>JSON.stringify(APP.printSettings));
+  // What prints (times, teachers, rooms) is kept in the school file, the rest per computer.
+  const settings=()=>page.evaluate(()=>JSON.stringify([APP.printSettings,APP.school.settings]));
   const before=await settings();
   await global.click();
   const sheet=page.locator(".chrx-ent-sheet");
@@ -65,6 +66,7 @@ test("print settings are foreground and cancel restores options",async({page})=>
   await sheet.getByText("Save",{exact:true}).click();
   await expect(global).toBeFocused();
   expect(await settings()).not.toBe(before);
+  expect(await page.evaluate(()=>APP.school.settings.printShowBellTimes)).toBe(false);
   const cells=page.locator(".chrx-pivot-datacell");
   const subjects=await cells.evaluateAll(nodes=>nodes.map(c=>c._cards?.[0]?.subjectId));
   const ids=[...new Set(subjects.filter(Boolean))].slice(0,2);
