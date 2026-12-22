@@ -1447,7 +1447,8 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
     # Merged views (cls_merged / t_merged) feed the soft scorers, which —
     # like the JS/WASM window scorers — look at the day regardless of slice.
     homeroom_slots = defaultdict(list)
-    homerooms = {c["id"]: c.get("_teacherId") or c.get("teacherId")
+    homeroom_slot_cards = defaultdict(set)
+    homerooms = {c["id"]: (c.get("_teacherId") or c.get("teacherId") or c.get("classTeacherId"))
                  for c in school.get("classes", []) if (c.get("constraints") or {}).get("classTeacherPos")
                  or (c.get("constraints") or {}).get("classteacherpos")}
     t_occ = defaultdict(list)               # (teacher, ps, slice) -> [vars]
@@ -1461,8 +1462,9 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
                     for t in card["teachers"]:
                         t_occ[(t, ps, sl)].append(avar)
                     for c, (dk, gk) in card["cls_occ"].items():
-                        if homerooms.get(c) in card["teachers"]:
+                        if homerooms.get(c) and homerooms.get(c) in card["teachers"]:
                             homeroom_slots[c, ps].append(avar)
+                            homeroom_slot_cards[c, ps].add(ci)
                         cls_at[(c, ps, sl)].append((dk, gk, avar))
             if card["rooms"]:
                 for r in card["rooms"]:
@@ -1477,16 +1479,41 @@ def _solve_fixed_patterns(school, time_limit_sec, num_workers, seed,
         cons = cls.get("constraints") or {}
         if cons.get("teacherPositionMode") != "mandatory":
             continue
+        # p405: Skip classes with no assigned class teacher (e.g. Floor duty rows).
+        if not homerooms.get(cls["id"]):
+            continue
         wire = cons.get("classTeacherPos") or cons.get("classteacherpos") or [[[]]]
         if isinstance(wire, str):
             try:
                 wire = json.loads(wire)
             except Exception:
                 wire = [[[]]]
-        for d, row in zip(days, (wire[0][0] if isinstance(wire, list) and wire and isinstance(wire[0], list) and wire[0] else [])):
+        grid_rows = wire[0][0] if isinstance(wire, list) and wire and isinstance(wire[0], list) and wire[0] else []
+        marked_slots = []
+        distinct_cards = set()
+        for d, row in zip(days, grid_rows):
             for p, mark in zip(periods, row):
                 if mark == "1":
-                    m.Add(sum(homeroom_slots[cls["id"], (d, p)]) >= 1)
+                    svars = homeroom_slots[cls["id"], (d, p)]
+                    marked_slots.append((d, p, svars))
+                    distinct_cards.update(homeroom_slot_cards[cls["id"], (d, p)])
+        feasible_slots = [(d, p, svars) for (d, p, svars) in marked_slots if svars]
+        if not feasible_slots:
+            continue
+        # p405: If the class teacher has fewer eligible cards than marked slots
+        # (e.g. 5 lessons for 6 mornings), enforce coverage on the mathematical
+        # maximum (min(feasible_slots, distinct_cards)) instead of INFEASIBLE.
+        max_cov = min(len(feasible_slots), len(distinct_cards))
+        if max_cov >= len(marked_slots):
+            for _d, _p, svars in marked_slots:
+                m.Add(sum(svars) >= 1)
+        elif max_cov > 0:
+            cov_vars = []
+            for d, p, svars in feasible_slots:
+                cov = m.NewBoolVar(f"ct_cov_{cls['id']}_{d}_{p}")
+                m.Add(cov <= sum(svars))
+                cov_vars.append(cov)
+            m.Add(sum(cov_vars) >= max_cov)
     # Option-block hard student ban (gap #16): with option blocks configured,
     # no student may be double-booked (proper class-matched tagging).
     if school.get("optionBlocks") and school.get("students"):

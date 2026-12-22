@@ -1053,18 +1053,81 @@ function buildModel(school, { relationTest = false } = {}) {
     }
   }
 
+  // p405: Track parallel-subgroup (n_18) partners of homeroom-teacher lessons.
+  // When a class's homeroom teacher teaches one subgroup (e.g. IX A HINDI) in a
+  // mandatory classTeacherPos slot, the paired parallel subgroup (e.g. IX A URDU)
+  // MUST be allowed to co-place in that same slot rather than being banned.
+  const parallelHomeroomExempt = new Set(); // "${srcLessonId}|${cIdx}"
+  {
+    const _srcById = new Map((school.lessons || []).map(l => [l.id, l]));
+    for (const rel of (Array.isArray(school.relations) ? school.relations : [])) {
+      if (!rel || rel.disabled || rel.typ !== "n_18") continue;
+      const members = parallelMembers(rel, _srcById);
+      if (members.length < 2) continue;
+      const relClassIds = new Set(rel.classids || []);
+      for (const mLesson of members) for (const cid of (mLesson.classIds || [])) relClassIds.add(cid);
+      for (const cid of relClassIds) {
+        const cIdx = classIdx.get(cid);
+        if (cIdx == null) continue;
+        const hr = classHomeroomTeacher[cIdx];
+        if (hr < 0) continue;
+        const hrId = teacherIds[hr];
+        const hasHrMember = members.some(mLesson =>
+          (mLesson.classIds || []).includes(cid) && (mLesson.teacherIds || []).includes(hrId)
+        );
+        if (!hasHrMember) continue;
+        for (const mLesson of members) {
+          if ((mLesson.classIds || []).includes(cid) && !(mLesson.teacherIds || []).includes(hrId)) {
+            parallelHomeroomExempt.add(`${mLesson.id}|${cIdx}`);
+          }
+        }
+      }
+    }
+  }
+  const lessonParallelHrExempt = new Array(lessonCount);
+  for (let i = 0; i < lessonCount; i++) {
+    const l = expanded[i];
+    let ex = null;
+    for (const cid of (l.classIds || [])) {
+      const cIdx = classIdx.get(cid);
+      if (cIdx != null && parallelHomeroomExempt.has(`${l.srcId}|${cIdx}`)) {
+        (ex = ex || new Set()).add(cIdx);
+      }
+    }
+    lessonParallelHrExempt[i] = ex;
+  }
+
   const requiredStarts = new Map();
-  if (!multiSlice) for (const cls of school.classes || []) {
+  for (const cls of school.classes || []) {
     const teacher = classTeacherIdOf(cls);
     const grid = parseClassTeacherGrid(cls.constraints?.classTeacherPos);
     if (!teacher || cls.constraints?.teacherPositionMode !== "mandatory" || !Array.isArray(grid)) continue;
+    const cIdx = classIdx.get(cls.id);
     const mornings = new Set();
-    for (let d = 0; d < days; d++) if (grid[d]?.[0] === "1") mornings.add(d);
-    if (!mornings.size) continue;
+    let markedCount = 0;
+    for (let d = 0; d < days; d++) {
+      const row = grid[d];
+      if (typeof row !== "string") continue;
+      if (row[0] === "1") mornings.add(d);
+      for (let p = 0; p < row.length && p < periodsPerDay; p++) if (row[p] === "1") markedCount++;
+    }
     const eligible = [];
     expanded.forEach((lesson, i) => {
       if (lesson.classIds?.includes(cls.id) && lesson.teacherIds.includes(teacher)) eligible.push(i);
     });
+    // p405: If the class teacher has fewer eligible cards than mandatory marked slots
+    // (e.g. 5 lessons for 6 mornings), hard-banning non-homeroom teachers on all 6 days
+    // leaves an unfillable empty hole. Keep requiredStarts so ALL eligible homeroom cards
+    // land in Period 1, and downgrade mask 2->1 so the remaining day(s) can be filled.
+    if (cIdx != null && eligible.length > 0 && eligible.length < markedCount) {
+      for (let d = 0; d < days; d++) {
+        for (let p = 0; p < periodsPerDay; p++) {
+          const idx = (cIdx * days + d) * periodsPerDay + p;
+          if (classTeacherPosMask[idx] === 2) classTeacherPosMask[idx] = 1;
+        }
+      }
+    }
+    if (multiSlice || !mornings.size) continue;
     if (!eligible.length || eligible.length > mornings.size) continue;
     for (const i of eligible) {
       const prior = requiredStarts.get(i);
@@ -1199,7 +1262,9 @@ function buildModel(school, { relationTest = false } = {}) {
           for (let off = 0; off < span; off++) {
             if (classTeacherPosMask[base + off] === 2) {
               const hrId = teacherIds[hr];
-              if (!l.teacherIds.includes(hrId)) { blockedByMandatoryCt = true; break; }
+              if (!l.teacherIds.includes(hrId) && !parallelHomeroomExempt.has(`${l.srcId}|${cIdx}`)) {
+                blockedByMandatoryCt = true; break;
+              }
             }
           }
         }
@@ -2507,6 +2572,7 @@ function buildModel(school, { relationTest = false } = {}) {
     siblingTargetSum,
     classTeacherPosMask,
     classHomeroomTeacher,
+    lessonParallelHrExempt,
     lessonAdjacencyDegree,
     lessonNeighborStart, lessonNeighborCount, lessonNeighborFlat,
     roomToLessons,
@@ -3024,6 +3090,7 @@ function canPlace(model, state, lessonIdx, slot, roomIdx) {
       const base = (c * model.days + model.slotDay[slot]) * model.periodsPerDay + period;
       for (let off = 0; off < span; off++) {
         if (model.classTeacherPosMask[base + off] !== 2) continue;
+        if (model.lessonParallelHrExempt?.[lessonIdx]?.has(c)) continue;
         const start = model.lessonTeacherStart[lessonIdx];
         if (!model.lessonTeacherFlat.subarray(start, start + model.lessonTeacherCount[lessonIdx])
             .includes(model.classHomeroomTeacher[c])) return FAIL.FIXED_SLOT_MISMATCH;
@@ -5032,6 +5099,7 @@ function classTeacherPosPenalty(model, state) {
       for (let k = 0; k < cCount; k++) {
         const c = model.lessonClassFlat[cStart + k];
         if (mask[(c * days + d) * ppd + p] !== 1) continue;
+        if (model.lessonParallelHrExempt?.[i]?.has(c)) continue;
         const homeroom = hr[c];
         if (homeroom < 0) continue;
         // Does the placement include the homeroom teacher?
@@ -6702,11 +6770,12 @@ function classTeacherCandidatePref(model, state, lessonIdx, slot) {
       if (model.lessonTeacherFlat[tStart + j] === hr) { isHr = true; break; }
     }
     const base = (c * days + d) * ppd + p;
+    const isParallelHr = model.lessonParallelHrExempt?.[lessonIdx]?.has(c) || false;
     for (let off = 0; off < span; off++) {
       const mode = mask[base + off];
       if (!mode) continue;
       if (isHr) pen -= (mode === 2 ? 500 : 250);
-      else pen += 250;
+      else if (!isParallelHr) pen += 250;
     }
   }
   return pen;
@@ -7458,7 +7527,7 @@ function listBlockers(model, state, lessonIdx, slot, room, limit = REPAIR_MAX_BL
       const c = model.lessonClassFlat[classStart + k];
       if (model.scorerFlags?.teacherPos) {
         const maskVal = model.classTeacherPosMask[(c * model.days + d) * model.periodsPerDay + pCur];
-        if (maskVal === 2) {
+        if (maskVal === 2 && !model.lessonParallelHrExempt?.[lessonIdx]?.has(c)) {
           const hr = model.classHomeroomTeacher[c];
           let hasHr = false;
           for (let j = 0; j < teacherCount; j++) {
