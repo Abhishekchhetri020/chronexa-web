@@ -22,6 +22,8 @@ export function createLiveWeek() {
   node.append(stage, caption);
 
   let plan = null, last = null, frame = 0;
+  // The window is still opening at the first draw; redraw at its final width.
+  const resized = window.ResizeObserver && new ResizeObserver(() => { if (plan && !frame) frame = requestAnimationFrame(draw); });
 
   function cellsOf(assignment) {
     const next = new Map();
@@ -63,6 +65,7 @@ export function createLiveWeek() {
       cells: new Map(),   // key → { subject, at, gone }
     };
     caption.textContent = note;
+    resized?.observe(stage);
     const at = -POP_MS;   // what stays is already in place
     for (const [key, subject] of cellsOf(cards)) plan.cells.set(key, { subject, at });
     draw(performance.now());
@@ -131,6 +134,6 @@ export function createLiveWeek() {
     if (moving) frame = requestAnimationFrame(draw);
   }
 
-  function stop() { cancelAnimationFrame(frame); frame = 0; plan = null; last = null; }
+  function stop() { resized?.disconnect(); cancelAnimationFrame(frame); frame = 0; plan = null; last = null; }
   return { node, start, show, stop, count: () => plan ? plan.cells.size : 0 };
 }
