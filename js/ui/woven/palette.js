@@ -4,14 +4,14 @@
 
 export const WOVEN_FAMILIES = {
   en: { c: "#d81e4f", l: "#f9d5df", t: "#ffffff", dl: "#4a1b38" },
-  hi: { c: "#e8590c", l: "#fbdcc8", t: "#ffffff", dl: "#4d271c" },
+  hi: { c: "#c2410c", l: "#fbdcc8", t: "#ffffff", dl: "#4d271c" },
   ma: { c: "#f2a900", l: "#fcebbd", t: "#2a1c00", dl: "#463818" },
   sc: { c: "#12805c", l: "#c9e8dc", t: "#ffffff", dl: "#163b3b" },
   ss: { c: "#7a4b2a", l: "#e8d9cd", t: "#ffffff", dl: "#3a292d" },
   ev: { c: "#5a9e1b", l: "#dcedc6", t: "#0f2200", dl: "#253e25" },
   it: { c: "#1c6fd1", l: "#cfe1f8", t: "#ffffff", dl: "#1d3462" },
   la: { c: "#7b2fbe", l: "#e5d4f5", t: "#ffffff", dl: "#36215c" },
-  gk: { c: "#0b8fa3", l: "#c6e8ed", t: "#ffffff", dl: "#143b52" },
+  gk: { c: "#087485", l: "#c6e8ed", t: "#ffffff", dl: "#143b52" },
   ar: { c: "#c2188f", l: "#f7d0ea", t: "#ffffff", dl: "#451b4b" },
   li: { c: "#6c6f93", l: "#dfe0ec", t: "#ffffff", dl: "#2c2e5a" },
 };

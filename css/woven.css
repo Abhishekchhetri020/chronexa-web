@@ -76,14 +76,14 @@
 @media screen {
 /* ── 11 Woven Subject Families (exact from design/woven/woven.html) ──────── */
 [data-fam="en"] { --c: #d81e4f; --l: #f9d5df; --t: #ffffff; }
-[data-fam="hi"] { --c: #e8590c; --l: #fbdcc8; --t: #ffffff; }
+[data-fam="hi"] { --c: #c2410c; --l: #fbdcc8; --t: #ffffff; }
 [data-fam="ma"] { --c: #f2a900; --l: #fcebbd; --t: #2a1c00; }
 [data-fam="sc"] { --c: #12805c; --l: #c9e8dc; --t: #ffffff; }
 [data-fam="ss"] { --c: #7a4b2a; --l: #e8d9cd; --t: #ffffff; }
 [data-fam="ev"] { --c: #5a9e1b; --l: #dcedc6; --t: #0f2200; }
 [data-fam="it"] { --c: #1c6fd1; --l: #cfe1f8; --t: #ffffff; }
 [data-fam="la"] { --c: #7b2fbe; --l: #e5d4f5; --t: #ffffff; }
-[data-fam="gk"] { --c: #0b8fa3; --l: #c6e8ed; --t: #ffffff; }
+[data-fam="gk"] { --c: #087485; --l: #c6e8ed; --t: #ffffff; }
 [data-fam="ar"] { --c: #c2188f; --l: #f7d0ea; --t: #ffffff; }
 [data-fam="li"] { --c: #6c6f93; --l: #dfe0ec; --t: #ffffff; }
 
@@ -681,9 +681,9 @@ body.woven-dock-open #chrx-curtain[data-state="expanded"] {
 }
 
 /* Woven Cards */
-#editor-root .chrx-grid[data-color-by="subject"] .chrx-vkarta,
-#editor-root .chrx-focus-grid .chrx-vkarta {
-  background: var(--l, var(--surface-2)) !important;
+#editor-root .chrx-grid[data-color-by="subject"] .chrx-vkarta:not(.chrx-vkarta--striped),
+#editor-root .chrx-focus-grid .chrx-vkarta:not(.chrx-vkarta--striped) {
+  background-color: var(--l, var(--surface-2)) !important;
 }
 #editor-root .chrx-vkarta {
   color: var(--ink) !important;
@@ -2578,8 +2578,8 @@ html body #chrx-shell.editing #chrx-curtain #editor-unplaced-count.has-clashes {
 html body #chrx-shell.editing #chrx-curtain #chrx-held-tile,
 html body #chrx-shell.editing #chrx-curtain #chrx-held-tile *,
 html body #chrx-shell.editing #chrx-curtain .chrx-held-tile,
-html body #chrx-shell.editing #chrx-curtain .chrx-preview-tile:not(button) {
-  background: var(--ind2) !important;
+html body #chrx-shell.editing #chrx-curtain .chrx-preview-tile:not(button):not([style*="gradient"]) {
+  background-color: var(--ind2) !important;
   color: #ffffff !important;
   border-color: #7578d8 !important;
 }
@@ -2704,7 +2704,7 @@ html body #chrx-curtain #chrx-curtain-toggle,
 html body #chrx-curtain #chrx-curtain-toggle:hover,
 html body #chrx-curtain #chrx-curtain-toggle:focus-visible,
 html body #chrx-curtain #chrx-put-back,
-html body #chrx-curtain #chrx-held-tile {
+html body #chrx-curtain #chrx-held-tile:not([style*="gradient"]) {
   background: #2d2e86 !important;
   color: #ffffff !important;
   border: 1px solid rgba(255, 255, 255, 0.28) !important;
@@ -2716,10 +2716,125 @@ html body #chrx-curtain #chrx-curtain-toggle svg {
 
 /* Task 2 fix: Zero dead band between grid-scroll and slim tray; X A / X B visible when dock opens */
 #chrx-shell.editing #editor-root .chrx-overview-body > .chrx-grid-scroll {
-  max-height: calc(100dvh - 120px - var(--chrx-tray-space, 36px)) !important;
+  max-height: calc(100dvh - 164px - var(--chrx-tray-space, 0px)) !important;
 }
 body.woven-dock-open #chrx-shell.editing #editor-root .chrx-overview-body > .chrx-grid-scroll {
   max-height: calc(100dvh - 240px) !important;
+}
+
+/* Task 3: Topbar height token + scrim clearance so topbar & rail stay clickable */
+body.chrx-app {
+  --bar: 64px !important;
+}
+@media (min-width: 721px) {
+  body > .chrx-ent-sheet-scrim,
+  .chrx-ent-standalone,
+  .chrx-ent-standalone .chrx-ent-sheet-scrim {
+    top: 64px !important;
+    left: 84px !important;
+  }
+}
+.chrx-menu-panel {
+  z-index: 210 !important;
+}
+
+/* Task 3: Small-windows (901px-1120px) slim tray never clips status or toggle arrow */
+#chrx-curtain .chrx-curtain__head {
+  min-width: 0 !important;
+  overflow: hidden !important;
+}
+#chrx-compact-preview {
+  min-width: 0 !important;
+  flex: 1 1 0 !important;
+  overflow: hidden !important;
+}
+#editor-unplaced-count,
+#chrx-curtain-toggle {
+  flex-shrink: 0 !important;
+}
+@media (max-width: 1120px) {
+  #chrx-tray-stats {
+    display: none !important;
+  }
+}
+
+/* Task 3: Phone TimeOffMatrix / entity sheet never overflows 375px viewport */
+@media (max-width: 720px) {
+  .chrx-ent-sheet-scrim {
+    padding: 0 !important;
+    max-width: 100vw !important;
+    overflow-x: hidden !important;
+  }
+  .chrx-ent-sheet {
+    max-width: 100vw !important;
+    width: 100vw !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    overflow-x: auto !important;
+    box-sizing: border-box !important;
+  }
+  .chrx-ent-sheet > * {
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+}
+
+/* Task 3: Rules page Woven palette (no legacy teal/green) + dark mode .pg AA contrast */
+.pg {
+  --brand: var(--ind) !important;
+  --brand-on: #ffffff !important;
+  --pick: rgba(32, 32, 107, 0.10) !important;
+  --soft: var(--surface-2) !important;
+  --rule: var(--line) !important;
+}
+.pg-rules > section {
+  padding: 16px 20px !important;
+  border-radius: 10px !important;
+}
+[data-theme="dark"] .pg {
+  --ink: #f0f2ff !important;
+  --mute: #a7acd6 !important;
+  --sheet: #0e1026 !important;
+  --soft: #161938 !important;
+  --brand: #ffb400 !important;
+  --brand-on: #1d1500 !important;
+  --n-on: #f0f2ff !important;
+  --pick: rgba(255, 180, 0, 0.16) !important;
+  --rule: #2a2f5c !important;
+}
+
+/* Task 3 polish: White text on red/clash cards for WCAG AA contrast (window-accessibility) */
+html body #editor-root .chrx-grid .chrx-vkarta[data-halo="red"]:not(.chrx-vkarta--striped),
+html body #editor-root .chrx-grid .chrx-vkarta.is-conflict:not(.chrx-vkarta--striped),
+html body #editor-root .chrx-grid .chrx-vkarta.is-clash:not(.chrx-vkarta--striped) {
+  background-color: #b91c1c !important;
+}
+#editor-root .chrx-vkarta[data-halo="red"]:not(.chrx-vkarta--striped) .chrx-vk-line1,
+#editor-root .chrx-vkarta[data-halo="red"]:not(.chrx-vkarta--striped) .chrx-vk-line2,
+#editor-root .chrx-vkarta.is-conflict:not(.chrx-vkarta--striped) .chrx-vk-line1,
+#editor-root .chrx-vkarta.is-conflict:not(.chrx-vkarta--striped) .chrx-vk-line2,
+#editor-root .chrx-vkarta.is-clash:not(.chrx-vkarta--striped) .chrx-vk-line1,
+#editor-root .chrx-vkarta.is-clash:not(.chrx-vkarta--striped) .chrx-vk-line2 {
+  color: #ffffff !important;
+}
+
+/* Task 3 polish: Equal column tracks so multi-period blocks span full 3x width (long-lessons) */
+#editor-root .chrx-overview-body .chrx-slot {
+  min-width: 0 !important;
+}
+
+/* Task 3 polish: #related-timetables stays above dock and mobile bottom rail */
+#related-timetables:not([hidden]) {
+  position: relative !important;
+  z-index: 160 !important;
+}
+@media (max-width: 720px) {
+  #related-timetables:not([hidden]) {
+    margin-bottom: 64px !important;
+  }
 }
 
 }

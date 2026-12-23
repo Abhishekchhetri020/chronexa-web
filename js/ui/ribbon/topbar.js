@@ -355,7 +355,7 @@ import { ChrxIcons } from "../components/icons.js";
     // the same way Escape does, so unsaved changes are still asked about.
     const PANELS = ".chrx-ent-standalone, .chrx-ent-dialog, body > .chrx-ent-sheet-scrim, .chrx-adv-root, .chrx-export-modal-scrim, .chrx-bulk-root, .chrx-tpl-modal, .chrx-dlg-scrim.is-open";
     document.addEventListener("click", e => {
-      if (!e.isTrusted || !document.querySelector(PANELS) || !e.target.closest?.("#chrx-shell .chrx-topbar")) return;
+      if (!e.isTrusted || !document.querySelector(PANELS) || !e.target.closest?.("#chrx-shell .chrx-topbar, #woven-rail")) return;
       for (let i = 0; i < 3 && document.querySelector(PANELS); i++) document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
       if (document.querySelector(PANELS)) { e.preventDefault(); e.stopPropagation(); }
     }, true);
