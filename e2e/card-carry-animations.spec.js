@@ -316,7 +316,7 @@ test.describe("Tactile Floating Card Carry & Unplaced Tray Drop", () => {
     expect(flaggedId, "the demo must contain a flagged card").toBeTruthy();
     await page.locator(`.chrx-editor .chrx-vkarta[data-card-id="${flaggedId}"]`).first().hover();
     await expect(box).toBeVisible();
-    await expect(box).toContainText(/conflict|penalty/i);
+    await expect(box).toContainText(/clash|penalty/i);
     await clean.hover();
     await page.waitForTimeout(400);
     await expect(box).toBeHidden();
