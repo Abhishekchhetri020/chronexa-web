@@ -1459,8 +1459,9 @@ window.Editor = (function () {
           clash.classList.toggle("woven-btn--red", !clean);
           clash.classList.remove("is-clean");
           if (!clean) {
-            const label = _chipConflicts === 1 ? "1 clash" : _chipConflicts + " clashes";
-            clash.innerHTML = wovenIcon("alert", 18) + `<span class="woven-clash-txt">${label}</span>`;
+            const word = _chipConflicts === 1 ? " clash" : " clashes";
+            clash.innerHTML = wovenIcon("alert", 18) + `<span class="woven-clash-txt"><span class="woven-clash-num">${_chipConflicts}</span><span class="woven-clash-word">${word}</span></span>`;
+            clash.setAttribute("aria-label", `${_chipConflicts}${word}`);
           }
         }
         if (cleanPill) {
@@ -2001,16 +2002,16 @@ window.Editor = (function () {
     const classes = () => classLabels(named(lesson.classIds, S._idx.classById).map(c => c.name), (S.classes || []).map(c => c.name));
     const people = () => {
       const ts = named(lesson.teacherIds, S._idx.teacherById);
-      if (ts.length > 2) return ["All"];
+      const totalClasses = (S.classes || []).length;
+      const isWholeSchool = totalClasses > 2 && (lesson.classIds || []).length >= totalClasses;
+      if (isWholeSchool && ts.length > 2) return ["All"];
       return personLabels(ts.map(t => t.name || t.abbr));
     };
     const subject = S._idx.subjectById[lesson.subjectId];
     const topic = () => {
       if (!subject) return [];
       if (!topics.has(subject.id)) {
-        const wShort = wovenShortSubject(subject);
-        const base = subjectLabels(S.subjects || [], subject, codeCandidates(subject));
-        topics.set(subject.id, wShort ? [wShort, ...base.filter(x => x !== wShort)] : base);
+        topics.set(subject.id, subjectLabels(S.subjects || [], subject, codeCandidates(subject), wovenShortSubject));
       }
       return topics.get(subject.id);
     };
@@ -2066,7 +2067,7 @@ window.Editor = (function () {
         const inline = el.style.fontSize, inline2 = second?.style.fontSize;
         el.style.fontSize = "";
         if (second) second.style.fontSize = "";
-        box = { avail: Math.max(10, Math.max(el.clientWidth, card.clientWidth - 2)) - 1, height: card.clientHeight, one: sample(el, 11.5),
+        box = { avail: Math.max(10, el.clientWidth) - 1, height: card.clientHeight, one: sample(el, 11.5),
           two: second && !split && !joint && currentZoom() !== "near" ? sample(second, 10.5) : null, split, joint };
         el.style.fontSize = inline;
         if (second) second.style.fontSize = inline2;
@@ -2182,12 +2183,15 @@ window.Editor = (function () {
     // shorter — and in a ~35px cell the honorific is what eats the space while
     // being the least informative token. Dropping it is what makes the near-zoom
     // second line readable ("Zaid") instead of clipped ("Mr. Z").
-    const teacherCompact = (lesson?.teacherIds || [])
+    const _tBare = (lesson?.teacherIds || [])
       .map(tid => S._idx.teacherById[tid])
       .filter(Boolean)
-      .map(t => String(t.abbr || t.name).replace(/^(mr|mrs|ms|miss|dr|shri|smt|sri)\.?\s+/i, ""))
-      .filter(Boolean)
-      .join(", ");
+      .map(t => String(t.abbr || t.name).replace(/^(mr|mrs|ms|miss|md|dr|shri|smt|sri)\.?\s+/i, "").trim())
+      .filter(Boolean);
+    const _wholeSchool = (S.classes || []).length > 2 && (lesson?.classIds || []).length >= (S.classes || []).length;
+    const teacherCompact = _tBare.length > 2
+      ? (_wholeSchool ? "All" : `${_tBare[0].split(/\s+/)[0]} +${_tBare.length - 1}`)
+      : _tBare.join(", ");
     const roomShort = (() => {
       const rid = card.classroomId || lesson?.preferredRoomId;
       const r = rid ? S._idx.classroomById[rid] : null;
@@ -3654,6 +3658,23 @@ window.Editor = (function () {
     html.toggleAttribute("data-grid-overflows-tray", overflows);
     setSize(grid, "--chrx-fit-row-h", fitted ? rowH.toFixed(2) + "px" : "");
     grid.toggleAttribute("data-fit-rows", fitted);
+    const compactSplit = fitted && rowH < 24;
+    grid.toggleAttribute("data-compact-split", compactSplit);
+    if (compactSplit) {
+      grid.querySelectorAll(".chrx-slot--split2 .chrx-vkarta, .chrx-slot--split .chrx-vkarta").forEach(cardEl => {
+        const l1 = cardEl.querySelector(".chrx-vk-line1");
+        if (!l1) return;
+        if (!("origSplitText" in l1.dataset)) l1.dataset.origSplitText = l1.textContent;
+        const orig = l1.dataset.origSplitText.trim();
+        const short = orig.replace(/[^A-Za-z0-9]+/g, "").slice(0, 3);
+        if (short && l1.textContent !== short) l1.textContent = short;
+      });
+    } else {
+      grid.querySelectorAll(".chrx-vk-line1[data-orig-split-text]").forEach(l1 => {
+        l1.textContent = l1.dataset.origSplitText;
+        delete l1.dataset.origSplitText;
+      });
+    }
     applyLabels?.();
     _fits.set(fitKey(rows.length), { row: fitted ? rowH.toFixed(2) + "px" : "", label: grid.style.getPropertyValue("--chrx-rowlabel-w"),
       wrap: grid.hasAttribute("data-label-wrap"), overflows });

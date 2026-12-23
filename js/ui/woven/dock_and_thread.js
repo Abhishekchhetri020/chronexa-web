@@ -22,6 +22,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({
 let dockEl = null;
 let mode = "idle"; // "idle" | "thread" | "card"
 let threadTeacherId = null;
+let scrollThreadIntoView = false;
 let selectedCardRef = null; // { lessonId, day, period, cardId }
 let lastEval = null;
 let rafId = 0;
@@ -208,7 +209,9 @@ function paintThreadOverlay() {
     const cids = lesson.classIds || [];
     const rowCls = el.closest(".chrx-slot")?.dataset?.row;
     const clsObj = (rowCls && getClass(school, rowCls)) || (cids[0] && getClass(school, cids[0]));
-    l2.textContent = cids.length > 2 ? "All" : (clsObj?.name || clsObj?.abbr || l2.textContent);
+    const totalClasses = (school.classes || []).length;
+    const isWholeSchool = totalClasses > 2 && cids.length >= totalClasses;
+    l2.textContent = isWholeSchool ? "All" : (clsObj?.name || clsObj?.abbr || l2.textContent);
     l2.style.fontSize = "7.5px";
     el.setAttribute("data-two", "");
     const order = day * 10000 + period * 100 + (domIdx % 99);
@@ -252,6 +255,28 @@ function paintThreadOverlay() {
     `<path d="${dPath}" fill="none" stroke="${domFam.c}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>` +
     `<path d="${dPath}" fill="none" stroke="color-mix(in srgb, ${domFam.c} 45%, #ffffff)" stroke-width="1.1" stroke-dasharray="3 4" stroke-linejoin="round" stroke-linecap="round"/>`;
   gridContainer.appendChild(svg);
+
+  if (scrollThreadIntoView && matched.length) {
+    scrollThreadIntoView = false;
+    const scroller = body.querySelector(".chrx-grid-scroll");
+    if (scroller && scroller.scrollHeight > scroller.clientHeight + 2) {
+      const sRect = scroller.getBoundingClientRect();
+      let minTop = Infinity, maxBot = -Infinity;
+      for (const m of matched) {
+        const r = m.el.getBoundingClientRect();
+        if (r.top < minTop) minTop = r.top;
+        if (r.bottom > maxBot) maxBot = r.bottom;
+      }
+      const visTop = sRect.top + 32;
+      const visBot = sRect.bottom - 8;
+      if (minTop >= visBot - 12 || maxBot > visBot) {
+        const delta = (minTop - visTop) - Math.max(0, (scroller.clientHeight - 40 - (maxBot - minTop)) / 2);
+        scroller.scrollTop = Math.max(0, scroller.scrollTop + delta);
+      } else if (maxBot <= visTop + 12) {
+        scroller.scrollTop = Math.max(0, scroller.scrollTop + (minTop - visTop));
+      }
+    }
+  }
 }
 
 function scheduleThreadPaint() {
@@ -657,6 +682,7 @@ export function showThread(teacherId) {
     window.dispatchEvent(new CustomEvent("app:perspective", { detail: { kind: "class" } }));
   }
   threadTeacherId = teacherId;
+  scrollThreadIntoView = true;
   selectedCardRef = null;
   mode = "thread";
   requestAnimationFrame(() => renderThreadDock());

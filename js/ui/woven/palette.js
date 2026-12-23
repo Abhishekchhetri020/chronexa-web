@@ -156,10 +156,9 @@ export function wovenShortSubject(subject) {
   if (/^dance$/i.test(raw)) return "Dance";
   if (/^music$/i.test(raw)) return "Music";
   if (/^art$/i.test(raw)) return "Art";
-  const tidy = raw.length > 3 && raw === raw.toUpperCase() && !/\w\.\w/.test(raw)
-    ? raw[0] + raw.slice(1).toLowerCase()
-    : raw;
-  return tidy.length <= 6 ? tidy : (subject.abbr && subject.abbr.length <= 6 ? subject.abbr : tidy.slice(0, 5));
+  // Never slice a word mid-word (e.g. slice(0, 5)). Let card_labels.js handle
+  // the subject's own short name and unique code ladder.
+  return "";
 }
 
 export function wovenIcon(name, size = 20) {

@@ -2255,9 +2255,7 @@ body.chrx-page-open #chrx-topbar-editor-slot {
 }
 
 /* Round 2c: curtain:135 scroll clearance on .chrx-grid-scroll + editor-range 390px single more-tools trigger */
-#chrx-shell.editing {
-  --grid-room: calc(100dvh - 124px) !important;
-}
+/* FINAL_2 Item 3: let grid_canvas.js measure exact --grid-room */
 #editor-root .chrx-grid-scroll {
   padding-bottom: 0 !important;
 }
@@ -2716,10 +2714,10 @@ html body #chrx-curtain #chrx-curtain-toggle svg {
 
 /* Task 2 fix: Zero dead band between grid-scroll and slim tray; X A / X B visible when dock opens */
 #chrx-shell.editing #editor-root .chrx-overview-body > .chrx-grid-scroll {
-  max-height: calc(100dvh - 165px - var(--chrx-tray-space, 0px)) !important;
+  max-height: calc(var(--grid-room, calc(100dvh - 120px)) - var(--chrx-tray-space, 0px) - 1px) !important;
 }
 body.woven-dock-open #chrx-shell.editing #editor-root .chrx-overview-body > .chrx-grid-scroll {
-  max-height: calc(100dvh - 240px) !important;
+  max-height: calc(var(--grid-room, calc(100dvh - 120px)) - 76px) !important;
 }
 
 /* Task 3: Topbar height token + scrim clearance so topbar & rail stay clickable */
@@ -3169,4 +3167,223 @@ body.woven-dock-open #chrx-curtain #chrx-compact-preview .chrx-preview-tile .chr
     bottom: 0 !important;
     padding: 12px 0 !important;
   }
+}
+
+
+/* ── FINAL_2 Items 1, 2, 4, 6, 7, 8 ────────────────────────────────────────── */
+
+/* FINAL_2 Item 1: Open tray (light & dark, all group modes) >= 4.5:1 on dark indigo */
+#chrx-curtain .chrx-pending-grouplabel {
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
+#chrx-curtain .chrx-pending-count {
+  color: #e8eafd !important;
+  background: rgba(255, 255, 255, 0.16) !important;
+  padding: 1px 5px !important;
+  border-radius: 999px !important;
+}
+#chrx-curtain .chrx-pending-why,
+#chrx-curtain .chrx-pending-why-text {
+  color: #e8eafd !important;
+}
+#chrx-curtain .chrx-pending-why-link,
+#chrx-curtain .chrx-pending-availability,
+#chrx-curtain .chrx-pending-detail {
+  color: #ffd666 !important;
+}
+#chrx-curtain .chrx-pending-why-link {
+  background: rgba(255, 255, 255, 0.10) !important;
+  border: 1px solid rgba(255, 214, 102, 0.35) !important;
+  border-radius: 6px !important;
+  padding: 1px 6px !important;
+}
+#chrx-curtain .chrx-pending-groupby {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+}
+#chrx-curtain .chrx-pending-tab {
+  color: #e8eafd !important;
+}
+#chrx-curtain .chrx-pending-tab.active {
+  background: #ffffff !important;
+  color: #17173f !important;
+  font-weight: 700 !important;
+}
+
+/* FINAL_2 Item 2: Hide lesson details block in slim tray when dock/thread open; no clipped buttons */
+body.woven-dock-open #chrx-curtain #chrx-compact-preview {
+  display: none !important;
+}
+body.woven-dock-open #chrx-curtain .cx-add-lesson,
+body.woven-dock-open #chrx-curtain #chrx-curtain-toggle,
+body.woven-dock-open #chrx-curtain #editor-unplaced-count {
+  height: 24px !important;
+  min-height: 24px !important;
+  line-height: 22px !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+/* FINAL_2 Item 4: Compact single-line split cards (Hin/San) when 34 rows make rowH < 24px */
+html body #editor-root .chrx-grid[data-compact-split] .chrx-slot--split2,
+html body #editor-root .chrx-grid[data-compact-split] .chrx-slot--split {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: stretch !important;
+  gap: 1px !important;
+  padding: 1px !important;
+}
+html body #editor-root .chrx-grid[data-compact-split] .chrx-slot--split2 > .chrx-vkarta,
+html body #editor-root .chrx-grid[data-compact-split] .chrx-slot--split > .chrx-vkarta {
+  position: relative !important;
+  inset: auto !important;
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  height: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 1px !important;
+  border-left-width: 2px !important;
+  overflow: hidden !important;
+}
+html body #editor-root .chrx-grid[data-compact-split] .chrx-slot--split2 > .chrx-vkarta .chrx-vk-line1,
+html body #editor-root .chrx-grid[data-compact-split] .chrx-slot--split > .chrx-vkarta .chrx-vk-line1 {
+  font-size: 8.5px !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: clip !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+html body #editor-root .chrx-grid[data-compact-split] .chrx-slot--split2 > .chrx-vkarta .chrx-vk-line2,
+html body #editor-root .chrx-grid[data-compact-split] .chrx-slot--split > .chrx-vkarta .chrx-vk-line2 {
+  display: none !important;
+}
+
+/* FINAL_2 Item 6: Phone 390px — keep Undo/Redo, shrink "2 clashes" to icon + number, give school name room */
+@media (max-width: 720px) {
+  .chrx-topbar {
+    gap: 4px !important;
+    padding: 0 8px !important;
+  }
+  .woven-school-head {
+    flex: 1 1 auto !important;
+    min-width: 80px !important;
+    overflow: hidden !important;
+  }
+  .woven-school-name {
+    font-size: 14px !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    display: block !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+  .chrx-topbar #chrx-clash {
+    padding: 0 7px !important;
+    gap: 4px !important;
+    height: 32px !important;
+    min-height: 32px !important;
+  }
+  .chrx-topbar #chrx-clash .woven-clash-word {
+    display: none !important;
+  }
+  .chrx-topbar .chrx-kbd-search {
+    width: 32px !important;
+    height: 32px !important;
+  }
+  .chrx-topbar .chrx-slim-main {
+    height: 32px !important;
+    min-height: 32px !important;
+    padding: 0 9px !important;
+    font-size: 12px !important;
+  }
+}
+
+/* FINAL_2 Item 7: Timetable assistant (copilot) in Woven colours + Saturday visible/scrollable beside it */
+.chrx-copilot-drawer {
+  --sheet: #f4f5fb !important;
+  --soft: #e9ebf7 !important;
+  --ink: #17173f !important;
+  --mute: #4f527a !important;
+  --rule: #d3d6ec !important;
+  --brand: #20206b !important;
+  --brand-on: #ffffff !important;
+  --chrx-accent: #20206b !important;
+  --chrx-accent-bg: rgba(32, 32, 107, 0.12) !important;
+  background: #f4f5fb !important;
+  color: #17173f !important;
+  border-left: 1px solid #d3d6ec !important;
+  font-family: var(--woven-font) !important;
+}
+:root[data-theme="dark"] .chrx-copilot-drawer {
+  --sheet: #12142e !important;
+  --soft: #1b1e42 !important;
+  --ink: #eef0ff !important;
+  --mute: #b4b8de !important;
+  --rule: #2e3366 !important;
+  --brand: #ffb400 !important;
+  --brand-on: #1d1500 !important;
+  --chrx-accent: #ffb400 !important;
+  --chrx-accent-bg: rgba(255, 180, 0, 0.16) !important;
+  background: #12142e !important;
+  color: #eef0ff !important;
+  border-left: 1px solid #2e3366 !important;
+}
+.chrx-copilot-hdr {
+  background: transparent !important;
+  border-bottom: 1px solid var(--rule) !important;
+}
+.chrx-copilot-hdr h2 {
+  color: var(--ink) !important;
+}
+.chrx-copilot-tag {
+  background: var(--chrx-accent-bg) !important;
+  color: var(--brand) !important;
+}
+.chrx-copilot-chip {
+  border: 1px solid #9fa3c4 !important;
+  background: #ffffff !important;
+  color: #17173f !important;
+}
+:root[data-theme="dark"] .chrx-copilot-chip {
+  border-color: #3a407a !important;
+  background: #1b1e42 !important;
+  color: #eef0ff !important;
+}
+.chrx-copilot-chip:hover {
+  border-color: var(--brand) !important;
+  color: var(--brand) !important;
+}
+.chrx-copilot-send,
+.chrx-copilot-act {
+  background: var(--brand) !important;
+  color: var(--brand-on) !important;
+  border: 1px solid var(--brand) !important;
+}
+.chrx-copilot-msg--user {
+  background: var(--brand) !important;
+  color: var(--brand-on) !important;
+}
+@media screen and (min-width: 1024px) {
+  body.chrx-copilot-open #chrx-shell > #chrx-main {
+    margin-right: 340px !important;
+    width: calc(100% - 340px) !important;
+    min-width: 0 !important;
+  }
+  body.chrx-copilot-open #editor-root .chrx-grid-scroll {
+    overflow-x: auto !important;
+    max-width: 100% !important;
+  }
+}
+
+/* FINAL_2 Item 8: Full "Saved · HH:MM" never clipped on topbar */
+.woven-saved {
+  overflow: visible !important;
+  max-width: none !important;
+  flex-shrink: 0 !important;
 }
