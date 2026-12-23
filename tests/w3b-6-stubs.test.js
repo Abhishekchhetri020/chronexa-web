@@ -40,16 +40,16 @@ describe("Lane W3b-6: Remove Coming Soon stubs & wire dead affordances", () => {
       expect(openSheetSpy).not.toHaveBeenCalled();
     });
 
-    it("wires 'settings' to SchoolSettings instead of openStub", () => {
+    it("sends 'settings' to the School day page instead of a stub", () => {
       const openSpy = vi.fn();
-      window.SchoolSettings = { open: openSpy };
+      window.ChrxPages = { open: openSpy };
       window.EntityDialog = window.EntityDialog || {};
       const openSheetSpy = vi.fn();
       window.EntityDialog.openSheet = openSheetSpy;
 
       window.EntityRouter.ROUTE["settings"]();
 
-      expect(openSpy).toHaveBeenCalled();
+      expect(openSpy).toHaveBeenCalledWith("bells");
       expect(openSheetSpy).not.toHaveBeenCalled();
     });
 

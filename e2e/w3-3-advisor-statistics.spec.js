@@ -9,22 +9,22 @@ test.describe("Lane W3-3: Model Advisor & Statistics with Gap Windows and Exhaus
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:advisor")));
     const advPanel = page.locator(".chrx-adv-panel");
     await expect(advPanel).toBeVisible({ timeout: 10_000 });
-    await expect(advPanel.locator("h2")).toContainText("Advisor");
+    await expect(advPanel.locator("h2")).toContainText("Advice");
 
     // Summary bar shows counts for model checks and suggestions
     const summary = advPanel.locator(".chrx-adv-summary");
     await expect(summary).toBeVisible();
-    await expect(summary).toContainText(/model check issue/i);
+    await expect(summary).toContainText(/thing(s)? to look at/i);
     await expect(summary).toContainText(/suggestion/i);
 
     // Both sections (Model Checks and Suggestions) should be present
-    const modelHeading = advPanel.locator("h3:has-text('Model Checks')");
+    const modelHeading = advPanel.locator("h3:has-text('Before you generate')");
     await expect(modelHeading).toBeVisible();
-    const suggHeading = advPanel.locator("h3:has-text('Suggestions')");
+    const suggHeading = advPanel.locator("h3:has-text('Ideas you can use now')");
     await expect(suggHeading).toBeVisible();
 
-    // Verify 1-click action buttons appear in the Suggestions section (e.g. Run Improve)
-    const improveBtn = advPanel.locator("button:has-text('Run Improve')").first();
+    // Verify 1-click action buttons appear in the Suggestions section (e.g. Improve)
+    const improveBtn = advPanel.locator("button:text-is('Improve')").first();
     await expect(improveBtn).toBeVisible();
 
     // At least one card is visible
@@ -71,39 +71,17 @@ test.describe("Lane W3-3: Model Advisor & Statistics with Gap Windows and Exhaus
     await expect(advPanel).toBeHidden();
   });
 
-  test("Statistics displays sortable Exhaustion Table and Teacher gap windows", async ({ page }) => {
+ test("Reports shows each teacher's week, who waits, and full days", async ({ page }) => {
     await loadDemoSchool(page);
-
-    // Open Statistics
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:statistics")));
-    const statsPanel = page.locator(".chrx-stats-panel");
-    await expect(statsPanel).toBeVisible({ timeout: 10_000 });
-    await expect(statsPanel.locator("h2")).toContainText("Statistics");
-
-    // Exhaustion Table header & table
-    const exhaustionHeading = statsPanel.locator("h3:has-text('Exhaustion Table')");
-    await expect(exhaustionHeading).toBeVisible();
-
-    // Verify Exhaustion table has both Teacher and Class rows
-    const exhaustionTable = statsPanel.locator("table").first();
-    await expect(exhaustionTable).toBeVisible();
-    await expect(exhaustionTable.locator(".chrx-stats-badge--teacher").first()).toBeVisible();
-    await expect(exhaustionTable.locator(".chrx-stats-badge--class").first()).toBeVisible();
-
-    // Test sorting by Used Periods column
-    const usedHeader = exhaustionTable.locator("th:has-text('Used Periods')");
-    await usedHeader.click();
-    await expect(usedHeader).toContainText(/▼|▲/);
-
-    // Teachers table with Windows (Wk) and Max Window/Day
-    const teachersHeading = statsPanel.locator("h3:has-text('Load & Gap Windows')");
-    await expect(teachersHeading).toBeVisible();
-    const teachersTable = statsPanel.locator("table").nth(1);
-    await expect(teachersTable.locator("th:has-text('Windows (Wk)')")).toBeVisible();
-    await expect(teachersTable.locator("th:has-text('Max Window/Day')")).toBeVisible();
-
-    // Close Statistics
-    await statsPanel.locator(".chrx-stats-close").click();
-    await expect(statsPanel).toBeHidden();
+    const reports = page.locator('#chrx-page[data-page="reports"]');
+    const load = await page.evaluate(() => {
+      const S = window.APP.school, t = S.teachers.find(x => x.name === "Mr. Santu");
+      return S.lessons.filter(l => l.teacherIds.includes(t.id)).reduce((n, l) => n + l.periodsPerWeek, 0);
+    });
+    await expect(reports.getByRole("button", { name: `Mr. Santu, ${load} periods a week` })).toBeVisible();
+    for (const name of ["Who waits between lessons", "Teachers free in each period", "Full days with no free period"]) {
+      await expect(reports.getByRole("heading", { name })).toBeVisible();
+    }
   });
 });

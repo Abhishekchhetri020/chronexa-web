@@ -6,7 +6,6 @@ import "./entities/classrooms.js";
 import "./entities/teachers.js";
 import "./entities/lessons.js";
 import "./entities/relations.js";
-import { BellTimes } from "./entities/bell_times.js";
 import "./entities/classroomsupervisions.js";
 import "./entities/coursegroups.js";
 import "./entities/buildings.js";
@@ -20,6 +19,7 @@ import "./entities/ttviews.js";
 import "./entities/grades.js";
 import "./entities/holidays.js";
 import "./entities/custom_fields.js";
+import "./pages/page.js";
 
 /**
  * Single global listener for `app:open-entity` events fired by the ribbon menus.
@@ -34,7 +34,7 @@ import "./entities/custom_fields.js";
   // kind → handler factory (lazy so the EntityX globals exist by click time)
   const ROUTE = {
     // Specification menu
-    "bells":     () => BellTimes.open(),
+    "bells":     () => window.ChrxPages.open("bells"),
     "days":      () => window.EntityDays      && window.EntityDays.open(),
     "weeks":     () => window.EntityWeeks     && window.EntityWeeks.open(),
     "terms":     () => window.EntityTerms     && window.EntityTerms.open(),
@@ -42,16 +42,7 @@ import "./entities/custom_fields.js";
     "holidays":  () => window.EntityHolidays && window.EntityHolidays.open(),
     "custom-fields": (detail) => window.CustomFields && window.CustomFields.open(detail),
     "customfields":  (detail) => window.CustomFields && window.CustomFields.open(detail),
-    "school":    () => {
-      // EntityDialog.openSheet now creates a standalone position:fixed host
-      // when no full dialog is open, so SchoolSettings.open() works standalone
-      // without the wizard-step bypass.
-      if (window.SchoolSettings && typeof window.SchoolSettings.open === "function") {
-        window.SchoolSettings.open();
-      } else {
-        document.dispatchEvent(new CustomEvent("nav:goto-step", { detail: { step: 2 } }));
-      }
-    },
+    "school":    () => window.ChrxPages.open("bells"),
 
     // Edit menu (Subjects/Teachers/Classes/Classrooms/Lessons/Relations/Supervisions)
     "subjects":    (detail) => window.EntitySubjects    && window.EntitySubjects.open(detail),
@@ -65,13 +56,13 @@ import "./entities/custom_fields.js";
     "groups":      () => window.EntityGroups      && window.EntityGroups.open(),
     "coursegroups":() => window.EntityCourseGroups&& window.EntityCourseGroups.open(),
     "grades":      () => window.EntityGrades      && window.EntityGrades.open(),
-    "breaks":      () => BellTimes.open(),
+    "breaks":      () => window.ChrxPages.open("bells"),
     "ttreports":   () => window.EntityTTReports   && window.EntityTTReports.open(),
     "ttviews":     () => window.EntityTTViews     && window.EntityTTViews.open(),
 
     // Options menu
     "settings":             () => ROUTE["school"](),
-    "constraints":          () => window.InputtedConstraintsDialog?.open(),
+    "constraints":          () => window.ChrxPages.open("rules"),
     "print-defaults":       () => window.PrintSettingsDialog && window.PrintSettingsDialog.open("globals"),
     "supervision-criteria": () => window.SupervisionCriteria && window.SupervisionCriteria.open(),
     "students":         () => window.EntityStudents        && window.EntityStudents.open(),
@@ -79,11 +70,20 @@ import "./entities/custom_fields.js";
     "optionblocks":     () => window.EntityOptionBlocks    && window.EntityOptionBlocks.open(),
   };
 
+  // The everyday lists are pages. A page opens on the row it is asked for; the
+  // old list window is left for jobs that start in Check, Advisor or Rules.
+  const LISTS = new Set(["teachers", "classes", "subjects", "classrooms", "lessons"]);
+  function openPage(kind, d) {
+    if (!LISTS.has(kind) || d.focusEdit || d.focusTimeoff || d.focusConstraintId || d.focusDivision ||
+        d.focusLessonId || d.create || d.filterLessonIds || d.fromAdvisor || d.returnGrid) return false;
+    return window.ChrxPages.open(kind, d);
+  }
+
   function openStub(title, body) {
     // Reuse the entity-dialog shell for a quick informational sheet
     if (window.EntityDialog && window.EntityDialog.openSheet) {
       const div = document.createElement("div");
-      div.style.cssText = "padding:12px;max-width:480px;font-size:13px;color:#334155;line-height:1.5";
+      div.style.cssText = "padding:12px;max-width:480px;font-size:13px;color:var(--chrx-fg-secondary,#334155);line-height:1.5";
       div.innerHTML = `<p>${escapeHtml(body)}</p>`;
       window.EntityDialog.openSheet(div, { title });
       return;
@@ -104,7 +104,12 @@ import "./entities/custom_fields.js";
       console.warn("[entity_router] no handler for kind:", kind);
       return;
     }
-    try { fn(e.detail || {}); }
+    try {
+      // One lesson opens on its own, over whatever the person was looking at.
+      const { focusLessonId: id, ...rest } = e.detail;
+      if (kind === "lessons" && id && !Object.keys(rest).some(k => k !== "kind") && window.EntityLessons?.editDirect?.(id)) return;
+      if (!openPage(kind, e.detail)) fn(e.detail || {});
+    }
     catch (err) {
       console.error("[entity_router] handler threw for kind:", kind, err);
       openStub("Error", `Couldn't open ${kind}: ${err && err.message ? err.message : String(err)}`);

@@ -84,7 +84,7 @@ import "../entities/dialog_shell.js";
     const wrap = document.createElement("div");
     wrap.style.cssText = "display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0";
     const lab = document.createElement("label");
-    lab.style.cssText = "min-width:200px;font-size:12px;color:#475569";
+    lab.style.cssText = "min-width:200px;font-size:12px;color:var(--chrx-fg-secondary,#475569)";
     lab.textContent = label;
     const field=control.matches("select,input") ? control : control.querySelector("input");
     if(field) {
@@ -120,7 +120,7 @@ import "../entities/dialog_shell.js";
       i.value = draft[key];
       i.style.cssText = "flex:1";
       const out = document.createElement("output");
-      out.style.cssText = "min-width:32px;text-align:right;font-variant-numeric:tabular-nums;font-size:12px;color:#475569";
+      out.style.cssText = "min-width:32px;text-align:right;font-variant-numeric:tabular-nums;font-size:12px;color:var(--chrx-fg-secondary,#475569)";
       out.textContent = String(draft[key]);
       i.oninput = e => {
         const v = parseInt(e.target.value, 10) || 0;
@@ -189,7 +189,7 @@ import "../entities/dialog_shell.js";
       body.append(section);
     }
     const wHead = document.createElement("h3");
-    wHead.style.cssText = "margin:14px 0 6px;font-size:12px;text-transform:uppercase;color:#334155;letter-spacing:.04em";
+    wHead.style.cssText = "margin:14px 0 6px;font-size:12px;text-transform:uppercase;color:var(--chrx-fg-secondary,#334155);letter-spacing:.04em";
     wHead.textContent = "Soft-constraint weights";
     body.appendChild(wHead);
     const explanation=document.createElement("p");
@@ -205,7 +205,7 @@ import "../entities/dialog_shell.js";
     body.appendChild(row("Last-period overflow", slider("lastPeriodOverflowWeight", 0, 100)));
 
     const lHead = document.createElement("h3");
-    lHead.style.cssText = "margin:14px 0 6px;font-size:12px;text-transform:uppercase;color:#334155;letter-spacing:.04em";
+    lHead.style.cssText = "margin:14px 0 6px;font-size:12px;text-transform:uppercase;color:var(--chrx-fg-secondary,#334155);letter-spacing:.04em";
     lHead.textContent = "Late Acceptance Hill-Climbing (Timefold port)";
     body.appendChild(lHead);
     body.appendChild(row("Enable LAHC in LAS phase", bool("useLAHC")));
@@ -213,7 +213,7 @@ import "../entities/dialog_shell.js";
       "Bigger = more tolerance for uphill moves"));
 
     const fHead = document.createElement("h3");
-    fHead.style.cssText = "margin:14px 0 6px;font-size:12px;text-transform:uppercase;color:#334155;letter-spacing:.04em";
+    fHead.style.cssText = "margin:14px 0 6px;font-size:12px;text-transform:uppercase;color:var(--chrx-fg-secondary,#334155);letter-spacing:.04em";
     fHead.textContent = "FET-style limits (Tier-A)";
     body.appendChild(fHead);
     body.appendChild(row("Min resting periods between days", num("minRestingPeriods", 0, 20, 1),
@@ -224,7 +224,7 @@ import "../entities/dialog_shell.js";
       "-1 = unlimited"));
 
     const cHead = document.createElement("h3");
-    cHead.style.cssText = "margin:14px 0 6px;font-size:12px;text-transform:uppercase;color:#334155;letter-spacing:.04em";
+    cHead.style.cssText = "margin:14px 0 6px;font-size:12px;text-transform:uppercase;color:var(--chrx-fg-secondary,#334155);letter-spacing:.04em";
     cHead.textContent = "Tier-C — Alternative acceptance rules";
     body.appendChild(cHead);
     body.appendChild(row("Enable Great Deluge", bool("useGreatDeluge"),

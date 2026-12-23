@@ -1,5 +1,4 @@
 import { test, expect } from "@playwright/test";
-import { openMenuSheet } from "./helpers.js";
 
 test.describe("Phase 3 EduPage Feature Parity (Gemini)", () => {
   test("quick-tools ribbon, visual Admin Hub with SVG preview, docked Verification with penalty/filters, and green/red day+period headers", async ({ page }) => {
@@ -12,15 +11,8 @@ test.describe("Phase 3 EduPage Feature Parity (Gemini)", () => {
     await demoBtn.click();
     await page.locator("#editor-root .chrx-slot").first().waitFor({ state: "visible", timeout: 20000 });
 
-    // 1. Verify Phase 3 responsive quick-tools in menubar
-    await openMenuSheet(page);
-    for (const key of ["admin-hub", "buildings", "assign-rooms", "lock-all", "unlock-all", "improve"]) {
-      const btn = page.locator(`.chrx-menubar__quick [data-quick-tool="${key}"]`);
-      await expect(btn).toBeVisible();
-    }
-
-    // 2. Verify Visual Multi-Timetable Admin Hub with miniature color-coded SVG preview
-    await page.locator('[data-quick-tool="admin-hub"]').click();
+    // Multi-timetable hub with miniature colour-coded previews
+    await page.evaluate(() => { window.AdminHub.open(); });
     const hub = page.locator(".chrx-ahub-dlg");
     await expect(hub).toBeVisible();
     const miniRects = await hub.locator("svg.chrx-ahub-mini rect").count();
@@ -37,20 +29,6 @@ test.describe("Phase 3 EduPage Feature Parity (Gemini)", () => {
     await page.keyboard.press("Escape");
     await expect(page.locator(".chrx-ahub-dlg")).toHaveCount(0);
 
-    // 3. Verify upgraded Non-Modal Docked Verification Panel (Penalty + Filters)
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:verify")));
-    const vpro = page.locator(".chrx-vpro-panel");
-    await expect(vpro).toBeVisible();
-    await expect(page.locator("body")).toHaveClass(/chrx-vpro-docked/);
-    await expect(vpro.locator(".chrx-vpro-summary")).toContainText(/Penalty \d+/);
-    await expect(vpro.locator('.chrx-vpro-filter-btn[data-filter="all"]')).toBeVisible();
-    await expect(vpro.locator('.chrx-vpro-filter-btn[data-filter="hard"]')).toBeVisible();
-    await expect(vpro.locator('.chrx-vpro-filter-btn[data-filter="soft"]')).toBeVisible();
-    await vpro.locator('.chrx-vpro-filter-btn[data-filter="hard"]').click();
-    await expect(vpro.locator('.chrx-vpro-filter-btn[data-filter="hard"]')).toHaveAttribute("aria-pressed", "true");
-    await page.keyboard.press("Escape");
-    await expect(page.locator(".chrx-vpro-panel")).toHaveCount(0);
-
     // 4. Verify instant green/red/amber column + day header availability on card pickup
     const firstCard = page.locator("#editor-root .chrx-vkarta").first();
     await firstCard.waitFor({ state: "visible", timeout: 10000 });
@@ -62,24 +40,6 @@ test.describe("Phase 3 EduPage Feature Parity (Gemini)", () => {
     // Cancel pickup via Escape and verify clean teardown
     await page.keyboard.press("Escape");
     await expect(page.locator("#editor-root .chrx-day-head-group[data-day-availability]")).toHaveCount(0);
-  });
-
-  test("quick tools never run off the screen", async ({ page }) => {
-    await page.goto("/", { waitUntil: "domcontentloaded" });
-    await page.locator("#cta-landing-demo").click();
-    await page.locator("#editor-root .chrx-vkarta").first().waitFor();
-    await openMenuSheet(page);
-    for (const width of [1024, 1081, 1100, 1241, 1280, 1421, 1440, 2000]) {
-      await page.setViewportSize({ width, height: 800 });
-      const cut = await page.evaluate(() => {
-        return [...document.querySelectorAll(".chrx-quick-pill")].filter(pill => {
-          const box = pill.getBoundingClientRect();
-          return [box.left + 2, box.right - 3].some(x =>
-            document.elementFromPoint(x, box.top + box.height / 2) !== pill);
-        }).map(pill => pill.textContent);
-      });
-      expect(cut, `at ${width}px`).toEqual([]);
-    }
   });
 
   test("opening the hub first leaves automatic backups working", async ({ page }) => {
@@ -96,31 +56,9 @@ test.describe("Phase 3 EduPage Feature Parity (Gemini)", () => {
     expect(stores).toEqual(["meta", "versions"]);
   });
 
-  test("the checking panel stops rescanning when a scan is slow", async ({ page }) => {
-    await page.goto("/", { waitUntil: "domcontentloaded" });
-    await page.locator("#cta-landing-demo").click();
-    await page.locator("#editor-root .chrx-vkarta").first().waitFor();
-    const summary = (slowMs) => page.evaluate(async (slow) => {
-      const check = window.SolverConstraints.checkPlacement;
-      let first = true;
-      window.SolverConstraints.checkPlacement = (...args) => {
-        if (first) { first = false; const end = performance.now() + slow; while (performance.now() < end); }
-        return slow ? { hard: [], soft: [] } : check(...args);
-      };
-      const school = { ...window.APP.school, cards: window.APP.school.cards.slice(0, 20) };
-      window.VerificationPro.open(school);
-      window.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "cards" } }));
-      await new Promise(resolve => setTimeout(resolve, 600));
-      const text = document.querySelector(".chrx-vpro-summary").textContent;
-      window.SolverConstraints.checkPlacement = check;
-      document.querySelector(".chrx-vpro-close").click();
-      return text;
-    }, slowMs);
-    expect(await summary(300)).toContain("Press Re-scan");
-    expect(await summary(0)).toContain("violation(s) found");
-  });
 
-  test("a finding without a card is listed and can be clicked safely", async ({ page }) => {
+
+ test("a lesson with no place is listed, opens its lesson, and is not offered a fix", async ({ page }) => {
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.goto("/", { waitUntil: "domcontentloaded" });
@@ -130,13 +68,14 @@ test.describe("Phase 3 EduPage Feature Parity (Gemini)", () => {
       const { school } = window.APP;
       const { lessonId } = school.cards[0];
       school.cards = school.cards.filter(card => card.lessonId !== lessonId);
-      window.VerificationPro.open(school);
+      window.dispatchEvent(new CustomEvent("app:verify"));
     });
-    const row = page.locator(".chrx-vpro-group-body .chrx-vpro-row", { hasText: "sessions scheduled" }).first();
-    await row.click();
-    await expect(row).toHaveClass(/is-selected/);
-    await expect(row.getByRole("button", {name:"Show class"})).toBeVisible();
-    await expect(row.getByRole("button", {name:"Suggest fix"})).toHaveCount(0);
+    const check = page.locator('#chrx-page[data-page="check"]');
+    await check.locator("section", { hasText: "Not placed yet" }).locator(".pg-issue").first().click();
+    await expect(check.getByRole("button", { name: "Open the lesson" })).toBeVisible();
+    await expect(check.locator('[data-go="fix"]')).toHaveCount(0);
+    await check.getByRole("button", { name: "Open the lesson" }).click();
+    await expect(page.locator('#chrx-page[data-page="lessons"], .chrx-ent-sheet').first()).toBeVisible();
     expect(errors).toEqual([]);
   });
 });

@@ -304,7 +304,7 @@ window.ConstraintExplainer = (function () {
   function renderTooltipHtml(data) {
     const sev = data.severity;
     const badge = sev === "hard"
-      ? { label: "Hard conflict", bg: "#dc2626" }
+      ? { label: "Clash", bg: "#dc2626" }
       : { label: "Soft penalty",  bg: "#d97706" };
 
     const reasons = (data.reasons && data.reasons.length)

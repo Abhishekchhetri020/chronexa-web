@@ -57,7 +57,7 @@ import { EntityDialog } from "../entities/dialog_shell.js";
       el("h2", { class: "csu-dialog__title", id: "csu-test-confirm-title" }, "Test the timetable"),
       el("p", { class: "csu-dialog__sub" }, "None of these tests moves a card or changes your file."),
       el("div", { class: "csu-tests" },
-        choice("Run test", "Checks the timetable as it stands and lists every conflict in Verification. About 5 seconds.",
+        choice("Run test", "Checks the timetable as it stands and lists every clash in Check. About 5 seconds.",
           go, { id: "csu-test-go", class: "chrx-btn chrx-btn--primary" }),
         choice("Check the file instead", "Looks at each class, teacher and room on its own to find limits that cannot be met.",
           () => leave(() => global.SolverUI.SpecCheck && global.SolverUI.SpecCheck.open()), { id: "csu-test-spec" }),
@@ -134,13 +134,13 @@ import { EntityDialog } from "../entities/dialog_shell.js";
           const VP = global.VerificationPro;
           const hard = VP && typeof VP.countHardConflicts === "function" ? VP.countHardConflicts(school) : 0;
           if (hard > 0) {
-            showToast(`Test found ${hard} hard conflict${hard === 1 ? "" : "s"} in your timetable. Opening Verification.`);
+            showToast(`Test found ${hard} clash${hard === 1 ? "" : "es"} in your timetable. Opening Check.`);
             if (onClose) onClose();
             if (typeof VP.open === "function") VP.open(school);
             return;
           }
-          showToast("Test passed — no hard conflicts.", [
-            { label: "Open Verification", run: () => VP && typeof VP.open === "function" && VP.open(school) },
+          showToast("Test passed — no clashes.", [
+            { label: "Open Check", run: () => VP && typeof VP.open === "function" && VP.open(school) },
             { label: "Statistics", run: () => global.StatisticsPanel && typeof global.StatisticsPanel.open === "function" && global.StatisticsPanel.open(school) },
           ]);
           if (onClose) onClose();
@@ -246,7 +246,7 @@ export function openRelationTest(school, rows, { individually }) {
     const lesson = lessons.get(id);
     const nodes = [lessonLabel(id)];
     if (lesson) {
-      nodes.push(evidenceBtn("Open lesson", () => window.EntityLessons?.open?.({ focusLessonId: id })));
+      nodes.push(evidenceBtn("Open lesson", () => window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: "lessons", focusLessonId: id } }))));
       const cid = (lesson.classIds || [])[0];
       const tid = (lesson.teacherIds || [])[0];
       if (cid) nodes.push(evidenceBtn("Show on grid", () => revealEntity("class", cid)));
@@ -269,7 +269,7 @@ export function openRelationTest(school, rows, { individually }) {
   }
   const failures = el("ul", { class:"chrx-relation-test__issues" });
   const unresolved = el("ul", { class:"chrx-relation-test__issues" });
-  const failedGroup = el("section", { hidden:"" }, el("h4", null, "Conflicts"), failures);
+  const failedGroup = el("section", { hidden:"" }, el("h4", null, "Clashes"), failures);
   const unresolvedGroup = el("section", { hidden:"" }, el("h4", null, "Inconclusive"), unresolved);
   results.append(failedGroup, unresolvedGroup);
   let failed = 0;
@@ -281,7 +281,7 @@ export function openRelationTest(school, rows, { individually }) {
     if (passedAll && rows.length) {
       results.appendChild(el("div", { class: "chrx-relation-test__evidence", style: "margin-top:8px;display:flex;gap:6px;flex-wrap:wrap" },
         evidenceBtn("Review tested relations", () => window.EntityRelations?.open?.({ focusRelationId: rows[0]?.id })),
-        evidenceBtn("Open Verification", () => window.VerificationPro?.open?.(school))));
+        evidenceBtn("Open Check", () => window.VerificationPro?.open?.(school))));
     }
   }
 

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool, openMenuSheet } from "./helpers.js";
+import { loadDemoSchool } from "./helpers.js";
 
 test("first run on a laptop opens the whole school in Compact; the choice is remembered", async ({ page }) => {
   await page.setViewportSize({ width: 1470, height: 900 });
@@ -17,13 +17,13 @@ test("first run on a laptop opens the whole school in Compact; the choice is rem
   expect((await state()).view).toBe("focus");
 });
 
-test("specification buttons sit in the ribbon and open their dialogs", async ({ page }) => {
+test("every list is one click away on All tools", async ({ page }) => {
   await page.setViewportSize({ width: 1470, height: 900 });
   await loadDemoSchool(page, { view: null });
-  const bar = page.locator(".chrx-command-strip");
-  await expect(bar.locator("[data-open-entity]")).toHaveCount(8);
-  const fired = page.evaluate(() => new Promise((res) => window.addEventListener("app:open-entity", (e) => res(e.detail.kind), { once: true })));
-  await openMenuSheet(page);
-  await bar.locator('[data-open-entity="teachers"]').click();
-  expect(await fired).toBe("teachers");
+  for (const [name, kind] of [["Teachers", "teachers"], ["Classes", "classes"], ["Subjects", "subjects"], ["Classrooms", "classrooms"], ["Lessons", "lessons"], ["Bell times", "bells"]]) {
+    await page.locator(".chrx-kbd-search").click();
+    if (await page.locator("#chrx-palette input").inputValue()) await page.locator("#chrx-palette input").fill("");
+    await page.locator("#chrx-palette").getByRole("button", { name, exact: true }).click();
+    await expect(page.locator(`#chrx-page[data-page="${kind}"]`)).toBeVisible();
+  }
 });

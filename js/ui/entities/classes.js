@@ -130,7 +130,7 @@ import { openBulkGroupRename } from "./bulk_group_rename.js";
     // ─── Class teacher: multi-select tick/untick ───
     const teacherSet = new Set(draft.teacherIds);
     const fTeacherWrap = D.el("div", {
-      style: "max-height:140px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:6px;background:#fff;padding:4px 0"
+      style: "max-height:140px;overflow-y:auto;border:1px solid var(--chrx-line);border-radius:6px;background:var(--chrx-bg-elev,#fff);padding:4px 0"
     });
     const teacherPicker = D.searchableChoices(fTeacherWrap, teacherSet, "Search teachers", renderTeacherList);
     function renderTeacherList() {
@@ -143,10 +143,10 @@ import { openBulkGroupRename } from "./bulk_group_rename.js";
       for (const t of teacherPicker.options(teachers)) {
         const isSelected = teacherSet.has(t.id);
         const row = D.el("label", {
-          style: `display:flex;align-items:center;gap:8px;padding:4px 10px;cursor:pointer;font-size:13px;transition:background .1s;${isSelected ? "background:#ecfdf5" : ""}`
+          style: `display:flex;align-items:center;gap:8px;padding:4px 10px;cursor:pointer;font-size:13px;transition:background .1s;${isSelected ? "background:color-mix(in srgb,var(--chrx-accent) 13%,transparent)" : ""}`
         });
-        row.onmouseenter = () => { if (!teacherSet.has(t.id)) row.style.background = "#f5f5f4"; };
-        row.onmouseleave = () => { row.style.background = teacherSet.has(t.id) ? "#ecfdf5" : ""; };
+        row.onmouseenter = () => { if (!teacherSet.has(t.id)) row.style.background = "var(--chrx-bg-tile)"; };
+        row.onmouseleave = () => { row.style.background = teacherSet.has(t.id) ? "color-mix(in srgb,var(--chrx-accent) 13%,transparent)" : ""; };
         const cb = D.el("input", { type: "checkbox", style: "accent-color:#16a34a" });
         cb.checked = isSelected;
         cb.addEventListener("change", () => {
@@ -170,7 +170,7 @@ import { openBulkGroupRename } from "./bulk_group_rename.js";
     // ─── Home classrooms: multi-select tick/untick ───
     const roomSet = new Set(draft.classroomIds);
     const fRoomWrap = D.el("div", {
-      style: "max-height:140px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:6px;background:#fff;padding:4px 0"
+      style: "max-height:140px;overflow-y:auto;border:1px solid var(--chrx-line);border-radius:6px;background:var(--chrx-bg-elev,#fff);padding:4px 0"
     });
     const roomPicker = D.searchableChoices(fRoomWrap, roomSet, "Search classrooms", renderRoomList);
     function renderRoomList() {
@@ -183,10 +183,10 @@ import { openBulkGroupRename } from "./bulk_group_rename.js";
       for (const rm of roomPicker.options(rooms)) {
         const isSelected = roomSet.has(rm.id);
         const row = D.el("label", {
-          style: `display:flex;align-items:center;gap:8px;padding:4px 10px;cursor:pointer;font-size:13px;transition:background .1s;${isSelected ? "background:#ecfdf5" : ""}`
+          style: `display:flex;align-items:center;gap:8px;padding:4px 10px;cursor:pointer;font-size:13px;transition:background .1s;${isSelected ? "background:color-mix(in srgb,var(--chrx-accent) 13%,transparent)" : ""}`
         });
-        row.onmouseenter = () => { if (!roomSet.has(rm.id)) row.style.background = "#f5f5f4"; };
-        row.onmouseleave = () => { row.style.background = roomSet.has(rm.id) ? "#ecfdf5" : ""; };
+        row.onmouseenter = () => { if (!roomSet.has(rm.id)) row.style.background = "var(--chrx-bg-tile)"; };
+        row.onmouseleave = () => { row.style.background = roomSet.has(rm.id) ? "color-mix(in srgb,var(--chrx-accent) 13%,transparent)" : ""; };
         const cb = D.el("input", { type: "checkbox", style: "accent-color:#16a34a" });
         cb.checked = isSelected;
         cb.addEventListener("change", () => {

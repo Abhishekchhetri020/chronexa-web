@@ -2,10 +2,8 @@
  * Lane L2 — status truthfulness (B1, B9, B17).
  *
  * B1: the topbar chip must not read "all good" while hard conflicts exist.
- * B9: "Suggest fix" must show an explicit Apply proposal + hint, and re-run
- *     verification after applying so the header count updates.
- * B17: the Verification footer must wrap inside the dialog (not clip), and
- *     the bottom-right toast must hide while any modal is open.
+ * B9: the Check page puts a clash right and recounts.
+ * B17: the bottom-right toast must hide while any modal is open.
  *
  * Run: npx vitest run js/ui/editor/__tests__/lane2_status_truthfulness.test.js
  */
@@ -52,9 +50,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  // Close any open Verification panel (× button) and scrub test DOM.
-  document.querySelector(".chrx-vpro-close")?.click();
-  document.querySelector(".chrx-vpro-root")?.remove();
   document.querySelector("#chrx-pwa-banner")?.remove();
 });
 
@@ -65,88 +60,44 @@ describe("B1 — truthful status chip", () => {
   });
 
   it("chip copy never looks all-good while hard conflicts exist", () => {
-    expect(VPro().statusChipText(0, 102).text).toBe("All placed · 102 conflicts");
+    expect(VPro().statusChipText(0, 102).text).toBe("All placed · 102 clashes");
     expect(VPro().statusChipText(0, 102)).toMatchObject({ warn: true, conflict: true });
-    expect(VPro().statusChipText(0, 1).text).toBe("All placed · 1 conflict");
+    expect(VPro().statusChipText(0, 1).text).toBe("All placed · 1 clash");
     expect(VPro().statusChipText(0, 0)).toMatchObject({ text: "All placed", warn: false, conflict: false });
     expect(VPro().statusChipText(3, 0).text).toBe("3 unplaced");
-    expect(VPro().statusChipText(1, 2).text).toBe("1 unplaced · 2 conflicts");
+    expect(VPro().statusChipText(1, 2).text).toBe("1 unplaced · 2 clashes");
   });
 });
 
-describe("B9 — explicit suggest-fix + recount", () => {
-  it("first click shows Apply + hint, second click applies and updates the header", () => {
-    const school = clashSchool();
-    const root = VPro().open(school);
-    const summary = () => root.querySelector(".chrx-vpro-summary").textContent;
+describe("B9 — the Check page puts a clash right and recounts", () => {
+  const open = async school => {
+    await import("../../pages/page.js");
+    window.APP = Object.assign(window.APP || {}, { school });
+    window.ChrxPages.open("check");
+    await vi.waitFor(() => { if (/Checking every lesson/.test(document.getElementById("chrx-page").textContent)) throw new Error("still checking"); });
+    return document.getElementById("chrx-page");
+  };
+  afterEach(() => window.ChrxPages?.close());
 
-    expect(summary()).toMatch(/2 violation\(s\) found/);
-    expect(summary()).toMatch(/2 hard/);
-
-    const row = root.querySelector(".chrx-vpro-row");
-    const fixBtn = row.querySelector(".chrx-vpro-fix");
-    fixBtn.click();
-
-    // Explicit proposal state — not a silent relabel.
-    expect(fixBtn.textContent).toMatch(/^Apply: move to D\d+P\d+$/);
-    expect(fixBtn.title).toMatch(/click again/i);
-    const hint = row.querySelector(".chrx-vpro-hint");
-    expect(hint).toBeTruthy();
-    expect(hint.textContent).toMatch(/click.*again/i);
-
-    // Applying re-runs verification: the header count drops to zero.
-    fixBtn.click();
-    expect(summary()).toMatch(/0 violation\(s\) found/);
-    expect(summary()).toMatch(/0 hard/);
-    expect(root.querySelector(".chrx-vpro-empty")).toBeTruthy();
+  it("shows where the lesson would go, moves it, and the clash is gone", async () => {
+    const page = await open(clashSchool());
+    expect(page.textContent).toMatch(/Ms\. Ashmita/);
+    const fix = page.querySelector('[data-go="fix"]');
+    expect(fix).toBeTruthy();
+    fix.click();
+    expect(VPro().countHardConflicts(window.APP.school)).toBe(0);
+    expect(document.getElementById("chrx-page").textContent).toMatch(/Nothing to put right|Every lesson has a place/);
   });
 
-  it("keeps the recounted header after a fix when scans are slow", () => {
-    vi.useFakeTimers();
-    let now = 0;   // every scan appears to take 200 ms
-    const clock = vi.spyOn(performance, "now").mockImplementation(() => (now += 200));
-    try {
-      const root = VPro().open(clashSchool());
-      const summary = () => root.querySelector(".chrx-vpro-summary").textContent;
-      const fixBtn = root.querySelector(".chrx-vpro-fix");
-      fixBtn.click();
-      fixBtn.click();
-      vi.advanceTimersByTime(1000);
-      expect(summary()).toMatch(/0 hard/);
-      // An edit made elsewhere still says that the list is old.
-      window.dispatchEvent(new CustomEvent("entity:changed"));
-      vi.advanceTimersByTime(1000);
-      expect(summary()).toMatch(/Press Re-scan/);
-    } finally {
-      clock.mockRestore();
-      vi.useRealTimers();
-    }
-  });
-
-  it("no feasible slot is an explicit dead-end, not a silent relabel", () => {
-    // Every slot clashes: L2 shadows L1's teacher on all 6×8 slots.
+  it("offers no move when every period clashes", async () => {
     const school = clashSchool();
-    for (let d = 0; d < 6; d++)
-      for (let p = 0; p < 8; p++)
-        school.cards.push({ id: `w${d}_${p}`, lessonId: "L2", day: d, period: p });
-    const root = VPro().open(school);
-    const fixBtn = root.querySelector(".chrx-vpro-fix");
-    fixBtn.click();
-    expect(fixBtn.textContent).toBe("No feasible slot");
-    expect(fixBtn.disabled).toBe(true);
-    expect(fixBtn.title).toMatch(/no alternative slot/i);
+    for (let d = 0; d < 6; d++) for (let p = 0; p < 8; p++) school.cards.push({ id: `w${d}_${p}`, lessonId: "L2", day: d, period: p });
+    const page = await open(school);
+    expect(page.querySelector('[data-go="fix"]')).toBeNull();
   });
 });
 
-describe("B17 — footer inside dialog, toast hidden under modals", () => {
-  it("footer CSS wraps instead of clipping at the dialog edge", () => {
-    VPro().open(clashSchool());
-    const css = document.getElementById("chrx-vpro-styles").textContent;
-    const footerRule = css.match(/\.chrx-vpro-panel footer\{[^}]*\}/)[0];
-    expect(footerRule).toMatch(/flex-wrap:wrap/);
-    expect(footerRule).toMatch(/flex-shrink:0/);
-  });
-
+describe("B17 — toast hidden under modals", () => {
   it("toast hides while a modal is open and restores after it closes", async () => {
     const { PWA } = await import("../../pwa_install.js");
     const banner = document.createElement("div");

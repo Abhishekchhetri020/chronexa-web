@@ -133,7 +133,7 @@ describe("Test outcome evidence links (analysis_dialog)", () => {
     const completeRoot = document.createElement("div");
     renderGenerationReport(completeRoot, school, { complete: true, runs: 3, lessons: [], teachers: [], classes: [] });
     const buttons = [...completeRoot.querySelectorAll("button")].map(b => b.textContent);
-    expect(buttons).toContain("Open Verification");
+    expect(buttons).toContain("Open Check");
     expect(buttons).toContain("View Statistics");
 
     const failRoot = document.createElement("div");
@@ -164,16 +164,16 @@ describe("Test outcome evidence links (analysis_dialog)", () => {
     const baseRoot = document.createElement("div");
     renderExtendedReport(baseRoot, school, { complete: false, baselineFailed: true, best: [] }, false);
     const baseBtns = [...baseRoot.querySelectorAll("button")];
-    expect(baseBtns.map(b => b.textContent)).toEqual(["Open Advisor", "Open Verification", "Check the file"]);
+    expect(baseBtns.map(b => b.textContent)).toEqual(["Open Advisor", "Open Check", "Check the file"]);
     baseBtns[0].click();
     expect(window.Advisor.open).toHaveBeenCalledWith(school);
 
     const groupRoot = document.createElement("div");
     renderExtendedReport(groupRoot, school, { complete: false, baselineFailed: false, best: [0], checked: 4 }, false);
-    expect([...groupRoot.querySelectorAll("button")].map(b => b.textContent)).toEqual(["Open relation", "Open Verification"]);
+    expect([...groupRoot.querySelectorAll("button")].map(b => b.textContent)).toEqual(["Open relation", "Open Check"]);
 
     const okRoot = document.createElement("div");
     renderExtendedReport(okRoot, school, { complete: true }, false);
-    expect([...okRoot.querySelectorAll("button")].map(b => b.textContent)).toEqual(["Open Relations", "Open Verification"]);
+    expect([...okRoot.querySelectorAll("button")].map(b => b.textContent)).toEqual(["Open Relations", "Open Check"]);
   });
 });

@@ -228,7 +228,7 @@ import "./placement_validator.js";
         </span>
         <span class="chrx-avail-legend-item is-soft">
           <span class="chrx-avail-dot is-soft"></span>
-          <span class="chrx-avail-label">Soft conflict (${counts.soft || 0})</span>
+          <span class="chrx-avail-label">Possible, with a warning (${counts.soft || 0})</span>
         </span>
         <span class="chrx-avail-legend-item is-hard">
           <span class="chrx-avail-dot is-hard"></span>

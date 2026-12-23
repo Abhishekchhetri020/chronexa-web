@@ -44,8 +44,8 @@ import "../../components/verification.js";
         { icon: "chart", label: "Statistics…",               disabled: !has(), run: () => fire("app:statistics") },
         { icon: "refresh", label: "Substitutions…",            disabled: !has(), run: () => fire("app:substitutions") },
         { icon: "print", label: "Reports and export", sub: [
-          { icon: "chart", label: "Teacher workload…",          disabled: !has(), run: () => window.Dashboards && window.Dashboards.openWorkload() },
-          { icon: "subject", label: "Subject usage…",             disabled: !has(), run: () => window.Dashboards && window.Dashboards.openSubjectUsage() },
+          { icon: "chart", label: "Teacher workload…",          disabled: !has(), run: () => window.ChrxPages.open("reports") },
+          { icon: "subject", label: "Subject usage…",             disabled: !has(), run: () => window.ChrxPages.open("subjects") },
           { icon: "table", label: "Reports…",                  disabled: !has(), run: () => fire("app:print-preview") },
           { icon: "calendar", label: "Export to calendar (ICS)",  disabled: !has(), run: () => fire("app:export-ics") },
         ] },

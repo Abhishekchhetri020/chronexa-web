@@ -26,9 +26,9 @@ import "./state.js";
     if (isStandalone) return; // already installed
     // The published read-only viewer is for teachers/parents, not an app to install.
     if (new URLSearchParams(window.location.search).get("view") === "published") return;
-    // Never overlap the landing page or the empty-school Get Started checklist.
+    // Never overlap the landing page, a page of the app or an empty timetable.
     if (document.body.classList.contains("chrx-landing-active")) return;
-    if (document.querySelector(".chrx-hero")) return;
+    if (document.querySelector(".chrx-empty, #chrx-page, .chrx-preview-overlay.is-open")) return;
 
     const banner = document.createElement("div");
     banner.id = "chrx-pwa-banner";
@@ -90,7 +90,7 @@ import "./state.js";
   // B17 — the bottom-right toast must not paint over dialog footers (e.g.
   // Verification Pro). While any modal dialog is open the banner hides;
   // it restores itself when the last modal closes.
-  const MODAL_SELECTOR = '.chrx-vpro-root, [role="dialog"], .chrx-modal, .modal.show, [data-modal-open="1"]';
+  const MODAL_SELECTOR = '#chrx-page, .chrx-empty, .chrx-preview-overlay.is-open, [role="dialog"], .chrx-modal, .modal.show, [data-modal-open="1"]';
   function isModalOpen() {
     try { return !!document.querySelector(MODAL_SELECTOR); } catch (_) { return false; }
   }

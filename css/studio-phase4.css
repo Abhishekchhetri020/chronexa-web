@@ -31,31 +31,28 @@
   box-shadow: 0 14px 32px rgba(15, 23, 42, 0.24) !important;
 }
 
-/* 3. The docked assistant pushes the grid, tray and checking panel aside */
-body.chrx-copilot-open .chrx-shell {
-  padding-right: 344px;
-}
-body.chrx-copilot-open :is(.chrx-vpro-root, .chrx-curtain) {
-  right: 344px;
-}
-@media (max-width: 960px) {
-  body.chrx-copilot-open .chrx-shell { padding-right: 0; }
-  body.chrx-copilot-open :is(.chrx-vpro-root, .chrx-curtain) { right: 0; }
+/* 3. The assistant sits beside whatever is open; the top bar keeps its full width */
+@media (min-width: 1024px) {
+  body.chrx-copilot-open :is(.pg:not(.pg-search), .chrx-curtain, .chrx-ent-dialog) { right: 340px !important; }
+  body.chrx-copilot-open #chrx-main { margin-right: 340px; }
+  body.chrx-copilot-open .pg-side { flex-basis: 360px; }
+  /* The timetable has a second row of its own. */
+  body:not(.chrx-page-open) .chrx-copilot-drawer { top: 88px; }
 }
 
 /* Docked assistant drawer */
 .chrx-copilot-drawer {
+  /* Beside the page, under the top bar and under the search. */
   position: fixed;
-  top: 0;
+  top: var(--bar, 0);
   right: 0;
   bottom: 0;
   width: 340px;
   max-width: 96vw;
-  z-index: 10020;
-  background: var(--chrx-bg-elev, #ffffff);
-  color: var(--chrx-fg, #111827);
-  border-left: 1px solid var(--chrx-line, #e5e7eb);
-  box-shadow: -8px 0 28px rgba(15, 23, 42, 0.12);
+  z-index: 184;
+  background: var(--sheet, #fff);
+  color: var(--ink, #14201e);
+  border-left: 1px solid var(--rule, #dfe5e4);
   display: flex;
   flex-direction: column;
   font-family: var(--chrx-font-sans, system-ui, sans-serif);
@@ -208,3 +205,15 @@ body.chrx-copilot-open :is(.chrx-vpro-root, .chrx-curtain) {
   flex-shrink: 0;
 }
 .chrx-copilot-trigger:hover { filter: brightness(1.08); }
+
+@media (max-width: 1023px) { .chrx-copilot-drawer { z-index: 405; } }
+
+.chrx-copilot-drawer, .chrx-copilot-drawer :is(h2, button, input) { font-family: var(--e3-font) !important; }
+.chrx-copilot-hdr { background: none; border: 0; padding: 18px 16px 6px 20px; }
+.chrx-copilot-hdr h2 { font-size: 20px; letter-spacing: 0; }
+.chrx-copilot-chips { border: 0; padding: 8px 20px; }
+.chrx-copilot-chip { min-height: 34px; padding: 0 12px; border-radius: 8px; border-color: var(--rule); background: none; color: var(--ink); font-size: 13.5px; font-weight: 500; }
+.chrx-copilot-feed { padding: 8px 20px 20px; }
+.chrx-copilot-msg { border: 0; border-radius: 8px; background: var(--soft); padding: 12px 14px; font-size: 14px; }
+.chrx-copilot-msg--user { background: var(--brand); color: var(--brand-on); }
+@media (max-width: 600px) { .chrx-copilot-drawer { width: 100%; max-width: none; border-left: 0; } }

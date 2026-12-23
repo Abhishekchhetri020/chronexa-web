@@ -35,6 +35,14 @@ function need(name) {
 
   function sheet(rows) { return window.XLSX.utils.aoa_to_sheet(rows); }
 
+  /** Ready rows as a workbook: { "Sheet name": rows }. */
+  function saveSheets(kind, sheets) {
+    if (!need("Report")) return;
+    const wb = window.XLSX.utils.book_new();
+    for (const [name, rows] of Object.entries(sheets)) window.XLSX.utils.book_append_sheet(wb, sheet(rows), name);
+    save(wb, fileName(APP.school, kind));
+  }
+
   // ─── Contracts — teacher × (subject + class) period counts ───────────────
   function exportContracts() {
     if (!need("Contracts")) return;
@@ -339,6 +347,7 @@ function need(name) {
   if (typeof window !== "undefined") {
     window.APP = window.APP || {};
     window.APP.io = window.APP.io || {};
+    window.APP.io.saveSheets         = (kind, sheets) => __chrxEnsureXlsx(saveSheets, [kind, sheets]);
     window.APP.io.exportContracts    = exportContracts;
     window.APP.io.exportAvailable    = exportAvailable;
     window.APP.io.exportSupervision  = exportSupervision;

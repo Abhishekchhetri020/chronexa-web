@@ -27,12 +27,8 @@ const DESKTOP = { viewport: { width: 1470, height: 727 } };
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 };
 
 async function openPublishDialog(page) {
-  const link = page.locator(".chrx-side-link", { hasText: "Publish timetable" });
-  if (!(await link.first().isVisible().catch(() => false))) {
-    const toggle = page.locator('[data-toggle="side"]');
-    if (await toggle.count()) await toggle.first().click();
-  }
-  await link.first().click();
+  await page.locator('[data-job="print"]').click();
+  await page.getByRole("button", { name: "Make the file" }).click();
   await expect(page.locator(DIALOG)).toBeVisible();
 }
 

@@ -81,7 +81,7 @@ test.describe("Block I — Accessibility, keyboard flow & 390px dialogs", () => 
     await page.emulateMedia({ reducedMotion: "reduce" });
     // 1. Start screen
     await page.goto("/");
-    await expect(page.locator("#chrx-hero-title")).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator("#cta-landing-demo")).toBeVisible({ timeout: 15_000 });
     report.startScreen = await runAxe(page, "Start screen");
 
     // 2. Editor
@@ -114,7 +114,7 @@ test.describe("Block I — Accessibility, keyboard flow & 390px dialogs", () => 
 
     // 5. Substitutions
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:substitutions")));
-    await expect(page.locator(".chrx-sub-dialog")).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('#chrx-page[data-page="substitutions"]')).toBeVisible({ timeout: 10_000 });
     await page.waitForTimeout(200);
     report.substitutions = await runAxe(page, "Substitutions");
     await page.keyboard.press("Escape");
@@ -176,7 +176,7 @@ test.describe("Block I — Accessibility, keyboard flow & 390px dialogs", () => 
           ".chrx-dlg",
           ".chrx-ent-dialog",
           ".chrx-ent-sheet",
-          ".chrx-sub-dialog",
+          "#chrx-page",
           ".chrx-preview-overlay.is-open",
           ".csu-dialog",
           ".chrx-export-dialog",

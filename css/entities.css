@@ -825,60 +825,11 @@ th.chrx-ent-selection { z-index: 2; }
   .chrx-ent-panel:has(.chrx-contract-rowwrap) { width: min(1420px, calc(100vw - 24px)); }
 }
 
-/* Bell times & breaks — one timeline of the school day (aSc/EduPage parity). */
-.chrx-ent-sheet:has(.chrx-bt){width:min(760px,calc(100% - 32px))}
-.chrx-bt-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
-.chrx-bt-tabs button{padding:6px 12px;border:1px solid var(--chrx-line);border-radius:var(--chrx-radius-sm);background:var(--chrx-bg-elev);color:var(--chrx-fg);font:inherit;font-size:12.5px;cursor:pointer}
-.chrx-bt-tabs button[aria-pressed="true"]{background:var(--chrx-accent);border-color:var(--chrx-accent);color:var(--chrx-accent-on)}
-.chrx-bt-tabs button.chrx-bt-new{border-style:dashed;color:var(--chrx-accent)}
-.chrx-bt-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:10px}
-.chrx-bt-head input{width:200px;font-weight:600}
-.chrx-bt-who{flex:1;min-width:160px;font-size:12px;color:var(--chrx-fg-secondary)}
-.chrx-bt-period.is-off td{color:var(--chrx-fg-tertiary);background:var(--chrx-bg-tile)}
-.chrx-bt-flags{white-space:nowrap}
-.chrx-bt-flags .chrx-btn{padding:3px 9px;font-size:12px}
-.chrx-bt-check{display:inline-flex;align-items:center;gap:5px;margin-right:10px;font-size:12px}
-.chrx-bt-options{display:grid;gap:8px;padding:4px 0 8px;font-size:12px}
-.chrx-bt-week{margin:0;padding:0;border:0}
-.chrx-bt-week legend{padding:0 0 4px;font-size:12px;font-weight:600}
-.chrx-bt-week{margin-top:18px}
-.chrx-bt-week p{margin:0 0 8px;font-size:12px;color:var(--chrx-fg-secondary)}
-.chrx-bt-week>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
-.chrx-bt-week label{display:grid;gap:3px;font-size:12px}
-.chrx-bt-status{min-height:18px;margin:10px 0 0;font-size:12.5px;color:var(--chrx-red)}
 .chrx-rule{display:grid;gap:12px;min-width:min(440px,80vw)}
 .chrx-rule-line{display:grid;grid-template-columns:110px 1fr;align-items:center;gap:10px;font-size:13px}
 .chrx-rule-when{display:flex;gap:8px}
 .chrx-rule-when select:first-child{flex:1;min-width:0}
 .chrx-rule-note{margin:0;font-size:12px;color:var(--chrx-fg-secondary)}
-.chrx-bt-quick{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:8px 10px;margin-bottom:10px;border:1px solid var(--chrx-line);border-radius:var(--chrx-radius-sm);background:var(--chrx-bg-tile);font-size:12px}
-.chrx-bt-quick input[type="number"]{width:74px}
-.chrx-bt-quick label{display:inline-flex;align-items:center;gap:6px}
-.chrx-bt-table{width:100%}
-.chrx-bt-table th{text-align:left}
-.chrx-bt-table td,.chrx-bt-table th{padding:3px 6px;vertical-align:middle}
-.chrx-bt-num{width:28px;text-align:center;font-variant-numeric:tabular-nums;color:var(--chrx-fg-secondary)}
-.chrx-bt-break td{background:var(--chrx-amber-bg,rgba(245,158,11,.10))}
-.chrx-bt-gap td{padding:0 6px}
-.chrx-bt-addbreak{background:none;border:0;padding:2px 0;font-size:11.5px;color:var(--chrx-accent);cursor:pointer;opacity:.75}
-.chrx-bt-addbreak:hover,.chrx-bt-addbreak:focus-visible{opacity:1;text-decoration:underline}
-.chrx-bt-gapnote{font-size:11px;color:var(--chrx-fg-tertiary)}
-.chrx-bt-rowbtns{display:flex;align-items:center;gap:8px;margin-top:8px}
-.chrx-bt-summary{margin-left:auto;font-size:12px;color:var(--chrx-fg-secondary)}
-
-.chrx-school-heading {
-  margin: 6px 0 0; padding-bottom: 6px; border-bottom: 1px solid var(--chrx-line);
-  font-size: 14px; font-weight: 700; color: var(--chrx-accent);
-}
-/* Periods per day previews live on the grid: keep it visible behind the sheet. */
-.chrx-ent-sheet-scrim:has(.chrx-school-heading) {
-  backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(0,0,0,.08);
-}
-.chrx-school-number { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-.chrx-ent-field .chrx-school-number input[type=number] { width:76px; }
-@media (max-width:540px) {
-  .chrx-ent-form:has(.chrx-school-heading) .chrx-ent-field { grid-template-columns:minmax(0,1fr); gap:5px; }
-}
 
 /* Keep actions reachable while long forms scroll inside the sheet. */
 .chrx-ent-sheet__body { min-height: 0; scroll-padding-bottom: 76px; }
@@ -893,29 +844,20 @@ th.chrx-ent-selection { z-index: 2; }
 .chrx-rel-col .chrx-ent-field { grid-template-columns: minmax(0, 1fr); gap: 5px; margin-bottom: 12px; }
 .chrx-rel-col .chrx-ent-help { overflow-wrap: anywhere; }
 
-.cx-window {resize:both; min-width:min(390px,96vw); min-height:min(240px,85vh); max-width:98vw}
-.cx-window.chrx-ent-panel {min-width:min(740px,96vw)}
-.cx-window-head {cursor:move; touch-action:none; user-select:none; -webkit-user-select:none; flex-shrink:0}
-.cx-window-control {cursor:move; padding:2px 6px; color:inherit; background:transparent; font-size:18px; margin-right:6px; border-radius:5px; touch-action:none}
-.cx-window-control:hover,.cx-window-control:focus-visible {background:#16988a25;outline:2px solid var(--chrx-accent)}
-.cx-window::-webkit-resizer {background:repeating-linear-gradient(135deg,transparent 0 3px,var(--chrx-accent) 3px 5px);clip-path:polygon(100% 0,100% 100%,0 100%)}
 .chrx-ent-ctpos button[aria-pressed=mixed] {box-shadow:inset 0 -3px #b57318}
 .chrx-ent-ctpos button[aria-pressed=true] {background:#125e62;color:white}
 .chrx-ent-ctpos button {cursor:pointer}
 .chrx-ent-tomatrix__c.is-available::before {content:"✓"}
 .chrx-ent-tomatrix__c.is-conditional::before {content:"?"}
 .chrx-ent-tomatrix__c:is(.is-blocked,.is-unavailable)::before {content:"×"}
-@media(prefers-reduced-motion:reduce){.cx-window,.chrx-ent-dialog,#chrx-curtain,.chrx-vkarta{animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){.chrx-ent-dialog,#chrx-curtain,.chrx-vkarta{animation:none!important;transition:none!important}}
 .cx-bells {display:flex;gap:3px;flex-wrap:wrap;margin-block:8px;font-size:11px;font-variant-numeric:tabular-nums}
 .cx-bells span {background:var(--chrx-bg-tile);border-top:3px solid var(--chrx-accent);padding:4px 6px;text-align:center}
 .cx-bells b {display:block}
 .cx-bells .is-break {border-top:3px dashed var(--chrx-amber)}
 .cx-setup {position:fixed;inset:0;z-index:65;display:grid;place-items:center;padding:12px}
-#chrx-wizard-card {width:min(860px,96vw);max-height:90vh;overflow:auto;background:var(--chrx-bg-elev);color:var(--chrx-fg);border-radius:12px;box-shadow:var(--chrx-shadow-sheet)}
-#chrx-wizard-card>div {padding:16px;background:var(--chrx-bg-elev);color:inherit}
 .cx-setup-nav {display:flex;flex-wrap:wrap;gap:4px;padding:8px 16px;border-block:1px solid var(--chrx-line)}
 .cx-setup-nav [aria-current] {color:var(--chrx-accent-on);background:var(--chrx-accent)}
-#chrx-wizard-card .chrx-wiz-celebration__actions{flex-wrap:wrap}
 
 /* Divisions: the class is one bar, each split cuts the same width. */
 .chrx-ent-sheet:has(.chrx-ent-divisions) { width: min(820px, calc(100% - 32px)); }
@@ -973,15 +915,10 @@ th.chrx-ent-selection { z-index: 2; }
 @media (max-width: 900px) { .chrx-lesson-cols { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 540px) { .chrx-lesson-cols .chrx-ent-field { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
 
-.chrx-palette-item__actions { display: none; gap: 4px; margin-left: auto; }
 .chrx-palette-item:hover .chrx-palette-item__actions, .chrx-palette-item.is-active .chrx-palette-item__actions, .chrx-palette-item:focus-within .chrx-palette-item__actions { display: flex; }
-.chrx-palette-item__actions + .chrx-palette-item__sub { margin-left: 10px; }
-.chrx-palette-item__actions button { padding: 4px 8px; border: 1px solid var(--chrx-line); border-radius: var(--chrx-radius-sm); background: var(--chrx-bg-sheet); color: var(--chrx-fg); font: var(--chrx-fw-medium) 11.5px/1.2 var(--chrx-font-sans); cursor: pointer; }
-.chrx-palette-item__actions button:hover, .chrx-palette-item__actions button:focus-visible { border-color: var(--chrx-accent); color: var(--chrx-accent); }
-@media (max-width: 767px) { .chrx-palette-item { flex-wrap: wrap; } }
 
 /* Working windows use one typeface; the display face stays on the home page. */
-.chrx-ent-sheet :is(h3, h4), .chrx-prefs h4, .chrx-sub-dialog :is(h2, h3, h4) { font-family: var(--chrx-font-sans); }
+.chrx-ent-sheet :is(h3, h4) { font-family: var(--chrx-font-sans); }
 .chrx-ent-field > input[type=checkbox] { justify-self: start; }
 
 /* In a short window the action buttons scroll; they used to shrink and then

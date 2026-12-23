@@ -1,15 +1,12 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool, openMenuSheet } from "./helpers.js";
+import { loadDemoSchool, pickView } from "./helpers.js";
 
 test("switch to Student perspective, pick student, verify lessons and drag disabled", async ({ page }) => {
   await loadDemoSchool(page);
 
   // 1. Switch perspective to "Student" using the view picker
-  const picker = page.getByTitle("Timetable view", { exact: true });
-  await openMenuSheet(page);
-  await picker.click();
-  await page.locator(".chrx-menu-panel").getByText("Students", { exact: true }).click();
-  await expect(picker).toContainText(/student/i);
+  await pickView(page, "Students");
+  await expect.poll(() => page.evaluate(() => window.APP.editor.perspective)).toBe("student");
 
   // 2. Focus board shows Student perspective and read-only hint
   const hint = page.locator(".chrx-student-hint");
@@ -106,11 +103,8 @@ test("student search filter in student rail and picker", async ({ page }) => {
   await loadDemoSchool(page);
 
   // Rotate to Student perspective
-  const picker = page.getByTitle("Timetable view", { exact: true });
-  await openMenuSheet(page);
-  await picker.click();
-  await page.locator(".chrx-menu-panel").getByText("Students", { exact: true }).click();
-  await expect(picker).toContainText(/student/i);
+  await pickView(page, "Students");
+  await expect.poll(() => page.evaluate(() => window.APP.editor.perspective)).toBe("student");
 
   // Test rail search filter input
   const filterInput = page.locator("[data-student-filter]");

@@ -88,10 +88,9 @@ test("W3b-1 · unplaced tray explains WHY a card cannot be placed and links to V
   });
   for (const c of counts) expect(c.count, `${c.label} cannot exceed ${total} slots`).toBeLessThanOrEqual(total);
 
-  // 3. "Show in Verification" opens the REAL Verification panel.
+  // 3. "Show in Verification" opens Check.
   await why.locator(".chrx-pending-why-link").click();
-  await expect(page.locator(".chrx-vpro-panel")).toBeVisible();
-  await expect(page.locator("#chrx-vpro-title")).toHaveText(/Verification/);
+  await expect(page.locator('#chrx-page[data-page="check"]')).toContainText("Not placed yet");
 });
 
 test("W3b-1 · a card that is merely hard to place still reports its blockers and its free-slot count", async ({ page }) => {

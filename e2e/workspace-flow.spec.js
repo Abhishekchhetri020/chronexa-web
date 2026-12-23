@@ -1,5 +1,5 @@
 import {test,expect} from "@playwright/test";
-import { loadDemoSchool, openMenuSheet } from "./helpers.js";
+import { loadDemoSchool } from "./helpers.js";
 
 test.use({viewport:{width:1440,height:850}});
 test.beforeEach(async ({page})=>{
@@ -53,6 +53,7 @@ test("print settings are foreground and cancel restores options",async({page})=>
   // What prints (times, teachers, rooms) is kept in the school file, the rest per computer.
   const settings=()=>page.evaluate(()=>JSON.stringify([APP.printSettings,APP.school.settings]));
   const before=await settings();
+  await page.getByText("More layout choices").click();
   await global.click();
   const sheet=page.locator(".chrx-ent-sheet");
   await expect(sheet).toBeFocused();
@@ -96,12 +97,6 @@ test("find resolves a teacher, lesson opens and chooser cancels",async({page})=>
   await sub.getByPlaceholder("Search teachers").fill("zzz");
   await sub.getByText("Cancel",{exact:true}).click();
   await expect(more).toBeVisible();
-  const handle=page.locator(".chrx-ent-sheet .cx-window-control");
-  const box=await handle.boundingBox();
-  await handle.press("ArrowRight");
-  expect((await handle.boundingBox()).x).toBeGreaterThan(box.x);
-  await handle.press("Shift+ArrowRight");
-  await handle.press("Enter");
 });
 test("all solvers are offered together and manual policy stays selected",async({page})=>{
   const fire=name=>page.evaluate(name=>window.dispatchEvent(new CustomEvent(name)),name);
@@ -122,29 +117,12 @@ test("all solvers are offered together and manual policy stays selected",async({
   }
 });
 
-test("manager drag, resize, imported divisions and mixed class teacher slots",async({page,browserName})=>{
+test("imported divisions and mixed class teacher slots",async({page})=>{
   await page.evaluate(()=>EntityClasses.open({selectId:APP.school.classes[0].id}));
   const panel=page.locator(".chrx-ent-panel");
   const head=panel.locator(".chrx-ent-head");
   await expect(head).toBeVisible();
   await panel.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
-  const start=await panel.boundingBox();
-  const drag=async(x,y,dx,dy)=>{
-    await page.mouse.move(x,y);
-    await page.mouse.down();
-    await page.mouse.move(x+dx,y+dy,{steps:8});
-    await page.mouse.up();
-  };
-  await drag(start.x+76,start.y+18,58,0);
-  await expect.poll(async()=>(await panel.boundingBox()).x).toBeGreaterThan(start.x+25);
-  const moved=await panel.boundingBox();
-  // Safari's engine on Linux cannot resize any box by its corner, so use the keys there.
-  if (browserName==="webkit" && process.platform==="linux") {
-    await head.locator(".cx-window-control").focus();
-    for (let i=0;i<5;i++) await page.keyboard.press("Shift+ArrowLeft");
-  } else await drag(moved.x+moved.width-5,moved.y+moved.height-5,-95,-80);
-  await expect.poll(async()=>(await panel.boundingBox()).width).toBeLessThan(moved.width-45);
-  await head.locator(".cx-window-control").click();
   await panel.locator('[data-act="divisions"]').click();
   await expect(page.locator('.chrx-divtree-group input[value="Boys"]')).toHaveCount(1);
   await page.keyboard.press("Escape");
@@ -175,8 +153,9 @@ test("the four managers open and return from their scoped lesson list",async({pa
     await expect(list).toHaveAttribute("data-entity","lessons");
     expect(await list.locator(".chrx-ent-filter-select").evaluateAll(nodes=>nodes.map(n=>n.value))).toContain(id);
     await list.locator('[data-act="return"]').click();
-    await expect(list).toHaveAttribute("data-entity",kind);
-    await expect(list.locator(".chrx-ent-tr.is-selected")).toHaveAttribute("data-id",id);
+    // Back leads to the page for that name, with it chosen and nothing left on top.
+    await expect(list).toHaveCount(0);
+    await expect(page.locator(`#chrx-page[data-page="${kind}"]`)).toContainText(await page.evaluate(([kind,id])=>APP.school[kind].find(x=>x.id===id).name,[kind,id]));
   }
 });
 
@@ -254,35 +233,6 @@ test("explicit cloud failure has no local retry",async({page})=>{
   expect(result).toEqual({type:"error",sent:["https://offline.invalid/solve/start"],local:[]});
 });
 
-test("Files lies open on a wide screen and the arrow keys walk through its groups",async({page})=>{
-  await openMenuSheet(page);
-  await page.locator('[data-menu="files"]').first().click();
-  const group=page.locator(".chrx-menu-group").filter({has:page.locator(".chrx-menu-section",{hasText:/^Import$/})});
-  const items=group.getByRole("menuitem");
-  await items.first().focus();
-  await page.keyboard.press("ArrowDown");
-  await expect(items.nth(1)).toBeFocused();
-  await items.last().focus();
-  await page.keyboard.press("ArrowDown");
-  await expect(group.locator("xpath=following-sibling::*[1]").getByRole("menuitem").first()).toBeFocused();
-});
-
-test("coverage opens the affected class and the verification toolbar toggles closed",async({page})=>{
-  const id=await page.evaluate(()=>{
-    const s=APP.school;
-    const l=s.lessons.findLast(l=>l.classIds.length===1 && l.periodsPerWeek && s.cards.some(c=>c.lessonId===l.id));
-    const cls=s._idx.classById[l.classIds[0]];
-    s.cards=s.cards.filter(c=>c.lessonId!==l.id);
-    VerificationPro.open(s,{perspective:"class",rowId:cls.id});
-    return cls.id;
-  });
-  const issue=page.locator(".chrx-vpro-row").filter({hasText:/sessions scheduled|weekly pattern/}).first();
-  await issue.getByText("Show class").click();
-  await expect(page.locator('#editor-root .chrx-row[data-row="'+id+'"]')).toBeFocused();
-  await page.evaluate(()=>window.dispatchEvent(new CustomEvent("app:verify")));
-  await expect(page.locator(".chrx-vpro-root")).toHaveCount(0);
-});
-
 test("strict review asks before applying a worse result, and never blocks it",async({page})=>{
   await page.evaluate(()=>{
     const school=APP.school;
@@ -292,10 +242,10 @@ test("strict review asks before applying a worse result, and never blocks it",as
     openStrict(0);
   });
   const status=page.locator("#csu-result-status"), confirm=page.locator("#chrx-apply-confirm");
-  await expect(page.locator("#csu-result-reasons")).toContainText(/Conflicts to fix:\s*4 Room problem/);
+  await expect(page.locator("#csu-result-reasons")).toContainText(/Clashes to fix:\s*4 Room problem/);
   await expect(status).toContainText("More problems than your current timetable");
   await page.locator("#csu-result-apply").click();
-  await expect(confirm).toContainText("4 conflicts");
+  await expect(confirm).toContainText("4 clashes");
   await confirm.getByRole("button",{name:"Cancel"}).click();
   await expect(page.locator("#csu-result-apply")).toBeEnabled();
   // A lesson left in the tray is a problem too, so 0 conflicts + 4 unplaced is no better.
@@ -306,4 +256,18 @@ test("strict review asks before applying a worse result, and never blocks it",as
   await page.locator("#csu-result-apply").click();
   await expect(page.locator("#csu-result-status")).toBeHidden();
   await expect(confirm).toHaveCount(0);
+});
+
+test("a class short of a lesson is listed in Check and opens on its own row",async({page})=>{
+  const id=await page.evaluate(()=>{
+    const s=APP.school;
+    const l=s.lessons.findLast(l=>l.classIds.length===1 && l.periodsPerWeek && s.cards.some(c=>c.lessonId===l.id));
+    APP.mutate("Take off",x=>{x.cards=x.cards.filter(c=>c.lessonId!==l.id)});
+    dispatchEvent(new CustomEvent("app:verify"));
+    return l.classIds[0];
+  });
+  const check=page.locator('#chrx-page[data-page="check"]');
+  await check.locator('.pg-issue[data-id^="w|"]').first().click();
+  await check.locator('[data-go="show"]').first().click();
+  await expect(page.locator('#editor-root .chrx-row[data-row="'+id+'"]')).toBeVisible();
 });

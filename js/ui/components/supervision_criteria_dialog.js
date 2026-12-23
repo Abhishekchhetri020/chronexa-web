@@ -42,7 +42,7 @@ import "../entities/dialog_shell.js";
     const wrap = document.createElement("div");
     wrap.style.cssText = "display:flex;align-items:center;gap:12px;margin:6px 0";
     const lab = document.createElement("label");
-    lab.style.cssText = "min-width:240px;font-size:12px;color:#475569";
+    lab.style.cssText = "min-width:240px;font-size:12px;color:var(--chrx-fg-secondary,#475569)";
     lab.textContent = label;
     wrap.appendChild(lab);
     wrap.appendChild(control);

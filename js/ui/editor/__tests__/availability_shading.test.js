@@ -85,7 +85,7 @@ describe("AvailabilityShading unit tests", () => {
     const legend = document.getElementById("chrx-availability-legend");
     expect(legend).not.toBeNull();
     expect(legend.textContent).toContain("Free");
-    expect(legend.textContent).toContain("Soft");
+    expect(legend.textContent).toContain("Possible, with a warning");
     expect(legend.textContent).toContain("Forbidden");
   });
 

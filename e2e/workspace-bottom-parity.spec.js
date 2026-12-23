@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { loadDemoSchool, openMenuSheet } from "./helpers.js";
+import { loadDemoSchool, runTool } from "./helpers.js";
 
 test.use({ viewport: { width: 1440, height: 900 } });
 test.beforeEach(async ({ page }) => loadDemoSchool(page, { view: null }));
@@ -79,23 +79,8 @@ test("Clipboard import opens in-app validation and preview table without native 
   await expect(sheet).toBeHidden();
 });
 
-test("Constraint inventory shows school defaults and opens where they are set", async ({ page }) => {
-  await page.evaluate(() => {
-    APP.school.globals = { ...(APP.school.globals || {}), constraints: { teacherMaxConsecutive: 5 } };
-    window.dispatchEvent(new CustomEvent("app:list-constraints"));
-  });
-  const panel = page.locator(".chrx-cst-panel");
-  await expect(panel).toBeVisible();
-  await panel.locator(".chrx-cst-title", { hasText: "School default · max consecutive periods: 5" }).click();
-  await expect(panel).toBeHidden();
-  await expect(page.getByRole("dialog", { name: /solver parameters/i })).toBeVisible();
-});
-
 test("Scoped moves exposes explicit Locked cards policy selector", async ({ page }) => {
-  await openMenuSheet(page);
-  await page.locator('[data-menu="options"]').first().click();
-  await page.getByText("Tools", { exact: true }).first().click();
-  await page.getByText("Move lessons by class", { exact: true }).click();
+  await runTool(page, "Move lessons by class");
   const sheet = page.locator(".chrx-ent-sheet");
   await expect(sheet).toBeVisible();
   const lockSel = sheet.getByLabel("Locked cards");
@@ -316,23 +301,7 @@ test("Statistics and Advisor support live term exclusions and multi-term slicing
     return { teacherName: t.name, totalLessonsWithT2: s.lessons.length, totalLessonsWithoutT2: totalLessonsBefore };
   });
 
-  // 1. Statistics panel: unchecking Term 2 drops the visible Lessons KPI and updates status note
-  await page.evaluate(() => window.StatisticsPanel.open(APP.school));
-  const stats = page.locator(".chrx-stats-panel");
-  await expect(stats).toBeVisible();
-  await expect(stats.locator(".chrx-stats-terms")).toBeVisible();
-  await expect(stats.locator(".chrx-stats-kpi").nth(1)).toContainText(info.totalLessonsWithT2.toLocaleString());
-
-  await stats.locator('input[data-term-id="T2"]').uncheck();
-  await expect(stats.locator(".chrx-stats-terms__note")).toContainText("Term 2 excluded");
-  await expect(stats.locator(".chrx-stats-kpi").nth(1)).toContainText(info.totalLessonsWithoutT2.toLocaleString());
-
-  await stats.getByRole("button", { name: "Include all" }).click();
-  await expect(stats.locator(".chrx-stats-kpi").nth(1)).toContainText(info.totalLessonsWithT2.toLocaleString());
-  await stats.getByRole("button", { name: "Close" }).click();
-  await expect(stats).toBeHidden();
-
-  // 2. Advisor panel: Term 2 overload appears, and unchecking Term 2 removes it live
+  // Advisor panel: Term 2 overload appears, and unchecking Term 2 removes it live
   await page.evaluate(() => window.Advisor.open(APP.school));
   const adv = page.locator(".chrx-adv-panel");
   await expect(adv).toBeVisible();
@@ -362,14 +331,13 @@ test("Test outcome evidence links navigate directly to Verification and grid ent
   await expect(confirmDlg).toBeVisible();
   await page.locator("#csu-test-go").click();
 
-  // Passing toast exposes clickable evidence links (Open Verification, Statistics)
+  // Passing toast exposes clickable evidence links (Open Check, Statistics)
   const toast = page.locator(".csu-toast.is-on");
   await expect(toast).toContainText("Test passed", { timeout: 15000 });
-  const verifyBtn = toast.getByRole("button", { name: "Open Verification" });
+  const verifyBtn = toast.getByRole("button", { name: "Open Check" });
   await expect(verifyBtn).toBeVisible();
   await verifyBtn.click();
-  await expect(page.locator(".chrx-vpro-panel")).toBeVisible({ timeout: 5000 });
-  await expect(page.locator(".chrx-vpro-panel")).toContainText("Verification");
+  await expect(page.locator('#chrx-page[data-page="check"]')).toBeVisible({ timeout: 5000 });
 });
 
 test("Scoped moves enforces staggered bell closures and supports Term scope selector", async ({ page }) => {
@@ -408,9 +376,7 @@ test("Scoped moves enforces staggered bell closures and supports Term scope sele
     return name;
   });
 
-  await openMenuSheet(page);
-  await page.locator('#chrx-ribbon .chrx-menubar__item[data-menu="options"]').click();
-  await page.locator(".chrx-menu-item__label").filter({ hasText: /^Move lessons by class/ }).first().click();
+  await runTool(page, "Move lessons by class");
 
   const sheet = page.locator(".chrx-ent-sheet, [role='dialog']").last();
   await expect(sheet).toBeVisible();
@@ -441,7 +407,7 @@ test("Scoped moves enforces staggered bell closures and supports Term scope sele
   expect(periodsAfter).toEqual({ t1: 2, t2: 2 });
 });
 
-test("Term boxes in Advisor and Statistics keep the keyboard where it was", async ({ page }) => {
+test("Term boxes in Advisor keep the keyboard where it was", async ({ page }) => {
   await page.evaluate(() => APP.mutate("Terms", (s) => {
     s.termsDefs = [
       { id: "YR", name: "Whole year", short: "YR", bits: "11" },
@@ -449,7 +415,7 @@ test("Term boxes in Advisor and Statistics keep the keyboard where it was", asyn
       { id: "T2", name: "Term 2", short: "T2", bits: "01" },
     ];
   }));
-  for (const panel of ["Advisor", "StatisticsPanel"]) {
+  for (const panel of ["Advisor"]) {
     await page.evaluate((name) => window[name].open(APP.school), panel);
     const term = page.locator('[data-term-id="T1"]');
     await term.focus();
@@ -499,13 +465,12 @@ test("Inventory and Solver parameters surface all hard inherited defaults, overr
 
   // Open List of inputted constraints and verify inherited defaults + override count + deduplicated classroom capacity
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:list-constraints")));
-  const inv = page.locator(".chrx-cst-panel");
+  const inv = page.locator('#chrx-page[data-page="rules"]');
   await expect(inv).toBeVisible();
-  await expect(inv).toContainText("School default · teachers max lessons per day: 5");
-  await expect(inv).toContainText(`Hard · inherited by ${teacherCount - 1}/${teacherCount} teachers (1 override)`);
-  await expect(inv).toContainText("School default · subjects per-day limit: 2");
-  await expect(inv).toContainText("Max cards on one period");
-  await expect(inv).toContainText("Max students on one period");
+  await expect(inv).toContainText("Teachers max lessons per day: 5");
+  await expect(inv).toContainText("Subjects per-day limit: 2");
+  await expect(inv).toContainText(/max cards on one period/i);
+  await expect(inv).toContainText(/max students on one period/i);
 });
 
 test("Lesson grid handles stream reduction, room choices clearing stale aliases, and selection after deleting originating lesson", async ({ page }) => {
@@ -612,80 +577,6 @@ test("Lesson grid handles stream reduction, room choices clearing stale aliases,
   const restoredCell = matrix3.locator(`.chrx-matrix-cell[data-class="${ctx.classId}"][data-subject="${ctx.subjectId}"]`);
   await expect(restoredCell).toHaveClass(/is-selected/);
   await expect(restoredCell.locator("input")).toHaveValue("");
-});
-
-test("Batch 9A: Setup handles fresh & partial schools, unsaved bulk edits guard, and reload resume", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-
-  // 1. Fresh blank school: schoolName displays accurately and Review shows 0 counts under reduced-motion
-  await page.evaluate(() => {
-    window.WizardWalkthrough.clearResume();
-    window.CreateNew.createBlank({ schoolName: "Fresh Test Academy" });
-    window.WizardWalkthrough.start();
-  });
-
-  const setup = page.locator(".cx-setup");
-  await expect(setup).toBeVisible();
-  await expect(setup).toContainText("Fresh Test Academy · 6 days · 8 periods");
-
-  // Jump to Review on fresh school
-  await setup.locator('.cx-setup-nav button[data-setup-stage="6"]').click();
-  await expect(setup.locator('[data-setup-readiness="1"]')).toContainText("Fresh school — no lists populated yet.");
-  await expect(setup.locator('[data-action="generate"]')).toBeDisabled();
-  // Reduced-motion countUp must show actual numbers (0 here) and stage nav remains accessible
-  await expect(setup.locator(".cx-setup-nav button[aria-current='step']")).toContainText("Review");
-
-  // 2. Navigate to Subjects stage and test unsaved Bulk-add guard (dismiss -> stays open, accept -> closes without mutating)
-  await setup.locator('.cx-setup-nav button[data-setup-stage="1"]').click();
-  await setup.getByRole("button", { name: /\+ Bulk-add/i }).click();
-  const bulk = page.locator(".chrx-bulk-root");
-  await expect(bulk).toBeVisible();
-  await bulk.locator("textarea").fill("Physics\nChemistry");
-  await expect(bulk).toHaveAttribute("data-unsaved", "true");
-
-  // Cancel confirm -> stays open with text intact
-  page.once("dialog", d => d.dismiss());
-  await bulk.locator(".chrx-bulk-cancel").click();
-  await expect(bulk).toBeVisible();
-  await expect(bulk.locator("textarea")).toHaveValue("Physics\nChemistry");
-
-  // Accept confirm -> closes without saving
-  page.once("dialog", d => d.accept());
-  await bulk.locator(".chrx-bulk-cancel").click();
-  await expect(bulk).toHaveCount(0);
-  expect(await page.evaluate(() => APP.school.subjects.length)).toBe(0);
-
-  // 3. Actually bulk-add 2 subjects -> partial school live refresh updates Setup immediately
-  await setup.getByRole("button", { name: /\+ Bulk-add/i }).click();
-  const bulk2 = page.locator(".chrx-bulk-root");
-  await bulk2.locator("textarea").fill("Physics\nChemistry");
-  await bulk2.locator(".chrx-bulk-go").click();
-  await expect(bulk2).toHaveCount(0);
-  await expect(setup.locator('.cx-setup-nav button[data-setup-stage="1"]')).toContainText("Subjects (2)");
-
-  // Jump to Review on partial school -> shows 2 Subjects (never stuck at 0 under reduced-motion!)
-  await setup.locator('.cx-setup-nav button[data-setup-stage="6"]').click();
-  await expect(setup.locator('[data-setup-readiness="1"]')).toContainText("Partial school — still empty: classes, lessons.");
-  await expect(setup.locator(".chrx-wiz-celebration__tile").first()).toContainText("2");
-
-  // Persist autosave explicitly with autoRestore so reload restores Fresh Test Academy
-  await page.evaluate(() => {
-    window.AutoSave?.save?.({ autoRestore: true, forceOverwrite: true });
-  });
-
-  // 4. Hard browser reload -> autosave restores partial school AND Setup resumes at Review automatically
-  await page.reload();
-  const resumedSetup = page.locator(".cx-setup");
-  await expect(resumedSetup).toBeVisible({ timeout: 10000 });
-  await expect(resumedSetup.locator('.cx-setup-nav button[aria-current="step"]')).toContainText("Review");
-  await expect(resumedSetup.locator('.cx-setup-nav button[data-setup-stage="1"]')).toContainText("Subjects (2)");
-  await expect(resumedSetup.locator(".chrx-wiz-celebration__tile").first()).toContainText("2");
-
-  // Clean up persisted resume state
-  await page.evaluate(() => {
-    window.WizardWalkthrough.close({ force: true });
-    window.WizardWalkthrough.clearResume();
-  });
 });
 
 test("Batch 9B: Timetable Assistant at scale verifies failure, live cancel, nonempty proposal, tradeoffs, and exact undo", async ({ page }) => {

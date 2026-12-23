@@ -19,7 +19,7 @@ const run = s => solve(s, { seed: 1, timeLimitSec: 2 }).assignment;
 
 it("keeps a subject inside the periods it is allowed", () => {
   const s = school();
-  s.subjects[0].timeOff = closedTimes(s, s.subjects[0], "until", 1, 2);
+  s.subjects[0].timeOff = closedTimes(s, s.subjects[0], "in", 1, 2, 1);
   expect(s.subjects[0].timeOff).toEqual([[0, 2, 2, 2], [0, 2, 2, 2]]);
   expect(tooTight(s, "subjects", s.subjects[0], s.subjects[0].timeOff)).toBe("");
   const cards = run(s);
@@ -44,8 +44,8 @@ it("a short day's last period is its own last period", () => {
 
 it("refuses a rule that leaves too few periods", () => {
   const s = school();
-  expect(tooTight(s, "teachers", s.teachers[1], closedTimes(s, s.teachers[1], "until", 1, 2))).toMatch(/4 periods a week.*only 2 open/);
-  expect(tooTight(s, "teachers", s.teachers[1], closedTimes(s, s.teachers[1], "until", 1, 1))).toBe("");
+  expect(tooTight(s, "teachers", s.teachers[1], closedTimes(s, s.teachers[1], "in", 1, 2, 1))).toMatch(/4 periods a week.*only 2 open/);
+  expect(tooTight(s, "teachers", s.teachers[1], closedTimes(s, s.teachers[1], "in", 1, 1, 1))).toBe("");
 });
 
 it("puts the class teacher in period 1 and skips classes without one", () => {

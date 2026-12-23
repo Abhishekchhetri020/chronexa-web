@@ -1,61 +1,23 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, openList } from "./helpers.js";
 
 test.describe("UI_SPEC P1-5 & P1-6 — aSc entity dialogs", () => {
-  test("P1-5: left entity-switcher rail switches all 6 dialogs in place and passes axe", async ({ page }) => {
+test("P1-5: from Relations, each name on the rail opens its page, and the window goes away", async ({ page }) => {
     await loadDemoSchool(page);
-
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: "subjects" } })));
     const dialog = page.locator(".chrx-ent-dialog");
-    await expect(dialog).toBeVisible();
-
-    const initialHandle = await dialog.elementHandle();
-    const expected = [
-      { kind: "subjects",   heading: "Subjects" },
-      { kind: "classes",    heading: "Classes" },
-      { kind: "classrooms", heading: "Classrooms" },
-      { kind: "teachers",   heading: "Teachers" },
-      { kind: "lessons",    heading: "Lessons" },
-      { kind: "relations",  heading: "Card relationships" },
-    ];
-
-    const rail = dialog.locator(".chrx-ent-rail");
-    await expect(rail).toBeVisible();
-    await expect(rail.locator(".chrx-ent-rail__btn")).toHaveCount(6);
-
-    const railClipped = await rail.locator(".chrx-ent-rail__label").evaluateAll((els) =>
-      els.filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.textContent)
-    );
-    expect(railClipped).toEqual([]);
-
-    for (const step of expected.slice(1)) {
-      const btn = rail.locator(`[data-rail-entity="${step.kind}"]`);
-      await btn.click();
-      await expect(dialog.locator(".chrx-ent-head h2")).toHaveText(step.heading);
-      await expect(btn).toHaveAttribute("aria-current", "page");
-      // In-place switch keeps the same outer dialog host mounted.
-      const stillSameHost = await page.evaluate(el => document.querySelector(".chrx-ent-dialog") === el, initialHandle);
-      expect(stillSameHost).toBe(true);
+    for (const [kind, heading] of [["subjects", "Subjects"], ["classes", "Classes"], ["classrooms", "Classrooms"], ["teachers", "Teachers"], ["lessons", null]]) {
+      await page.evaluate(() => window.EntityRelations.open());
+      const rail = dialog.locator(".chrx-ent-rail");
+      await expect(rail.locator(".chrx-ent-rail__btn")).toHaveCount(6);
+      await rail.locator(`[data-rail-entity="${kind}"]`).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.locator(`#chrx-page[data-page="${kind}"]`)).toBeVisible();
+      if (heading) await expect(page.locator("#chrx-page h1")).toHaveText(heading);
     }
-
-    // Keyboard navigation in rail: ArrowUp from Relations -> Lessons + Enter switches in place
-    await rail.locator('[data-rail-entity="relations"]').focus();
-    await page.keyboard.press("ArrowUp");
-    await expect(rail.locator('[data-rail-entity="lessons"]')).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(dialog.locator(".chrx-ent-head h2")).toHaveText("Lessons");
-
-    // Accessibility check (0 critical/serious) on rail, filters, table, and action bar
-    const axe = await new AxeBuilder({ page })
-      .include(".chrx-ent-rail")
-      .include(".chrx-ent-filters")
-      .include(".chrx-ent-table-wrap")
-      .include(".chrx-ent-aside")
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-      .analyze();
-    const severe = axe.violations.filter(v => v.impact === "critical" || v.impact === "serious");
-    expect(severe).toEqual([]);
+    await page.evaluate(() => window.EntityRelations.open());
+    const axe = await new AxeBuilder({ page }).include(".chrx-ent-dialog").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    expect(axe.violations.filter(v => v.impact === "critical" || v.impact === "serious")).toEqual([]);
   });
 
   test("P1-6: Teachers/Subjects Count, Lessons swatch + Length + 4 filters + unclipped Count + non-colliding actions", async ({ page }) => {
@@ -74,8 +36,8 @@ test.describe("UI_SPEC P1-5 & P1-6 — aSc entity dialogs", () => {
     const tCounts = (await dialog.locator(`tbody tr td:nth-child(${tCountIdx + 1})`).allInnerTexts()).map(Number);
     expect(tCounts.some(n => n > 0)).toBe(true);
 
-    // Switch via rail to Subjects Count column
-    await dialog.locator('.chrx-ent-rail__btn[data-rail-entity="subjects"]').click();
+    // Then Subjects Count column
+    await openList(page, "subjects");
     await expect(dialog.locator(".chrx-ent-head h2")).toHaveText("Subjects");
     const subjHeaders = normHeaders(await dialog.locator("th").allInnerTexts());
     expect(subjHeaders).toContain("COUNT");
@@ -83,8 +45,8 @@ test.describe("UI_SPEC P1-5 & P1-6 — aSc entity dialogs", () => {
     const sCounts = (await dialog.locator(`tbody tr td:nth-child(${sCountIdx + 1})`).allInnerTexts()).map(Number);
     expect(sCounts.some(n => n > 0)).toBe(true);
 
-    // Switch via rail to Lessons
-    await dialog.locator('.chrx-ent-rail__btn[data-rail-entity="lessons"]').click();
+    // Then Lessons
+    await openList(page, "lessons");
     await expect(dialog.locator(".chrx-ent-head h2")).toHaveText("Lessons");
 
     // 1) Headers include Subject, Classes, Teachers, Count, Length (with Count unclipped)
@@ -178,10 +140,8 @@ test.describe("UI_SPEC P1-5 & P1-6 — aSc entity dialogs", () => {
   test("phone (390px) & dark mode fit cleanly without overflow", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await loadDemoSchool(page);
-    await page.evaluate(() => {
-      document.documentElement.setAttribute("data-theme", "dark");
-      window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: "lessons" } }));
-    });
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+    await openList(page, "lessons");
     const dialog = page.locator(".chrx-ent-dialog");
     await expect(dialog).toBeVisible();
     await expect(dialog.locator(".chrx-ent-rail")).toBeVisible();

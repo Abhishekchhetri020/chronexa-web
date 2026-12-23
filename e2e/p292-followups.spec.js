@@ -12,7 +12,7 @@ test("Test reports existing hard conflicts instead of 'passed'", async ({ page }
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:test")));
   const run = page.getByRole("button", { name: /Run test/i });
   if (await run.count()) await run.first().click();
-  await expect(page.locator(".csu-toast")).toContainText(/hard conflict/i, { timeout: 30_000 });
+  await expect(page.locator(".csu-toast")).toContainText(/clash/i, { timeout: 30_000 });
   await expect(page.locator(".csu-toast")).not.toContainText(/passed/i);
 });
 
@@ -22,37 +22,23 @@ test("the ⋯ grid tools button is hidden on wide screens", async ({ page }) => 
   await expect(page.locator("#editor-tools-more")).toBeHidden();
 });
 
-test("the grid toolbar keeps appearance and date controls visible at 834px", async ({ page }) => {
+test("the grid toolbar keeps the theme and the date visible at 834px", async ({ page }) => {
   await page.setViewportSize({ width: 834, height: 1112 });
   await loadDemoSchool(page);
-  const topbar = page.locator(".chrx-shell > .chrx-topbar");
-  if (await page.locator("#chrx-shell.is-fullscreen").count()) {
-    await topbar.getByRole("button", { name: "Toggle fullscreen editor" }).click();
-  }
-  const tools = topbar.locator("#editor-quick-tools");
+  const tools = page.locator(".chrx-shell > .chrx-topbar #editor-quick-tools");
   await expect(tools.locator("#editor-toggle-dark")).toBeInViewport({ ratio: 1 });
   await expect(tools.locator("#editor-toggle-skin")).toBeInViewport({ ratio: 1 });
   await expect(tools.locator("#editor-date-input")).toBeInViewport({ ratio: 1 });
 });
 
-test("Help & guide clears the wrapped phone top bar and starts at the heading", async ({ page }) => {
+test("Help starts at the heading on a phone, and goes back", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await loadDemoSchool(page);
-  const topbar = page.locator(".chrx-shell > .chrx-topbar");
-  await expect(topbar.getByRole("button", { name: "Undo", exact: true })).toBeInViewport();
-  await expect(topbar.getByRole("button", { name: "Redo", exact: true })).toBeInViewport();
-
-  const sidebar = page.getByRole("complementary", { name: "Navigation sidebar" });
-  if (!(await sidebar.isVisible())) await topbar.getByRole("button", { name: "Toggle sidebar" }).click();
-  await sidebar.getByRole("link", { name: "Help & guide" }).click();
-
-  const dialog = page.getByRole("dialog", { name: "How to build your first timetable" });
-  const heading = dialog.getByRole("heading", { name: "How to build your first timetable" });
-  await expect(heading).toBeFocused();
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:open-help-guide")));
+  const help = page.locator('#chrx-page[data-page="help"]'), heading = help.locator("h1");
   await expect(heading).toBeInViewport({ ratio: 1 });
-  await expect(dialog.getByRole("listitem").first()).toBeInViewport({ ratio: 1 });
-  expect(await dialog.evaluate((element) => element.scrollTop)).toBe(0);
-  const barBox = await topbar.boundingBox();
-  const dialogBox = await dialog.boundingBox();
-  expect(dialogBox.y).toBeGreaterThanOrEqual(barBox.y + barBox.height);
+  // Nothing lies over it, and one tap goes back.
+  expect(await heading.evaluate(h => { const r = h.getBoundingClientRect(); return h.contains(document.elementFromPoint(r.left + 20, r.top + r.height / 2)); })).toBe(true);
+  await help.getByRole("button", { name: "Timetable", exact: true }).click();
+  await expect(help).toHaveCount(0);
 });

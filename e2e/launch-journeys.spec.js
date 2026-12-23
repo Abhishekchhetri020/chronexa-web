@@ -1,7 +1,7 @@
 import { test as base, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { loadDemoSchool, openMenuSheet } from "./helpers.js";
+import { loadDemoSchool, runTool } from "./helpers.js";
 
 const test = base.extend({
   page: async ({ page }, use) => {
@@ -23,12 +23,6 @@ async function start(page, choice) {
   await button(page, choice).click();
 }
 
-async function sidebar(page, name) {
-  const link = page.locator(".chrx-side-link").filter({ hasText: name }).first();
-  if (!(await link.boundingBox())?.width) await button(page, "Toggle sidebar").click();
-  await link.click();
-}
-
 async function generate(page) {
   await button(page, "Generate").click();
   await page.getByRole("radio", { name: /^Quick/ }).click();
@@ -39,7 +33,7 @@ async function generate(page) {
 }
 
 async function exportXml(page, info) {
-  await sidebar(page, "Export…");
+  await page.keyboard.press("ControlOrMeta+e");
   await page.getByText("Classic XML (.xml)", { exact: true }).click();
   const download = page.waitForEvent("download");
   await button(page, "Export").click();
@@ -50,7 +44,7 @@ async function exportXml(page, info) {
 
 async function reopen(page, path) {
   const chooser = page.waitForEvent("filechooser");
-  await sidebar(page, "Import…");
+  await runTool(page, "Open or import");
   await (await chooser).setFiles(path);
   // Wait for this file, since autosave can restore an identical timetable.
   await expect.poll(() => page.evaluate(() => window.APP.school?._meta?.sourceFilename)).toBe("roundtrip.xml");
@@ -76,32 +70,34 @@ test("blank school through verification, print and file recovery", async ({ page
   for (const [kind, names] of Object.entries({
     subjects: ["Math", "Music", "Art"], teachers: ["Alice", "Bob", "Carol"], classes: ["Oak", "Elm"],
   })) {
-    for (const name of names) {
-      await page.locator("[name=kind]").selectOption(kind);
-      await page.locator("[name=name]").fill(name);
-      await button(page, "Add").click();
-    }
+    await page.locator(`#chrx-page [data-go=paste][data-kind=${kind}]`).click();
+    await page.locator(".chrx-bulk-text").fill(names.join("\n"));
+    await page.locator(".chrx-bulk-go").click();
+    await expect.poll(() => page.evaluate(k => window.APP.school[k].length, kind)).toBe(names.length);
   }
-  const tile = text => page.locator(".chrx-hero-tile").filter({ hasText: text });
-  await tile("Classrooms").click();
-  await button(page, "Bulk-add from list").click();
-  await page.locator("textarea:visible").fill("Studio\nHall");
-  await button(page, "Add all").click();
+  await page.locator("#chrx-page [data-go=paste][data-kind=classrooms]").click();
+  await page.locator(".chrx-bulk-text").fill("Studio\nHall");
+  await page.locator(".chrx-bulk-go").click();
   await page.keyboard.press("Escape");
 
-  await tile("Who teaches").click();
-  await button(page, /^New/).click();
+  await page.evaluate(() => window.EntityLessons.open({ create: true }));
+  const form = page.locator(".chrx-ent-sheet");
+  await expect(form).toBeVisible();
   for (const label of ["Math", "Studio"]) {
-    await page.locator("select").filter({ has: page.locator('option:text-is("' + label + '")') }).last().selectOption({ label });
+    await form.locator("select").filter({ has: page.locator('option:text-is("' + label + '")') }).last().selectOption({ label });
   }
-  for (const name of ["Oak", "Alice"]) await page.getByText(name, { exact: true }).last().click();
+  for (const name of ["Oak", "Alice"]) await form.getByText(name, { exact: true }).last().click();
   await page.locator('input[max="20"]').fill("3");
   await button(page, "Save").click();
+  await expect(form).toHaveCount(0);
+  expect(await page.evaluate(() => window.APP.school.lessons.length)).toBe(1);
   await page.keyboard.press("Escape");
+  await expect(page.locator(".chrx-ent-dialog:visible")).toHaveCount(0);
 
-  await sidebar(page, "Bells");
-  await page.locator("input[type=time]").first().fill("08:00");
-  await button(page, "Save bell times").click();
+  await page.evaluate(() => window.ChrxPages.open("bells"));
+  await page.locator('#chrx-page [data-in="start"]').fill("08:00");
+  await button(page, "Save").click();
+  await page.keyboard.press("Escape");
 
   await page.locator('[data-menu="view"]').click();
   await page.locator(".chrx-menu-panel").getByText("Lesson grid", { exact: true }).click();
@@ -112,12 +108,9 @@ test("blank school through verification, print and file recovery", async ({ page
   await teacher.selectOption(await teacher.locator("option").filter({ hasText: "Bob" }).getAttribute("value"));
   await button(page, "Save Lesson Grid").click();
   await generate(page);
-  await openMenuSheet(page);
-  await button(page, "Verification").click();
-  await expect(page.getByText("No violations found for this selection.")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await openMenuSheet(page);
-  await button(page, "Print preview").click();
+  await runTool(page, "Verification");
+  await expect(page.getByText("Nothing to put right")).toBeVisible();
+  await page.locator('[data-job="print"]').click();
   const preview = page.locator(".chrx-preview-doc .chrx-preview-page").first();
   await expect(preview).toContainText("Oak");
   await expect(preview).toContainText("Math");
@@ -131,7 +124,7 @@ test("blank school through verification, print and file recovery", async ({ page
     .toEqual([3, 2, 3, 2, 2, 5]);
   expect(before.periods[0][1]).toBe(480);
   // Save is a browser snapshot. Export also gives us a portable file.
-  await sidebar(page, "Save");
+  await runTool(page, "Save a copy");
   const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Save as…" }) });
   await dialog.getByLabel("Name").fill("Oak and Elm");
   await dialog.getByRole("button", { name: "Save" }).click();
@@ -218,33 +211,30 @@ test("template supports manual moves, undo, redo and locked regeneration", async
   await expect(at(target)).toHaveClass(/locked/);
 });
 
-test("cover today's absence, confirm and print the published day", async ({ page }) => {
+test("cover today's absence, mark it final and print the notice", async ({ page }) => {
   // Today is a teaching Monday even when CI runs on Sunday.
   await page.clock.setFixedTime(new Date(2026, 8, 7, 10));
   await loadDemoSchool(page, { view: null });
-  await sidebar(page, "Substitutions");
-  await expect(page.getByLabel("Substitution date")).toHaveValue("2026-09-07");
+  await page.locator('[data-job="substitutions"]').click();
+  const day = page.locator('#chrx-page[data-page="substitutions"]');
+  await expect(day.getByRole("heading", { name: "Who is away on Monday?" })).toBeVisible();
   const teacher = await page.evaluate(() => {
     const s = window.APP.school;
     const lesson = s.cards.filter(c => c.day === 0).map(c => s._idx.lessonById[c.lessonId]).find(l => l?.teacherIds.length);
     return s._idx.teacherById[lesson.teacherIds[0]].name.trim();
   });
-  await page.getByRole("searchbox", { name: "Search absent teachers" }).fill(teacher);
-  await page.locator(".chrx-sub-opt").filter({ hasText: teacher }).first().click();
-  await button(page, "Generate substitutions").click();
-  await expect(page.locator(".chrx-sub-table tbody tr").first()).toBeVisible();
+  await day.locator('[data-in="add-away"]').fill(teacher);
+  await page.keyboard.press("Enter");
+  await expect(day.locator(".pg-sub").first()).toBeVisible();
   expect(await page.evaluate(() => window.APP.school.substitutions.some(
     row => row.substituteTeacherId && row.substituteTeacherId !== row.absentTeacherId
   ))).toBe(true);
-  await button(page, /5. Publish/).click();
-  await button(page, "Confirm day").click();
-  await expect(page.locator(".chrx-sub-day-state")).toHaveText("Confirmed");
-  await page.evaluate(() => window.addEventListener("beforeprint", () => { window.printStarted = true; }));
-  await button(page, "Print published copy").click();
-  await expect.poll(() => page.evaluate(() => window.printStarted)).toBe(true);
-  await page.emulateMedia({ media: "print" });
-  await expect(page.locator("#chrx-sub-memo-print")).toContainText("2026-09-07");
-  await expect(page.locator("#chrx-sub-memo-print table")).toBeVisible();
+  await button(page, "Mark this day final").click();
+  await expect(day).toContainText("This day is final");
+  await button(page, "Print notice").click();
+  const paper = page.frameLocator(".pg-print-frame");
+  await expect(paper.locator("body")).toContainText("Monday, 7 September 2026");
+  await expect(paper.locator("table").first()).toContainText(/\d/);
 });
 
 test("phone switches class, opens a lesson and reaches substitutions", async ({ page }) => {
@@ -255,10 +245,10 @@ test("phone switches class, opens a lesson and reaches substitutions", async ({ 
   const card = grid.locator(".chrx-vkarta").first();
   const lesson = await card.getAttribute("data-lesson-id");
   await card.dblclick();
-  await expect(page.locator(`.chrx-ent-dialog [data-id="${lesson}"]`)).toHaveClass(/is-selected/);
   const edit = page.getByRole("dialog", { name: "Edit lesson" });
   await edit.getByRole("button", { name: "Close", exact: true }).click();
-  await page.locator(".chrx-ent-dialog footer").getByRole("button", { name: "Close", exact: true }).click();
-  await sidebar(page, "Substitutions");
-  await expect(page.getByRole("heading", { name: "Substitution planner" })).toBeVisible();
+  // It closes onto the timetable, with no list left behind it.
+  await expect(page.locator(".chrx-ent-dialog, #chrx-page")).toHaveCount(0);
+  await page.evaluate(() => window.ChrxPages.open("substitutions"));
+  await expect(page.getByRole("heading", { name: /^Who is away on/ })).toBeVisible();
 });

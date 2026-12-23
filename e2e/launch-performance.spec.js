@@ -67,8 +67,8 @@ test("2,800-card overview, scroll, drag, lesson grid, verification and Quick gen
   await expect(page.locator(".chrx-matrix-root.is-inline")).toBeVisible();
   await page.locator(".chrx-matrix-close").click();
   await time("verification");
-  await expect(page.locator(".chrx-vpro-panel")).toBeVisible();
-  await page.locator(".chrx-vpro-close").click();
+  await expect(page.locator('#chrx-page[data-page="check"]')).toBeVisible();
+  await page.keyboard.press("Escape");
   console.log("Launch timings (ms)", metrics);
   if (profiler) {
     const { profile } = await profiler.send("Profiler.stop");

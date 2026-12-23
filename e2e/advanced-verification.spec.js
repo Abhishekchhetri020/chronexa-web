@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { loadDemoSchool } from "./helpers.js";
 
-test("violated advanced relation appears in the Verification panel on the demo", async ({ page }) => {
+test("violated advanced relation appears on the Check page on the demo", async ({ page }) => {
   test.setTimeout(90_000);
   const pageErrors = [];
   page.on("pageerror", (e) => pageErrors.push(e.message || String(e)));
@@ -30,9 +30,11 @@ test("violated advanced relation appears in the Verification panel on the demo",
   expect(seeded).toBeTruthy();
 
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:verification-pro")));
-  const panel = page.locator(".chrx-vpro-panel");
-  await expect(panel).toBeVisible();
-  await expect(panel.getByText(/Max days per week/)).toBeVisible();
-  await expect(panel.locator(".chrx-vpro-row").filter({ hasText: "Max days per week" }).getByText(new RegExp(seeded.className.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))).toBeVisible();
+  const check = page.locator('#chrx-page[data-page="check"]');
+  const row = check.locator(".pg-issue").filter({ hasText: /Max days per week/ }).first();
+  await row.click();
+  await expect(row).toHaveAttribute("aria-current", "true");
+  await expect(check.locator(".pg-parties, h2").first()).toBeVisible();
+  await expect(check).toContainText(seeded.className);
   expect(pageErrors).toEqual([]);
 });

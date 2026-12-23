@@ -144,7 +144,7 @@ test("W3b-1 · user flow: the preview's own report templates also keep equal per
 
   const bar = page.locator(".chrx-preview-controls");
   for (const tpl of ["teacher", "class"]) {
-    await bar.locator("select").selectOption(tpl);
+    await bar.getByLabel("Report template").selectOption(tpl);
     await expect(page.locator(".chrx-preview-doc .chrx-preview-page").first()).toBeVisible();
     // The on-screen report uses the pivot grid (its own `.chrx-pivot-grid`);
     // it must be as equal as the scope pages above.

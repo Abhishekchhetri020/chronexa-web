@@ -120,7 +120,7 @@ import "./dialog_shell.js";
   function open() {
     ensure();
     D.open({
-      entity:"ttreports", title:"Print report templates",
+      entity:"ttreports", title:"Saved print layouts",
       columns:columns(), rows:rows(),
       onAction:(cmd, row) => {
         if (cmd === "new") return openEdit(null);

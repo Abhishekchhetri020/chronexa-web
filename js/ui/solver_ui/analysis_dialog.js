@@ -23,7 +23,7 @@ export function renderGenerationReport(root, school, data) {
   root.append(el("p", null, data.complete ? "Found a complete timetable." : "No complete timetable found in these runs."));
   if (data.complete) {
     root.append(el("div", { class: "chrx-relation-test__evidence", style: "display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px" },
-      action("Open Verification", () => window.VerificationPro?.open?.(school)),
+      action("Open Check", () => window.VerificationPro?.open?.(school)),
       action("View Statistics", () => window.StatisticsPanel?.open?.(school))));
   }
   if (!data.lessons?.length) return;
@@ -37,7 +37,7 @@ export function renderGenerationReport(root, school, data) {
     const cid = (l.classIds || [])[0];
     const tid = (l.teacherIds || [])[0];
     const item = el("li", null, el("strong", null, label || String(id)), ` — ${hits}/${data.runs} `,
-      action("Show card", () => window.EntityLessons?.open?.({ focusLessonId: id })),
+      action("Show card", () => window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: "lessons", focusLessonId: id } }))),
       cid ? " " : null,
       cid ? action("Show on grid", () => revealEntity("class", cid))
         : (tid ? action("Show on grid", () => revealEntity("teacher", tid)) : null));
@@ -63,7 +63,7 @@ export function renderExtendedReport(root, school, data, timedOut) {
       el("p", null, "Found a complete timetable with all active relations."),
       el("div", { class: "chrx-relation-test__evidence", style: "display:flex;gap:6px;flex-wrap:wrap" },
         action("Open Relations", () => window.EntityRelations?.open?.()),
-        action("Open Verification", () => window.VerificationPro?.open?.(school))));
+        action("Open Check", () => window.VerificationPro?.open?.(school))));
     return;
   }
   if (data.baselineFailed || data.best?.length === 0) {
@@ -71,7 +71,7 @@ export function renderExtendedReport(root, school, data, timedOut) {
       el("p", null, "With relations off, the search found no complete solution within its two-second budget. This does not prove a conflict or invalidate an existing timetable. Review availability, workloads and locks, or try a longer run."),
       el("div", { class: "chrx-relation-test__evidence", style: "display:flex;gap:6px;flex-wrap:wrap" },
         action("Open Advisor", () => window.Advisor?.open?.(school)),
-        action("Open Verification", () => window.VerificationPro?.open?.(school)),
+        action("Open Check", () => window.VerificationPro?.open?.(school)),
         action("Check the file", () => window.SolverUI?.SpecCheck?.open?.({ school }))));
     return;
   }
@@ -88,7 +88,7 @@ export function renderExtendedReport(root, school, data, timedOut) {
     : "Smallest group that prevented completion in these tests. The timetable fit with all relations off."),
     el("ul", null, ...data.best.map(i => relationLine(school, i))),
     el("div", { class: "chrx-relation-test__evidence", style: "display:flex;gap:6px;flex-wrap:wrap;margin:6px 0" },
-      action("Open Verification", () => window.VerificationPro?.open?.(school))),
+      action("Open Check", () => window.VerificationPro?.open?.(school))),
     el("p", null, "Each group had up to two seconds. A failed search suggests a conflict but does not prove one."));
 }
 

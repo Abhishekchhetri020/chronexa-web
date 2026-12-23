@@ -94,17 +94,19 @@ test.describe("Lane L1 — editor card state", () => {
     await expect(page.locator(`#pending-strip-root [data-lesson-id="${pair.lessonId}"]`)).toHaveCount(0);
   });
 
-  test("double-clicking a placed card opens Lessons focused on that lesson", async ({ page }) => {
+test("double-clicking a placed card opens that lesson over the timetable", async ({ page }) => {
     await loadDemoSchool(page);
     const { card, meta } = await firstPlacedCard(page);
+    const subject = await page.evaluate(id => window.APP.school.lessons.find(l => l.id === id).subjectId, meta.lessonId);
     const box = await card.boundingBox();
     await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
 
-    const dialog = page.locator(".chrx-ent-dialog");
-    await expect(dialog).toBeVisible();
+    const edit = page.getByRole("dialog", { name: "Edit lesson" });
+    await expect(edit).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.APP.editor.cardInHand)).toBeNull();
-    const lessonRow = dialog.locator(`[data-id="${meta.lessonId}"]`);
-    await expect(lessonRow).toHaveCount(1);
-    await expect(lessonRow).toHaveClass(/is-selected/);
+    await expect(edit.locator("select").first()).toHaveValue(subject);
+    await page.keyboard.press("Escape");
+    await expect(edit).toHaveCount(0);
+    await expect(page.locator(".chrx-ent-dialog, #chrx-page")).toHaveCount(0);
   });
 });

@@ -85,39 +85,7 @@ test("density is enabled on a fresh desktop load (overview default, no stale syn
   await expect(density).toBeEnabled({ timeout: 10_000 });
 });
 
-test("substitution selects are readable in dark mode", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 800 });
-  await loadDemoSchool(page);
-  await page.evaluate(() => {
-    document.documentElement.dataset.theme = "dark";
-    window.dispatchEvent(new CustomEvent("app:substitutions"));
-  });
-  // Selects are per absent teacher now: add one absent teacher so the
-  // Reason/periods selects exist, then sample the first one's readability.
-  const teacherName = await page.evaluate(() => {
-    const school = window.APP.school;
-    const card = (school.cards || []).find((c) => c.day === 0);
-    const lesson = card && school._idx?.lessonById?.[String(card.lessonId).replace(/#\d+$/, "")];
-    const tid = lesson?.teacherIds?.[0];
-    return tid ? (school._idx?.teacherById?.[tid]?.name || "").trim() : "";
-  });
-  if (teacherName) {
-    const search = page.getByRole("searchbox", { name: "Search absent teachers" });
-    await search.fill(teacherName);
-    await page.locator(".chrx-sub-opt").filter({ hasText: teacherName }).first().click();
-  }
-  const sel = page.locator(".chrx-sub-dialog select").first();
-  await expect(sel).toBeVisible({ timeout: 15_000 });
-  const style = await sel.evaluate((s) => {
-    const cs = getComputedStyle(s);
-    return { bg: cs.backgroundColor, color: cs.color, scheme: cs.colorScheme };
-  });
-  expect(style.scheme).toContain("dark");
-  const bgLum = style.bg.match(/\d+/g).slice(0, 3).reduce((a, b) => a + +b, 0) / 3;
-  const fgLum = style.color.match(/\d+/g).slice(0, 3).reduce((a, b) => a + +b, 0) / 3;
-  expect(bgLum).toBeLessThan(110);
-  expect(fgLum).toBeGreaterThan(160);
-});
+
 
 test("teacher view cards are readable at 390px (not ~45px wide)", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });

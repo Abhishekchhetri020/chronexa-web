@@ -23,8 +23,8 @@ test.describe("Block L4 — Generate flow & Grid polish", () => {
 
     // Item (a): pre-launch counts cards, the same unit as progress and result
     const sumText = await page.locator("#csu-prelaunch-summary").innerText();
-    expect(sumText).toMatch(/946\s+lesson cards to place/i);
-    expect(sumText).toMatch(/currently on the grid/i);
+    expect(sumText).toMatch(/946\s+cards to place/i);
+    expect(sumText).toMatch(/946\s+placed now, 2 clashes/i);
 
     // Item (f): no stray hover tooltip while dialog is open
     const tipVisible = await page.evaluate(() => {
@@ -88,7 +88,7 @@ test.describe("Block L4 — Generate flow & Grid polish", () => {
     expect(errors).toEqual([]);
   });
 
-  test("L4-2: Result uses 'conflict(s)' + explains resolved conflicts, single-line 390px tile, Apply then Undo restores identical cards", async ({ page }) => {
+  test("L4-2: Result says clashes + explains resolved conflicts, single-line 390px tile, Apply then Undo restores identical cards", async ({ page }) => {
     test.setTimeout(120_000);
     fs.mkdirSync(SHOT_DIR, { recursive: true });
     const errors = [];
@@ -114,10 +114,10 @@ test.describe("Block L4 — Generate flow & Grid polish", () => {
     await expect(page.locator("#csu-result-apply")).toBeVisible();
     await expect(page.locator("#csu-result-reject")).toBeVisible();
 
-    // Item (d): uses "conflict(s)", never "clash(es)"
+    // Item (d): one word for it, the same as the bar and Check
     const resultText = await page.locator(".csu-result").innerText();
-    expect(resultText).toMatch(/conflict/i);
-    expect(resultText).not.toMatch(/\bclash(es)?\b/i);
+    expect(resultText).toMatch(/clash/i);
+    expect(resultText).not.toMatch(/conflict/i);
 
     await page.screenshot({ path: path.join(SHOT_DIR, "generate-result-1440-light.png") });
     await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
@@ -151,7 +151,9 @@ test.describe("Block L4 — Generate flow & Grid polish", () => {
       return { left: cs.left, right: cs.right };
     });
     if (pillPos) {
-      expect(pillPos.right).toBe("16px");
+      // On the right, clear of the unplaced lessons and of the Generate button.
+      expect(parseFloat(pillPos.right)).toBeGreaterThanOrEqual(16);
+      expect(parseFloat(pillPos.right)).toBeLessThan(400);
     }
 
     // Item (h): Undo must restore the exact pre-generate cards snapshot

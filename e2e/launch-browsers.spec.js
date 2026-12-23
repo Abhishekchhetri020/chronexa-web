@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool, openMenuSheet } from "./helpers.js";
+import { loadDemoSchool } from "./helpers.js";
 
 // Defaults to CI's Chromium. With the matching Playwright binaries installed,
 // run this file with --browser=all to repeat the same journeys in Firefox/WebKit.
@@ -15,7 +15,6 @@ for (const [width, height] of [[1440, 900], [1280, 720], [820, 1180], [390, 844]
     const shell = page.locator("#chrx-shell");
     const fullscreen = await shell.evaluate(el => el.classList.contains("is-fullscreen"));
     const tabs = page.getByRole("tablist", { name: "Show timetable for" });
-    const toolbar = page.getByRole("navigation", { name: "Specification" });
     const generate = page.getByRole("button", { name: "Generate", exact: true }).first();
     const fits = async locator => {
       await expect(locator).toBeInViewport({ ratio: 0.99 });
@@ -59,19 +58,17 @@ for (const [width, height] of [[1440, 900], [1280, 720], [820, 1180], [390, 844]
       await expect.poll(() => shell.evaluate(el => el.classList.contains("is-fullscreen"))).toBe(fullscreen);
       await fits(generate);
     }
-    for (const entity of ["Lessons", "Teachers"]) {
-      await openMenuSheet(page);
-      await toolbar.getByTitle("Open " + entity, { exact: true }).click();
-      const panel = page.locator(`.chrx-ent-dialog[data-entity="${entity.toLowerCase()}"]`);
-      await dismiss(panel, panel.getByRole("button", { name: "Close", exact: true }));
+    for (const kind of ["lessons", "teachers", "check"]) {
+      await page.evaluate(k => { window.ChrxPages.open(k); }, kind);
+      const data = page.locator(`#chrx-page[data-page="${kind}"]`);
+      await expect(data).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
+      await page.evaluate(() => { window.ChrxPages.close(); });
+      await expect(data).toBeHidden();
     }
     await page.getByRole("button", { name: "Lesson grid", exact: true }).click();
     await dismiss(page.locator(".chrx-matrix-root"), page.locator(".chrx-matrix-save"));
-    await openMenuSheet(page);
-    await toolbar.getByTitle("Verification", { exact: true }).click();
-    await dismiss(page.locator(".chrx-vpro-panel"), page.locator(".chrx-vpro-close"));
-    await openMenuSheet(page);
-    await toolbar.getByTitle("Print preview", { exact: true }).click();
+    await page.evaluate(() => { window.dispatchEvent(new CustomEvent("app:print-preview")); });
     const preview = page.locator(".chrx-preview-overlay");
     const sheet = preview.locator(".chrx-preview-page").first();
     await expect(sheet).toBeVisible();
@@ -81,17 +78,9 @@ for (const [width, height] of [[1440, 900], [1280, 720], [820, 1180], [390, 844]
     expect(paper.width).toBeGreaterThan(750); // A4 or wider, even at phone zoom
     expect(paper.left).toBeGreaterThanOrEqual(0);
     expect(paper.right).toBeLessThanOrEqual(width);
-    await dismiss(preview, preview.getByRole("button", { name: /Close preview/ }));
+    await page.evaluate(() => { window.ChrxPages.close(); });
+    await expect(preview).toBeHidden();
 
-    if (width === 1280) {
-      await page.locator('[data-menu="view"]').click();
-      const toggle = page.getByRole("button", { name: "Toggle fullscreen editor" });
-      await toggle.click();
-      await fits(generate);
-      await page.locator('[data-menu="view"]').click();
-      await fits(toggle);
-      await toggle.click();
-    }
     await generate.click();
     await page.locator('[data-preset="fast"]').click();
     await page.locator("#csu-prelaunch-start").click();

@@ -2,7 +2,7 @@
 // Zero .catch(() => {}) on clicks; fails immediately if any clicked button produces
 // no observable UI/state/download/print/toast effect, or if Escape focuses <aside>.
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool, openMenuSheet } from "./helpers.js";
+import { loadDemoSchool } from "./helpers.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -74,7 +74,7 @@ async function captureSignature(page) {
       "[role='dialog'], dialog[open], [role='menu'], .chrx-dlg-scrim.is-open, .chrx-ent-dialog, .chrx-ent-sheet, .chrx-timeoff-body, .chrx-ent-tomatrix, .chrx-vh-panel, .chrx-vh-dialog, .chrx-exp-dialog, .chrx-export-dialog, .chrx-pub-dialog, .chrx-publish-dialog, .chrx-pp-overlay, #chrx-print-preview, .chrx-ver-drawer, .chrx-adv-dialog, .chrx-matrix-root, .chrx-sub-dialog, .chrx-sub-shell, .chrx-preview-overlay.is-open, .chrx-preview-shell, .chrx-popover, .chrx-menu-panel, .chrx-ctx-menu, #chrx-card-ctx, #chrx-row-ctx, #chrx-help-guide-scrim, .csu-dialog, .chrx-sv-pop, .chrx-vf-pop, .chrx-menu-sheet"
     );
     const toastTexts = Array.from(document.querySelectorAll(".chrx-toast, [role='status'], #chrx-toast"))
-      .filter((el) => el.offsetParent !== null)
+      .filter((el) => el.checkVisibility({ opacityProperty: true }))
       .map((el) => (el.textContent || "").trim())
       .filter(Boolean);
 
@@ -137,18 +137,12 @@ function describeEffect(before, after) {
   return diffs.join("; ");
 }
 
-async function ensureSidebarOpen(page) {
-  const nav = page.locator(".chrx-sidebar");
-  const box = await nav.boundingBox().catch(() => null);
-  if (!box || box.width < 40) {
-    await page.locator('.chrx-shell-toggle[data-toggle="side"]').first().click();
-    await page.waitForTimeout(150);
-  }
-  const closedGroups = page.locator(".chrx-sidebar details.chrx-side-group:not([open]) > summary");
-  while ((await closedGroups.count()) > 0) {
-    await closedGroups.first().click();
-    await page.waitForTimeout(40);
-  }
+/** Every name on the All tools page, as [index, label]. */
+async function openTools(page) {
+  await page.locator("#chrx-menu-button").click();
+  const more = page.locator(".pg-all");
+  if (!await more.evaluate(el => el.open)) await more.locator("summary").click();
+  return page.locator("#chrx-palette [data-tool]");
 }
 
 async function closeAnyOverlay(page) {
@@ -166,6 +160,8 @@ async function closeAnyOverlay(page) {
     );
     if (!stillOpen) break;
   }
+  // A page is left the way a person leaves it: Timetable on the bar.
+  if (await page.locator("#chrx-page").isVisible()) await page.locator('[data-job="timetable"]').click();
   await page.evaluate(() => {
     const closeBtns = document.querySelectorAll(
       ".chrx-preview-overlay.is-open .chrx-pp-close, .chrx-preview-overlay.is-open button[aria-label='Close'], .chrx-preview-overlay.is-open [data-act='close'], .chrx-sub-dialog .chrx-sub-close, .chrx-sub-dialog button[aria-label='Close'], .chrx-ver-drawer .chrx-ver-close, .chrx-ver-drawer button[aria-label='Close']"
@@ -201,7 +197,7 @@ async function assertNoComingSoon(page, label) {
 }
 
 test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on every visible control", () => {
-  testInKolkata("M1-1: M(00) leftovers — NYC Excel local date after midnight IST + substitution Match uses app sans font", async ({ page }) => {
+  testInKolkata("M1-1: M(00) leftovers — NYC Excel local date after midnight IST", async ({ page }) => {
     await page.clock.install({ time: new Date("2026-11-23T00:30:00+05:30") });
     await loadDemoSchool(page);
 
@@ -217,93 +213,41 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
     expect(nycFilename).toContain("2026-11-23");
     expect(nycFilename).not.toContain("2026-11-22");
 
-    await ensureSidebarOpen(page);
-    await page.locator(".chrx-sidebar .chrx-side-link", { hasText: /substitutions/i }).first().click();
-
-    const searchInput = page.locator("input[placeholder*='Type a teacher name']").first();
-    await expect(searchInput).toBeVisible({ timeout: 8000 });
-    await searchInput.click();
-    await searchInput.fill("a");
-    await page.waitForTimeout(180);
-    await searchInput.press("ArrowDown");
-    await searchInput.press("Enter");
-    await page.waitForTimeout(120);
-
-    await page.locator("button", { hasText: /Generate substitutions/i }).first().click();
-    await page.waitForTimeout(350);
-
-    const scoreFont = await page.evaluate(() => {
-      const cell = document.querySelector(".chrx-sub-score");
-      if (!cell) return null;
-      return { text: (cell.textContent || "").trim(), fontFamily: getComputedStyle(cell).fontFamily };
-    });
-    expect(scoreFont).not.toBeNull();
-    expect(scoreFont.text).toMatch(/Best match|Good match|Possible|—/i);
-    expect(scoreFont.fontFamily).not.toMatch(/mono|Menlo|Consolas|Courier/i);
   });
 
-  test("M1-2a: Sidebar links, Escape focus return, and strict topbar and boardbar effect checks", async ({ page }) => {
-    test.setTimeout(120000);
+  test("M1-2a: every tool on the All tools page, and strict topbar and boardbar effect checks", async ({ page }) => {
+    test.setTimeout(150000);
     const pageErrors = [];
     page.on("pageerror", (e) => pageErrors.push(e.message || String(e)));
+
+    let asked = 0;
+    page.on("dialog", (d) => { asked++; d.dismiss(); });
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await loadDemoSchool(page);
     await installEffectProbes(page);
-    await ensureSidebarOpen(page);
 
-    const report = { sidebar: [], topbar: [], boardbar: [] };
+    const report = { tools: [], topbar: [], boardbar: [] };
 
-    // 1. SIDEBAR — click EVERY visible .chrx-side-link (zero .catch swallowing!)
-    const sidebarCount = await page.locator(".chrx-sidebar .chrx-side-link").count();
-    expect(sidebarCount).toBeGreaterThanOrEqual(26);
-
-    for (let i = 0; i < sidebarCount; i++) {
-      await ensureSidebarOpen(page);
-      const link = page.locator(".chrx-sidebar .chrx-side-link").nth(i);
-      const label = (await link.innerText()).trim().replace(/\s+/g, " ");
-
-      // "Editor" is already active initially; skip effect diff only when already on Editor
-      if (label === "Editor") {
-        report.sidebar.push({ label, status: "WORKS", effect: "active workspace view (verified on return from Reports)" });
-        continue;
-      }
-
+    // 1. ALL TOOLS: every name must do something, and Escape or Timetable must lead back.
+    const toolCount = await (await openTools(page)).count();
+    expect(toolCount).toBeGreaterThanOrEqual(50);
+    await page.keyboard.press("Escape");
+    for (let i = 0; i < toolCount; i++) {
       const before = await captureSignature(page);
-      await link.click();
-      const { after, effect } = await waitForEffect(page, before, `Sidebar: ${label}`);
-      await assertNoComingSoon(page, `Sidebar: ${label}`);
-      report.sidebar.push({ label, status: "WORKS", effect });
-
-      // Close with Escape and verify focus NEVER lands on <aside class="chrx-sidebar">
-      const hadDialog = after.overlays.length > before.overlays.length;
+      const tool = (await openTools(page)).nth(i), label = await tool.innerText();
+      const questions = asked;
+      await tool.click();
+      const { effect } = asked > questions ? { effect: "asked before changing anything" } : await waitForEffect(page, before, `All tools: ${label}`);
+      await assertNoComingSoon(page, `All tools: ${label}`);
+      report.tools.push({ label, status: "WORKS", effect });
       await closeAnyOverlay(page);
-      if (hadDialog) {
-        const activeInfo = await page.evaluate(() => {
-          const ae = document.activeElement;
-          return {
-            tag: ae ? ae.tagName : null,
-            cls: ae ? ae.className : "",
-            text: ae ? (ae.textContent || "").trim() : "",
-          };
-        });
-        expect(activeInfo.cls, `Focus landed on <aside> after closing "${label}"`).not.toContain("chrx-sidebar");
-        if (label === "Subjects" || label === "Help & guide") {
-          expect(activeInfo.text, `Focus should return to sidebar link "${label}" after Escape`).toContain(label);
-        }
-      }
-      // Return to Editor if Reports opened
-      if (label === "Reports") {
-        await ensureSidebarOpen(page);
-        await page.locator(".chrx-sidebar .chrx-side-link", { hasText: /^Editor$/ }).first().click();
-        await page.waitForTimeout(120);
-      }
     }
+    await page.evaluate(() => { window.APP.editor.viewMode = "overview"; window.APP.ribbon.setPerspective("class"); });
+    await page.locator('[data-menu="view"]').click();
+    await page.locator(".chrx-view-tools").getByText("Focus board").click();
 
-    // 2. TOPBAR — click EVERY visible topbar button and assert observable effect
-    // The Menu sheet holds most tools, so read the bar with it open.
-    await ensureSidebarOpen(page);
-    await openMenuSheet(page);
+    // 2. TOPBAR: click every visible topbar button and assert observable effect
     const topbarSelectors = await page.evaluate(() => {
       let seq = 0;
       return Array.from(document.querySelectorAll(".chrx-topbar button"))
@@ -313,22 +257,18 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
           if (!label || label === "×") return null;
           const tag = "tb-" + (seq++);
           el.setAttribute("data-m1-tb", tag);
-          return { tag, label, inSheet: !!el.closest(".chrx-menu-sheet") };
+          return { tag, label };
         })
         .filter(Boolean);
     });
-    await page.keyboard.press("Escape");
 
     // Close ends the editing session, so exercise it after the board controls.
     for (const b of topbarSelectors.filter(b => b.label !== "Close")) {
       const btn = page.locator(`.chrx-topbar button[data-m1-tb="${b.tag}"]`).first();
-      if (b.inSheet) await openMenuSheet(page);
       if (!(await btn.isVisible())) continue;
       // The tab or menu page already showing has nothing to change.
-      if (await btn.evaluate(el => el.getAttribute("aria-selected") === "true" || el.getAttribute("aria-current") === "true")) continue;
+      if (await btn.evaluate(el => el.getAttribute("aria-selected") === "true" || el.hasAttribute("aria-current"))) continue;
       const before = await captureSignature(page);
-      // The sheet closing by itself does not count as the tool working.
-      if (b.inSheet) before.overlays = before.overlays.filter(o => !o.includes("chrx-menu-sheet"));
       await btn.click();
       const { effect } = await waitForEffect(page, before, `Topbar: ${b.label}`);
       await assertNoComingSoon(page, `Topbar: ${b.label}`);
@@ -351,7 +291,7 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
         .filter(Boolean)
     );
     expect(boardLabels.length).toBeGreaterThanOrEqual(3);
-    expect(report.topbar.length).toBeGreaterThanOrEqual(16);
+    expect(report.topbar.length).toBeGreaterThanOrEqual(12);
 
     for (const label of boardLabels) {
       const btn = page.locator(".chrx-focus-boardbar button")
@@ -380,9 +320,6 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
       }
     }
 
-    await openMenuSheet(page);
-    await page.getByRole("button", { name: "Close editor" }).click();
-    await expect(page.locator("#step-1")).toBeVisible();
     fs.writeFileSync(path.resolve("docs/neon/m1b-shell-effects.json"), JSON.stringify(report, null, 2));
     expect(pageErrors, `Uncaught page errors: ${pageErrors.join("; ")}`).toEqual([]);
   });

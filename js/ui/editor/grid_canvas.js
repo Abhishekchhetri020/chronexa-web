@@ -1222,7 +1222,7 @@ window.Editor = (function () {
       ? "Student timetable is read-only. Drag is disabled."
       : perspective === "supervision"
         ? "Who is on duty where: read-only plan. \u26a0 marks a supervisor who is teaching, or booked in two areas, at that time."
-        : "Drag a lesson to another period. Conflicts show in the inspector.";
+        : "Drag a lesson to another period. Clashes show in the inspector.";
     const hintClass = perspective === "student" ? "chrx-student-hint"
       : perspective === "supervision" ? "chrx-sup-hint" : "";
 
@@ -1333,7 +1333,7 @@ window.Editor = (function () {
         stat(days, "days"),
         stat(periodCount, "periods"),
         stat(sup.duties, "duties"),
-        stat(sup.conflicts, sup.conflicts === 1 ? "conflict" : "conflicts", sup.conflicts > 0),
+        stat(sup.conflicts, sup.conflicts === 1 ? "clash" : "clashes", sup.conflicts > 0),
         stat(sup.unassigned, "unassigned", sup.unassigned > 0)
       ];
     } else {
@@ -1409,16 +1409,6 @@ window.Editor = (function () {
       if (vk) vk.classList.remove("chrx-vkarta--lift");
     });
   }
-
-  // The bar's red button walks through the clashing cards one by one.
-  let _clashAt = -1;
-  function nextClash() {
-    const cards = [...document.querySelectorAll('#editor-root .chrx-vkarta[data-halo="red"]')];
-    if (!cards.length) { window.dispatchEvent(new CustomEvent("app:verification-pro")); return; }
-    _clashAt = (_clashAt + 1) % cards.length;
-    document.dispatchEvent(new CustomEvent("editor:focusCard", { detail: { cardId: cards[_clashAt].dataset.cardId } }));
-  }
-  window.addEventListener("app:next-clash", nextClash);
 
   let _chipConflictTimer = null; // B1: debounced hard-conflict recount
   const _clashCount = whileUnchanged();
@@ -1500,7 +1490,7 @@ window.Editor = (function () {
       if (_chipConflictTimer) clearTimeout(_chipConflictTimer);
       _chipConflictTimer = setTimeout(() => {
         try {
-          const count = window.VerificationPro && window.VerificationPro.countHardConflicts;
+          const count = window.VerificationPro && window.VerificationPro.countClashes;
           const c = count && window.SolverConstraints && window.RelationEnforcer ? _clashCount.get(S, () => count(S))
             : count ? count(S) : 0;
           _chipConflicts = typeof c === "number" ? c : 0;
@@ -1509,6 +1499,9 @@ window.Editor = (function () {
       }, 300);
     }
   }
+
+  // A newly opened file has its own count, even when it has no grid to draw yet.
+  for (const target of [window, document]) target.addEventListener("app:school-loaded", () => { _chipConflicts = 0; syncUnplacedCount(window.APP?.school); });
 
   const PERSPECTIVES = ["class", "teacher", "room", "subject", "student", "supervision"];
   const PERSPECTIVE_LABEL = { class: "By Class", teacher: "By Teacher", room: "By Room", subject: "By Subject", student: "By Student", supervision: "By Supervision" };
@@ -2090,7 +2083,7 @@ window.Editor = (function () {
       under: below ? below[0] : "", underPx: below && below[1] < two.size ? below[1] + "px" : "",
     });
     const under = (px) => {
-      if (!two || (one.size + two.size) * 1.15 > height) return "";
+      if (!two || (one.size + two.size) * 1.1 > height) return "";
       for (const text of second) for (let s2 = two.size; s2 >= 9; s2 -= FIT_STEP_PX) if (two.width(text, s2) <= avail) return [text, s2];
       return "";
     };
@@ -2705,7 +2698,7 @@ window.Editor = (function () {
       <div class="chrx-class-panel__stats">
         <div><strong>${stats.placed}</strong><span>placed</span></div>
         <div><strong>${stats.pending}</strong><span>pending</span></div>
-        <div><strong>${stats.conflicts}</strong><span>conflicts</span></div>
+        <div><strong>${stats.conflicts}</strong><span>clashes</span></div>
       </div>
       <div class="chrx-class-panel__meta">${esc(stats.teachers || "No teachers assigned")}</div>
       <div class="chrx-class-panel__actions">
@@ -2777,7 +2770,7 @@ window.Editor = (function () {
     // A placed card is judged by the validator halo it already carries —
     // re-classifying its own slot would flag it as colliding with itself.
     const status = opts && opts.source === "placed"
-      ? (opts.halo === "red"   ? { state: "red",   text: "Hard conflict" }
+      ? (opts.halo === "red"   ? { state: "red",   text: "Clash" }
        : opts.halo === "amber" ? { state: "amber", text: "Soft warning" }
        :                         { state: "green", text: "On the timetable" })
       : placementStatus(L.id, opts);
@@ -2830,7 +2823,7 @@ window.Editor = (function () {
     }
     try {
       const v = window.Placement.classify(lessonId, opts.day, opts.period, opts.classroomId);
-      if (v.validity === "red") return { state: "red", text: (v.reasons || ["hard conflict"])[0] };
+      if (v.validity === "red") return { state: "red", text: (v.reasons || ["clash"])[0] };
       if (v.validity === "amber") return { state: "amber", text: (v.reasons || ["soft warning"])[0] };
       return { state: "green", text: "clean slot" };
     } catch (_e) {
@@ -3599,7 +3592,7 @@ window.Editor = (function () {
     // Measure from where the first class row actually starts, so headers,
     // borders and toolbars above it are all accounted for.
     const firstTop = rows[0].getBoundingClientRect().top + scroll.scrollTop + offset;
-    const reserve = window.Curtain?.collapsedHeight?.() ?? (window.innerWidth >= 901 ? 58 : 32);
+    const reserve = window.Curtain?.collapsedHeight?.() ?? (window.innerWidth >= 901 ? 44 : 32);
     // Room for the grid above the resting tray; a raised tray takes its share in CSS.
     rootEl.style.setProperty("--grid-room", Math.floor(window.innerHeight - reserve - top) + "px");
     const gradeGaps = 4 * grid.querySelectorAll(".chrx-row--grade").length;

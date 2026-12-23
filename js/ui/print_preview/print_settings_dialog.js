@@ -46,7 +46,7 @@ import "./cell_style_dialog.js";
     multiCardMode: "merged",
     headerPrefix: "",
     companionReports: [],
-    skipEmptyPages: false,
+    skipEmptyPages: true,
     fitToPage: false,
     imposition: "none",
     pageNumberFormat: "of-total",
@@ -62,8 +62,12 @@ import "./cell_style_dialog.js";
     try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); } catch {}
     APP.printSettings = Object.assign({}, DEFAULTS, saved);
   }
-  function save() {
+  /** Remember the settings on this computer. */
+  function store() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(APP.printSettings)); } catch {}
+  }
+  function save() {
+    store();
     // The printed school name belongs to the FILE (aSc keeps it in the report
     // settings; an imported aSc XML only carries a placeholder displayname), so
     // write it onto the school too.
@@ -96,7 +100,7 @@ import "./cell_style_dialog.js";
   function row(label, control) {
     if (control.matches("input,select,textarea") && !control.hasAttribute("aria-label")) control.setAttribute("aria-label", label);
     return el("div", { style: "display:flex;align-items:center;gap:12px;margin:6px 0" },
-      el("label", { style: "min-width:160px;font-size:12px;color:#475569" }, label),
+      el("label", { style: "min-width:160px;font-size:12px;color:var(--chrx-fg-secondary,#475569)" }, label),
       control);
   }
   function num(key, min, max, step) {
@@ -182,7 +186,7 @@ import "./cell_style_dialog.js";
       row("Page size",     pick("pageSize",    ["A4","A3","Letter","Legal","Tabloid"])),
       row("Orientation",   pick("orientation", ["portrait","landscape"])),
       row("Margin (mm)",   num("marginMM", 0, 40, 1)),
-      el("p", { style: "color:#475569;font-size:11px;margin:2px 0 0" },
+      el("p", { style: "color:var(--chrx-fg-secondary,#475569);font-size:11px;margin:2px 0 0" },
         "Pages already carry their own margins as page padding — keep this at 0 unless you want the printer to add more."));
   }
   // What every printed timetable shows belongs to the school file, so it prints
@@ -207,7 +211,7 @@ import "./cell_style_dialog.js";
   }
   function tabStructure() {
     const wrap = el("div", null,
-      el("p", { style: "color:#475569;font-size:11px;margin:0 0 8px" },
+      el("p", { style: "color:var(--chrx-fg-secondary,#475569);font-size:11px;margin:0 0 8px" },
         "Whether each template lays out days as rows × periods as columns, or vice-versa. Some templates may ignore this if they have a fixed shape."),
       row("Days are… (default)", pick("structure", ["rows-days","columns-days"])));
 
@@ -221,7 +225,7 @@ import "./cell_style_dialog.js";
       Object.assign(APP.printTemplateStructure, saved);
     } catch {}
 
-    const head = el("h3", { style: "margin:14px 0 6px;font-size:11px;text-transform:uppercase;color:#334155;letter-spacing:.04em" }, "Per-template overrides");
+    const head = el("h3", { style: "margin:14px 0 6px;font-size:11px;text-transform:uppercase;color:var(--chrx-fg-secondary,#334155);letter-spacing:.04em" }, "Per-template overrides");
     wrap.appendChild(head);
 
     const list = (APP.printTemplates && APP.printTemplates.list && APP.printTemplates.list()) || [];
@@ -240,7 +244,7 @@ import "./cell_style_dialog.js";
         try { localStorage.setItem("chronexa.printTemplateStructure", JSON.stringify(APP.printTemplateStructure)); } catch {}
       });
       const row2 = el("div", { style: "display:flex;align-items:center;gap:12px;margin:3px 0;font-size:12px" });
-      const lab = el("label", { style: "flex:1;color:#475569" }, t.name || t.id);
+      const lab = el("label", { style: "flex:1;color:var(--chrx-fg-secondary,#475569)" }, t.name || t.id);
       row2.appendChild(lab);
       row2.appendChild(sel);
       wrap.appendChild(row2);
@@ -255,7 +259,7 @@ import "./cell_style_dialog.js";
       row("Footer left",   text("footerLeft", 300)),
       row("Footer centre", text("footerCenter", 300)),
       row("Footer right",  text("footerRight", 300)),
-      el("p", { style: "color:#475569;font-size:11px;margin:2px 0 0" },
+      el("p", { style: "color:var(--chrx-fg-secondary,#475569);font-size:11px;margin:2px 0 0" },
         "Tokens: {school} {date} {scope} {classTeacher} {room} {report}. Page numbers live on the Sheet & PDF tab."),
       row("Show logo",    bool("showLogo")),
       row("Logo URL",     text("logoUrl", 360)),
@@ -282,12 +286,12 @@ import "./cell_style_dialog.js";
       sel.appendChild(opt);
     }
     return el("div", null,
-      el("p", { style: "color:#475569;font-size:11px;margin:0 0 8px" },
+      el("p", { style: "color:var(--chrx-fg-secondary,#475569);font-size:11px;margin:0 0 8px" },
         "Paper and multi-up for printing and for “Save as PDF”. Paper size and orientation come from the Sizes tab."),
       row("Pages per sheet", sel),
       row("Fill order", pick("splitOrder", ["columns", "rows"])),
       row("Imposition", pick("imposition", ["none", "booklet"])),
-      el("p", { style: "color:#475569;font-size:11px;margin:2px 0 0" },
+      el("p", { style: "color:var(--chrx-fg-secondary,#475569);font-size:11px;margin:2px 0 0" },
         "Booklet puts the pages in fold order (8,1,2,7 …) so a 2-per-sheet print folds into a booklet. It needs 2 pages per sheet."),
       row("Copies of each sheet", num("repeatCopies", 1, 9, 1)),
       row("Page numbers", pick("pageNumberFormat", ["none", "page", "of-total", "slash", "custom"])),
@@ -300,7 +304,7 @@ import "./cell_style_dialog.js";
       row("Skip pages with no lessons", bool("skipEmptyPages")),
       row("Fit to page (shrink if too big)", bool("fitToPage")),
       row("Preview as printed sheets", bool("previewSheets")),
-      el("p", { style: "color:#475569;font-size:11px;margin:10px 0 4px" },
+      el("p", { style: "color:var(--chrx-fg-secondary,#475569);font-size:11px;margin:10px 0 4px" },
         "Also print (appended to the same job — aSc only offers the classroom timetable, ours takes any report):"),
       (function () {
         const list = (APP.printTemplates && APP.printTemplates.list && APP.printTemplates.list()) || [];
@@ -339,7 +343,7 @@ import "./cell_style_dialog.js";
       tabBar.querySelectorAll("button").forEach(b => {
         const on = b.dataset.tab === id;
         b.style.borderBottom = on ? "2px solid var(--chrx-accent,#0d4f54)" : "2px solid transparent";
-        b.style.color = on ? "var(--chrx-accent,#0d4f54)" : "#475569";
+        b.style.color = on ? "var(--chrx-accent,#0d4f54)" : "var(--chrx-fg-secondary,#475569)";
       });
       while (body.firstChild) body.removeChild(body.firstChild);
       const t = TABS.find(t => t.id === id);
@@ -369,7 +373,7 @@ import "./cell_style_dialog.js";
     D.openSheet(wrap, { title: "Print settings", onClose() { if (!committed) APP.printSettings = original; } });
   }
 
-  global.PrintSettingsDialog = { open, load };
+  global.PrintSettingsDialog = { open, load, store };
   load();
 })(window);
 

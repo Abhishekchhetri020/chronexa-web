@@ -25,7 +25,7 @@ test("room supervision is optional and survives the switch to print", async ({ p
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await expect(section).toContainText("Supervision duties");
   await page.screenshot({ path: testInfo.outputPath("print-room-supervision.png") });
-  await page.locator(".chrx-preview-controls").getByRole("button", { name: "Print", exact: true }).click();
+  await page.locator(".chrx-preview-controls [data-print]").click();
   await expect.poll(() => page.evaluate(() => window.printedSupervision)).toContain("Supervision duties");
   await toggle.click();
   await expect(section).toHaveCount(0);

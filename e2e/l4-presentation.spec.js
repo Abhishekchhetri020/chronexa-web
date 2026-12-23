@@ -58,24 +58,12 @@ test.describe("Lane L4 Data Presentation E2E", () => {
     }
   });
 
-  test("B14: inputted constraints dialog omits default calendar definitions and shows real constraints", async ({ page }) => {
+ test("B14: the Rules page says every rule in words, with no code from the file", async ({ page }) => {
     await loadDemoSchool(page);
-
-    // Open inputted constraints dialog
-    await page.evaluate(() => {
-      window.dispatchEvent(new CustomEvent("app:list-constraints"));
-    });
-
-    const panel = page.locator(".chrx-cst-panel");
-    await expect(panel).toBeVisible();
-
-    const countEl = panel.locator(".chrx-cst-count");
-    await expect(countEl).toHaveText(/95 of 95/);
-
-    // Verify no row contains raw week definition hex
-    const listText = await panel.locator(".chrx-cst-list").innerText();
-    expect(listText).not.toContain("Week definition: 3CF8AC1951FD43B8");
-    expect(listText).not.toContain("Term definition: 7F8912974819318E");
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:list-constraints")));
+    const rules = page.locator('#chrx-page[data-page="rules"]');
+    await expect(rules.locator(".pg-rule-list li").first()).toBeVisible();
+    expect(await rules.innerText()).not.toMatch(/[0-9A-F]{16}/);
   });
 
   test("B18: pickers in entity dialogs do not show duplicated parentheticals", async ({ page }) => {

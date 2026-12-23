@@ -157,7 +157,7 @@ import "./dialog_shell.js";
   function open() {
     ensure();
     D.open({
-      entity:"classroomsupervisions", title:"Hall / break supervisions",
+      entity:"classroomsupervisions", title:"Supervision duty", about:"Who watches which place, and when.",
       columns:columns(), rows:rows(),
       onAction:(cmd, row) => {
         if (cmd === "new") return openEdit(null);

@@ -42,10 +42,10 @@ import { buildOptionBlocks, validateOptionBlocks, studentClashes } from "../../s
       byStudent.get(e.studentId).push(e.subjectId);
     }
 
-    let html = `<p style="font-size:13px;color:#475569">Subjects in one block are taught at the same time. `
+    let html = `<p style="font-size:13px;color:var(--chrx-fg-secondary,#475569)">Subjects in one block are taught at the same time. `
       + `No student may choose two subjects from the same block.</p>`;
     if (preview && blocks.length) {
-      html += `<p style="font-size:12px;color:#92400e">Suggested blocks (not saved yet) — use “Save blocks” to activate the solver ban.</p>`;
+      html += `<p style="font-size:12px;color:var(--chrx-amber,#92400e)">Suggested blocks (not saved yet) — use “Save blocks” so Generate keeps to them.</p>`;
     }
     if (!blocks.length) {
       html += `<p style="font-size:13px">No elective choices yet. Add choices in Elective enrollment or import a students CSV (Files → Import).</p>`;
@@ -79,19 +79,18 @@ import { buildOptionBlocks, validateOptionBlocks, studentClashes } from "../../s
     const foot = document.createElement("div");
     foot.style.cssText = "display:flex;gap:8px;margin-top:16px;flex-wrap:wrap";
     const btn = (label, bg, fn) => {
-      const b = D.el("button", { type: "button",
-        style: `padding:6px 14px;border:1px solid #d1d5db;border-radius:5px;background:${bg};cursor:pointer;font-weight:600` }, label);
+      const b = D.el("button", { type: "button", class: "chrx-btn" + (bg.includes("tile") ? " chrx-btn--primary" : "") }, label);
       b.onclick = fn;
       return b;
     };
-    foot.appendChild(btn("Build blocks from choices", "#fff", () => {
+    foot.appendChild(btn("Build blocks from choices", "var(--chrx-bg-elev)", () => {
       const built = buildOptionBlocks(school);
       if (typeof window.APP.mutate === "function") {
         window.APP.mutate("Build option blocks", (s) => { s.optionBlocks = built; });
       } else { school.optionBlocks = built; }
       renderInto(body);
     }));
-    foot.appendChild(btn("Save blocks", "#e0f2fe", () => {
+    foot.appendChild(btn("Save blocks", "var(--chrx-bg-tile)", () => {
       const toSave = (Array.isArray(school.optionBlocks) && school.optionBlocks.length) ? school.optionBlocks : blocks;
       if (typeof window.APP.mutate === "function") {
         window.APP.mutate("Save option blocks", (s) => { s.optionBlocks = toSave; });
@@ -99,7 +98,7 @@ import { buildOptionBlocks, validateOptionBlocks, studentClashes } from "../../s
       renderInto(body);
     }));
     if (school.optionBlocks && school.optionBlocks.length) {
-      foot.appendChild(btn("Clear blocks", "#fff", () => {
+      foot.appendChild(btn("Clear blocks", "var(--chrx-bg-elev)", () => {
         if (typeof window.APP.mutate === "function") {
           window.APP.mutate("Clear option blocks", (s) => { s.optionBlocks = []; });
         } else { school.optionBlocks = []; }
@@ -116,7 +115,7 @@ import { buildOptionBlocks, validateOptionBlocks, studentClashes } from "../../s
       return;
     }
     const body = D.el("div", { style: "min-width:min(640px,92vw);max-height:75vh;overflow:auto" });
-    D.openSheet(body, { title: "Option blocks (elective streams)" });
+    D.openSheet(body, { title: "Choice blocks" });
     renderInto(body);
   }
 

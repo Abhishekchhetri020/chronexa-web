@@ -1,61 +1,27 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, openList, runTool } from "./helpers.js";
 
 test.describe("Lane W3b-6: Remove 'Coming soon' stubs & wire dead affordances", () => {
   test.beforeEach(async ({ page }) => {
     await loadDemoSchool(page);
   });
 
-  test("Every ribbon menu has zero 'Coming soon', 'not wired', or .soon items", async ({ page }) => {
-    const menuKeys = ["files", "spec", "options", "timetable", "view", "ai", "help"];
-
-    for (const key of menuKeys) {
-      await page.evaluate((k) => window.APP.ribbon.openMenu(k), key);
-      const panel = page.locator(".chrx-menu-panel");
-      await expect(panel).toBeVisible();
-
-      const panelText = (await panel.textContent()) || "";
-      expect(panelText.toLowerCase()).not.toContain("coming soon");
-      expect(panelText.toLowerCase()).not.toContain("not wired");
-
-      // Verify no items with .chrx-menu-item--soon class exist
-      const soonItems = panel.locator(".chrx-menu-item--soon");
-      expect(await soonItems.count()).toBe(0);
-
-      // Close menu
-      await page.keyboard.press("Escape");
-      await expect(panel).not.toBeVisible();
-    }
+test("All tools has nothing that is not ready, and none of the old empty entries", async ({ page }) => {
+    await page.locator("#chrx-menu-button").click();
+    const tools = page.locator("#chrx-palette");
+    await tools.getByText("Less often").click();
+    await expect(tools.getByRole("button", { name: "Print settings" })).toBeVisible();
+    await expect(tools).not.toContainText(/coming soon|not wired|Preferences \(account\)|Display settings/i);
   });
 
-  test("Options menu wires School settings and Print defaults, removes dead stubs", async ({ page }) => {
-    await page.evaluate(() => window.APP.ribbon.openMenu("options"));
-    const panel = page.locator(".chrx-menu-panel");
-    await expect(panel).toBeVisible();
-
-    const itemsText = (await panel.textContent()) || "";
-    // Removed stubs
-    expect(itemsText).not.toContain("Preferences (account)");
-    expect(itemsText).not.toContain("Display settings");
-
-    // Wired items
-    expect(itemsText).toContain("School settings…");
-    expect(itemsText).toContain("Print defaults…");
-    expect(itemsText).toContain("Rules…");
-
-    // Click Print defaults… and verify Print Settings dialog opens
-    const printDefaultsBtn = panel.locator(".chrx-menu-item", { hasText: "Print defaults…" });
-    await printDefaultsBtn.click();
-
-    // Verify Print Settings sheet or dialog opened
-    const printSheet = page.locator(".chrx-ent-sheet, .chrx-ent-standalone");
-    await expect(printSheet.first()).toBeVisible();
-    await page.keyboard.press("Escape");
+test("Print settings opens its form", async ({ page }) => {
+    await runTool(page, "Print defaults…");
+    await expect(page.locator(".chrx-ent-sheet, .chrx-ent-standalone").first()).toBeVisible();
   });
 
   test("Lessons specification Change dialog has no dead 'Group' option or 'coming soon' stubs", async ({ page }) => {
     // Open Lessons dialog
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: "lessons" } })));
+    await openList(page, "lessons");
     const lessonsDialog = page.locator(".chrx-ent-dialog");
     await expect(lessonsDialog).toBeVisible();
 

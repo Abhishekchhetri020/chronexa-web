@@ -36,41 +36,44 @@ async function seedConflict(page) {
   });
 }
 
-test("Verification jumps to a seeded conflict on a different day and board on a phone", async ({ page }) => {
+test("Check never offers to move a locked lesson, and shows a clash on another day and class on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await loadDemoSchool(page);
   const conflict = await seedConflict(page);
-  await page.locator("#editor-unplaced-count").click();
-  const panel = page.getByRole("dialog", { name: "Verification and suggested fixes" });
-  const clashRows = panel.locator(".chrx-vpro-row--hard").filter({ hasText: `${conflict.teacher} already teaches` });
-  await expect(clashRows).toHaveCount(2);
-  const locked = clashRows.filter({ hasText: "Unlock this card first" });
-  await expect(locked).toContainText(`Wed, period ${conflict.period}`);
-  await expect(locked.getByRole("button", { name: "Unlock this card first" })).toBeDisabled();
-  await locked.getByRole("button", { name: "Show card" }).click();
-  await expect(panel).toBeHidden();
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:verify")));
+  const check = page.locator('#chrx-page[data-page="check"]');
+  const row = check.locator(".pg-issue").filter({ hasText: `Wednesday, period ${conflict.period}` });
+  await expect(row).toHaveCount(1);
+  await row.click();
+  await expect(check).toContainText(conflict.teacher);
+  const day = await page.evaluate(id => window.APP.school.cards.find(c => c.lessonId === id).period, conflict.id);
+  await check.locator('[data-go="fix"]').click();
+  // The locked lesson stayed; the other one moved.
+  expect(await page.evaluate(id => { const c = window.APP.school.cards.find(x => x.lessonId === id); return [c.day, c.period]; }, conflict.id)).toEqual([conflict.day, day]);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:undo")));
+  await check.locator(".pg-issue").filter({ hasText: `Wednesday, period ${conflict.period}` }).click();
+  await check.getByRole("button", { name: "Show in timetable" }).click();
+  await expect(page.locator("#chrx-page")).toHaveCount(0);
   const card = page.locator(`#editor-root [data-card-id="placed_${conflict.id}_${conflict.day}_${conflict.period}"]`);
   await expect(card).toBeVisible();
-  await expect(card).toBeFocused();
-  await expect(card).toHaveAttribute("data-verification-conflict", "true");
   await expect(page.locator("[data-focus-entity]")).toHaveValue(conflict.classId);
   await expect(page.getByRole("tab", { name: "Wed" })).toHaveAttribute("aria-selected", "true");
 });
 
-test("row and card Verification scan current placements within their scope", async ({ page }) => {
+test("Check from a row or a card looks only there, and can look at everything", async ({ page }) => {
   await loadDemoSchool(page, { view: "overview" });
   const conflict = await seedConflict(page);
-  const label = page.locator(`#editor-root [data-row="${conflict.classId}"] .chrx-rowlabel`);
-  await label.click({ button: "right" });
+  await page.locator(`#editor-root [data-row="${conflict.classId}"] .chrx-rowlabel`).click({ button: "right" });
   await page.locator("#chrx-row-ctx").getByRole("button", { name: "Verification" }).click();
-  const panel = page.getByRole("dialog", { name: /Verification and suggested fixes/ });
-  const clashRows = panel.locator(".chrx-vpro-row--hard").filter({ hasText: `${conflict.teacher} already teaches` });
-  await expect(clashRows).toHaveCount(1);
-  await clashRows.getByRole("button", { name: "Show card" }).click();
+  const check = page.locator('#chrx-page[data-page="check"]');
+  await expect(check.locator(".pg-issue.is-bad")).toHaveCount(1);
+  await expect(check).toContainText("Only ");
+  await check.getByRole("button", { name: "Show in timetable" }).click();
   const card = page.locator(`#editor-root [data-card-id="placed_${conflict.id}_${conflict.day}_${conflict.period}"]`);
-  await expect(card).toBeFocused();
   await card.click({ button: "right" });
   await page.locator("#chrx-card-ctx").getByRole("button", { name: "Verification" }).click();
-  await expect(clashRows).toHaveCount(1);
-  await expect(panel.getByRole("button", { name: "Show card" }).first()).toBeVisible();
+  await expect(check.locator(".pg-issue.is-bad")).toHaveCount(1);
+  await check.getByRole("button", { name: "Check everything" }).click();
+  await expect(check).not.toContainText("Check everything");
+  await expect(check.locator(".pg-issue.is-bad")).toHaveCount(1);
 });

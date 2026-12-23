@@ -354,7 +354,7 @@ import "./dialog_shell.js";
 
       // Top Filter and Count bar
       const topBar = document.createElement("div");
-      topBar.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:1px solid #e2e8f0;padding-bottom:10px";
+      topBar.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--chrx-line);padding-bottom:10px";
 
       // Entity tabs / filter
       const tabWrap = document.createElement("div");
@@ -365,7 +365,7 @@ import "./dialog_shell.js";
         const tab = document.createElement("button");
         tab.type = "button";
         const isActive = curEntity === opt.id;
-        tab.style.cssText = `padding:4px 10px;font-size:12px;border-radius:4px;cursor:pointer;border:1px solid ${isActive ? "var(--chrx-accent,#0d4f54)" : "#cbd5e1"};background:${isActive ? "#eff6ff" : "#fff"};color:${isActive ? "var(--chrx-accent,#0d4f54)" : "#475569"};font-weight:${isActive ? "600" : "400"}`;
+        tab.style.cssText = `padding:4px 10px;font-size:12px;border-radius:4px;cursor:pointer;border:1px solid ${isActive ? "var(--chrx-accent,#0d4f54)" : "var(--chrx-line)"};background:${isActive ? "var(--chrx-bg-tile)" : "var(--chrx-bg-elev)"};color:${isActive ? "var(--chrx-accent,#0d4f54)" : "var(--chrx-fg-tertiary)"};font-weight:${isActive ? "600" : "400"}`;
         tab.textContent = opt.label;
         tab.addEventListener("click", () => {
           curEntity = opt.id;
@@ -389,14 +389,14 @@ import "./dialog_shell.js";
       // Table of fields
       if (!fields.length) {
         const empty = document.createElement("div");
-        empty.style.cssText = "padding:28px 12px;text-align:center;color:#64748b;font-size:13px;background:#f8fafc;border-radius:6px;border:1px dashed #cbd5e1";
+        empty.style.cssText = "padding:28px 12px;text-align:center;color:var(--chrx-fg-tertiary);font-size:13px;background:var(--chrx-bg-tile);border-radius:6px;border:1px dashed var(--chrx-line)";
         empty.textContent = curEntity === "all"
           ? "No custom fields defined yet. Click '+ Add custom field' above to create one."
           : `No custom fields defined for ${getEntityLabel(curEntity)}. Click '+ Add custom field' above to create one.`;
         container.appendChild(empty);
       } else {
         const tableWrap = document.createElement("div");
-        tableWrap.style.cssText = "max-height:360px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:6px";
+        tableWrap.style.cssText = "max-height:360px;overflow-y:auto;border:1px solid var(--chrx-line);border-radius:6px";
 
         const table = document.createElement("table");
         table.className = "chrx-ent-table";
@@ -418,26 +418,26 @@ import "./dialog_shell.js";
         fields.forEach((f, idx) => {
           const tr = document.createElement("tr");
           tr.className = "chrx-ent-tr";
-          tr.style.cssText = "border-bottom:1px solid #f1f5f9";
+          tr.style.cssText = "border-bottom:1px solid var(--chrx-line)";
 
           const tdLabel = document.createElement("td");
           tdLabel.className = "chrx-ent-td";
-          tdLabel.style.cssText = "padding:8px;font-weight:600;color:#0f172a";
+          tdLabel.style.cssText = "padding:8px;font-weight:600;color:var(--chrx-fg,#0f172a)";
           tdLabel.textContent = f.label;
 
           const tdEntity = document.createElement("td");
           tdEntity.className = "chrx-ent-td";
-          tdEntity.style.cssText = "padding:8px;color:#475569";
+          tdEntity.style.cssText = "padding:8px;color:var(--chrx-fg-secondary,#475569)";
           tdEntity.textContent = getEntityLabel(f.entity);
 
           const tdType = document.createElement("td");
           tdType.className = "chrx-ent-td";
-          tdType.style.cssText = "padding:8px;color:#475569";
+          tdType.style.cssText = "padding:8px;color:var(--chrx-fg-secondary,#475569)";
           tdType.textContent = getTypeLabel(f.type);
 
           const tdChoices = document.createElement("td");
           tdChoices.className = "chrx-ent-td";
-          tdChoices.style.cssText = "padding:8px;color:#64748b;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
+          tdChoices.style.cssText = "padding:8px;color:var(--chrx-fg-tertiary);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
           tdChoices.textContent = (f.choices && f.choices.length) ? f.choices.join(", ") : "—";
 
           const tdActions = document.createElement("td");

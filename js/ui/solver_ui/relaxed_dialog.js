@@ -50,7 +50,7 @@ import { relaxedReport, IMPORTANCE_ORDER } from "../../solver/relaxed_report.js"
     body = el("div", { class: "chrx-relaxed__body" });
     const close = el("button", { type: "button", class: "chrx-btn chrx-btn--primary", onclick: hide }, "Close");
     dlg.append(
-      el("h2", { class: "csu-dialog__title", id: "chrx-relaxed-title" }, "Relaxed conditions"),
+      el("h2", { class: "csu-dialog__title", id: "chrx-relaxed-title" }, "Relaxed rules"),
       el("p", { class: "csu-dialog__sub" }, "Card relationships and teacher limits this timetable does not meet, most important first."),
       body, el("div", { class: "csu-dialog__actions" }, close));
     host.appendChild(dlg);

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, runTool } from "./helpers.js";
 
 test("toolbar Undo and Redo replay one edit and track keyboard history", async ({ page }) => {
   await loadDemoSchool(page);
@@ -63,20 +63,11 @@ test("toolbar Undo and Redo replay one edit and track keyboard history", async (
   await expect(redo).toBeDisabled();
 });
 
-test("sidebar Statistics and Advisor open the existing panels", async ({ page }) => {
+test("Reports is on the bar, and Advice is on All tools", async ({ page }) => {
   await loadDemoSchool(page);
-  const sidebar = page.getByRole("complementary", { name: "Navigation sidebar" });
-  if (!(await sidebar.isVisible())) {
-    await page.getByRole("button", { name: "Toggle sidebar" }).click();
-  }
-
-  await sidebar.getByRole("link", { name: "Statistics", exact: true }).click();
-  const statistics = page.locator(".chrx-stats-panel");
-  await expect(statistics.getByRole("heading", { name: "Statistics" })).toBeVisible();
-  await statistics.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(statistics).toBeHidden();
-
-  await sidebar.getByRole("link", { name: "Advisor", exact: true }).click();
-  const advisor = page.locator(".chrx-adv-panel");
-  await expect(advisor.getByRole("heading", { name: "Advisor" })).toBeVisible();
+  await page.locator('[data-job="reports"]').click();
+  await expect(page.getByRole("heading", { name: "Is the work shared fairly?" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await runTool(page, "Advice");
+  await expect(page.locator(".chrx-adv-panel").getByRole("heading", { name: "Advice" })).toBeVisible();
 });

@@ -1,9 +1,9 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, openList } from "./helpers.js";
 
 test("lessons dialog contract sidebar updates live as periods change", async ({ page }) => {
   await loadDemoSchool(page);
-  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: "lessons" } })));
+  await openList(page, "lessons");
   const sidebar = page.locator("[data-contract-sidebar]");
   await expect(sidebar).toBeVisible({ timeout: 15_000 });
   const before = await page.evaluate(() => {

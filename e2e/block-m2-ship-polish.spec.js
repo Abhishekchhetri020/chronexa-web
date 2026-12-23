@@ -52,39 +52,19 @@ test.describe("Block M2 — Ship polish (items 2, 3, 4, 6)", () => {
     expect(outcome.placed).toBeGreaterThan(500);
   });
 
-  test("M2-2: In-app Help guide ('How to build your first timetable') opens from sidebar and '?' and closes on Escape", async ({ page }) => {
+  test("M2-2: Help answers how to build the first timetable, opens with '?', and closes on Escape", async ({ page }) => {
     await loadDemoSchool(page);
-
-    // Ensure sidebar is open
-    const nav = page.locator(".chrx-sidebar");
-    const sideRect = await nav.boundingBox().catch(() => null);
-    if (!sideRect || sideRect.width < 40) {
-      await page.locator('.chrx-shell-toggle[data-toggle="side"]').first().click();
-      await page.waitForTimeout(150);
-    }
-
-    const helpLink = page.locator(".chrx-sidebar .chrx-side-link", { hasText: /Help & guide/i }).first();
-    await expect(helpLink).toBeVisible({ timeout: 5000 });
-    await helpLink.click();
-
-    const dlg = page.locator("#chrx-help-guide-scrim [role='dialog']");
-    await expect(dlg).toBeVisible({ timeout: 5000 });
-    await expect(dlg).toContainText("How to build your first timetable");
-    await expect(dlg.locator("ol > li")).toHaveCount(6);
-    for (const label of ["New timetable", "Open timetable", "Bells", "Rooms",
-      "Lessons", "Generate", "Build timetable", "Reports", "Export…", "Publish timetable…", "Substitutions"]) {
-      await expect(dlg).toContainText(`“${label}”`);
-    }
-
-    // Escape closes
+    await page.locator("#chrx-menu-button").click();
+    await page.locator("#chrx-palette").getByRole("button", { name: "Help and settings" }).click();
+    const help = page.locator('#chrx-page[data-page="help"]');
+    await expect(help).toBeVisible();
+    await help.locator("input").first().fill("first timetable");
+    await help.getByRole("button", { name: /first timetable/i }).first().click();
+    await expect(help.locator(".pg-help")).toContainText("Generate");
     await page.keyboard.press("Escape");
-    await expect(dlg).not.toBeVisible();
-
-    // '?' shortcut opens it again
+    await expect(page.locator("#chrx-page")).toBeHidden();
     await page.keyboard.press("?");
-    await expect(dlg).toBeVisible({ timeout: 5000 });
-    await page.keyboard.press("Escape");
-    await expect(dlg).not.toBeVisible();
+    await expect(help).toBeVisible();
   });
 
   test("M2-3: SEO/OG/Twitter tags, favicon, manifest (brand teal), and 404.html", async ({ page, request }) => {

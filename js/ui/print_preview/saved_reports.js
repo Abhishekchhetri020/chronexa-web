@@ -242,7 +242,7 @@ import "../state.js";
     host.style.cssText = "display:flex;flex-direction:column;gap:12px;min-width:420px";
 
     const intro = document.createElement("p");
-    intro.style.cssText = "margin:0;color:#64748b;font-size:12px";
+    intro.style.cssText = "margin:0;color:var(--chrx-fg-tertiary,#64748b);font-size:12px";
     intro.textContent = "Print layouts are saved inside this timetable file (like aSc's saved reports), so they travel with it and survive a different machine.";
     host.appendChild(intro);
 

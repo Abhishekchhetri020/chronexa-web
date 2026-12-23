@@ -3,16 +3,18 @@ import { loadDemoSchool } from "./helpers.js";
 
 test("a short Saturday reaches the grid, print and generated demo timetable", async ({ page }) => {
   await loadDemoSchool(page);
-  await page.evaluate(() => window.BellTimes.open());
-  const sheet = page.locator(".chrx-ent-sheet");
-  await sheet.getByRole("button", { name: "+ New schedule" }).click();
-  await sheet.getByLabel("Schedule name").fill("Short day");
-  const rows = sheet.locator(".chrx-bt-period");
-  expect(await rows.count()).toBeGreaterThan(5);
-  while (await rows.count() > 5) await sheet.getByRole("button", { name: /Remove last period/ }).click();
-  await rows.last().getByLabel(/ end$/).fill("12:30");
-  await sheet.getByLabel("Saturday").selectOption({ label: "Short day" });
-  await sheet.getByRole("button", { name: "Save bell times" }).click();
+  await page.evaluate(() => window.ChrxPages.open("bells"));
+  const day = page.locator('#chrx-page[data-page="bells"]');
+  await day.getByRole("button", { name: "Add a schedule" }).click();
+  const schedule = await day.locator('[data-in="weekday5"] option').last().getAttribute("value");
+  for (let i = 0; i < 2; i++) await day.getByRole("button", { name: "Remove last period" }).click();
+  const last = day.getByRole("button", { name: /^5th period/ });
+  await (await last.count() > 1 ? last.last() : last).click();
+  await day.locator('[data-in="end"]').fill("12:30");
+  await page.keyboard.press("Enter");
+  await day.locator('[data-in="weekday5"]').selectOption(schedule);
+  await day.getByRole("button", { name: "Save", exact: true }).click();
+  await page.keyboard.press("Escape");
   await expect(page.locator('.chrx-focus-day[data-day="5"]')).toContainText("12:30");
   await expect(page.locator('.chrx-focus-slot[data-day="5"][data-period="6"]')).toHaveClass(/out-of-bell/);
   const preview = await page.evaluate(() => {

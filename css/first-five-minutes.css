@@ -131,22 +131,9 @@
 }
 .chrx-demo-school-card__actions { display: flex; gap: 8px; }
 
-.chrx-hero-tile[data-completed="true"] .chrx-hero-tile__num {
-  background: var(--teal-soft, #e3f2ef);
-  color: var(--teal, #17675d);
-}
-.chrx-hero-tile__status {
-  grid-column: 2 / span 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 8px;
-  font-size: 11px;
-  font-weight: 650;
-}
-.chrx-hero-tile__status[data-complete="true"] { color: var(--teal, #17675d); }
-.chrx-hero-tile__status[data-complete="false"] { color: var(--chrx-fg-tertiary); }
+
+
+
 .chrx-hero-quickadd {
   display: grid;
   grid-template-columns: auto minmax(130px, .7fr) minmax(180px, 1.3fr) minmax(90px, .55fr) auto;
