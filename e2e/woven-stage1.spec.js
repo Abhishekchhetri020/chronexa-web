@@ -156,4 +156,84 @@ test.describe("Woven Stage 1 — Section A regressions", () => {
     expect(overlaps.clash, "Saved pill must not overlap clash pill").toBe(false);
     expect(overlaps.gen, "Saved pill must not overlap Generate button").toBe(false);
   });
+
+  test("B1/B4/B7/B8: Week teacher names, indigo slim tray contrast, X B visibility, zero dead band", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loadDemoSchool(page, { view: null });
+    await page.waitForTimeout(300);
+
+    const week = await page.evaluate(() => {
+      const cards = [...document.querySelectorAll("#editor-root .chrx-vkarta:not([data-join])")];
+      const withL2 = cards.filter(c => {
+        const l2 = c.querySelector(".chrx-vk-line2");
+        return l2 && l2.textContent.trim().length > 0 && getComputedStyle(l2).display !== "none";
+      });
+      const rowLblBg = getComputedStyle(document.querySelector("#editor-root .chrx-rowlabel")).backgroundColor;
+      return { total: cards.length, withL2: withL2.length, pct: (withL2.length / Math.max(1, cards.length)) * 100, rowLblBg };
+    });
+    expect(week.pct, "Majority of Week cards should display teacher name on line 2").toBeGreaterThanOrEqual(70);
+    expect(week.rowLblBg).toBe("rgb(244, 245, 251)");
+
+    // Pick a card -> verify picked-card slim tray contrast, X B clear of curtain, zero dead band
+    await page.locator("#editor-root .chrx-vkarta").first().click();
+    await page.waitForTimeout(300);
+    const picked = await page.evaluate(() => {
+      const curtain = document.getElementById("chrx-curtain");
+      const cr = curtain.getBoundingClientRect();
+      const scroll = document.querySelector("#editor-root .chrx-grid-scroll").getBoundingClientRect();
+      const say = document.getElementById("chrx-carry-say");
+      const toggle = document.getElementById("chrx-curtain-toggle");
+      const rows = [...document.querySelectorAll("#editor-root .chrx-row[data-row]")];
+      const xb = rows.find(r => r.querySelector(".chrx-rowlabel")?.textContent.trim() === "X B");
+      return {
+        curtainBg: getComputedStyle(curtain).backgroundColor,
+        sayColor: say ? getComputedStyle(say).color : null,
+        toggleBg: getComputedStyle(toggle).backgroundColor,
+        toggleColor: getComputedStyle(toggle).color,
+        gap: Math.round(cr.top - scroll.bottom),
+        xbClear: xb ? xb.getBoundingClientRect().bottom <= cr.top + 2 : true,
+      };
+    });
+    expect(picked.curtainBg).toBe("rgb(32, 32, 107)");
+    expect(picked.sayColor).toBe("rgb(255, 255, 255)");
+    expect(picked.toggleColor).toBe("rgb(255, 255, 255)");
+    expect(picked.toggleBg).not.toBe("rgb(255, 255, 255)");
+    expect(Math.abs(picked.gap)).toBeLessThanOrEqual(4);
+    expect(picked.xbClear, "Row X B must remain visible above the slim tray").toBe(true);
+  });
+
+  test("B3/B5: Thread line stays outside card text boxes and thread cards show class on line 2", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loadDemoSchool(page, { view: null });
+    await page.locator("#editor-root .chrx-vkarta").first().click();
+    await page.locator('#woven-dock [data-dock-act="thread"]').click();
+    await page.waitForTimeout(350);
+
+    const res = await page.evaluate(() => {
+      const svg = document.querySelector(".woven-thread-svg");
+      const path = svg?.querySelector("path");
+      const cards = [...document.querySelectorAll("#editor-root .chrx-vkarta.woven-thread-card")];
+      const svgRect = svg?.getBoundingClientRect();
+      let hits = 0;
+      if (path && svgRect) {
+        const len = path.getTotalLength();
+        const textRects = cards.flatMap(c => [...c.querySelectorAll(".chrx-vk-line1, .chrx-vk-line2")].map(el => el.getBoundingClientRect()));
+        for (let d = 0; d <= len; d += 3) {
+          const pt = path.getPointAtLength(d);
+          const vx = svgRect.x + pt.x, vy = svgRect.y + pt.y;
+          for (const r of textRects) {
+            if (vx > r.left + 1 && vx < r.right - 1 && vy > r.top + 1 && vy < r.bottom - 1) { hits++; break; }
+          }
+        }
+      }
+      const l2Count = cards.filter(c => {
+        const l2 = c.querySelector(".chrx-vk-line2");
+        return l2 && l2.textContent.trim().length > 0 && getComputedStyle(l2).display !== "none";
+      }).length;
+      return { cardCount: cards.length, hits, l2Count };
+    });
+    expect(res.cardCount).toBeGreaterThan(0);
+    expect(res.hits, "Thread path must not pass through card text boxes").toBe(0);
+    expect(res.l2Count).toBe(res.cardCount);
+  });
 });

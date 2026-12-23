@@ -2066,7 +2066,7 @@ window.Editor = (function () {
         const inline = el.style.fontSize, inline2 = second?.style.fontSize;
         el.style.fontSize = "";
         if (second) second.style.fontSize = "";
-        box = { avail: Math.max(10, el.clientWidth) - 1, height: card.clientHeight, one: sample(el, 11.5),
+        box = { avail: Math.max(10, Math.max(el.clientWidth, card.clientWidth - 2)) - 1, height: card.clientHeight, one: sample(el, 11.5),
           two: second && !split && !joint && currentZoom() !== "near" ? sample(second, 10.5) : null, split, joint };
         el.style.fontSize = inline;
         if (second) second.style.fontSize = inline2;
@@ -2106,7 +2106,7 @@ window.Editor = (function () {
     });
     const under = (px) => {
       if (!two || (one.size + two.size) * 0.98 > height) return "";
-      for (const text of second) for (let s2 = two.size; s2 >= 7.8; s2 -= FIT_STEP_PX) if (two.width(text, s2) <= avail) return [text, s2];
+      for (const text of second) for (let s2 = two.size; s2 >= 7.0; s2 -= FIT_STEP_PX) if (two.width(text, s2) <= avail) return [text, s2];
       return "";
     };
     const full = first[0] || "?";

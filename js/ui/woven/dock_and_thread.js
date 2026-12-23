@@ -66,7 +66,7 @@ function getClass(school, classId) {
     || null;
 }
 
-/** Exact orthogonal gap-routed path algorithm from design/woven/common.js. */
+/** Strictly gap-routed orthogonal path: starts/ends at outer card edges, never crosses inside any card. */
 export function threadPathFromElements(root, elements) {
   if (!root || !elements.length) return "";
   const o = root.getBoundingClientRect();
@@ -83,34 +83,32 @@ export function threadPathFromElements(root, elements) {
   let d = "";
   for (let i = 1; i < pt.length; i++) {
     const a = pt[i - 1], b = pt[i];
-    // Same-period stacked cards (e.g. split slot or simultaneous lessons): route along the left gap.
+    // Same-period stacked cards: route strictly in the left gutter outside both cards.
     if (Math.abs(a.l - b.l) < 4) {
-      const gx = Math.max(1, a.l - 1.2);
+      const gx = Math.max(0.5, Math.min(a.l, b.l) - 1.2);
       d += `M${a.l} ${a.y}H${gx}V${b.y}H${b.l}`;
       continue;
     }
-    const x = b.l - 0.8;
+    const gx1 = a.r + Math.min(1.2, Math.max(0.4, (b.l - a.r) * 0.25));
+    const gx2 = b.l - Math.min(1.2, Math.max(0.4, (b.l - a.r) * 0.25));
     const far = b.l - a.r > 6;
-    const up = b.y < a.y;
-    const k = up ? -1 : 1;
-    const q = Math.min(5, Math.max(1, Math.abs(b.y - a.y) / 2));
     if (Math.abs(a.y - b.y) < 2) {
       if (!far) {
         d += `M${a.r} ${a.y}H${b.l}`;
       } else {
-        // Route along the bottom row gap so skipped cards' text is never crossed.
-        const gy = a.b + 0.9;
-        const r = 3;
-        d += `M${a.r - 4} ${a.y}V${gy - r}Q${a.r - 4} ${gy} ${a.r - 4 + r} ${gy}` +
-          `H${b.l + 4 - r}Q${b.l + 4} ${gy} ${b.l + 4} ${gy - r}V${b.y}`;
+        const gy = a.b + 1.0;
+        d += `M${a.r} ${a.y}H${gx1}V${gy}H${gx2}V${b.y}H${b.l}`;
       }
       continue;
     }
-    const y0 = far ? (up ? a.t : a.b) + k * 0.5 : a.y;
-    d += far
-      ? `M${a.r - 8} ${a.y}V${y0}H${x - q}Q${x} ${y0} ${x} ${y0 + k * q}`
-      : `M${a.r - 3} ${a.y}H${x}V${a.y + k * q}`;
-    d += `V${b.y - k * q}Q${x} ${b.y} ${x + q} ${b.y}`;
+    const up = b.y < a.y;
+    if (!far) {
+      const midX = (a.r + b.l) / 2;
+      d += `M${a.r} ${a.y}H${midX}V${b.y}H${b.l}`;
+    } else {
+      const gy = up ? (a.t - 1.0) : (a.b + 1.0);
+      d += `M${a.r} ${a.y}H${gx1}V${gy}H${gx2}V${b.y}H${b.l}`;
+    }
   }
   return d;
 }
@@ -124,9 +122,16 @@ function clearThreadOverlay() {
     el.style.removeProperty("--woven-thread-c");
     el.style.removeProperty("--woven-thread-t");
     delete el.dataset.threadX;
-    if ("wovenOrigLine2" in el.dataset) {
+    if (el.dataset.wovenCreatedLine2 === "1") {
+      el.querySelector(".chrx-vk-line2")?.remove();
+      delete el.dataset.wovenCreatedLine2;
+      el.removeAttribute("data-two");
+    } else if ("wovenOrigLine2" in el.dataset) {
       const l2 = el.querySelector(".chrx-vk-line2");
-      if (l2) l2.textContent = el.dataset.wovenOrigLine2;
+      if (l2) {
+        l2.textContent = el.dataset.wovenOrigLine2;
+        l2.style.removeProperty("font-size");
+      }
       delete el.dataset.wovenOrigLine2;
     }
   });
@@ -181,15 +186,21 @@ function paintThreadOverlay() {
     el.classList.add("woven-thread-card");
     el.style.setProperty("--woven-thread-c", fam.c);
     el.style.setProperty("--woven-thread-t", fam.t);
-    const l2 = el.querySelector(".chrx-vk-line2");
-    if (l2) {
-      if (!("wovenOrigLine2" in el.dataset)) el.dataset.wovenOrigLine2 = l2.textContent || "";
-      const cids = lesson.classIds || [];
-      const rowCls = el.closest(".chrx-slot")?.dataset?.row;
-      const clsObj = (rowCls && getClass(school, rowCls)) || (cids[0] && getClass(school, cids[0]));
-      l2.textContent = cids.length > 2 ? "All" : (clsObj?.name || clsObj?.abbr || l2.textContent);
-      el.setAttribute("data-two", "");
+    let l2 = el.querySelector(".chrx-vk-line2");
+    if (!l2) {
+      l2 = document.createElement("div");
+      l2.className = "chrx-vk-line2";
+      el.appendChild(l2);
+      el.dataset.wovenCreatedLine2 = "1";
+    } else if (!("wovenOrigLine2" in el.dataset)) {
+      el.dataset.wovenOrigLine2 = l2.textContent || "";
     }
+    const cids = lesson.classIds || [];
+    const rowCls = el.closest(".chrx-slot")?.dataset?.row;
+    const clsObj = (rowCls && getClass(school, rowCls)) || (cids[0] && getClass(school, cids[0]));
+    l2.textContent = cids.length > 2 ? "All" : (clsObj?.name || clsObj?.abbr || l2.textContent);
+    l2.style.fontSize = "7.5px";
+    el.setAttribute("data-two", "");
     const order = day * 10000 + period * 100 + (domIdx % 99);
     el.dataset.threadX = String(order);
     matched.push({ el, order, day, period });
@@ -267,7 +278,7 @@ function setDockVisible(visible) {
   if (main) {
     if (visible) {
       main.dataset.wovenPrevTraySpace = main.style.getPropertyValue("--chrx-tray-space") || "";
-      main.style.setProperty("--chrx-tray-space", "132px");
+      main.style.setProperty("--chrx-tray-space", "120px");
     } else if ("wovenPrevTraySpace" in main.dataset) {
       const prev = main.dataset.wovenPrevTraySpace;
       delete main.dataset.wovenPrevTraySpace;

@@ -490,10 +490,10 @@ html, body {
 body.woven-dock-open #chrx-curtain[data-state="collapsed"],
 body.woven-dock-open #chrx-curtain:not([data-state="peek"]):not([data-state="expanded"]) {
   display: flex !important;
-  bottom: 100px !important;
-  height: 32px !important;
-  min-height: 32px !important;
-  max-height: 32px !important;
+  bottom: 92px !important;
+  height: 28px !important;
+  min-height: 28px !important;
+  max-height: 28px !important;
   overflow: hidden !important;
   z-index: 41 !important;
   border-top: 2px solid var(--ind3) !important;
@@ -508,8 +508,8 @@ body.woven-dock-open #chrx-curtain[data-state="expanded"] {
   overflow: visible !important;
 }
 .woven-dock {
-  height: 100px !important;
-  min-height: 100px !important;
+  height: 92px !important;
+  min-height: 92px !important;
 }
 
 /* ── Slim Week Utility Bar (above Week Grid) ─────────────────────────────── */
@@ -1883,8 +1883,11 @@ html body #chrx-autosave-pill[data-tone="warn"] {
   overflow: hidden !important;
   max-width: 100% !important;
 }
-#editor-root.chrx-editor--zoom-far .chrx-vkarta .chrx-vk-line2 {
+#editor-root.chrx-editor--zoom-far .chrx-vkarta:not([data-two]):not(.woven-thread-card) .chrx-vk-line2 {
   display: none !important;
+}
+#editor-root .chrx-vkarta[data-two] .chrx-vk-line2 {
+  display: block !important;
 }
 [data-theme="dark"] #editor-root .chrx-vkarta .chrx-vk-line1,
 [data-theme="dark"] #editor-root .chrx-vkarta .chrx-vk-line2 {
@@ -2080,7 +2083,7 @@ html body #woven-rail .woven-nav-item[aria-current="page"],
 html body #woven-rail .woven-nav-item.is-on {
   background: var(--woven-sheet) !important;
 }
-html body #editor-root .chrx-overview-body .chrx-vkarta {
+html body #editor-root .chrx-overview-body .chrx-vkarta:not([data-join]) {
   height: 100% !important;
 }
 html body #editor-root .chrx-overview-body .chrx-slot--split2 .chrx-vkarta {
@@ -2430,6 +2433,293 @@ body.chrx-page-open #chrx-topbar-editor-slot {
   #chrx-shell.editing > .chrx-topbar > #chrx-topbar-editor-slot {
     top: 102px !important;
   }
+}
+
+
+/* ============================================================================
+ * Round 3 Task 2: Week matches woven-week.png (B1, B3-B9) + 390px phone fix
+ * ========================================================================== */
+
+/* B7: Override editor-calm.css --sheet: #fff on #chrx-shell.editing; zero white boxes or right strips */
+html body #chrx-shell.editing {
+  --sheet: #f4f5fb !important;
+  --soft: #eceef7 !important;
+  --rule: #dcdeee !important;
+  --ink: #17173f !important;
+  --mute: #5b5c86 !important;
+  --brand: #20206b !important;
+  --brand-on: #ffffff !important;
+  --grid-room: calc(100dvh - 120px) !important;
+}
+[data-theme="dark"] body #chrx-shell.editing {
+  --sheet: #0e1026 !important;
+  --soft: #161938 !important;
+  --rule: #2a2e5c !important;
+  --ink: #f0f2ff !important;
+  --mute: #a7acd6 !important;
+  --brand: #ffb400 !important;
+  --brand-on: #1d1500 !important;
+}
+html body #editor-root,
+html body #editor-root .chrx-overview-body,
+html body #editor-root .chrx-grid-scroll,
+html body #editor-root .chrx-grid {
+  background: var(--woven-sheet) !important;
+}
+html body #editor-root .chrx-overview-body {
+  padding: 2px 8px 0 8px !important;
+}
+html body #editor-root .chrx-grid-scroll {
+  scrollbar-color: #c5c8e3 var(--woven-sheet);
+}
+[data-theme="dark"] body #editor-root .chrx-grid-scroll {
+  scrollbar-color: #34386c var(--woven-sheet);
+}
+
+/* B4: Week cards show subject + teacher first name at 1440px without mid-glyph clipping */
+#editor-root .chrx-grid[data-perspective="class"] {
+  --chrx-rowlabel-w: 44px !important;
+}
+#editor-root .chrx-vkarta {
+  align-items: stretch !important;
+  padding: 1px 1px 0 !important;
+}
+#editor-root .chrx-vkarta .chrx-vk-line1 {
+  width: 100% !important;
+  font: 600 10px/1 var(--woven-font) !important;
+  font-stretch: 75% !important;
+  text-align: center !important;
+  text-overflow: ellipsis !important;
+}
+#editor-root .chrx-vkarta .chrx-vk-line2 {
+  width: 100% !important;
+  font: 500 8px/1 var(--woven-font) !important;
+  font-stretch: 75% !important;
+  text-align: center !important;
+  margin-top: 1px !important;
+  text-overflow: ellipsis !important;
+}
+
+/* B3 + B5: Thread SVG strictly behind solid thread cards; line 2 class name always visible */
+.woven-thread-svg {
+  z-index: 2 !important;
+}
+#editor-root .chrx-overview-body.has-woven-thread .chrx-vkarta.woven-thread-card {
+  z-index: 6 !important;
+}
+#editor-root .chrx-overview-body.has-woven-thread .chrx-vkarta.woven-thread-card .chrx-vk-line2 {
+  display: block !important;
+}
+
+/* B6: Joint Sports blocks seamless vertical join + centered count inside middle cell */
+html body #editor-root .chrx-overview-body .chrx-vkarta[data-join="top"] {
+  height: auto !important;
+  top: 0 !important;
+  bottom: -3px !important;
+  border-bottom-left-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+}
+html body #editor-root .chrx-overview-body .chrx-vkarta[data-join="mid"] {
+  height: auto !important;
+  top: -3px !important;
+  bottom: -3px !important;
+  border-radius: 0 !important;
+}
+html body #editor-root .chrx-overview-body .chrx-vkarta[data-join="end"] {
+  height: auto !important;
+  top: -3px !important;
+  bottom: 0 !important;
+  border-top-left-radius: 0 !important;
+  border-top-right-radius: 0 !important;
+}
+html body #editor-root .chrx-overview-body .chrx-row--grade .chrx-vkarta:is([data-join="mid"], [data-join="end"]) {
+  top: -6px !important;
+}
+html body #editor-root .chrx-overview-body .chrx-vkarta[data-join-say="count"]::after {
+  position: static !important;
+  display: block !important;
+  text-align: center !important;
+  font: 600 8px/1 var(--woven-font) !important;
+  color: var(--ink) !important;
+  margin-top: 0 !important;
+}
+[data-theme="dark"] body #editor-root .chrx-overview-body .chrx-vkarta[data-join-say="count"]::after {
+  color: #f0f2ff !important;
+}
+
+/* B1 + picked-card slim tray readability (beats editor-calm.css #chrx-shell.editing #chrx-curtain) */
+html body #chrx-shell.editing #chrx-curtain .chrx-curtain__head {
+  background: var(--ind) !important;
+  color: #ffffff !important;
+  min-height: 28px !important;
+  padding: 0 12px !important;
+}
+html body #chrx-shell.editing #chrx-curtain .chrx-curtain__handle,
+html body #chrx-shell.editing #chrx-curtain .chrx-curtain__handle h3 {
+  color: #ffffff !important;
+}
+html body #chrx-shell.editing #chrx-curtain #pending-count {
+  color: var(--mar) !important;
+  font-weight: 700 !important;
+}
+html body #chrx-shell.editing #chrx-curtain .chrx-ob-stat {
+  color: #d4d6f8 !important;
+}
+html body #chrx-shell.editing #chrx-curtain .chrx-ob-stat b {
+  color: #ffffff !important;
+}
+html body #chrx-shell.editing #chrx-curtain #editor-unplaced-count,
+html body #chrx-shell.editing #chrx-curtain #editor-unplaced-count.is-warn,
+html body #chrx-shell.editing #chrx-curtain #editor-unplaced-count.has-clashes {
+  color: #ffd166 !important;
+  font-weight: 700 !important;
+  background: transparent !important;
+}
+html body #chrx-shell.editing #chrx-curtain #chrx-held-tile,
+html body #chrx-shell.editing #chrx-curtain #chrx-held-tile *,
+html body #chrx-shell.editing #chrx-curtain .chrx-held-tile,
+html body #chrx-shell.editing #chrx-curtain .chrx-preview-tile:not(button) {
+  background: var(--ind2) !important;
+  color: #ffffff !important;
+  border-color: #7578d8 !important;
+}
+html body #chrx-shell.editing #chrx-curtain #chrx-tray-tip,
+html body #chrx-shell.editing #chrx-curtain .chrx-tray-tip,
+html body #chrx-shell.editing #chrx-curtain .chrx-curtain__tip,
+html body #chrx-shell.editing #chrx-curtain .chrx-curtain__head small {
+  color: #e4e6ff !important;
+}
+html body #chrx-shell.editing #chrx-curtain .chrx-curtain__toggle,
+html body #chrx-shell.editing #chrx-curtain #chrx-curtain-toggle,
+html body #chrx-shell.editing #chrx-curtain .cx-add-lesson,
+html body #chrx-shell.editing #chrx-curtain #chrx-put-back {
+  background: var(--ind2) !important;
+  color: #ffffff !important;
+  border: 1px solid #7578d8 !important;
+}
+html body #chrx-shell.editing #chrx-curtain .chrx-curtain__toggle:hover,
+html body #chrx-shell.editing #chrx-curtain #chrx-curtain-toggle:hover {
+  background: var(--ind3) !important;
+}
+
+/* B8: Compact dock layout (92px) + keep all 26 class rows (I A..X B) visible above open dock at 1440x900 */
+.woven-dock-inner {
+  padding: 6px 16px !important;
+}
+.woven-dock-info h2,
+.woven-dock-meta h2 {
+  font-size: 14px !important;
+  line-height: 1.15 !important;
+}
+.woven-dock-info p,
+.woven-dock-meta p {
+  font-size: 11.5px !important;
+  margin-top: 1px !important;
+}
+@media (min-width: 1200px) and (min-height: 820px) {
+  body.woven-dock-open #editor-root .chrx-grid[data-perspective="class"] {
+    --chrx-row-h: 22px !important;
+  }
+}
+
+/* B9: Calm Woven utility strip above grid (tabs only for Views; quiet borderless tools; no floating Check) */
+html body .woven-week-bar {
+  background: var(--woven-sheet) !important;
+  border-bottom: 1px solid var(--line) !important;
+  gap: 6px !important;
+}
+html body .woven-week-bar .chrx-slim-gap {
+  flex: 0 0 6px !important;
+}
+html body .woven-week-bar .chrx-slim-matrix,
+html body .woven-week-bar .chrx-slim-view .chrx-menubar__item,
+html body .woven-week-bar #chrx-menu-button,
+html body .woven-week-bar .chrx-slim-check,
+html body #chrx-topbar-editor-slot #editor-quick-tools > button,
+html body #chrx-topbar-editor-slot #editor-quick-tools > .chrx-qt-group > button {
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  color: var(--mut) !important;
+  font: 600 12px/1 var(--woven-font) !important;
+  border-radius: 8px !important;
+  padding: 0 8px !important;
+  height: 24px !important;
+  min-height: 24px !important;
+}
+html body .woven-week-bar .chrx-slim-matrix:hover,
+html body .woven-week-bar .chrx-slim-view .chrx-menubar__item:hover,
+html body .woven-week-bar #chrx-menu-button:hover,
+html body .woven-week-bar .chrx-slim-check:hover,
+html body #chrx-topbar-editor-slot #editor-quick-tools > button:hover,
+html body #chrx-topbar-editor-slot #editor-quick-tools > .chrx-qt-group > button:hover {
+  background: var(--surface-2) !important;
+  color: var(--ink) !important;
+}
+html body .woven-week-bar .chrx-slim-matrix.is-on {
+  background: var(--ind) !important;
+  color: #ffffff !important;
+}
+
+/* 390px phone topbar: keep #chrx-ribbon single-row beside search so Generate never wraps behind week-bar */
+@media (max-width: 720px) {
+  .chrx-topbar {
+    height: 56px !important;
+    min-height: 56px !important;
+    max-height: 56px !important;
+    align-items: center !important;
+    overflow: hidden !important;
+  }
+  .chrx-topbar > #chrx-ribbon.chrx-ribbon-host {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+  }
+  .chrx-topbar .chrx-slimbar {
+    width: 100% !important;
+    justify-content: flex-end !important;
+    gap: 5px !important;
+  }
+  .chrx-topbar #woven-tb-hist-slot {
+    margin-left: 0 !important;
+  }
+}
+
+/* Task 2 fix: Picked-card slim tray (#chrx-carry-say) readable white/marigold on indigo + toggle arrow */
+html body #chrx-curtain #chrx-carry-say,
+html body #chrx-curtain #chrx-carry-say span,
+html body #chrx-curtain #chrx-carry-say em,
+html body #chrx-curtain .chrx-curtain__head * {
+  color: #ffffff !important;
+}
+html body #chrx-curtain #chrx-carry-say b {
+  color: #ffd166 !important;
+}
+html body #chrx-curtain #editor-unplaced-count,
+html body #chrx-curtain #editor-unplaced-count.is-pending,
+html body #chrx-curtain #editor-unplaced-count.is-conflict {
+  color: #ffd166 !important;
+}
+html body #chrx-curtain #chrx-curtain-toggle,
+html body #chrx-curtain #chrx-curtain-toggle:hover,
+html body #chrx-curtain #chrx-curtain-toggle:focus-visible,
+html body #chrx-curtain #chrx-put-back,
+html body #chrx-curtain #chrx-held-tile {
+  background: #2d2e86 !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+}
+html body #chrx-curtain #chrx-curtain-toggle svg {
+  stroke: #ffffff !important;
+  color: #ffffff !important;
+}
+
+/* Task 2 fix: Zero dead band between grid-scroll and slim tray; X A / X B visible when dock opens */
+#chrx-shell.editing #editor-root .chrx-overview-body > .chrx-grid-scroll {
+  max-height: calc(100dvh - 120px - var(--chrx-tray-space, 36px)) !important;
+}
+body.woven-dock-open #chrx-shell.editing #editor-root .chrx-overview-body > .chrx-grid-scroll {
+  max-height: calc(100dvh - 240px) !important;
 }
 
 }
