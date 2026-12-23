@@ -2716,7 +2716,7 @@ html body #chrx-curtain #chrx-curtain-toggle svg {
 
 /* Task 2 fix: Zero dead band between grid-scroll and slim tray; X A / X B visible when dock opens */
 #chrx-shell.editing #editor-root .chrx-overview-body > .chrx-grid-scroll {
-  max-height: calc(100dvh - 164px - var(--chrx-tray-space, 0px)) !important;
+  max-height: calc(100dvh - 165px - var(--chrx-tray-space, 0px)) !important;
 }
 body.woven-dock-open #chrx-shell.editing #editor-root .chrx-overview-body > .chrx-grid-scroll {
   max-height: calc(100dvh - 240px) !important;
@@ -2807,9 +2807,10 @@ body.chrx-app {
 }
 
 /* Task 3 polish: White text on red/clash cards for WCAG AA contrast (window-accessibility) */
-html body #editor-root .chrx-grid .chrx-vkarta[data-halo="red"]:not(.chrx-vkarta--striped),
-html body #editor-root .chrx-grid .chrx-vkarta.is-conflict:not(.chrx-vkarta--striped),
-html body #editor-root .chrx-grid .chrx-vkarta.is-clash:not(.chrx-vkarta--striped) {
+html body #editor-root .chrx-vkarta[data-halo="red"]:not(.chrx-vkarta--striped),
+html body #editor-root .chrx-vkarta.is-conflict:not(.chrx-vkarta--striped),
+html body #editor-root .chrx-vkarta.is-clash:not(.chrx-vkarta--striped) {
+  background: #b91c1c !important;
   background-color: #b91c1c !important;
 }
 #editor-root .chrx-vkarta[data-halo="red"]:not(.chrx-vkarta--striped) .chrx-vk-line1,
@@ -2840,14 +2841,57 @@ html body #editor-root .chrx-grid .chrx-vkarta.is-clash:not(.chrx-vkarta--stripe
 /* REVIEW_3 Item 1 & 2: Phone 390px normal left-aligned cards (14px/12px, 12px pad, desktop colours, no overflow) + clean topbar/tray */
 @media (max-width: 720px) {
   #woven-tb-hist-slot {
-    display: none !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 2px !important;
+    flex-shrink: 0 !important;
+  }
+  #woven-tb-hist-slot #editor-undo,
+  #woven-tb-hist-slot #editor-redo {
+    width: 26px !important;
+    min-width: 26px !important;
+    height: 26px !important;
+    padding: 0 !important;
   }
   #chrx-curtain .chrx-curtain__handle {
-    display: none !important;
+    display: flex !important;
+    position: absolute !important;
+    top: 0 !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    height: 18px !important;
+    min-height: 18px !important;
+    z-index: 3 !important;
+    padding: 3px 10px 0 10px !important;
+    align-items: center !important;
+    justify-content: center !important;
+    white-space: nowrap !important;
+    font-size: 10.5px !important;
+    line-height: 1 !important;
+    color: rgba(255, 255, 255, 0.92) !important;
+    pointer-events: auto !important;
+  }
+  #chrx-curtain .chrx-curtain__handle::before {
+    top: 1px !important;
+    height: 2px !important;
+    pointer-events: none !important;
+  }
+  #chrx-curtain .chrx-curtain__handle h3 {
+    display: inline-flex !important;
+    align-items: center !important;
+    position: relative !important;
+    z-index: 2 !important;
+    pointer-events: auto !important;
+    margin: 0 !important;
+    font-size: 10.5px !important;
+    line-height: 1.1 !important;
   }
   #chrx-curtain .chrx-curtain__head {
+    position: relative !important;
     gap: 6px !important;
-    padding: 0 10px !important;
+    padding: 20px 10px 4px 10px !important;
+    min-height: 50px !important;
+    box-sizing: border-box !important;
   }
   #editor-root .chrx-focus-grid,
   #editor-root .chrx-focus-row,
@@ -2941,11 +2985,189 @@ body.woven-dock-open #chrx-curtain #chrx-held-tile {
   opacity: 0.28 !important;
 }
 
+/* FINAL Item 6: Phone .chrx-ent-sheet strictly within 375px viewport (beat panels.css fit-content) */
+@media (max-width: 720px) {
+  html body .chrx-ent-sheet-scrim,
+  html body .chrx-ent-standalone .chrx-ent-sheet-scrim {
+    inset: 56px 0 0 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    overflow-x: hidden !important;
+  }
+  html body .chrx-ent-sheet-scrim .chrx-ent-sheet {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    border-left: 0 !important;
+    overflow-x: auto !important;
+    box-sizing: border-box !important;
+    animation: none !important;
+    transform: none !important;
+  }
+  html body .chrx-ent-sheet-scrim .chrx-ent-sheet > * {
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+}
+
+/* FINAL Item 8: Slim tray row when dock/thread open — single line only (no clipped 2-line preview tiles) */
+body.woven-dock-open #chrx-curtain #chrx-compact-preview {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 6px !important;
+  height: 24px !important;
+  overflow: hidden !important;
+  flex-wrap: nowrap !important;
+}
+body.woven-dock-open #chrx-curtain #chrx-compact-preview .chrx-preview-tile {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 4px !important;
+  height: 22px !important;
+  min-height: 22px !important;
+  max-height: 22px !important;
+  padding: 0 7px !important;
+  line-height: 1 !important;
+  font-size: 11px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+}
+body.woven-dock-open #chrx-curtain #chrx-compact-preview .chrx-preview-tile .chrx-vk-line1 {
+  font-size: 11px !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+}
+body.woven-dock-open #chrx-curtain #chrx-compact-preview .chrx-preview-tile .chrx-vk-line2 {
+  display: none !important;
+}
+
+/* REVIEW_3 Item 8: Main action per page is solid indigo with white text; secondary buttons have a visible outline */
+.pg {
+  --ink: #17173f !important;
+  --brand: #20206b !important;
+  --brand-on: #ffffff !important;
+}
+.pg .pg-btn {
+  background: var(--surface, #ffffff) !important;
+  border: 1.5px solid #9fa3c4 !important;
+  color: #17173f !important;
+}
+.pg .pg-btn:hover {
+  border-color: #20206b !important;
+}
+.pg .pg-btn.is-main {
+  background: #20206b !important;
+  border-color: #20206b !important;
+  color: #ffffff !important;
+}
+.pg .pg-btn.is-main:hover {
+  background: #2d2e86 !important;
+  border-color: #2d2e86 !important;
+}
+[data-theme="dark"] .pg .pg-btn {
+  background: #161938 !important;
+  border-color: #464b80 !important;
+  color: #f0f2ff !important;
+}
+[data-theme="dark"] .pg .pg-btn.is-main {
+  background: #ffb400 !important;
+  border-color: #ffb400 !important;
+  color: #1d1500 !important;
+}
+
+/* REVIEW_3 Item 9: Replace near-black green on Print chips, Cover chosen day, and Reports over-30 blocks */
+.pg .chrx-pp-chip[aria-pressed="true"],
+.pg[data-page="substitutions"] .pg-chip[aria-pressed="true"],
+.pg[data-page="substitutions"] .pg-tabs button[aria-pressed="true"],
+.pg[data-page="substitutions"] button[aria-pressed="true"].pg-day-btn {
+  background: #20206b !important;
+  border-color: #20206b !important;
+  color: #ffffff !important;
+}
+.pg .pg-hist button {
+  background: #20206b !important;
+}
+.pg .pg-hist button.is-heavy {
+  background: #d81e4f !important;
+}
+[data-theme="dark"] .pg .chrx-pp-chip[aria-pressed="true"],
+[data-theme="dark"] .pg[data-page="substitutions"] .pg-chip[aria-pressed="true"] {
+  background: #ffb400 !important;
+  border-color: #ffb400 !important;
+  color: #1d1500 !important;
+}
+[data-theme="dark"] .pg .pg-hist button {
+  background: #6c72e0 !important;
+}
+[data-theme="dark"] .pg .pg-hist button.is-heavy {
+  background: #ffb400 !important;
+}
+
+/* REVIEW_3 Item 10: Pad white slabs on Reports (three lists, Every number) and Cover hint line */
+.pg[data-page="reports"] .pg-thirds > section,
+.pg[data-page="reports"] .pg-all {
+  padding: 16px 20px !important;
+  border-radius: 10px !important;
+  background: var(--surface, #ffffff) !important;
+  border: 1px solid var(--line, #dfe2f0) !important;
+}
+[data-theme="dark"] .pg[data-page="reports"] .pg-thirds > section,
+[data-theme="dark"] .pg[data-page="reports"] .pg-all {
+  background: #161938 !important;
+  border-color: #2a2f5c !important;
+}
+.pg[data-page="substitutions"] .pg-rail > p,
+.pg[data-page="substitutions"] .pg-main > p.pg-mute,
+.pg[data-page="substitutions"] .pg-hint {
+  padding: 12px 16px !important;
+  border-radius: 8px !important;
+  box-sizing: border-box !important;
+}
+
+/* REVIEW_3 Item 11: Rules empty cells outside the rule draw visible cell borders so it reads as a week */
+.pg .pg-count {
+  border: 1px solid #c5c8e3 !important;
+  background: #ffffff !important;
+  color: #17173f !important;
+}
+.pg .pg-count.is-in {
+  background: rgba(32, 32, 107, 0.16) !important;
+  border: 1px solid rgba(32, 32, 107, 0.42) !important;
+  color: #20206b !important;
+}
+[data-theme="dark"] .pg .pg-count {
+  border: 1px solid #353b6e !important;
+  background: #161938 !important;
+  color: #f0f2ff !important;
+}
+[data-theme="dark"] .pg .pg-count.is-in {
+  background: rgba(255, 180, 0, 0.22) !important;
+  border: 1px solid rgba(255, 180, 0, 0.55) !important;
+  color: #ffd166 !important;
+}
+
 }
 
 /* Print isolation: Woven screen rules are scoped to @media screen; hide only Woven-added chrome on paper */
 @media print {
   .woven-brand, .woven-rail, .woven-border, .woven-dock, .woven-week-bar, #woven-tb-hist-slot {
     display: none !important;
+  }
+}
+
+/* FINAL Item 3: Keep #csu-result-apply 100% inside 390x844 viewport */
+@media (max-width: 720px) {
+  .csu-backdrop > .csu-result > .csu-dialog__actions {
+    bottom: 0 !important;
+    padding: 12px 0 !important;
   }
 }

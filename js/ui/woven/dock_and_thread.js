@@ -444,6 +444,37 @@ function renderCardDock() {
 
   lastEval = evaluateWhereCanGo(school, card);
   const { days, periods, slots } = lastEval;
+  const primaryClassId = lesson.classIds?.[0];
+  const syncSlotsFromDom = () => {
+    if (!primaryClassId) return false;
+    const escSel = v => window.CSS?.escape ? window.CSS.escape(String(v)) : String(v).replace(/"/g, '\\"');
+    let rowSlots = document.querySelectorAll(`#editor-root .chrx-slot[data-row="${escSel(primaryClassId)}"][data-target]`);
+    if (!rowSlots.length) rowSlots = document.querySelectorAll(`#editor-root .chrx-slot[data-target]`);
+    if (!rowSlots.length) return false;
+    const targetMap = new Map();
+    for (const slEl of rowSlots) {
+      targetMap.set(`${slEl.dataset.day}:${slEl.dataset.period}`, {
+        target: slEl.dataset.target,
+        validity: slEl.dataset.validityHighlight || "",
+      });
+    }
+    let changed = false;
+    for (const s of slots) {
+      const hit = targetMap.get(`${s.day}:${s.period}`);
+      let nk = s.kind, ns = s.status;
+      if (!hit) {
+        nk = "blocked"; ns = "grey";
+      } else 
+      if (hit.target === "home") { nk = "here"; ns = "here"; }
+      else if (hit.target === "free") { nk = "free"; ns = "green"; }
+      else if (hit.target === "swap") { nk = "swap"; ns = hit.validity === "yellow" ? "yellow" : "green"; }
+      else if (hit.target === "tray") { nk = "displace"; ns = "yellow"; }
+      else if (hit.target === "blocked") { nk = "blocked"; ns = "grey"; }
+      if (nk !== s.kind || ns !== s.status) { s.kind = nk; s.status = ns; changed = true; }
+    }
+    return changed;
+  };
+  syncSlotsFromDom();
 
   const byDay = Array.from({ length: days }, () => []);
   for (const s of slots) byDay[s.day].push(s);
@@ -490,7 +521,35 @@ function renderCardDock() {
     `</div>`;
 
   const sayEl = el.querySelector("#woven-where-say");
-  const defaultSay = sayEl.textContent;
+  let defaultSay = sayEl.textContent;
+  const applyDomSyncToDock = () => {
+    if (!el.isConnected || el.dataset.mode !== "card") return;
+    if (!syncSlotsFromDom()) return;
+    const fCnt = slots.filter(s => s.kind === "free").length;
+    const sCnt = slots.filter(s => s.kind === "swap").length;
+    defaultSay = `${fCnt} free · ${sCnt} can swap · select a light to move`;
+    if (sayEl) sayEl.textContent = defaultSay;
+    el.querySelectorAll(".woven-light[data-slot-idx]").forEach(btn => {
+      const s = slots[Number(btn.dataset.slotIdx)];
+      if (!s) return;
+      btn.className = `woven-light is-${s.status}`;
+      if (s.status === "here") btn.setAttribute("aria-current", "true");
+      else btn.removeAttribute("aria-current");
+    });
+  };
+  queueMicrotask(applyDomSyncToDock);
+  requestAnimationFrame(applyDomSyncToDock);
+  setTimeout(applyDomSyncToDock, 40);
+  setTimeout(applyDomSyncToDock, 140);
+  const carryNode = document.getElementById("chrx-carry-say");
+  if (carryNode && window.MutationObserver) {
+    const mo = new MutationObserver(() => {
+      if (!el.isConnected || el.dataset.mode !== "card") { mo.disconnect(); return; }
+      applyDomSyncToDock();
+    });
+    mo.observe(carryNode, { childList: true, subtree: true, characterData: true });
+    setTimeout(() => mo.disconnect(), 4000);
+  }
 
   el.querySelectorAll(".woven-light").forEach(btn => {
     const slot = slots[Number(btn.dataset.slotIdx)];

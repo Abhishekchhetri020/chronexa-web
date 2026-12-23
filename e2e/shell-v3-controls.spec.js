@@ -4,7 +4,7 @@ import { loadDemoSchool, runTool } from "./helpers.js";
 test("toolbar Undo and Redo replay one edit and track keyboard history", async ({ page }) => {
   await loadDemoSchool(page);
 
-  const toolbar = page.locator(".chrx-topbar #editor-quick-tools");
+  const toolbar = page.locator(".chrx-topbar");
   const undo = toolbar.getByRole("button", { name: "Undo", exact: true });
   const redo = toolbar.getByRole("button", { name: "Redo", exact: true });
   await expect(undo).toBeVisible();
