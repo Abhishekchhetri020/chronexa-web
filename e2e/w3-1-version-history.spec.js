@@ -96,14 +96,14 @@ test("3 edits produce 3+ versions; preview, diff and restore work and ⌘Z undoe
 
   // ── Earlier versions, from All tools ───────────────────────────────────
   await runTool(page, "Earlier versions");
-  const panel = page.locator('#chrx-page[data-page="versions"]');
+  const panel = page.locator('#chrx-version-history');
   await expect(panel).toBeVisible();
   const rows = panel.locator("[data-vh-version]");
   await expect(rows.first()).toBeVisible({ timeout: 20_000 });   // list() is async
   expect(await rows.count()).toBeGreaterThanOrEqual(3);
   // Newest first, labelled with the last undo label.
   await expect(rows.first()).toHaveAttribute("data-vh-label", /Move card/);
-  await expect(rows.first().locator(".chrx-vh-stat")).toHaveText(/cards/);
+  await expect(rows.first().locator(".chrx-vh-time")).toHaveText(/periods placed/);
 
   // ── Preview a version read-only (published viewer, not the editor) ──────
   await rows.first().locator('[data-vh-act="preview"]').click();

@@ -67,6 +67,8 @@ import "../components/help_tooltip.js";
     host?.querySelector(".chrx-ent-context")?.remove();
     const prevCfg = cfg;
     window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind } }));
+    // The everyday lists are pages now, so this window has nothing left to show.
+    if (window.ChrxPages?.current() === kind) { close(); return; }
     // Fallback for standalone / unit-test contexts without entity_router.js mounted.
     if (cfg === prevCfg && window[entry.globalName] && typeof window[entry.globalName].open === "function") {
       window[entry.globalName].open();
@@ -448,7 +450,7 @@ import "../components/help_tooltip.js";
       el("button", { class:"chrx-btn", onclick:()=>fireAction("undo") }, "↺ Undo"),
       el("button", { class:"chrx-btn", onclick:()=>fireAction("redo") }, "↻ Redo"),
       el("button", { class:"chrx-btn", onclick:()=>fireAction("help") }, "?"),
-      el("span", { class:"chrx-ent-sel-count", style:"font-size:12px;color:#6b7280;margin-left:8px" }),
+      el("span", { class:"chrx-ent-sel-count", style:"font-size:12px;color:var(--chrx-fg-secondary,#515154);margin-left:8px" }),
       el("div", { class:"chrx-ent-foot-spacer" }),
       el("span", { class:"chrx-ent-hint" },
         el("span", { class:"chrx-kbd" }, "⌘N"), " new ",

@@ -14,17 +14,17 @@ test.describe("Lane W3-3: Model Advisor & Statistics with Gap Windows and Exhaus
     // Summary bar shows counts for model checks and suggestions
     const summary = advPanel.locator(".chrx-adv-summary");
     await expect(summary).toBeVisible();
-    await expect(summary).toContainText(/model check issue/i);
+    await expect(summary).toContainText(/thing(s)? to look at/i);
     await expect(summary).toContainText(/suggestion/i);
 
     // Both sections (Model Checks and Suggestions) should be present
-    const modelHeading = advPanel.locator("h3:has-text('Model Checks')");
+    const modelHeading = advPanel.locator("h3:has-text('Before you generate')");
     await expect(modelHeading).toBeVisible();
-    const suggHeading = advPanel.locator("h3:has-text('Suggestions')");
+    const suggHeading = advPanel.locator("h3:has-text('Ideas you can use now')");
     await expect(suggHeading).toBeVisible();
 
-    // Verify 1-click action buttons appear in the Suggestions section (e.g. Run Improve)
-    const improveBtn = advPanel.locator("button:has-text('Run Improve')").first();
+    // Verify 1-click action buttons appear in the Suggestions section (e.g. Improve)
+    const improveBtn = advPanel.locator("button:text-is('Improve')").first();
     await expect(improveBtn).toBeVisible();
 
     // At least one card is visible

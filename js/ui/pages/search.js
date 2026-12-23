@@ -21,35 +21,67 @@ const GROUPS = [
 /* The rest, in our words. The second name is the one the menus use for it. */
 const MORE = [
   ["Change many lessons", [["Swap two days"], ["Swap two periods"], ["Move lessons by class"], ["Fill the empty periods", "Auto-fill empty cells"], ["Take off lessons that are not locked", "Remove unlocked cards"], ["Take every classroom off", "Remove all classrooms"], ["Drop lessons that have no place", "Delete all unplaced cards"]]],
-  ["Compare and keep", [["Two timetables side by side", "Compare timetables"], ["With the last saved copy", "Compare with last saved"], ["With another file", "Compare with another file"], ["Download a copy to keep", "Snapshot"], ["Save this view", "Save current view"], ["Saved views", "Manage saved views"]]],
+  ["Compare and keep", [["Compare two timetables", "Compare timetables"], ["Compare with the last saved copy", "Compare with last saved"], ["Compare with another file"], ["Download a copy to keep", "Snapshot"], ["Save this view", "Save current view"], ["Saved views", "Manage saved views"]]],
   ["Ways to look at it", [["Students’ timetables", event("app:perspective", { kind: "student" })], ["Supervision timetable", event("app:perspective", { kind: "supervision" })], ["One name at a time", "Focus mode"], ["Teachers’ work in a week", "Teacher workload"], ["Where a subject is taught", "Subject usage"]]],
   ["Groups and choices", [["Split classes", "Divisions"], ["Groups", entity("groups")], ["Grades"], ["Course groups"], ["Subjects students choose", "Elective enrollment"], ["Choice blocks", "Option blocks"], ["Your own fields", "Custom fields"]]],
   ["For special cases", [["Generate in the cloud", "Generate in cloud"], ["Settings for the next Generate", "Conditions for this run"], ["Relax some rules", "Relaxed conditions"], ["Limits by subject tag", "Tag daily caps"], ["Rules for supervision duty", "Supervision criteria"], ["Print settings", "Print defaults"], ["Ask a question or report a fault", "Questions / Comments"]]],
 ];
-/* Menu entries that mean nothing without their menu around them. */
-const HIDDEN = new Set(["close", "days", "views", "editor", "bells", "new", "tools", "open command palette  (⌘k)"]);
+/* Other words people use for the same job. */
+const ALSO = {
+  "Bell times": "bell times & breaks|bell times / periods|school settings|periods|breaks|days", "Classrooms": "rooms", "Buildings": "building",
+  "Generate": "generate timetable|solve", "Improve": "improve schedule|improve current schedule", "Check for clashes": "verification|verify all|conflicts|problems|test timetable",
+  "Rules": "constraints", "Reports": "statistics|teacher workload|workload", "Advice": "advisor|advisor — suggest improvements|suggest", "Give rooms to lessons": "assign default classrooms",
+  "Lock every lesson": "lock all|lock all placed lessons", "Unlock every lesson": "unlock all|unlock all placed lessons",
+  "Substitutions": "absent|cover", "Supervision duty": "supervisions", "Assistant": "copilot|ai", "Day patterns": "days",
+  "Print timetables": "print preview|pdf", "Excel, PDF or picture": "export|export dialog|png", "Calendar file": "calendar (ics)|export to calendar (ics)", "Web page for staff": "publish timetable|share",
+  "Start page": "new timetable|show demo file|sample", "Open or import": "open|import|asc|xml", "Save a copy": "save as|save", "Earlier versions": "version history|snapshots|backup|restore",
+  "Help and settings": "help & guide|help center (search)|help, settings and shortcuts|documentation|shortcuts|theme",
+};
+/* Menu entries under a name that says what they do. */
+const NAMED = {
+  "available teachers (.xlsx)": "Free teachers list in Excel", "import students csv": "Students from a file", "solver parameters": "Solver settings",
+  "relations": "Lessons that go together", "export xml": "Timetable file for aSc", "optimise classrooms (lessons stay put)": "Better rooms, same periods", "add missing classrooms": "Rooms for lessons without one",
+  "suggest placements (beta)": "Suggest a place for a lesson", "cleanup last card move": "Tidy up after the last move", "import from clipboard": "Paste from the clipboard",
+  "class": "See classes", "teacher": "See teachers", "subject": "See subjects", "room": "See classrooms", "light": "Light theme", "dark": "Dark theme", "fit rows (100%)": "Normal zoom",
+  "reset saved row and card filters": "Show every row and card again", "manage saved views": "Saved views", "course groups": "Course groups", "test": "Test the timetable",
+};
+/* Menu entries that mean nothing without their menu around them, or say the same as one above. */
+const HIDDEN = new Set(["close", "days", "views", "editor", "bells", "new", "tools", "supervision", "building", "customize", "exit focus mode", "card relationships", "solver params", "students csv (choices)", "help",
+  "quick add", "school settings", "stop generation", "25%", "50%", "75%", "100%", "125%", "150%", "200%", ...Object.values(ALSO).flatMap(w => w.split("|"))]);
 const ONE = { teachers: "Teacher", classes: "Class", subjects: "Subject", classrooms: "Classroom" };
 
-let box = null, items = [], hits = [], at = 0, query = "", model = null, opener = null, source = () => [];
+let box = null, menu = [], items = [], hits = [], at = 0, query = "", model = null, opener = null, source = () => [];
 /** Tell the page where the tools and names come from. */
 export const useItems = fn => { source = fn; };
 export const isOpen = () => !!box?.isConnected;
 
 const same = label => String(label).toLowerCase().replace(/^open /, "").replace(/…|\.\.\.$/g, "").trim();
+/** Every job once, under the name this page gives it, then what else the menus have, then the school's own names. */
 function gather() {
-  const seen = new Set();
-  return source().filter(i => {
+  const all = source(), seen = new Set(), ours = [];
+  menu = all;
+  for (const [section, list] of LISTS.flat()) for (const entry of list) {
+    const run = jobOf(entry), also = [typeof entry[1] === "string" && entry[1], ...(ALSO[entry[0]] || "").split("|")].filter(Boolean).map(same);
+    if (!run || seen.has(same(entry[0]))) continue;
+    [same(entry[0]), ...also].forEach(w => seen.add(w));
+    ours.push({ label: entry[0], sub: section, run, also });
+  }
+  return ours.concat(all.filter(i => {
     const key = i.entity ? `${i.entity.kind}:${i.entity.id}` : same(i.label);
-    return key && !HIDDEN.has(key) && !seen.has(key) && seen.add(key);
-  }).map(i => i.entity ? { ...i, sub: ONE[i.entity.kind] || i.sub } : { ...i, label: i.label.replace(/^Open (.*)…$/, "$1") });
+    return key && !(HIDDEN.has(key) && !i.entity) && !key.startsWith("command palette") && !seen.has(key) && seen.add(key);
+  }).map(i => i.entity ? { ...i, sub: ONE[i.entity.kind] || i.sub }
+    : { ...i, label: NAMED[same(i.label)] || i.label.replace(/…$/, ""), also: [same(i.label)], sub: /^open$|⌘/i.test(i.sub || "") ? "" : (i.sub || "").split(" › ").pop() }));
 }
-function match(q) {
-  // The same name, then names that start with the text, then words that do.
+const plain = t => t.toLowerCase().replace(/[’']/g, "");
+function match(text) {
+  // The same name, then names that start with the text, then words that do, then other words for it.
+  const q = plain(text).replace(/…/g, "").trim(), word = same(q), parts = q.split(/\s+/);
   const rank = i => {
-    const name = i.label.toLowerCase();
-    return (name === q ? 0 : name.startsWith(q) ? 1 : name.split(/[\s.(]+/).some(w => w.startsWith(q)) ? 2 : name.includes(q) ? 3 : 4) + (i.entity ? 0 : .5);
+    const name = plain(i.label);
+    return (name === q ? 0 : i.also?.includes(word) ? .2 : name.startsWith(q) ? 1 : name.split(/[\s.(]+/).some(w => w.startsWith(q)) ? 2 : name.includes(q) ? 3 : 4) + (i.entity ? 0 : .5);
   };
-  return items.filter(i => `${i.label} ${i.sub || ""}`.toLowerCase().includes(q)).map(i => [rank(i), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]).slice(0, 40);
+  return items.filter(i => { const all = plain(`${i.label} ${i.sub || ""} ${i.also?.join(" ") || ""}`); return parts.every(w => all.includes(w)); })
+    .map(i => [rank(i), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]).slice(0, 40);
 }
 
 export function open(fresh) {
@@ -109,7 +141,7 @@ function key(e) {
   if (!e.metaKey && !e.ctrlKey) e.stopPropagation();
 }
 /* What a name on the page does: its own job, or the menu entry it stands for. */
-const jobOf = ([label, does]) => typeof does === "function" ? does : items.find(i => !i.entity && same(i.label) === same(does || label))?.run;
+const jobOf = ([label, does]) => typeof does === "function" ? does : menu.find(i => !i.entity && same(i.label) === same(does || label))?.run;
 const LISTS = [GROUPS, MORE];
 const groups = n => `<div class="pg-groups">${LISTS[n].map(([name, list], g) => {
   const jobs = list.map((entry, i) => jobOf(entry) ? `<button type="button" data-tool="${n}.${g}.${i}">${entry[0]}</button>` : "").join("");

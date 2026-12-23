@@ -35,7 +35,7 @@ test.describe("Block L5/L6 — Output screens, local-date exports & strict subst
     ];
 
     for (const fmt of formats) {
-      await clickSidebarLink(page, "Export…");
+      await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:export-dialog")));
       const dlg = page.locator('[data-testid="chrx-export-dialog"]');
       await expect(dlg).toBeVisible({ timeout: 5_000 });
 
@@ -151,7 +151,7 @@ test.describe("Block L5/L6 — Output screens, local-date exports & strict subst
     // 4. Version history: "Compare" button, "What changed" heading, in-app confirm dialog on Restore (Escape cancels)
     await page.setViewportSize({ width: 1440, height: 900 });
     await runTool(page, "Earlier versions");
-    const vh = page.locator(".chrx-vh-panel");
+    const vh = page.locator('#chrx-version-history, .chrx-vh-panel').first();
     await expect(vh).toBeVisible({ timeout: 5_000 });
     const compareBtn = vh.locator('[data-vh-act="diff"]').first();
     await expect(compareBtn).toHaveText("Compare");

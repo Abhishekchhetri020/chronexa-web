@@ -26,7 +26,7 @@ test("version history diff summarises changes after an edit", async ({ page }) =
     await VH.record(window.APP.school, { force: true });
     window.dispatchEvent(new CustomEvent("app:open-version-history"));
   });
-  const panel = page.locator('#chrx-page[data-page="versions"]');
+  const panel = page.locator('#chrx-version-history');
   await expect(panel).toBeVisible({ timeout: 15_000 });
   // Compare the OLDEST version (last row) against current.
   const compareBtns = panel.locator('[data-vh-act="diff"]');

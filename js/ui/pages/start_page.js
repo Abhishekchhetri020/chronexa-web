@@ -1,4 +1,5 @@
 /* Start: bring what you have, or build it step by step and see what is left. */
+import { rows as ruleRows } from "./rules_page.js";
 import { nameOf } from "./model.js";
 import { esc, plural, btn } from "./parts.js";
 import { attachHistory, historyKey, get, list, record } from "../components/version_history.js";
@@ -39,7 +40,7 @@ const when = ts => { const d = new Date(ts), today = new Date().toDateString() =
 export function startPage(m, view, ctx) {
   const S = m.S, need = [...m.map.classes.values()].filter(c => !m.lessonsOf("classes", c.id).length);
   const periods = S.bell?.periods?.length || S.periodsPerDay || 0, breaks = (S.breaks || []).length, n = k => (S[k] || []).length;
-  const rules = (window.InputtedConstraintsDialog?.collectConstraints(S) || []).length;
+  const rules = ruleRows(m).length;
   const ready = n("lessons") && !need.length, placed = (S.cards || []).some(c => c.day != null && c.period);
   const steps = [
     ["School day", !!periods, periods ? `${plural(periods, "period")}, ${plural(breaks, "break")}, ${plural(S.daysPerWeek || 6, "day")}` : "Periods, breaks and days", "bells"],

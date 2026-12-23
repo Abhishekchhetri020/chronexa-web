@@ -82,7 +82,7 @@ test("Supervision view: empty plan says so, seeded duties show the supervisor pe
   // Overview stats describe the supervision plan, not the lesson grid.
   const stats = page.locator("#chrx-ob-stats");
   await expect(stats).toContainText("duties");
-  await expect(stats).toContainText(/conflicts?/);
+  await expect(stats).toContainText(/clash/);
   await expect(stats).not.toContainText("unplaced");
 });
 

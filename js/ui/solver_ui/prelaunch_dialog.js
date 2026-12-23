@@ -38,7 +38,7 @@ import "./backend_client.js";
   // Generator modes (guaranteed-safe generation modes)
   const GEN_MODES = [
     { id: "rebuild",      label: "Rebuild",           sub: "May move anything not locked", icon: "refresh" },
-    { id: "improve_only", label: "Improve only",      sub: "Keep placed lessons; smooth out gaps and conflicts", icon: "sparkle" },
+    { id: "improve_only", label: "Improve only",      sub: "Keep placed lessons; smooth out gaps and clashes", icon: "sparkle" },
     { id: "add_unplaced", label: "Add unplaced only", sub: "Never move placed cards; fill free slots", icon: "lesson" },
   ];
 
@@ -123,7 +123,7 @@ import "./backend_client.js";
     // --- Mode: Best first (default), Test demoted to a quiet secondary ----
     const modeBtnBest = modeButton("best", icNode("sparkle", 16), "Best timetable", "Search for the best timetable within your selected time limit.");
     const modeBtnGen = modeButton("generate", icNode("play", 16), "Generate timetable", "Run the solver from scratch and place cards.");
-    const modeBtnImp = modeButton("improve", icNode("refresh", 16), "Improve current schedule", "Keep placements and smooth out gaps and conflicts.");
+    const modeBtnImp = modeButton("improve", icNode("refresh", 16), "Improve current schedule", "Keep placements and smooth out gaps and clashes.");
     const modeBtnTest = modeButton("test", icNode("check", 16), "Test the timetable", "Validate constraints — does not move any card.");
     modeBtnTest.classList.add("csu-modebtn--quiet");
     const modeRow = el("div", { class: "csu-mode-row" }, modeBtnBest, modeBtnGen, modeBtnImp, modeBtnTest);
@@ -394,7 +394,7 @@ import "./backend_client.js";
         el("ul", {}, ...short.map(x => el("li", {}, `${x.cls.name}: ${x.why}.`))),
         el("p", {}, "You can still generate. Those periods go to other teachers. To fix them, untick the extra periods for the class, or give its class teacher another lesson there.")));
     }
-    chip(expected, "periods to place");
+    chip(expected, "cards to place");
     const placed = placementSummary(school).placed;
     if (cards > 0) {
       const gridNote = conflicts > 0

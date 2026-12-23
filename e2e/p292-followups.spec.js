@@ -12,7 +12,7 @@ test("Test reports existing hard conflicts instead of 'passed'", async ({ page }
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:test")));
   const run = page.getByRole("button", { name: /Run test/i });
   if (await run.count()) await run.first().click();
-  await expect(page.locator(".csu-toast")).toContainText(/hard conflict/i, { timeout: 30_000 });
+  await expect(page.locator(".csu-toast")).toContainText(/clash/i, { timeout: 30_000 });
   await expect(page.locator(".csu-toast")).not.toContainText(/passed/i);
 });
 
@@ -22,19 +22,23 @@ test("the ⋯ grid tools button is hidden on wide screens", async ({ page }) => 
   await expect(page.locator("#editor-tools-more")).toBeHidden();
 });
 
-test("dark theme and the date stay within reach at 834px", async ({ page }) => {
+test("the grid toolbar keeps the theme and the date visible at 834px", async ({ page }) => {
   await page.setViewportSize({ width: 834, height: 1112 });
   await loadDemoSchool(page);
-  await page.locator('[data-menu="view"]').click();
-  await expect(page.locator(".chrx-menu-panel").getByText("Dark", { exact: false }).first()).toBeInViewport({ ratio: 1 });
+  const tools = page.locator(".chrx-shell > .chrx-topbar #editor-quick-tools");
+  await expect(tools.locator("#editor-toggle-dark")).toBeInViewport({ ratio: 1 });
+  await expect(tools.locator("#editor-toggle-skin")).toBeInViewport({ ratio: 1 });
+  await expect(tools.locator("#editor-date-input")).toBeInViewport({ ratio: 1 });
 });
 
-test("Help starts under the bar, at the heading, on a phone", async ({ page }) => {
+test("Help starts at the heading on a phone, and goes back", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await loadDemoSchool(page);
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:open-help-guide")));
   const help = page.locator('#chrx-page[data-page="help"]'), heading = help.locator("h1");
   await expect(heading).toBeInViewport({ ratio: 1 });
-  const bar = await page.locator(".chrx-slim, .chrx-shell > .chrx-topbar").first().boundingBox();
-  expect((await heading.boundingBox()).y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  // Nothing lies over it, and one tap goes back.
+  expect(await heading.evaluate(h => { const r = h.getBoundingClientRect(); return h.contains(document.elementFromPoint(r.left + 20, r.top + r.height / 2)); })).toBe(true);
+  await help.getByRole("button", { name: "Timetable", exact: true }).click();
+  await expect(help).toHaveCount(0);
 });

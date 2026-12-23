@@ -22,7 +22,7 @@ test("verification shortcut dispatches once and never replaces paste in a field"
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:open-entity", {
     detail: { kind: "lessons" },
   })));
-  const input = page.locator(".chrx-ent-search");
+  const input = page.locator('#chrx-page[data-page="lessons"] input').first();
   await expect(input).toBeVisible();
   await input.focus();
   await page.keyboard.press("Meta+v");

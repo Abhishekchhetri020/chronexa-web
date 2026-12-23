@@ -22,9 +22,9 @@ test.describe("Public launch", () => {
     for (const kind of ["subjects", "classes", "classrooms", "teachers", "lessons", "bells", "rules", "check", "substitutions", "reports", "print", "start", "help", "versions"]) {
       await test.step(kind, async () => {
         await page.evaluate(k => { window.ChrxPages.open(k); }, kind);
-        await expect(page.locator(kind === "print" ? ".chrx-preview-overlay.is-open .chrx-preview-page" : `#chrx-page[data-page="${kind}"] h1`).first()).toBeVisible();
+        await expect(page.locator(kind === "print" ? ".chrx-preview-overlay.is-open .chrx-preview-page" : kind === "versions" ? "#chrx-version-history h1" : `#chrx-page[data-page="${kind}"] h1`).first()).toBeVisible();
         await page.locator('[data-job="timetable"]').click();
-        await expect(page.locator("#chrx-page, .chrx-preview-overlay.is-open")).toHaveCount(0);
+        await expect(page.locator("#chrx-page:visible, .chrx-preview-overlay:visible")).toHaveCount(0);
       });
     }
     await page.getByRole("button", { name: "Generate", exact: true }).first().click();

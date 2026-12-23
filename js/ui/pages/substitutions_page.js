@@ -35,7 +35,7 @@ function weekPicker(m, view) {
   const days = Array.from({ length: m.nDays }, (_, i) => addDays(start, i));
   const away = d => (m.S.absences || []).filter(a => a.date === d).length;
   return `<div class="pg-dates"><button type="button" class="pg-x" data-go="date" data-id="${addDays(view.date, -7)}" aria-label="Week before">‹</button><div class="pg-week-days" role="group" aria-label="Day">${days.map((d, i) =>
-    `<button type="button" data-go="date" data-id="${d}" aria-pressed="${d === view.date}"${isSchoolDay(m.S, d) ? "" : ' class="is-off"'} aria-label="${esc(longDate(d))}${away(d) ? `, ${away(d)} away` : ""}"><span>${m.days[i]}</span><b>${Number(d.slice(8))}</b>${away(d) ? "<i></i>" : ""}</button>`).join("")}</div><button type="button" class="pg-x" data-go="date" data-id="${addDays(view.date, 7)}" aria-label="Week after">›</button><label class="pg-sr" for="pg-date">Any date</label><input type="date" id="pg-date" data-in="date" value="${view.date}"></div>`;
+    `<button type="button" data-go="date" data-id="${d}" aria-pressed="${d === view.date}"${isSchoolDay(m.S, d) ? "" : ' class="is-off"'}><span class="pg-sr">${esc(longDate(d))}${away(d) ? `, ${away(d)} away` : ""}</span><span aria-hidden="true">${m.days[i]}</span><b aria-hidden="true">${Number(d.slice(8))}</b>${away(d) ? "<i></i>" : ""}</button>`).join("")}</div><button type="button" class="pg-x" data-go="date" data-id="${addDays(view.date, 7)}" aria-label="Week after">›</button><label class="pg-sr" for="pg-date">Any date</label><input type="date" id="pg-date" data-in="date" value="${view.date}"></div>`;
 }
 
 const partOf = row => { const m = /^(\d+)\s*-\s*(\d+)$/.exec(row?.periods || ""); return m ? [Number(m[1]), Number(m[2])] : null; };
@@ -181,13 +181,12 @@ const setDuty = (view, ids) => Sub().mutateCompat("Set duty pool", sc => {
 const findTeacher = text => { const q = text.trim().toLowerCase(); return q && (S().teachers || []).find(t => nameOf(t).toLowerCase() === q || t.abbr?.toLowerCase() === q); };
 const later = (ctx, fn) => { fn(); ctx.render(); };
 
+/** The sheet stays, out of sight, until the next one: some browsers still read it after they say they are done. */
 function printDoc(html) {
   const frame = document.createElement("iframe");
   frame.className = "pg-print-frame"; frame.title = "Notice to print"; frame.srcdoc = html;
   frame.onload = () => {
-    const w = frame.contentWindow;
-    w.addEventListener("afterprint", () => setTimeout(() => frame.remove(), 100));
-    w.focus(); w.print();
+    frame.contentWindow.focus(); frame.contentWindow.print();
   };
   document.querySelector(".pg-print-frame")?.remove();
   document.body.append(frame);

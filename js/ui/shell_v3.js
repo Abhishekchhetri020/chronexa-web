@@ -218,10 +218,8 @@ import { schoolColours } from "./editor/card_tone.js";
         // Escape, exactly like the palette above — it must not ALSO drop the
         // shell out of fullscreen (which hides every toolbar label).
         if (window.ViewFilter) window.ViewFilter.closePanel();
-      } else {
-        const sh = document.getElementById("chrx-shell");
-        if (sh?.classList.contains("is-fullscreen")) togglePanel();
       }
+      // The browser itself leaves full screen on Escape.
     }
   });
 

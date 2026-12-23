@@ -58,8 +58,9 @@ test("print preview smoke: mounts, templates, multi-page print, clean console", 
   ).toBe(1);
 
   const school = await page.evaluate(() => ({
-    classes: (window.APP.school?.classes || []).length,
-    teachers: (window.APP.school?.teachers || []).length,
+    // A class with no lessons would be an empty sheet, so it gets no page.
+    classes: (window.APP.school?.classes || []).filter(c => window.APP.school.lessons.some(l => l.classIds?.includes(c.id))).length,
+    teachers: (window.APP.school?.teachers || []).filter(t => window.APP.school.lessons.some(l => l.teacherIds?.includes(t.id))).length,
   }));
   expect(school.classes).toBeGreaterThan(0);
   expect(school.teachers).toBeGreaterThan(0);
@@ -79,7 +80,7 @@ test("print preview smoke: mounts, templates, multi-page print, clean console", 
   const summaryTpl = await selectTemplate(page, "summary");
   expect(summaryTpl.index).toBe(1);
   expect(summaryTpl.total).toBeGreaterThanOrEqual(1);
-  expect(summaryTpl.total).toBeLessThanOrEqual(school.classes);
+  expect(summaryTpl.total).toBeLessThanOrEqual(await page.evaluate(() => window.APP.school.classes.length));
 
   // 3. printAllPages: mount everything, then restore single-page view ------
   await selectTemplate(page, "teacher");

@@ -251,7 +251,7 @@
 /* ───── Print preview mode swap ───── */
 
 /* Print preview body */
-.chrx-preview-overlay { display: none; }
+.chrx-preview-overlay:not(.is-open) { display: none; }
 .chrx-preview-overlay.is-open { display: flex; }
 .chrx-preview-page {
   background: white; color: black;

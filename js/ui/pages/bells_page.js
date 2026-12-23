@@ -81,7 +81,7 @@ function block(s, it, i, at) {
   const wide = 1300 * n / (at.to - at.from), text = off && wide < 62 ? `<span class="is-tall">${n} min</span>`
     : off ? `<b>${esc(nameOf(it))}</b><small>${n ? `${n} min` : ""}</small>`
     : `<strong>${esc(nameOf(it))}</strong><b>${it.start == null ? "No time" : toClock(it.start)}</b>${big && n ? `<small>${n} min</small>` : ""}`;
-  return `<div class="pg-slot ${off ? "is-off" : ""}" style="${place}"><button type="button" data-go="slot" data-s="${esc(s.id)}" data-i="${i}" aria-pressed="${s.id === sel.s && i === sel.i}" aria-label="${esc(say(it))}">${text}</button>${n > 0 ? `<i data-edge="${i}" data-s="${esc(s.id)}" aria-hidden="true"></i>` : ""}</div>`;
+  return `<div class="pg-slot ${off ? "is-off" : ""}" style="${place}"><button type="button" data-go="slot" data-s="${esc(s.id)}" data-i="${i}" aria-pressed="${s.id === sel.s && i === sel.i}"><span class="pg-sr">${esc(say(it))}</span>${text.replace(/<(span|b|small|strong)\b/g, '<$1 aria-hidden="true"')}</button>${n > 0 ? `<i data-edge="${i}" data-s="${esc(s.id)}" aria-hidden="true"></i>` : ""}</div>`;
 }
 function day(s, S, at) {
   const list = line(s), last = list.findLast(it => it.end != null), breaks = list.filter(it => it.kind === "b" || !it.teaching).length;
@@ -185,6 +185,7 @@ export const bellsGo = {
       if (s.settings.afternoonStartsAt === "") delete s.settings.afternoonStartsAt;
     });
     window.APP.audit?.append?.({ entity: "bells", op: "edit", schedules: saved.schedules.map(s => s.name) });
+    window.AutoSave?.save({ autoRestore: true });
     ctx.say("The school day is saved.", "ok");
   },
 };

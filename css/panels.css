@@ -103,7 +103,7 @@
 .csu-result__gridCell { border-radius: 4px; }
 
 /* Lists of students, holidays, terms and the like: a page with the same table */
-.chrx-ent-dialog { position: fixed !important; inset: var(--bar) 0 0 0 !important; padding: 0 !important; background: var(--sheet) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; animation: none !important; }
+.chrx-ent-dialog { position: fixed !important; inset: var(--bar) 0 0 0 !important; z-index: 182; padding: 0 !important; background: var(--sheet) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; animation: none !important; }
 .chrx-ent-panel { width: 100% !important; max-width: none !important; height: 100% !important; max-height: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: var(--sheet) !important; color: var(--ink) !important; backdrop-filter: none !important; animation: none !important; font-family: var(--e3-font) !important; }
 .chrx-ent-head { padding: 24px 28px 12px !important; border: 0 !important; align-items: baseline !important; } .chrx-ent-head h2 { font: 600 30px/1.2 var(--e3-font) !important; } .chrx-ent-counts { font-size: 15px !important; color: var(--mute) !important; }
 .chrx-ent-search { width: min(320px, 40vw) !important; height: 42px !important; border: 1px solid color-mix(in srgb, var(--ink) 30%, var(--sheet)) !important; border-radius: 9px !important; background: var(--sheet) !important; color: var(--ink) !important; font: 400 15px/1 var(--e3-font) !important; box-shadow: none !important; }
@@ -135,3 +135,4 @@
 .chrx-ent-none td { height: auto !important; padding: 40px 28px !important; border: 0 !important; } .chrx-ent-none b { display: block; font-size: 20px; font-weight: 600; } .chrx-ent-none span { display: block; margin-top: 4px; color: var(--mute); }
 .csu-backdrop > .csu-prelaunch { scrollbar-gutter: auto !important; } .csu-phase:focus-visible, .csu-phase:focus { outline: 0 !important; }
 .chrx-adv-card .chrx-adv-badge, .chrx-adv-card [class*="sev"] { letter-spacing: 0; } .chrx-adv-sec-title svg, .chrx-adv-head h2 svg { display: none; }
+@media (max-width: 1023px) { .chrx-ent-dialog { z-index: 402; } }

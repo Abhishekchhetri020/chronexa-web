@@ -9,7 +9,7 @@ test("Help finds parallel groups, supervision and electives", async ({ page }) =
   await loadDemoSchool(page);
   await ask(page);
   const find = help(page).locator("input").first(), first = help(page).locator(".pg-help li").first();
-  for (const [word, answer] of [["parallel", /parallel/i], ["supervision", /supervis/i], ["electives", /electives/i]]) {
+  for (const [word, answer] of [["parallel", /same time/i], ["supervision", /supervis/i], ["electives", /electives/i]]) {
     await find.fill(word);
     await expect(first).toContainText(answer);
   }

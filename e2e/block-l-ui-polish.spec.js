@@ -290,7 +290,7 @@ test.describe("Block L — UI polish, L0/L1b early-click race, dark mode & multi
       { name: "publish", event: "app:publish-timetable", sel: "[data-testid='chrx-pub-dialog']", shot: "publish-1440-dark.png" },
       { name: "advisor", event: "app:advisor", sel: ".chrx-adv-panel", shot: "advisor-1440-dark.png" },
       { name: "statistics", event: "app:statistics", sel: '#chrx-page[data-page="reports"]', shot: "statistics-1440-dark.png" },
-      { name: "version-history", event: "app:open-version-history", sel: '#chrx-page[data-page="versions"]', shot: "version-history-1440-dark.png" },
+      { name: "version-history", event: "app:open-version-history", sel: '#chrx-version-history', shot: "version-history-1440-dark.png" },
       { name: "verification", event: "app:verification-pro", sel: '#chrx-page[data-page="check"]', shot: "verification-1440-dark.png" },
       { name: "export", event: "app:export-dialog", sel: ".chrx-export-dialog", shot: "export-1440-dark.png" },
       { name: "lessons", event: "app:open-entity", detail: { kind: "lessons" }, sel: '#chrx-page[data-page="lessons"]', shot: "lessons-1440-dark.png" },

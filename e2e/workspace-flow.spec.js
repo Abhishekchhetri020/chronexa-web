@@ -240,10 +240,10 @@ test("strict review asks before applying a worse result, and never blocks it",as
     openStrict(0);
   });
   const status=page.locator("#csu-result-status"), confirm=page.locator("#chrx-apply-confirm");
-  await expect(page.locator("#csu-result-reasons")).toContainText(/Conflicts to fix:\s*4 Room problem/);
+  await expect(page.locator("#csu-result-reasons")).toContainText(/Clashes to fix:\s*4 Room problem/);
   await expect(status).toContainText("More problems than your current timetable");
   await page.locator("#csu-result-apply").click();
-  await expect(confirm).toContainText("4 conflicts");
+  await expect(confirm).toContainText("4 clashes");
   await confirm.getByRole("button",{name:"Cancel"}).click();
   await expect(page.locator("#csu-result-apply")).toBeEnabled();
   // A lesson left in the tray is a problem too, so 0 conflicts + 4 unplaced is no better.

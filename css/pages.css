@@ -106,9 +106,8 @@ button.pg-tr:hover { background: var(--soft); }
   border: 0; border-radius: 4px; background: hsl(var(--h) calc(52% * var(--card-mute)) var(--card-l)); color: hsl(var(--h) 50% var(--card-ink-l)); font: 500 13px/1.12 var(--card-font); text-align: center;
 }
 .pg-cell b { font-size: 14.5px; }
-.pg-cell.is-small b { white-space: nowrap; }
-.pg-cell.is-wrap b { white-space: normal; }
-.pg-cell.is-small { font-size: 11.5px; } .pg-cell.is-small b { font-size: 12px; }
+.pg-cell.is-small { font: 500 12px/1.15 var(--card-font); } .pg-cell.is-small b { font-size: 12.5px; overflow-wrap: anywhere; }
+@media (min-width: 1024px) and (max-width: 1600px) { .pg-side { padding-inline: 16px !important; } .pg-side .pg-cell.is-small, .pg-side .pg-cell.is-small b { font-size: 11px; letter-spacing: -.15px; } .pg-side .pg-cell.is-small { padding: 1px 0; } }
 .pg-cell:hover { filter: brightness(.95); }
 .pg .pg-cell.is-free { border: 1px dashed var(--edge); background: var(--sheet); color: var(--mute); font-size: 12px; }
 .pg .pg-cell.is-closed { background: var(--ink); color: var(--sheet); font-size: 12px; font-weight: 600; }
@@ -183,6 +182,13 @@ button.pg-tr:hover { background: var(--soft); }
   .pg-table .is-head { display: none; }
   .is-lessons .pg-tr { grid-template-columns: minmax(0, 1fr) 116px 36px; gap: 2px 8px; padding: 6px 0; } .is-lessons .pg-dots { grid-column: 1 / -1; } .is-lessons .pg-tr > span:nth-child(2) { grid-column: 1; grid-row: 2; }
   .pg-head .pg-more-list { right: auto; left: 0; }
+}
+/* A phone has no bar over a page, so the way back always comes first. */
+.chrx-pp-back { display: none; }
+@media (max-width: 1023px) {
+  .chrx-preview-overlay .chrx-pp-back { display: block; width: max-content; min-height: 44px; margin: 0 0 4px -12px; padding: 0 12px; border: 0; background: none; color: var(--brand) !important; font: 600 15px/1.2 var(--e3-font); }
+  .pg-rail ~ .pg-main .pg-top { position: absolute; top: 10px; left: 16px; right: 16px; }
+  #chrx-page[data-page="check"] .pg-rail { padding-top: 64px; } #chrx-page[data-page="lessons"] .pg-rail { padding-top: 116px; }
 }
 @media print { .pg { display: none; } }
 
@@ -396,7 +402,7 @@ button.pg-tr:hover { background: var(--soft); }
 .pg-slot button:hover { filter: brightness(.96); }
 .pg-slot button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--ink); }
 .pg-slot strong { font: 600 17px/1.25 var(--e3-font); } .is-usual .pg-slot strong { font-size: 25px; }
-.pg-slot small { font-size: 12.5px; color: var(--ink); opacity: .75; } .pg-slot .is-tall { writing-mode: vertical-rl; font-weight: 600; font-size: 12px; }
+.pg-slot small { font-size: 12.5px; color: var(--ink); opacity: .88; } .pg-slot .is-tall { writing-mode: vertical-rl; font-weight: 600; font-size: 12px; }
 .pg-slot i { position: absolute; z-index: 1; right: -4px; top: 0; bottom: 0; width: 11px; cursor: ew-resize; touch-action: none; }
 .pg-slot i:hover::after { content: ""; position: absolute; inset: 0 4px; border-radius: 2px; background: var(--ink); }
 .pg-weekdays { margin-top: 26px; padding: 20px 22px; border-radius: 12px; background: var(--soft); }

@@ -219,7 +219,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     refs.relax.className = "csu-result__tile " + (clashes === 0 ? "csu-result__tile--ok" : "csu-result__tile--bad");
     refs.relax.append(
       el("div", { class: "csu-result__num" }, clashes == null ? "—" : fmt(clashes)),
-      el("div", { class: "csu-result__lbl" }, clashes === 1 ? "conflict" : "conflicts"),
+      el("div", { class: "csu-result__lbl" }, clashes === 1 ? "clash" : "clashes"),
     );
 
     const displayPenalty = (typeof s.softScore === "number" && Number.isFinite(s.softScore))
@@ -243,7 +243,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
       const groups = state?.mode === "test" ? { conflicts: [], notes: [] } : draftConflicts(state && state.school, result);
       if (topReasons.length || unenforced.length || movedRooms.length || groups.conflicts.length || groups.notes.length) {
         refs.reasons.hidden = false;
-        for (const [title, list] of [["Conflicts to fix:", groups.conflicts], ["No timetable can do this:", groups.notes]]) {
+        for (const [title, list] of [["Clashes to fix:", groups.conflicts], ["No timetable can do this:", groups.notes]]) {
           if (!list.length) continue;
           refs.reasons.append(el("strong", {}, title), el("ul", { class: "csu-result__causes" }, ...list.map(g =>
             el("li", { title: g.detail.join("\n") }, el("b", {}, String(g.count)), " " + g.label + (g.where ? ": " + g.where : "")))));
@@ -611,7 +611,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     const text = node => { const d = document.createElement("div"); d.textContent = node; return d.innerHTML; };
     const says = [
       lost > 0 ? `<strong>${lost}</strong> fewer period${lost === 1 ? "" : "s"} placed than your current timetable` : "",
-      hard == null ? "conflicts that <strong>could not be checked</strong>" : hard > 0 ? `<strong>${hard} conflict${hard === 1 ? "" : "s"}</strong>` : "",
+      hard == null ? "clashes that <strong>could not be checked</strong>" : hard > 0 ? `<strong>${hard} clash${hard === 1 ? "" : "es"}</strong>` : "",
     ].filter(Boolean).join(" and ") || "problems to review";
     const overlay = document.createElement("div");
     overlay.id = "chrx-apply-confirm";
@@ -818,11 +818,11 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
       } else if (priorConflicts > 0 && verifiedHard === 0) {
         conflictNote = " · The earlier clashes are gone";
       } else if (priorConflicts > verifiedHard && verifiedHard > 0) {
-        conflictNote = ` · Conflicts reduced from ${priorConflicts} to ${verifiedHard}`;
+        conflictNote = ` · Clashes down from ${priorConflicts} to ${verifiedHard}`;
       } else if (verifiedHard === 0) {
-        conflictNote = " · No conflicts";
+        conflictNote = " · No clashes";
       } else {
-        conflictNote = ` · ${verifiedHard} ${verifiedHard === 1 ? "conflict" : "conflicts"} remaining`;
+        conflictNote = ` · ${verifiedHard} ${verifiedHard === 1 ? "clash" : "clashes"} remaining`;
       }
     }
     if (shortage) conflictNote = " · Review teacher capacity limits below";
@@ -841,7 +841,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
       (verifiedHard == null || verifiedHard + unplacedNm > Math.max(0, priorConflicts) + priorUnplaced);
     refs.apply.disabled = state.mode === "test";
     if (state.strictWarning) refs.status.textContent += verifiedHard == null
-      ? " · Conflicts could not be checked"
+      ? " · Clashes could not be checked"
       : " · More problems than your current timetable";
     refs.disc.hidden = true;
     refs.disc.style.display = "none";

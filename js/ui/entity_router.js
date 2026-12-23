@@ -104,7 +104,12 @@ import "./pages/page.js";
       console.warn("[entity_router] no handler for kind:", kind);
       return;
     }
-    try { if (!openPage(kind, e.detail)) fn(e.detail || {}); }
+    try {
+      // One lesson opens on its own, over whatever the person was looking at.
+      const { focusLessonId: id, ...rest } = e.detail;
+      if (kind === "lessons" && id && !Object.keys(rest).some(k => k !== "kind") && window.EntityLessons?.editDirect?.(id)) return;
+      if (!openPage(kind, e.detail)) fn(e.detail || {});
+    }
     catch (err) {
       console.error("[entity_router] handler threw for kind:", kind, err);
       openStub("Error", `Couldn't open ${kind}: ${err && err.message ? err.message : String(err)}`);

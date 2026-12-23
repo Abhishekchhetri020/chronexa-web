@@ -1,7 +1,7 @@
 // Card snapshots sort each card's keys: undo restores the same values, but
 // the order fields come back in is not part of the contract.
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, openList } from "./helpers.js";
 
 test.describe("W2-1 card transactions", () => {
   test("Delete is one undo step and redo deletes the exact card again", async ({ page }) => {
@@ -223,10 +223,7 @@ test.describe("W2-1 card transactions", () => {
       name: window.APP.school.subjects[0].name,
       subjects: JSON.stringify(window.APP.school.subjects),
     }));
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:open-entity", {
-      detail: { kind: "subjects" },
-    })));
-
+    await openList(page, "subjects");
     const dialog = page.locator(".chrx-ent-dialog");
     await expect(dialog).toBeVisible();
     const row = dialog.locator(`.chrx-ent-tr[data-id="${subject.id}"]`);

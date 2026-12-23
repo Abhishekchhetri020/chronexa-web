@@ -21,7 +21,7 @@ test("every list is one click away on All tools", async ({ page }) => {
   await page.setViewportSize({ width: 1470, height: 900 });
   await loadDemoSchool(page, { view: null });
   for (const [name, kind] of [["Teachers", "teachers"], ["Classes", "classes"], ["Subjects", "subjects"], ["Classrooms", "classrooms"], ["Lessons", "lessons"], ["Bell times", "bells"]]) {
-    await page.locator("#chrx-menu-button:visible, .chrx-kbd-search:visible").first().click();
+    await page.locator(".chrx-kbd-search").click();
     if (await page.locator("#chrx-palette input").inputValue()) await page.locator("#chrx-palette input").fill("");
     await page.locator("#chrx-palette").getByRole("button", { name, exact: true }).click();
     await expect(page.locator(`#chrx-page[data-page="${kind}"]`)).toBeVisible();

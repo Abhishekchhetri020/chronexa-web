@@ -136,6 +136,7 @@ import { supportsSupervisionSection } from "./supervision_section.js";
       const size = PS.pageSize || "A4", way = PS.orientation === "portrait" ? "portrait" : "landscape";
       const duties = supportsSupervisionSection(report || APP.PrintPresets?.get(currentTemplate)) && !custom && s.classroomsupervisions?.length;
       choices.replaceChildren(
+        el("button", { type: "button", class: "chrx-pp-back", onclick: () => window.ChrxPages.close() }, "Timetable"),
         el("h1", { tabindex: "-1" }, "Print"),
         chips("For", FOR.map(([id, label]) => chip(label, id === currentTemplate, () => choose(id)))),
         el("label", { class: "chrx-pp-other" }, el("span", null, mine ? "Or another report" : "Report"), sel),

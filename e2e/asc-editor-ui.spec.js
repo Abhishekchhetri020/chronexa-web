@@ -132,8 +132,8 @@ test("the topbar search finds classic menu commands and only one palette opens",
   await page.locator(".chrx-kbd-search").click();
   const input = page.locator("#chrx-palette input");
   await expect(input).toBeVisible();
-  for (const name of ["Compare with last saved", "Print preview"]) {
-    await input.fill(name);
+  for (const [old, name] of [["Compare with last saved", "Compare with the last saved copy"], ["Print preview", "Print timetables"]]) {
+    await input.fill(old);
     await expect(page.locator("#chrx-palette .chrx-palette-item", { hasText: name }).first()).toBeVisible();
   }
   await page.keyboard.press("Escape");

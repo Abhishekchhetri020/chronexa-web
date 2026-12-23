@@ -219,7 +219,7 @@ test("version-history side-by-side grids do not overlap at 1440px", async ({ pag
     await VH.record(window.APP.school, { force: true });
     window.dispatchEvent(new CustomEvent("app:open-version-history"));
   });
-  const panel = page.locator('#chrx-page[data-page="versions"]');
+  const panel = page.locator('#chrx-version-history');
   await expect(panel).toBeVisible({ timeout: 15_000 });
   const compareBtns = panel.locator('[data-vh-act="diff"]');
   expect(await compareBtns.count()).toBeGreaterThanOrEqual(2);
@@ -256,7 +256,7 @@ test("version grid draws double spans and abbreviates weekday headers when narro
     await VH.record(S, { force: true });
     window.dispatchEvent(new CustomEvent("app:open-version-history"));
   });
-  const panel = page.locator('#chrx-page[data-page="versions"]');
+  const panel = page.locator('#chrx-version-history');
   await expect(panel).toBeVisible({ timeout: 15_000 });
   const compareBtns = panel.locator('[data-vh-act="diff"]');
   await compareBtns.last().click();

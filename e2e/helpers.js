@@ -15,11 +15,11 @@ export async function loadDemoSchool(page, { view = "focus" } = {}) {
   await page.locator("#editor-root .chrx-vkarta").first().waitFor({ timeout: 30_000 });
 }
 
-/** Use a tool by its name on the All tools page. */
+/** Use a tool by any name people know it by: the first thing the search offers. */
 export async function runTool(page, name) {
-  await page.locator("#chrx-menu-button:visible, [data-toggle=tools]:visible").first().click();
+  await (await page.locator(".chrx-kbd-search").isVisible() ? page.locator(".chrx-kbd-search") : page.locator("[data-toggle=tools]:visible").first()).click();
   await page.locator("#chrx-palette input").fill(name);
-  await page.locator("#chrx-palette .chrx-palette-item").filter({ has: page.locator("b").getByText(name, { exact: true }) }).first().click();
+  await page.locator("#chrx-palette .chrx-palette-item").first().click();
 }
 
 /** Choose one entry of the View menu on the bar. */

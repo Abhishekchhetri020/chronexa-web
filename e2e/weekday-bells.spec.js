@@ -11,6 +11,7 @@ test("a short Saturday reaches the grid, print and generated demo timetable", as
   const last = day.getByRole("button", { name: /^5th period/ });
   await (await last.count() > 1 ? last.last() : last).click();
   await day.locator('[data-in="end"]').fill("12:30");
+  await page.keyboard.press("Enter");
   await day.locator('[data-in="weekday5"]').selectOption(schedule);
   await day.getByRole("button", { name: "Save", exact: true }).click();
   await page.keyboard.press("Escape");

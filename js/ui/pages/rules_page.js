@@ -65,7 +65,7 @@ function effect(m, r) {
 }
 
 /** Every rule in the file, as { group, word, text, state, bad, go, data }. */
-function rows(m) {
+export function rows(m) {
   const S = m.S, out = [];
   const add = (group, w, text, go, data, state = "", bad = false) => out.push({ group, word: w, text, go, data, state, bad });
   const LIST = { teacher: "teachers", class: "classes", room: "classrooms", subject: "subjects" };
@@ -129,7 +129,7 @@ export function rulesPage(m, view) {
   ${sentence(m, r)}<p class="pg-effect" aria-live="polite">${text}</p>${view.problem ? `<p class="pg-bad" role="alert">${esc(view.problem)}</p>` : ""}
   <p class="pg-mute pg-small">“Always” is never broken: a lesson stays unplaced instead. “If possible” is a wish.</p>
   <div class="pg-row">${btn("Save rule", "save-rule", {}, "is-main")}${btn("Another kind of rule", "act", { act: "new", kind: "relations" })}</div></div>
-  <div class="pg-preview"><p><b>${title}</b></p>${week}<p class="pg-mute pg-small">Shaded periods are inside the rule. White ones are outside it.</p></div></section>
+  <div class="pg-preview"><p><b>${title}</b></p>${week}<p class="pg-mute pg-small">Shaded periods are inside the rule. The others are outside it.</p></div></section>
   <div class="pg-tools pg-rules-h"><h2>${all.length ? plural(all.length, "rule") : "No rules yet"}</h2><div class="pg-row">${undo()}${more([tool("Test every rule between lessons", { go: "act", act: "test-all", kind: "relations" }), tool("Change many at once", { go: "act", act: "batch", kind: "relations" }), tool("Limits for the whole school", { go: "fire", id: "app:solver-params" })])}<label class="pg-find"><span class="pg-sr">Find a rule</span><input type="search" data-in="find" value="${esc(view.find)}" placeholder="Find a rule" autocomplete="off"></label></div></div>
   ${idle.length ? `<section class="pg-bar"><p class="pg-grow">${plural(idle.length, "old rule")} never had any effect: ${esc(idle.map(x => x.name || "Custom rule").join("; "))}. Say the ones you want again above.</p>${btn("Remove them", "drop-idle")}</section>` : ""}
   <div class="pg-rules">${groups.map(([g, list]) => { const some = opened[g] || q ? list : list.slice(0, FEW);

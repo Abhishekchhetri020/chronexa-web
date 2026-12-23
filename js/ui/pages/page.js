@@ -66,7 +66,7 @@ export function open(next, detail = {}) {
   }
   const v = view();
   if (detail.selectId) Object.assign(v, { chosen: detail.selectId, picked: [], filter: "", find: "" });
-  if (next === "check") { v.scope = detail.rowId != null || detail.card ? detail : null; forget(); }
+  if (next === "check") { v.scope = detail.card ? { label: "this lesson", ...detail } : detail.rowId != null ? detail : null; forget(); }
   JOBS[next]?.open?.(detail, v, ctx);
   if (next === "lessons" && detail.filterId) {
     const scope = Object.keys(KINDS).find(k => KINDS[k].scope === detail.scopeKey) || Object.keys(KINDS).find(k => app().school[k]?.some(e => e.id === detail.filterId));
@@ -161,7 +161,7 @@ function hold() {
   const input = a.dataset.in, from = a.selectionStart, to = a.selectionEnd;
   const data = { ...a.dataset }, label = a.getAttribute("aria-label");
   delete data.n;
-  return () => {
+  const back = () => {
     if (input) {
       const next = root.querySelector(`[data-in="${input}"]`);
       next?.focus({ preventScroll: true });
@@ -172,6 +172,8 @@ function hold() {
     const same = [...root.querySelectorAll(`[data-go="${data.go}"]`)].filter(b => Object.keys(data).every(k => b.dataset[k] === data[k]));
     (same.find(b => b.getAttribute("aria-label") === label) || same[0])?.focus({ preventScroll: true });
   };
+  // What had the focus may be gone. The page keeps it, or the keys would go nowhere.
+  return () => { back(); if (!root.contains(document.activeElement)) (root.querySelector("h1") || root).focus({ preventScroll: true }); };
 }
 
 function stale() {
@@ -305,6 +307,16 @@ for (const target of [window, document]) {
   target.addEventListener("app:school-loaded", () => { views = {}; resetBells(); close(); });
 }
 window.addEventListener("app:close", close);
+// A new timetable, or another view of it, is something to look at.
+window.addEventListener("app:solve-applied", close);
+window.addEventListener("app:perspective", () => { if (kind !== "help") close(); });
+// Escape goes back to the timetable even when nothing on the page has the focus.
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape" || e.defaultPrevented || !kind || JOBS[kind]?.mount || document.activeElement !== document.body) return;
+  if (document.querySelector("dialog[open], .chrx-ent-sheet, .chrx-ent-standalone, #chrx-palette, .csu-backdrop.is-open")) return;
+  e.preventDefault();
+  close();
+});
 const needsFile = () => { if (!app().school) { say("Open a timetable first.", "error"); return true; } };
 const page = kind => e => { if (!needsFile()) open(kind, e.detail || {}); };
 window.addEventListener("app:new", page("start"));
@@ -319,6 +331,7 @@ window.addEventListener("app:statistics", page("reports"));
 window.addEventListener("app:substitutions", page("substitutions"));
 window.addEventListener("app:verify", page("check"));
 window.addEventListener("app:verification-pro", page("check"));
+window.addEventListener("app:suggest-fix", page("check"));
 document.addEventListener("step:changed", close);
 
 window.ChrxPages = { open, close, openLast, isOpen, current };

@@ -163,7 +163,6 @@ import "../ui/components/approbation_matrix.js";
 import "../ui/components/verification_panel_pro.js";
 import "../ui/components/admin_hub.js";
 import "../ui/components/color_taxonomy.js";
-import "../ui/components/dashboards.js";
 import "../ui/components/auto_save.js";
 import "../ui/components/solver_presets.js";
 import "../ui/components/entity_field_gaps.js";

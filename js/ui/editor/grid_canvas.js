@@ -1222,7 +1222,7 @@ window.Editor = (function () {
       ? "Student timetable is read-only. Drag is disabled."
       : perspective === "supervision"
         ? "Who is on duty where: read-only plan. \u26a0 marks a supervisor who is teaching, or booked in two areas, at that time."
-        : "Drag a lesson to another period. Conflicts show in the inspector.";
+        : "Drag a lesson to another period. Clashes show in the inspector.";
     const hintClass = perspective === "student" ? "chrx-student-hint"
       : perspective === "supervision" ? "chrx-sup-hint" : "";
 
@@ -1333,7 +1333,7 @@ window.Editor = (function () {
         stat(days, "days"),
         stat(periodCount, "periods"),
         stat(sup.duties, "duties"),
-        stat(sup.conflicts, sup.conflicts === 1 ? "conflict" : "conflicts", sup.conflicts > 0),
+        stat(sup.conflicts, sup.conflicts === 1 ? "clash" : "clashes", sup.conflicts > 0),
         stat(sup.unassigned, "unassigned", sup.unassigned > 0)
       ];
     } else {
@@ -2698,7 +2698,7 @@ window.Editor = (function () {
       <div class="chrx-class-panel__stats">
         <div><strong>${stats.placed}</strong><span>placed</span></div>
         <div><strong>${stats.pending}</strong><span>pending</span></div>
-        <div><strong>${stats.conflicts}</strong><span>conflicts</span></div>
+        <div><strong>${stats.conflicts}</strong><span>clashes</span></div>
       </div>
       <div class="chrx-class-panel__meta">${esc(stats.teachers || "No teachers assigned")}</div>
       <div class="chrx-class-panel__actions">
@@ -2770,7 +2770,7 @@ window.Editor = (function () {
     // A placed card is judged by the validator halo it already carries —
     // re-classifying its own slot would flag it as colliding with itself.
     const status = opts && opts.source === "placed"
-      ? (opts.halo === "red"   ? { state: "red",   text: "Hard conflict" }
+      ? (opts.halo === "red"   ? { state: "red",   text: "Clash" }
        : opts.halo === "amber" ? { state: "amber", text: "Soft warning" }
        :                         { state: "green", text: "On the timetable" })
       : placementStatus(L.id, opts);
@@ -2823,7 +2823,7 @@ window.Editor = (function () {
     }
     try {
       const v = window.Placement.classify(lessonId, opts.day, opts.period, opts.classroomId);
-      if (v.validity === "red") return { state: "red", text: (v.reasons || ["hard conflict"])[0] };
+      if (v.validity === "red") return { state: "red", text: (v.reasons || ["clash"])[0] };
       if (v.validity === "amber") return { state: "amber", text: (v.reasons || ["soft warning"])[0] };
       return { state: "green", text: "clean slot" };
     } catch (_e) {

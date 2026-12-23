@@ -43,7 +43,7 @@ test("F-A/B/C/H/H2: imported parallel lessons appear together and WASM keeps all
     window.APP.editor.selectedClassId = "ixa";
     window.Editor.render(document.querySelector("#editor-root"));
   });
-  await expect(page.locator("#chrx-class-panel .chrx-class-panel__stats div").filter({ hasText: "conflicts" })).toHaveText("0conflicts");
+  await expect(page.locator("#chrx-class-panel .chrx-class-panel__stats div").filter({ hasText: "clashes" })).toHaveText("0clashes");
 
   await page.evaluate(() => window.showStep(3));
   const cell = page.locator('#step-3 td[data-row-id="ixa"][data-day="0"][data-period="4"]');

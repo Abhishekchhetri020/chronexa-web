@@ -240,10 +240,10 @@ test("phone switches class, opens a lesson and reaches substitutions", async ({ 
   const card = grid.locator(".chrx-vkarta").first();
   const lesson = await card.getAttribute("data-lesson-id");
   await card.dblclick();
-  await expect(page.locator(`.chrx-ent-dialog [data-id="${lesson}"]`)).toHaveClass(/is-selected/);
   const edit = page.getByRole("dialog", { name: "Edit lesson" });
   await edit.getByRole("button", { name: "Close", exact: true }).click();
-  await page.locator(".chrx-ent-dialog footer").getByRole("button", { name: "Close", exact: true }).click();
+  // It closes onto the timetable, with no list left behind it.
+  await expect(page.locator(".chrx-ent-dialog, #chrx-page")).toHaveCount(0);
   await page.evaluate(() => window.ChrxPages.open("substitutions"));
   await expect(page.getByRole("heading", { name: /^Who is away on/ })).toBeVisible();
 });

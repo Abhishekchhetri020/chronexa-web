@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { loadDemoSchool } from "./helpers.js";
+import { loadDemoSchool, runTool } from "./helpers.js";
 
 test.describe("Lane W3b-4: Custom fields on entities", () => {
   test("add a 'Phone ext.' text field to teachers, set it for one teacher, it shows in the Teachers list column, ⌘Z removes the value", async ({ page }) => {
@@ -99,30 +99,11 @@ test.describe("Lane W3b-4: Custom fields on entities", () => {
     await expect(getCell()).toHaveText("");
   });
 
-  test("reachable from School settings and Files menu", async ({ page }) => {
+test("Your own fields is on All tools, and Done closes it", async ({ page }) => {
     await loadDemoSchool(page);
-
-    // 1. Open School settings and verify "Manage custom fields…" button
-    await page.evaluate(() => {
-      if (window.SchoolSettings) window.SchoolSettings.open();
-    });
-    const manageBtn = page.locator('button:has-text("Manage custom fields…")');
-    await expect(manageBtn).toBeVisible();
-    await manageBtn.click();
-
+    await runTool(page, "Custom fields");
     await expect(page.locator(".chrx-custom-fields-mgr")).toBeVisible();
     await page.locator('.chrx-custom-fields-mgr button:has-text("Done")').click();
-    await expect(page.locator(".chrx-custom-fields-mgr")).not.toBeVisible();
-
-    // Close School settings
-    await page.locator('.chrx-ent-form__foot button:has-text("Cancel")').click();
-
-    // 2. Open via Files menu event
-    await page.evaluate(() => {
-      window.dispatchEvent(new CustomEvent("app:open-custom-fields"));
-    });
-    await expect(page.locator(".chrx-custom-fields-mgr")).toBeVisible();
-    await page.locator('.chrx-custom-fields-mgr button:has-text("Done")').click();
-    await expect(page.locator(".chrx-custom-fields-mgr")).not.toBeVisible();
+    await expect(page.locator(".chrx-custom-fields-mgr")).toHaveCount(0);
   });
 });
