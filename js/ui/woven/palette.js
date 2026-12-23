@@ -118,7 +118,49 @@ export const WOVEN_ICON_PATHS = {
   moon: '<path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   thread: '<path d="M4 6h16M4 18h16M7 6v12M17 6v12M7 10l10-2M7 14l10-2"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
 };
+
+const WOVEN_SHORT_SUBJECT = {
+  "ENGLISH": "Eng",
+  "INFORMATION TECHNOLOGY": "IT",
+  "MATHS LAB PERIOD": "M Lab",
+  "MATHS LAB": "M Lab",
+  "SCI LAB PERIOD": "S Lab",
+  "SCIENCE LAB": "S Lab",
+  "GENERAL KNOWLEDGE": "GK",
+  "SPORTS MEET PRACTICE": "Sports",
+  "FOUNDATION ENGLISH": "F Eng",
+  "FOUNDATION MATHS": "F Mat",
+  "FOUNDATION SCIENCE": "F Sci",
+  "FOUNDATION EVS": "F EVS",
+  "FOUNDATION SST": "F SST",
+  "FOUNDATION HINDI": "F Hin",
+  "SANSKRIT": "Sans",
+  "E.V.S": "EVS",
+  "S.S.T": "SST",
+  "FINANCIAL LITERACY": "Fin L",
+};
+
+export function wovenShortSubject(subject) {
+  if (!subject) return "";
+  const raw = String(subject.name || subject.abbr || "").trim();
+  const key = raw.toUpperCase().replace(/\s+/g, " ");
+  if (WOVEN_SHORT_SUBJECT[key]) return WOVEN_SHORT_SUBJECT[key];
+  if (/leisure/i.test(raw)) return "Leis";
+  if (/sports\s+meet/i.test(raw)) return "Sports";
+  if (/^maths?$/i.test(raw)) return "Maths";
+  if (/^hindi$/i.test(raw)) return "Hindi";
+  if (/^science$/i.test(raw)) return "Sci";
+  if (/^urdu$/i.test(raw)) return "Urdu";
+  if (/^dance$/i.test(raw)) return "Dance";
+  if (/^music$/i.test(raw)) return "Music";
+  if (/^art$/i.test(raw)) return "Art";
+  const tidy = raw.length > 3 && raw === raw.toUpperCase() && !/\w\.\w/.test(raw)
+    ? raw[0] + raw.slice(1).toLowerCase()
+    : raw;
+  return tidy.length <= 6 ? tidy : (subject.abbr && subject.abbr.length <= 6 ? subject.abbr : tidy.slice(0, 5));
+}
 
 export function wovenIcon(name, size = 20) {
   const d = WOVEN_ICON_PATHS[name] || "";

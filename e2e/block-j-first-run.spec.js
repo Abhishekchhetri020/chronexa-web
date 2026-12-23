@@ -39,7 +39,7 @@ test("J1: a stranger starting from an empty school reaches a printed timetable w
     }
 
     // 4. The empty timetable points at the next thing to do.
-    await page.getByRole("button", { name: "Timetable", exact: true }).first().click();
+    await page.getByRole("button", { name: "Week", exact: true }).first().click();
     await expect(page.locator(".chrx-empty")).toContainText("Now add the lessons");
     await page.locator(".chrx-empty").getByRole("button", { name: "Add lessons" }).click();
 

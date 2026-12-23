@@ -116,7 +116,7 @@ test("Desktop opens with one slim row, every tool one click away, and keeps the 
   await expect(page.locator("#chrx-palette")).toHaveCount(0);
   // The grid fills the space under the bar.
   const gridTop = async () => (await page.locator("#editor-root .chrx-grid-scroll").boundingBox()).y;
-  await expect.poll(gridTop).toBeLessThanOrEqual(110);
+  await expect.poll(gridTop).toBeLessThanOrEqual(130);
   const ribbon = await page.locator("header.chrx-topbar").boundingBox();
   expect(await gridTop()).toBeGreaterThanOrEqual(ribbon.y + ribbon.height - 1);
   expect(ribbon.height).toBeLessThanOrEqual(100);

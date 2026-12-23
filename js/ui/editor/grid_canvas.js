@@ -14,7 +14,7 @@ import { classGroupConflict, classGroupMask } from "../../solver/constraints.js"
 import * as BulkOps from "./bulk_ops.js";
 import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
 import { subjectTone, schoolColours } from "./card_tone.js";
-import { subjectFamily, wovenIcon } from "../woven/palette.js";
+import { subjectFamily, wovenIcon, wovenShortSubject } from "../woven/palette.js";
 import { subjectLabels, classLabels, personLabels } from "./card_labels.js";
 import { whileUnchanged } from "./unchanged.js";
 
@@ -1102,7 +1102,7 @@ window.Editor = (function () {
       <div class="chrx-overview-body">
         ${perspectiveTabsHtml()}
         <div class="chrx-grid-scroll">
-          <div class="chrx-grid" role="grid" aria-label="${esc(overviewTitle())}" data-perspective="${esc(window.APP.editor.perspective)}" style="--chrx-periods:${periods.length || 8}${lastFit(rows.length) || '"'}>
+          <div class="chrx-grid" role="grid" aria-label="${esc(overviewTitle())}" data-perspective="${esc(window.APP.editor.perspective)}" data-color-by="${esc(colorAxis())}" style="--chrx-periods:${periods.length || 8}${lastFit(rows.length) || '"'}>
             ${headerHtml}
             ${bodyHtml}
           </div>
@@ -1115,10 +1115,9 @@ window.Editor = (function () {
      between the class, teacher, classroom and subject timetables. */
   const PERSPECTIVE_TABS = [["class", "Classes"], ["teacher", "Teachers"], ["room", "Classrooms"], ["subject", "Subjects"]];
   function perspectiveTabsHtml() {
-    const cur = window.APP.editor.perspective || "class";
-    return `<div class="chrx-pers-rail"><div class="chrx-pers-tabs" role="tablist" aria-orientation="${window.matchMedia?.("(max-width: 767px)").matches ? "horizontal" : "vertical"}" aria-label="Show timetable for">${PERSPECTIVE_TABS.map(([p, label]) =>
-      `<button type="button" role="tab" class="chrx-pers-tab" data-pers-tab="${p}" aria-selected="${p === cur}"><span>${label}</span></button>`
-    ).join("")}</div><button type="button" class="chrx-pers-tab chrx-pers-tab--grid" data-entbar-action="app:lessons-matrix" data-inline="1" title="Lesson grid: classes by subjects"><span>Lesson grid</span></button></div>`;
+    // Perspective tabs live once in the Woven week bar (.chrx-slim-tabs);
+    // do not render a duplicate tablist here.
+    return "";
   }
 
   /* The supervision plan can legitimately be empty — the bundled demo ships no
@@ -1452,12 +1451,20 @@ window.Editor = (function () {
         });
       }
       const paintChip = () => {
+        const cleanPill = document.getElementById("woven-clean-pill");
+        const hasLessons = Boolean(S && (S.lessons || []).length);
         if (clash) {
-          clash.hidden = !_chipConflicts;
-          const label = _chipConflicts === 1 ? "1 clash" : _chipConflicts + " clashes";
-          const txt = clash.querySelector(".woven-clash-txt");
-          if (txt) txt.textContent = label;
-          else clash.innerHTML = wovenIcon("alert", 18) + `<span class="woven-clash-txt">${label}</span>`;
+          const clean = !_chipConflicts;
+          clash.hidden = clean;
+          clash.classList.toggle("woven-btn--red", !clean);
+          clash.classList.remove("is-clean");
+          if (!clean) {
+            const label = _chipConflicts === 1 ? "1 clash" : _chipConflicts + " clashes";
+            clash.innerHTML = wovenIcon("alert", 18) + `<span class="woven-clash-txt">${label}</span>`;
+          }
+        }
+        if (cleanPill) {
+          cleanPill.hidden = !hasLessons || _chipConflicts > 0;
         }
         if (!S || !(S.lessons || []).length) {
           elc.textContent = "No lessons yet";
@@ -1992,11 +1999,19 @@ window.Editor = (function () {
     const persp = window.APP.editor.perspective || "class";
     const named = (ids, byId) => (ids || []).map(id => byId[id]).filter(Boolean);
     const classes = () => classLabels(named(lesson.classIds, S._idx.classById).map(c => c.name), (S.classes || []).map(c => c.name));
-    const people = () => personLabels(named(lesson.teacherIds, S._idx.teacherById).map(t => t.abbr || t.name));
+    const people = () => {
+      const ts = named(lesson.teacherIds, S._idx.teacherById);
+      if (ts.length > 2) return ["All"];
+      return personLabels(ts.map(t => t.name || t.abbr));
+    };
     const subject = S._idx.subjectById[lesson.subjectId];
     const topic = () => {
       if (!subject) return [];
-      if (!topics.has(subject.id)) topics.set(subject.id, subjectLabels(S.subjects || [], subject, codeCandidates(subject)));
+      if (!topics.has(subject.id)) {
+        const wShort = wovenShortSubject(subject);
+        const base = subjectLabels(S.subjects || [], subject, codeCandidates(subject));
+        topics.set(subject.id, wShort ? [wShort, ...base.filter(x => x !== wShort)] : base);
+      }
       return topics.get(subject.id);
     };
     if (persp === "teacher") return [classes().length ? classes() : topic(), topic()];
@@ -2024,12 +2039,15 @@ window.Editor = (function () {
     if (!scopeEl) rootEl._chrxFitSamples = samples;
     const sample = (el, size) => {
       const cs = getComputedStyle(el);
+      const stretchNum = parseFloat(cs.fontStretch);
+      const condensed = Number.isFinite(stretchNum) && stretchNum <= 85;
+      const stretchScale = condensed ? 0.80 : 1;
       const font = `${cs.fontWeight || 600} `, family = cs.fontFamily || "sans-serif";
       return {
         size: parseFloat(cs.fontSize) || size,
         width(text, px) {
-          const k = font + px + text;
-          if (!widths.has(k)) { ctx.font = `${font}${px}px ${family}`; widths.set(k, ctx.measureText(text).width); }
+          const k = font + px + (condensed ? "c:" : "") + text;
+          if (!widths.has(k)) { ctx.font = `${font}${px}px ${family}`; widths.set(k, ctx.measureText(text).width * stretchScale); }
           return widths.get(k);
         },
       };
@@ -2087,8 +2105,8 @@ window.Editor = (function () {
       under: below ? below[0] : "", underPx: below && below[1] < two.size ? below[1] + "px" : "",
     });
     const under = (px) => {
-      if (!two || (one.size + two.size) * 1.1 > height) return "";
-      for (const text of second) for (let s2 = two.size; s2 >= 9; s2 -= FIT_STEP_PX) if (two.width(text, s2) <= avail) return [text, s2];
+      if (!two || (one.size + two.size) * 0.98 > height) return "";
+      for (const text of second) for (let s2 = two.size; s2 >= 7.8; s2 -= FIT_STEP_PX) if (two.width(text, s2) <= avail) return [text, s2];
       return "";
     };
     const full = first[0] || "?";

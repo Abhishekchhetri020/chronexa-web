@@ -196,13 +196,7 @@ html, body {
 .chrx-topbar > .chrx-shell-toggle[data-toggle="tools"],
 .chrx-topbar > .chrx-shell-toggle[data-toggle="fs"],
 .chrx-topbar > .chrx-crumbs,
-.chrx-topbar > .chrx-topbar-editor-tools,
-.chrx-topbar > .chrx-action-row,
-.chrx-topbar .chrx-slim-tabs,
-.chrx-topbar .chrx-slim-matrix,
-.chrx-topbar .chrx-slim-view,
-.chrx-topbar #chrx-menu-button,
-.chrx-topbar #chrx-check {
+.chrx-topbar > .chrx-action-row {
   display: none !important;
 }
 
@@ -371,7 +365,7 @@ html, body {
   grid-row: 2;
   height: 22px;
   width: 100%;
-  background: #ffb400 url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='44' height='22'><rect width='44' height='22' fill='%23ffb400'/><rect width='44' height='3' fill='%23d81e4f'/><rect y='19' width='44' height='3' fill='%23d81e4f'/><path d='M0 19L11 3L22 19L33 3L44 19Z' fill='%2320206b'/><path d='M11 3L17 11L11 19L5 11Z M33 3L39 11L33 19L27 11Z' fill='%23d81e4f'/><path d='M11 7L14 11L11 15L8 11Z M33 7L36 11L33 15L30 11Z' fill='%23ffffff'/></svg>") repeat-x 0 0;
+  background: var(--mar) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='22'%3E%3Crect width='44' height='3' fill='%23d81e4f'/%3E%3Crect y='19' width='44' height='3' fill='%23d81e4f'/%3E%3Cpath d='M0 19L11 5l11 14zM22 19L33 5l11 14z' fill='%2320206b'/%3E%3Cpath d='M6 19l5-7 5 7zM28 19l5-7 5 7z' fill='%23fff'/%3E%3Cpath d='M22 4l3.500 4.500L22 13l-3.500-4.500zM0 4l3.500 4.500L0 13zM44 4l3.500 4.500L44 13z' fill='%23d81e4f'/%3E%3C/svg%3E") repeat-x 0 0;
   z-index: 38;
 }
 
@@ -491,8 +485,9 @@ html, body {
 
 /* Dock overlays bottom cleanly without reflowing the grid */
 
-body.chrx-card-in-hand .woven-dock {
-  z-index: 50 !important;
+/* A1 + A2: dock and curtain never overlap (one bottom area) */
+body.woven-dock-open #chrx-curtain {
+  display: none !important;
 }
 
 /* ── Slim Week Utility Bar (above Week Grid) ─────────────────────────────── */
@@ -651,7 +646,8 @@ body.chrx-card-in-hand .woven-dock {
 
 #editor-root .chrx-slot.is-day-edge,
 #editor-root .chrx-slot[data-period="1"] {
-  border-left: 6px solid transparent !important;
+  border-left: 0 !important;
+  box-shadow: inset 3px 0 0 var(--woven-sheet);
 }
 
 #editor-root .chrx-slot.woven-slot-preview {
@@ -663,8 +659,11 @@ body.chrx-card-in-hand .woven-dock {
 }
 
 /* Woven Cards */
-#editor-root .chrx-vkarta {
+#editor-root .chrx-grid[data-color-by="subject"] .chrx-vkarta,
+#editor-root .chrx-focus-grid .chrx-vkarta {
   background: var(--l, var(--surface-2)) !important;
+}
+#editor-root .chrx-vkarta {
   color: var(--ink) !important;
   border: 0 !important;
   border-left: 0 !important;
@@ -1645,4 +1644,594 @@ body.chrx-page-open .chrx-curtain { display: none !important; }
 }
 .woven-thread-svg {
   z-index: 3 !important;
+}
+
+
+/* ============================================================================
+ * Round 2 Review Fixes (A1-A5, B6-B13, C14 — zero :has() selectors)
+ * ========================================================================== */
+
+/* A3: Bottom curtain never slides under the 84px left rail */
+#chrx-curtain,
+.chrx-curtain {
+  left: 84px !important;
+  right: 0 !important;
+  background: var(--ind) !important;
+  color: #ffffff !important;
+  border-top: 2px solid var(--ind3) !important;
+  box-shadow: 0 -4px 18px rgba(15, 16, 48, 0.22) !important;
+}
+
+/* B9: Resting bottom curtain in Woven indigo (no white bottom bar, no teal handle) */
+#chrx-curtain::before,
+.chrx-curtain::before {
+  background: var(--mar) !important;
+  opacity: 0.92 !important;
+}
+#chrx-curtain .chrx-curtain__head {
+  background: var(--ind) !important;
+  color: #ffffff !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14) !important;
+}
+#chrx-curtain .chrx-curtain__handle h3,
+#chrx-curtain .chrx-curtain__handle,
+#chrx-curtain .chrx-curtain__head span,
+#chrx-curtain .chrx-curtain__toggle {
+  color: #e4e6ff !important;
+}
+#chrx-curtain .chrx-curtain__handle h3 #pending-count {
+  color: var(--mar) !important;
+}
+#chrx-curtain .chrx-curtain__body {
+  background: var(--ind2) !important;
+  color: #ffffff !important;
+}
+#chrx-curtain .chrx-curtain__inspector,
+#chrx-curtain .chrx-curtain__tray {
+  background: transparent !important;
+  color: #e4e6ff !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+#chrx-curtain .chrx-pending-search {
+  background: var(--ind) !important;
+  color: #ffffff !important;
+  border: 1px solid var(--ind3) !important;
+}
+#chrx-curtain .chrx-pending-search::placeholder {
+  color: #b9bbee !important;
+}
+/* #chrx-card-panel keeps its tinted card fill & WCAG AA contrast */
+#chrx-curtain .chrx-curtain__inspector #editor-inspector-root:empty::before {
+  color: #b9bbee !important;
+}
+#woven-dock #chrx-held-tile {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 16px;
+  background: var(--ind2);
+  color: #ffffff;
+  border: 1px solid var(--mar);
+  font: 600 12px/1 var(--woven-font);
+  cursor: pointer;
+}
+
+/* A2 + C14: Last class/room rows always scroll clear of peek/expanded curtain AND open dock */
+#editor-root .chrx-overview-body {
+  padding-bottom: calc(var(--chrx-tray-space, 0px) + 58px) !important;
+}
+
+/* A4: Calm "No clashes" pill when 0 clashes */
+.chrx-topbar #chrx-clash.is-clean {
+  background: var(--ind2) !important;
+  color: #e4e6ff !important;
+}
+
+/* A5: Never paint floating #chrx-autosave-pill across topbar clash pill / Generate */
+html body #chrx-autosave-pill:not([data-tone="warn"]) {
+  display: none !important;
+}
+html body #chrx-autosave-pill[data-tone="warn"] {
+  top: 94px !important;
+  right: 16px !important;
+  left: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  z-index: 90 !important;
+}
+
+/* B8: Topbar vertically centred, search right beside clash, crisp undo/redo/kbd on indigo */
+#chrx-shell > .chrx-topbar {
+  align-items: center !important;
+}
+.woven-school-head {
+  align-items: center !important;
+  height: 100%;
+}
+.chrx-topbar .chrx-kbd-search {
+  margin-left: auto !important;
+  color: #e6e8ff !important;
+}
+.chrx-topbar .chrx-kbd-search__kbd {
+  color: #ffffff !important;
+  background: rgba(255, 255, 255, 0.18) !important;
+}
+.chrx-topbar #chrx-undo,
+.chrx-topbar #chrx-redo,
+.chrx-topbar .chrx-slim-icon {
+  color: #f0f2ff !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+.chrx-topbar #chrx-undo:disabled,
+.chrx-topbar #chrx-redo:disabled {
+  opacity: 0.55 !important;
+}
+
+/* B9: Week utility bar & period markers in Woven palette (zero teal/black leftovers) */
+.woven-week-bar {
+  background: var(--sheet) !important;
+  border-bottom: 1px solid var(--line) !important;
+}
+.woven-week-bar .chrx-slim-tabs {
+  background: var(--surface-2) !important;
+}
+.woven-week-bar .chrx-slim-tabs button[aria-selected="true"],
+.woven-week-bar .chrx-slim-tabs button.is-on {
+  background: var(--ind) !important;
+  color: #ffffff !important;
+}
+.woven-week-bar .chrx-slim-matrix.is-on {
+  background: var(--ind) !important;
+  color: #ffffff !important;
+  border-color: var(--ind) !important;
+}
+#editor-root .chrx-h-period,
+#editor-root .chrx-h-per,
+#editor-root .chrx-h-day,
+#editor-root .chrx-corner {
+  background: var(--sheet) !important;
+  color: var(--mut) !important;
+  border-color: transparent !important;
+}
+#editor-root .chrx-h-day {
+  color: var(--ink) !important;
+}
+#editor-root .chrx-h-period.is-inspected,
+#editor-root .chrx-h-period[data-availability="ok"] {
+  background: var(--ind2) !important;
+  color: #ffffff !important;
+  border-radius: 4px;
+}
+#editor-root .chrx-h-period[data-availability="hard-conflict"] {
+  background: rgba(216, 30, 79, 0.18) !important;
+  color: var(--mad) !important;
+  border-radius: 4px;
+}
+
+/* B10: Sheet is #f4f5fb (never pure white #ffffff); selected rail tab joins sheet */
+#editor-root,
+#editor-root .chrx-overview-body,
+#editor-root .chrx-grid-scroll,
+#editor-root .chrx-grid,
+#editor-root .chrx-row,
+#editor-root .chrx-row-head,
+#editor-root .chrx-rowlabel,
+#editor-root .chrx-row-lbl,
+#editor-root .chrx-rhead {
+  background: var(--sheet) !important;
+}
+#editor-root .chrx-rowlabel {
+  color: var(--ink) !important;
+  font: 700 13px/1 var(--woven-font) !important;
+  font-stretch: 82%;
+  border-color: transparent !important;
+}
+
+/* B6: Week cards show short readable subject + teacher first name in narrow Anek Latin */
+#editor-root .chrx-vkarta {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  padding: 1px 2px 0 !important;
+  line-height: 1 !important;
+  gap: 0 !important;
+  z-index: 3 !important;
+}
+#editor-root .chrx-vkarta .chrx-vk-line1 {
+  display: block !important;
+  font: 600 10.5px/1 var(--woven-font) !important;
+  font-stretch: 75% !important;
+  color: color-mix(in srgb, var(--c, var(--ind)) 45%, var(--ink)) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  max-width: 100% !important;
+}
+#editor-root .chrx-vkarta .chrx-vk-line2 {
+  display: block !important;
+  font: 500 8.8px/1 var(--woven-font) !important;
+  font-stretch: 75% !important;
+  margin-top: 1px !important;
+  color: color-mix(in srgb, var(--c, var(--ind)) 45%, var(--ink)) !important;
+  opacity: 0.88 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  max-width: 100% !important;
+}
+#editor-root.chrx-editor--zoom-far .chrx-vkarta .chrx-vk-line2 {
+  display: none !important;
+}
+[data-theme="dark"] #editor-root .chrx-vkarta .chrx-vk-line1,
+[data-theme="dark"] #editor-root .chrx-vkarta .chrx-vk-line2 {
+  color: #f0f2ff !important;
+}
+
+/* B7: Thread runs ONLY in the gaps behind cards; thread cards are solid full height */
+#editor-root .chrx-row,
+#editor-root .chrx-slot {
+  z-index: auto !important;
+}
+.woven-thread-svg {
+  z-index: 2 !important;
+}
+#editor-root .chrx-overview-body.has-woven-thread .chrx-vkarta.woven-thread-card {
+  z-index: 4 !important;
+  height: 100% !important;
+  min-height: 100% !important;
+  background: var(--woven-thread-c, var(--c)) !important;
+  color: var(--woven-thread-t, var(--t, #ffffff)) !important;
+  box-shadow: 0 2px 6px rgba(32, 32, 107, 0.38) !important;
+}
+#editor-root .chrx-overview-body.has-woven-thread .chrx-vkarta.woven-thread-card .chrx-vk-line1,
+#editor-root .chrx-overview-body.has-woven-thread .chrx-vkarta.woven-thread-card .chrx-vk-line2 {
+  color: var(--woven-thread-t, var(--t, #ffffff)) !important;
+  opacity: 1 !important;
+}
+
+/* B11: Dark theme — deep indigo everywhere (override legacy dark green tokens) */
+[data-theme="dark"],
+[data-theme="dark"] body,
+[data-theme="dark"] #chrx-shell,
+[data-theme="dark"] #chrx-main {
+  --bg: #0e1026 !important;
+  --bg-page: #0e1026 !important;
+  --bg-surface: #161938 !important;
+  --paper: #0e1026 !important;
+  --card: #161938 !important;
+  --e3-bg: #0e1026 !important;
+  --e3-sheet: #0e1026 !important;
+  --e3-surface: #161938 !important;
+  --chrx-bg: #0e1026 !important;
+  --chrx-bg-canvas: #0e1026 !important;
+  --chrx-surface: #161938 !important;
+  --chrx-surface-2: #20244d !important;
+  --chrx-fg: #f0f2ff !important;
+  --chrx-fg-secondary: #a7acd6 !important;
+  --chrx-border: #2e3366 !important;
+  --chrx-accent: #ffb400 !important;
+  --pg-bg: #0e1026 !important;
+  --pg-card: #161938 !important;
+  --pg-line: #2e3366 !important;
+  --pg-ink: #f0f2ff !important;
+  --pg-mute: #a7acd6 !important;
+  --pg-accent: #ffb400 !important;
+  background-color: #0e1026 !important;
+}
+
+/* B13: Rules, Cover, Reports, Print pages — Woven colours (no grey-green panels or teal links) */
+.pg {
+  --pg-bg: var(--sheet) !important;
+  --pg-card: var(--surface) !important;
+  --pg-line: var(--line) !important;
+  --pg-ink: var(--ink) !important;
+  --pg-mute: var(--mut) !important;
+  --pg-accent: var(--ind) !important;
+  --accent: var(--ind) !important;
+  --teal: var(--ind) !important;
+  --chrx-accent: var(--ind) !important;
+}
+.pg section,
+.pg .pg-card,
+.pg .pg-box,
+.pg .pg-panel,
+.pg .pg-rule-list,
+.pg .pg-sub-card,
+.pg .pg-empty {
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+  color: var(--ink) !important;
+}
+.pg .pg-link,
+.pg a,
+.pg button.pg-link {
+  color: var(--ind) !important;
+}
+[data-theme="dark"] .pg .pg-link,
+[data-theme="dark"] .pg a,
+[data-theme="dark"] .pg button.pg-link {
+  color: var(--mar) !important;
+}
+.pg .pg-btn.is-primary,
+.pg .pg-btn--primary,
+.pg button.is-primary {
+  background: var(--mar) !important;
+  border-color: var(--mar) !important;
+  color: var(--mar-ink) !important;
+}
+
+/* B12: Phone (390px) — Woven day tabs, clean toolbar, even grid left spacing, non-squeezed tray */
+@media (max-width: 720px) {
+  #chrx-curtain,
+  .chrx-curtain {
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 60px !important;
+  }
+  .woven-week-bar {
+    padding: 0 8px !important;
+    gap: 6px !important;
+    max-width: 100vw !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  #editor-root .chrx-day-tabs,
+  #editor-root .chrx-focus-days {
+    background: var(--sheet) !important;
+    padding: 6px 8px !important;
+    gap: 4px !important;
+  }
+  #editor-root .chrx-day-tab {
+    background: var(--surface) !important;
+    color: var(--ink) !important;
+    border: 1px solid var(--line) !important;
+    border-radius: 14px !important;
+    font-family: var(--woven-font) !important;
+  }
+  #editor-root .chrx-day-tab.is-active,
+  #editor-root .chrx-day-tab[aria-selected="true"] {
+    background: var(--ind) !important;
+    border-color: var(--ind) !important;
+    color: #ffffff !important;
+  }
+  #editor-root .chrx-overview-body {
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+  }
+  #editor-root .chrx-focus-slot {
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+  }
+  #editor-root .chrx-focus-slot .chrx-vkarta {
+    margin-left: 0 !important;
+    width: 100% !important;
+  }
+}
+
+
+/* Bulletproof Woven sheet tokens (immune to editor-calm.css --sheet overrides) */
+html, html:root {
+  --woven-sheet: #f4f5fb;
+  --woven-surface: #ffffff;
+  --woven-surface-2: #eceef7;
+  --sheet: #f4f5fb !important;
+  --brand: #20206b !important;
+  --brand-on: #ffffff !important;
+  --soft: #eceef7 !important;
+  --rule: #dcdeee !important;
+}
+html[data-theme="dark"], html[data-theme="dark"]:root {
+  --woven-sheet: #0e1026;
+  --woven-surface: #161938;
+  --woven-surface-2: #20244d;
+  --sheet: #0e1026 !important;
+  --brand: #ffb400 !important;
+  --brand-on: #1d1500 !important;
+  --soft: #161938 !important;
+  --rule: #2e3366 !important;
+  --ink: #f0f2ff !important;
+  --mute: #a7acd6 !important;
+}
+html body #chrx-shell,
+html body #chrx-main,
+html body #editor-root,
+html body #editor-root .chrx-overview-body,
+html body #editor-root .chrx-grid-scroll,
+html body #editor-root .chrx-grid,
+html body #editor-root .chrx-row,
+html body #editor-root .chrx-row-head,
+html body #editor-root .chrx-rowlabel,
+html body #editor-root .chrx-h-day,
+html body #editor-root .chrx-h-period,
+html body #editor-root .chrx-h-per,
+html body #editor-root .chrx-corner,
+html body .woven-week-bar,
+html body .pg,
+html body .pg-tabs,
+html body .pg-body,
+html body .pg-main {
+  background: var(--woven-sheet) !important;
+}
+html body #woven-rail .woven-nav-item[aria-current="page"],
+html body #woven-rail .woven-nav-item.is-on {
+  background: var(--woven-sheet) !important;
+}
+html body #editor-root .chrx-overview-body .chrx-vkarta {
+  height: 100% !important;
+}
+html body #editor-root .chrx-overview-body .chrx-slot--split2 .chrx-vkarta {
+  height: auto !important;
+}
+
+
+/* ============================================================================
+ * Round 2b Review Test Fixes (A4 job-pages, axe contrast, week-bar, tools)
+ * ========================================================================== */
+
+/* A4 + job-pages:23: #chrx-clash stays hidden when 0 clashes; calm sibling #woven-clean-pill shows "No clashes" */
+.chrx-topbar #chrx-clash[hidden],
+.chrx-topbar #woven-clean-pill[hidden] {
+  display: none !important;
+}
+.chrx-topbar #woven-clean-pill {
+  order: 3;
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 20px;
+  background: var(--ind2);
+  color: #e4e6ff;
+  font: 600 14px/1 var(--woven-font);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Axe-core WCAG AA contrast (>= 4.5:1 on all 11 pale subject tints incl. Maths #fcebbd) */
+#editor-root .chrx-vkarta .chrx-vk-line1,
+#editor-root .chrx-vkarta .chrx-vk-line2 {
+  color: #17173f !important;
+  opacity: 1 !important;
+}
+[data-theme="dark"] #editor-root .chrx-vkarta .chrx-vk-line1,
+[data-theme="dark"] #editor-root .chrx-vkarta .chrx-vk-line2 {
+  color: #f0f2ff !important;
+  opacity: 1 !important;
+}
+
+/* Week utility bar stays inside .chrx-slimbar (#chrx-ribbon) and docks cleanly below handloom border */
+.chrx-topbar .woven-week-bar {
+  position: fixed !important;
+  top: 86px;
+  left: 84px;
+  right: 0;
+  height: 32px;
+  min-height: 32px;
+  z-index: 25;
+  padding: 0 14px !important;
+  padding-right: 340px !important;
+  box-sizing: border-box;
+}
+body.chrx-landing-active .woven-week-bar,
+body.chrx-page-open .woven-week-bar,
+body.chrx-landing-active #chrx-topbar-editor-slot,
+body.chrx-page-open #chrx-topbar-editor-slot {
+  display: none !important;
+}
+
+/* Push Week grid cleanly below the 32px week utility bar */
+#chrx-shell.editing #editor-root {
+  margin-top: 32px !important;
+}
+
+/* Keep #editor-quick-tools (density, legend, dark/skin, date, more-tools) visible on right of week bar */
+#chrx-shell.editing > .chrx-topbar > #chrx-topbar-editor-slot {
+  position: fixed !important;
+  top: 86px;
+  right: 12px;
+  height: 32px;
+  z-index: 26;
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px;
+  padding: 0 0 0 8px !important;
+  background: var(--woven-sheet) !important;
+  color: var(--ink) !important;
+  max-width: calc(100vw - 100px);
+}
+#chrx-topbar-editor-slot #editor-quick-tools {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  height: 32px;
+}
+#chrx-topbar-editor-slot #editor-quick-tools > button,
+#chrx-topbar-editor-slot #editor-quick-tools > input,
+#chrx-topbar-editor-slot #editor-quick-tools > select,
+#chrx-topbar-editor-slot #editor-quick-tools > span {
+  height: 24px !important;
+  min-height: 24px !important;
+  padding: 0 7px !important;
+  border-radius: 12px !important;
+  border: 1px solid var(--line) !important;
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  font: 600 11.5px/1 var(--woven-font) !important;
+  white-space: nowrap;
+}
+#chrx-topbar-editor-slot #editor-quick-tools > [hidden] {
+  display: none !important;
+}
+#chrx-topbar-editor-slot #editor-quick-tools .chrx-history-tool {
+  display: none !important;
+}
+
+@media (max-width: 1023px) {
+  .chrx-topbar .woven-week-bar {
+    padding-right: 12px !important;
+  }
+  #chrx-shell.editing > .chrx-topbar > #chrx-topbar-editor-slot {
+    top: 118px;
+    left: 84px;
+    right: 0;
+    padding: 0 12px !important;
+    border-bottom: 1px solid var(--line);
+    justify-content: flex-end;
+  }
+  #chrx-shell.editing #editor-root {
+    margin-top: 64px !important;
+  }
+}
+
+@media (max-width: 720px) {
+  .chrx-topbar #woven-clean-pill {
+    height: 36px;
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+  .chrx-topbar .woven-week-bar {
+    top: 70px !important;
+    left: 0 !important;
+    right: 0 !important;
+    padding: 0 8px !important;
+  }
+  #chrx-shell.editing > .chrx-topbar > #chrx-topbar-editor-slot {
+    top: 102px !important;
+    left: 0 !important;
+    right: 0 !important;
+    max-width: 100vw !important;
+    padding: 0 8px !important;
+    justify-content: flex-end;
+  }
+  #chrx-topbar-editor-slot #editor-quick-tools.is-tools-expanded {
+    position: fixed !important;
+    top: 134px !important;
+    left: 8px !important;
+    right: 8px !important;
+    height: auto !important;
+    flex-wrap: wrap !important;
+    padding: 8px !important;
+    border-radius: 12px !important;
+    background: var(--surface) !important;
+    border: 1px solid var(--line) !important;
+    box-shadow: 0 8px 24px rgba(15, 16, 48, 0.2) !important;
+    z-index: 60 !important;
+  }
+  /* editor-range:90: teacher overview cards at 390px stay >= 64px wide with horizontal scroll */
+  #editor-root .chrx-grid[data-perspective="teacher"] {
+    min-width: calc(78px + var(--chrx-periods, 7) * 72px) !important;
+  }
+}
+
+/* Round 2c: curtain:135 scroll clearance on .chrx-grid-scroll + editor-range 390px single more-tools trigger */
+#editor-root .chrx-grid-scroll {
+  padding-bottom: calc(var(--chrx-tray-space, 0px) + 58px) !important;
+}
+@media (max-width: 767px) {
+  .woven-week-bar .chrx-slim-view {
+    display: none !important;
+  }
 }

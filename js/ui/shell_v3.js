@@ -343,7 +343,10 @@ import { WOVEN_LOGO_SVG, wovenIcon } from "./woven/palette.js";
     setEditorWorkspace(step === 6);
     if (step === 6) updateCrumbs();
   });
-  global.addEventListener("entity:changed", () => statusSaved("Saved · " + new Date().toLocaleTimeString().slice(0,5)));
+  const markSaved = () => statusSaved("Saved · " + new Date().toLocaleTimeString().slice(0,5));
+  global.addEventListener("entity:changed", markSaved);
+  document.addEventListener("editor:place", markSaved);
+  document.addEventListener("editor:unplace", markSaved);
 
   // Mount as early as possible
   if (document.readyState === "loading") {

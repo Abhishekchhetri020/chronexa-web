@@ -87,7 +87,7 @@ export function classLabels(names, all = []) {
 
 /** ["Mr. Zaid Khan"] → "Zaid Khan", "Zaid"; two teachers → "Zaid +1" */
 export function personLabels(names) {
-  const bare = names.map(n => String(n).replace(/^(mr|mrs|ms|miss|dr|shri|smt|sri)\.?\s+/i, "").trim()).filter(Boolean);
+  const bare = names.map(n => String(n).replace(/^(mr|mrs|ms|miss|md|dr|shri|smt|sri)\.?\s+/i, "").trim()).filter(Boolean);
   if (!bare.length) return [];
   const first = bare[0].split(/\s+/)[0];
   const more = bare.length > 1 ? ` +${bare.length - 1}` : "";

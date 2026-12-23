@@ -293,6 +293,8 @@ import { ChrxIcons } from "../components/icons.js";
     const clash = el("button", { type: "button", class: "chrx-slim chrx-slim-clash woven-btn woven-btn--red", id: "chrx-clash", hidden: true,
       title: "See every clash and its fix", onclick: () => { closeAllMenus(); dispatch("app:verify"); } });
     clash.innerHTML = wovenIcon("alert", 18) + '<span class="woven-clash-txt"></span>';
+    const cleanPill = el("span", { class: "woven-clean-pill", id: "woven-clean-pill", hidden: true, role: "status" });
+    cleanPill.innerHTML = wovenIcon("check", 16) + '<span>No clashes</span>';
 
     const page = () => window.ChrxPages?.current();
     const isData = () => /^(teachers|classes|subjects|classrooms|lessons|bells)$/.test(page());
@@ -335,16 +337,8 @@ import { ChrxIcons } from "../components/icons.js";
       menuButton, tabs, matrix, el("span", { class: "chrx-slim-view", role: "menubar" }),
       el("span", { class: "chrx-slim-gap" }),
       act("Check", "Check the timetable for clashes and broken rules", "app:verify", "chrx-slim-check"));
-    const editorRoot = document.getElementById("editor-root");
-    if (editorRoot && editorRoot.parentNode) {
-      const prevBar = document.getElementById("woven-week-bar");
-      if (prevBar) prevBar.remove();
-      editorRoot.parentNode.insertBefore(weekTools, editorRoot);
-    } else {
-      bar.append(weekTools);
-    }
 
-    bar.append(el("b", { class: "chrx-slim-brand" }, "Chronexa"), clash, genBtn);
+    bar.append(el("b", { class: "chrx-slim-brand" }, "Chronexa"), weekTools, cleanPill, clash, genBtn);
     // The bar stays in reach beside a panel. Using it closes the panel first,
     // the same way Escape does, so unsaved changes are still asked about.
     const PANELS = ".chrx-ent-standalone, .chrx-ent-dialog, body > .chrx-ent-sheet-scrim, .chrx-adv-root, .chrx-export-modal-scrim, .chrx-bulk-root, .chrx-tpl-modal, .chrx-dlg-scrim.is-open";

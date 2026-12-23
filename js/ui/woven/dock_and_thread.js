@@ -124,6 +124,11 @@ function clearThreadOverlay() {
     el.style.removeProperty("--woven-thread-c");
     el.style.removeProperty("--woven-thread-t");
     delete el.dataset.threadX;
+    if ("wovenOrigLine2" in el.dataset) {
+      const l2 = el.querySelector(".chrx-vk-line2");
+      if (l2) l2.textContent = el.dataset.wovenOrigLine2;
+      delete el.dataset.wovenOrigLine2;
+    }
   });
   body.querySelectorAll(".woven-day-count").forEach(el => el.remove());
   body.classList.remove("has-woven-thread");
@@ -176,6 +181,15 @@ function paintThreadOverlay() {
     el.classList.add("woven-thread-card");
     el.style.setProperty("--woven-thread-c", fam.c);
     el.style.setProperty("--woven-thread-t", fam.t);
+    const l2 = el.querySelector(".chrx-vk-line2");
+    if (l2) {
+      if (!("wovenOrigLine2" in el.dataset)) el.dataset.wovenOrigLine2 = l2.textContent || "";
+      const cids = lesson.classIds || [];
+      const rowCls = el.closest(".chrx-slot")?.dataset?.row;
+      const clsObj = (rowCls && getClass(school, rowCls)) || (cids[0] && getClass(school, cids[0]));
+      l2.textContent = cids.length > 2 ? "All" : (clsObj?.name || clsObj?.abbr || l2.textContent);
+      el.setAttribute("data-two", "");
+    }
     const order = day * 10000 + period * 100 + (domIdx % 99);
     el.dataset.threadX = String(order);
     matched.push({ el, order, day, period });
@@ -240,11 +254,35 @@ function ensureDock() {
   return dockEl;
 }
 
+function syncHeldTileIntoDock(visible) {
+  const tile = document.getElementById("chrx-held-tile");
+  if (!tile) return;
+  if (visible && dockEl && !dockEl.hidden) {
+    const acts = dockEl.querySelector(".woven-dock-actions");
+    if (acts && tile.parentElement !== acts) acts.prepend(tile);
+  } else {
+    const toggle = document.querySelector(".chrx-curtain__head #chrx-curtain-toggle");
+    if (toggle && tile.parentElement !== toggle.parentElement) toggle.before(tile);
+  }
+}
+
 function setDockVisible(visible) {
   const el = ensureDock();
   el.hidden = !visible;
   document.body.classList.toggle("woven-dock-open", visible);
-
+  const main = document.getElementById("chrx-main");
+  if (main) {
+    if (visible) {
+      main.dataset.wovenPrevTraySpace = main.style.getPropertyValue("--chrx-tray-space") || "";
+      main.style.setProperty("--chrx-tray-space", "124px");
+    } else if ("wovenPrevTraySpace" in main.dataset) {
+      const prev = main.dataset.wovenPrevTraySpace;
+      delete main.dataset.wovenPrevTraySpace;
+      if (prev) main.style.setProperty("--chrx-tray-space", prev);
+      else main.style.removeProperty("--chrx-tray-space");
+    }
+  }
+  syncHeldTileIntoDock(visible);
 }
 
 function clearSlotPreview() {
@@ -420,6 +458,7 @@ function renderCardDock() {
         `<div class="woven-pads" style="--d:${days}">${padsHtml}</div>` +
       `</div>` +
       `<div class="woven-dock-actions">` +
+        `<button type="button" class="woven-gh is-sm" data-dock-act="tray" title="Open the unplaced lessons tray">Tray</button>` +
         `<button type="button" class="woven-gh" data-dock-act="close" aria-label="Close dock">Close</button>` +
       `</div>` +
     `</div>`;
@@ -475,11 +514,17 @@ function renderCardDock() {
 
   const threadBtn = el.querySelector('[data-dock-act="thread"]');
   if (threadBtn && tIds[0]) {
-    threadBtn.onclick = () => showThread(tIds[0]);
+    threadBtn.onclick = (ev) => {
+      ev.stopPropagation();
+      window.CardInHand?.cancel?.();
+      showThread(tIds[0]);
+    };
   }
   const unplaceBtn = el.querySelector('[data-dock-act="unplace"]');
   if (unplaceBtn) {
-    unplaceBtn.onclick = () => {
+    unplaceBtn.onclick = (ev) => {
+      ev.stopPropagation();
+      window.CardInHand?.cancel?.();
       window.APP.mutate("Unplace lesson", S => {
         S.cards = (S.cards || []).filter(c =>
           !(c.lessonId === card.lessonId && Number(c.day) === Number(card.day) && Number(c.period) === Number(card.period))
@@ -492,7 +537,24 @@ function renderCardDock() {
       closeDock();
     };
   }
-  el.querySelector('[data-dock-act="close"]').onclick = () => closeDock();
+  const trayBtn = el.querySelector('[data-dock-act="tray"]');
+  if (trayBtn) {
+    trayBtn.onclick = (ev) => {
+      ev.stopPropagation();
+      window.CardInHand?.cancel?.();
+      threadTeacherId = null;
+      clearThreadOverlay();
+      selectedCardRef = null;
+      mode = "idle";
+      setDockVisible(false);
+      window.Curtain?.open?.();
+    };
+  }
+  el.querySelector('[data-dock-act="close"]').onclick = (ev) => {
+    ev.stopPropagation();
+    window.CardInHand?.cancel?.();
+    closeDock();
+  };
 
   setDockVisible(true);
 }
@@ -675,3 +737,14 @@ window.WovenDock = {
   evaluateWhereCanGo,
   executeWhereCanGo,
 };
+
+  document.addEventListener("curtain:state", (ev) => {
+    const st = ev.detail && ev.detail.state;
+    if ((st === "peek" || st === "expanded") && mode !== "idle") {
+      threadTeacherId = null;
+      clearThreadOverlay();
+      selectedCardRef = null;
+      mode = "idle";
+      setDockVisible(false);
+    }
+  });

@@ -504,6 +504,7 @@ import { subjectTone } from "./card_tone.js";
     "[role=button], [role=tab], .chrx-vkarta, .chrx-curtain__inspector";
   function overTrayDrop(x, y) {
     const el = document.elementFromPoint(x, y);
+    if (el?.closest?.("#woven-dock, .woven-dock")) return false;
     return !!el?.closest?.("#chrx-held-tile") ||
       (!!el?.closest?.(PENDING_ZONE_SEL) && !el.closest(TRAY_CONTROLS));
   }
@@ -511,6 +512,7 @@ import { subjectTone } from "./card_tone.js";
   function onCurtainPointerDown(e) {
     if (!inHand || inHand.mode !== "click" || collisionMenu) return;
     if (e.button != null && e.button !== 0) return;
+    if (e.target?.closest?.("#woven-dock, .woven-dock")) return;
     const xy = evXY(e);
     // The explicit button shares the hover treatment but commits on click,
     // so pointer and keyboard activation both run the same handler.
@@ -781,6 +783,7 @@ import { subjectTone } from "./card_tone.js";
   // Is the point over the Pending / Unplaced tray area (including collapsed/empty bar)?
   function overPending(x, y) {
     const el = document.elementFromPoint(x, y);
+    if (el?.closest?.("#woven-dock, .woven-dock")) return false;
     return !!(el && el.closest && el.closest(PENDING_ZONE_SEL));
   }
 
@@ -846,6 +849,7 @@ import { subjectTone } from "./card_tone.js";
     // The mouseup synthesizes a click on the drop target — swallow it so the
     // drop doesn't re-arm click mode on the cell the card just landed on.
     suppressClickUntil = performance.now() + 350;
+    if (document.elementFromPoint(up.x, up.y)?.closest?.("#woven-dock, .woven-dock")) return cancel();
     if (overPending(up.x, up.y)) return unplaceToPending();
     const { slot, snapped } = resolveDropSlot(up.x, up.y);
     if (!slot || !canDropOn(slot)) return cancel();

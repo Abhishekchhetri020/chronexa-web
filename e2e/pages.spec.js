@@ -16,14 +16,14 @@ test.beforeEach(async ({ page }) => {
 
 test("School data opens as a page under the bar, and Timetable goes back", async ({ page }) => {
   const jobs = page.getByRole("navigation", { name: "Main" });
-  await jobs.getByRole("button", { name: "School data" }).click();
+  await jobs.getByRole("button", { name: "School" }).click();
   await expect(page.getByRole("heading", { name: "Teachers", level: 1 })).toBeVisible();
   await expect(page.locator(".chrx-ent-dialog")).toHaveCount(0);
   for (const [tab, title] of [["Classes", "Classes"], ["Subjects", "Subjects"], ["Classrooms", "Classrooms"], ["Lessons", /learns each week/]]) {
     await page.getByRole("navigation", { name: "School data" }).getByRole("button", { name: new RegExp("^" + tab) }).click();
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
   }
-  await jobs.getByRole("button", { name: "Timetable" }).click();
+  await jobs.getByRole("button", { name: "Week" }).click();
   await expect(page.locator("#chrx-page")).toHaveCount(0);
   await expect(page.locator("#editor-root .chrx-vkarta").first()).toBeVisible();
 });
@@ -131,6 +131,6 @@ for (const width of [390, 820]) test(`the pages fit a ${width}px screen`, async 
     await go(page, kind);
     expect(await page.locator("#chrx-page").evaluate(n => n.scrollWidth - n.clientWidth), kind).toBeLessThanOrEqual(0);
   }
-  await page.getByRole("button", { name: "Timetable", exact: true }).first().click();
+  await page.getByRole("button", { name: "Week", exact: true }).first().click();
   await expect(page.locator("#chrx-page")).toHaveCount(0);
 });
