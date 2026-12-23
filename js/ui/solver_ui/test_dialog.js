@@ -140,7 +140,7 @@ import { EntityDialog } from "../entities/dialog_shell.js";
             return;
           }
           showToast("Test passed — no clashes.", [
-            { label: "Open Verification", run: () => VP && typeof VP.open === "function" && VP.open(school) },
+            { label: "Open Check", run: () => VP && typeof VP.open === "function" && VP.open(school) },
             { label: "Statistics", run: () => global.StatisticsPanel && typeof global.StatisticsPanel.open === "function" && global.StatisticsPanel.open(school) },
           ]);
           if (onClose) onClose();
@@ -246,7 +246,7 @@ export function openRelationTest(school, rows, { individually }) {
     const lesson = lessons.get(id);
     const nodes = [lessonLabel(id)];
     if (lesson) {
-      nodes.push(evidenceBtn("Open lesson", () => window.EntityLessons?.open?.({ focusLessonId: id })));
+      nodes.push(evidenceBtn("Open lesson", () => window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: "lessons", focusLessonId: id } }))));
       const cid = (lesson.classIds || [])[0];
       const tid = (lesson.teacherIds || [])[0];
       if (cid) nodes.push(evidenceBtn("Show on grid", () => revealEntity("class", cid)));
@@ -281,7 +281,7 @@ export function openRelationTest(school, rows, { individually }) {
     if (passedAll && rows.length) {
       results.appendChild(el("div", { class: "chrx-relation-test__evidence", style: "margin-top:8px;display:flex;gap:6px;flex-wrap:wrap" },
         evidenceBtn("Review tested relations", () => window.EntityRelations?.open?.({ focusRelationId: rows[0]?.id })),
-        evidenceBtn("Open Verification", () => window.VerificationPro?.open?.(school))));
+        evidenceBtn("Open Check", () => window.VerificationPro?.open?.(school))));
     }
   }
 

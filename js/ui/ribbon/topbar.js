@@ -173,6 +173,7 @@ import { ChrxIcons } from "../components/icons.js";
       const heading = node.classList.contains("chrx-menu-section");
       if (!node.matches('[role="menuitem"]') && !heading) { node.remove(); group = null; continue; }
       if (!group || heading) panel.appendChild(group = el("div", { class: "chrx-menu-group" }));
+      if (/^\d+%$/.test(node.textContent.trim())) node.classList.add("is-number");
       group.appendChild(node);
     }
     return panel;
@@ -228,7 +229,8 @@ import { ChrxIcons } from "../components/icons.js";
     Object.assign(panel.style, { position: "fixed", left: r.left + "px", top: (r.bottom + 2) + "px" });
     if (["view", "timetable", "spec", "help"].includes(key) || innerWidth < 768) Object.assign(panel.style, { maxHeight: (innerHeight - r.bottom - 12) + "px", overflowY: "auto" });
     document.body.appendChild(panel);
-    if (panel.getBoundingClientRect().right > innerWidth) panel.style.left = Math.max(4, innerWidth - panel.offsetWidth - 8) + "px";
+    // Its own width, not the box on screen: that one is still growing while it opens.
+    if (r.left + panel.offsetWidth > innerWidth) panel.style.left = Math.max(4, innerWidth - panel.offsetWidth - 8) + "px";
     btn.setAttribute("aria-expanded", "true");
     activeMenu = btn; activePanel = panel;
   }

@@ -46,7 +46,7 @@ import { revealEntity } from "../editor/reveal_entity.js";
       const sc = state?.school;
       hide();
       global.VerificationPro?.open?.(sc);
-    } }, "Open Verification");
+    } }, "Open Check");
     const gen = el("button", { type: "button", class: "chrx-btn chrx-btn--primary", hidden: "", onclick: () => {
       hide(); const g = document.getElementById("cta-generate"); if (g) g.click();
     } }, "Generate");
@@ -121,7 +121,7 @@ import { revealEntity } from "../editor/reveal_entity.js";
           onclick: () => {
             if (worker) worker.postMessage({ type: "answer", action: "end" });
             hide();
-            global.EntityLessons?.open?.({ focusLessonId: d.lessonId });
+            window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: "lessons", focusLessonId: d.lessonId } }));
           },
         }, "Open lesson") : null);
     });

@@ -7,7 +7,7 @@
 @font-face { font-family: "IBM Plex Sans Condensed"; font-weight: 500; font-display: swap; src: url("../src/fonts/ibm-plex-sans-condensed-latin-500-normal.woff2") format("woff2"); }
 @font-face { font-family: "IBM Plex Sans Condensed"; font-weight: 600 700; font-display: swap; src: url("../src/fonts/ibm-plex-sans-condensed-latin-600-normal.woff2") format("woff2"); }
 
-#chrx-shell.editing, .pg, .csu-backdrop, .chrx-adv-root, .chrx-export-modal-scrim, .chrx-ent-standalone, .chrx-ent-dialog, .chrx-ent-sheet-scrim, .chrx-bulk-root, .chrx-tpl-modal, .chrx-dlg-scrim, .chrx-app-confirm, body.chrx-card-in-hand .chrx-card-ghost {
+#chrx-shell.editing, body.chrx-app, .pg, .csu-backdrop, .chrx-adv-root, .chrx-copilot-drawer, .chrx-export-modal-scrim, .chrx-ent-standalone, .chrx-ent-dialog, .chrx-ent-sheet-scrim, .chrx-bulk-root, .chrx-tpl-modal, .chrx-dlg-scrim, .chrx-app-confirm, body.chrx-card-in-hand .chrx-card-ghost {
   --e3-font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --card-font: "IBM Plex Sans Condensed", "Arial Narrow", "IBM Plex Sans", sans-serif;
   --chrx-font-sans: var(--e3-font); --chrx-font-display: var(--e3-font);
@@ -19,8 +19,8 @@
   --paper: var(--sheet); --line: var(--rule); --chrx-line: var(--rule); --chrx-fg: var(--ink); --chrx-fg-secondary: #3d4a47;
   --chrx-fg-tertiary: var(--mute); --chrx-accent: var(--brand); --chrx-accent-on: var(--brand-on);
 }
-:root[data-theme="dark"] :is(#chrx-shell.editing, .pg, .csu-backdrop, .chrx-adv-root, .chrx-export-modal-scrim, .chrx-ent-standalone, .chrx-ent-dialog, .chrx-ent-sheet-scrim, .chrx-bulk-root, .chrx-tpl-modal, .chrx-dlg-scrim, .chrx-app-confirm, .chrx-card-ghost),
-:root.e3-system-dark:not([data-theme="light"]) :is(#chrx-shell.editing, .pg, .csu-backdrop, .chrx-adv-root, .chrx-export-modal-scrim, .chrx-ent-standalone, .chrx-ent-dialog, .chrx-ent-sheet-scrim, .chrx-bulk-root, .chrx-tpl-modal, .chrx-dlg-scrim, .chrx-app-confirm, .chrx-card-ghost) {
+:root[data-theme="dark"] :is(#chrx-shell.editing, body.chrx-app, .pg, .csu-backdrop, .chrx-adv-root, .chrx-copilot-drawer, .chrx-export-modal-scrim, .chrx-ent-standalone, .chrx-ent-dialog, .chrx-ent-sheet-scrim, .chrx-bulk-root, .chrx-tpl-modal, .chrx-dlg-scrim, .chrx-app-confirm, .chrx-card-ghost),
+:root.e3-system-dark:not([data-theme="light"]) :is(#chrx-shell.editing, body.chrx-app, .pg, .csu-backdrop, .chrx-adv-root, .chrx-copilot-drawer, .chrx-export-modal-scrim, .chrx-ent-standalone, .chrx-ent-dialog, .chrx-ent-sheet-scrim, .chrx-bulk-root, .chrx-tpl-modal, .chrx-dlg-scrim, .chrx-app-confirm, .chrx-card-ghost) {
   --ink: #e6eeec; --mute: #9aaaa6; --rule: #2a3432; --soft: #182120; --sheet: #101615;
   --brand: #5cc7bf; --brand-on: #06211f;
   --bad: #ff7b72; --bad-on: #2b0503; --ok: #5fd68c; --ok-bg: #123d25; --swap: #8fb4ff; --swap-on: #0a1c44;
@@ -226,6 +226,9 @@
   body > .chrx-menu-panel.is-wide { width: min(940px, calc(100vw - 20px)); padding: 16px 14px; border-radius: 12px; background: var(--chrx-bg-elev, #fff); backdrop-filter: none; }
   .chrx-menu-panel.is-wide .chrx-menu-group { break-inside: avoid; margin-bottom: 14px; }
   .chrx-menu-panel.is-wide .chrx-menu-item { min-height: 34px; padding: 6px 10px; border-radius: 6px; font: 500 14px/1.25 var(--e3-font); }
+  .chrx-menu-panel.is-wide .is-number { display: inline-flex; width: auto; min-width: 58px; justify-content: center; padding: 6px 4px; margin: 0 2px 2px 0; border: 1px solid var(--rule); }
+  .chrx-menu-panel.is-wide .is-number .chrx-menu-item__icon { display: none; }
+  .chrx-menu-panel.is-wide .is-number:has(svg) { border-color: var(--ink); font-weight: 600; }
   .chrx-menu-panel.is-wide > .chrx-view-tools {
     display: flex !important; flex-wrap: wrap; column-span: all; gap: 6px; align-items: center; padding: 0 0 12px; margin: 0 0 14px; border-bottom: 1px solid var(--chrx-line);
   }

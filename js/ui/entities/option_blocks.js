@@ -42,10 +42,10 @@ import { buildOptionBlocks, validateOptionBlocks, studentClashes } from "../../s
       byStudent.get(e.studentId).push(e.subjectId);
     }
 
-    let html = `<p style="font-size:13px;color:#475569">Subjects in one block are taught at the same time. `
+    let html = `<p style="font-size:13px;color:var(--chrx-fg-secondary,#475569)">Subjects in one block are taught at the same time. `
       + `No student may choose two subjects from the same block.</p>`;
     if (preview && blocks.length) {
-      html += `<p style="font-size:12px;color:#92400e">Suggested blocks (not saved yet) — use “Save blocks” to activate the solver ban.</p>`;
+      html += `<p style="font-size:12px;color:var(--chrx-amber,#92400e)">Suggested blocks (not saved yet) — use “Save blocks” so Generate keeps to them.</p>`;
     }
     if (!blocks.length) {
       html += `<p style="font-size:13px">No elective choices yet. Add choices in Elective enrollment or import a students CSV (Files → Import).</p>`;
@@ -115,7 +115,7 @@ import { buildOptionBlocks, validateOptionBlocks, studentClashes } from "../../s
       return;
     }
     const body = D.el("div", { style: "min-width:min(640px,92vw);max-height:75vh;overflow:auto" });
-    D.openSheet(body, { title: "Option blocks (elective streams)" });
+    D.openSheet(body, { title: "Choice blocks" });
     renderInto(body);
   }
 

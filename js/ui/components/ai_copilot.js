@@ -222,7 +222,7 @@ import { computeFreeTeachers } from "../io/free_teachers.js";
       ) : null
     );
     appendMsg("assistant", wrap, [
-      { label: "Open Verification Dock", onClick: () => global.dispatchEvent(new CustomEvent("app:verify")) },
+      { label: "Open Check", onClick: () => global.dispatchEvent(new CustomEvent("app:verify")) },
       vs.length ? { label: "Suggest safe fix", onClick: () => runSuggestFixes() } : null,
     ].filter(Boolean));
   }
@@ -579,7 +579,7 @@ import { computeFreeTeachers } from "../io/free_teachers.js";
 
     drawer.appendChild(el("div", { class: "chrx-copilot-chips" },
       el("button", { type: "button", class: "chrx-copilot-chip", "data-copilot-cmd": "gaps", onclick: runGapsReport }, "Explain gaps"),
-      el("button", { type: "button", class: "chrx-copilot-chip", "data-copilot-cmd": "check", onclick: runConstraintAudit }, "Check constraints"),
+      el("button", { type: "button", class: "chrx-copilot-chip", "data-copilot-cmd": "check", onclick: runConstraintAudit }, "Check for clashes"),
       el("button", { type: "button", class: "chrx-copilot-chip", "data-copilot-cmd": "fix", onclick: runSuggestFixes }, "Suggest fixes"),
       el("button", { type: "button", class: "chrx-copilot-chip", "data-copilot-cmd": "improve", onclick: runImprovePass }, "Improve quality")
     ));
@@ -609,7 +609,7 @@ import { computeFreeTeachers } from "../io/free_teachers.js";
     drawerEl = drawer;
     document.addEventListener("keydown", onKey, true);
 
-    appendMsg("assistant", "Ask about teacher gaps, free teachers for any slot, constraint violations, or 1-click quality improvements.");
+    appendMsg("assistant", "Ask who is free in a period, where teachers wait between lessons, or what clashes.");
     input.focus();
     return drawer;
   }

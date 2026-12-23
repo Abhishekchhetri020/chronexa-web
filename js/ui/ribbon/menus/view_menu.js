@@ -137,13 +137,9 @@ import "../topbar.js";
         { icon: tick(th==="light"), label: "Light", run: () => setTheme("light") },
         { icon: tick(th==="dark"),  label: "Dark",  run: () => setTheme("dark")  },
         { sep: true },
-        { section: "Spotlight" },
+        { section: "One at a time" },
         { icon: "search", label: "Focus mode…",
           run: () => { if (window.FocusMode) window.FocusMode.openPicker(); } },
-        { icon: "bolt", label: "Quick add lesson…",
-          run: () => fire("app:quick-add-lesson") },
-        { icon: "search", label: "Open command palette  (⌘K)",
-          run: () => { if (window.CommandPalette) window.CommandPalette.open(); } },
       ];
     },
   });

@@ -372,7 +372,7 @@ import { subjectTone } from "./card_tone.js";
     ensureDragTooltip();
     const red = validity === "red";
     dragTooltipEl.style.setProperty("--chrx-tip-color", red ? "#ff6961" : "#ff9f0a");
-    dragTooltipEl.querySelector("[data-title]").firstChild.data = red ? "Hard conflict" : "Soft warning";
+    dragTooltipEl.querySelector("[data-title]").firstChild.data = red ? "Clash" : "Soft warning";
     dragTooltipEl.querySelectorAll("[data-reason]").forEach((node, i) => {
       node.firstChild.data = reasons[i] || " ";
       node.parentNode.style.display = reasons[i] ? "" : "none";

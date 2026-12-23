@@ -93,11 +93,11 @@ test("shell, export modal and palette expose the p309 entries", async ({ page })
   // Each is on All tools, and the free teachers list is on the Print page.
   await page.locator("#chrx-menu-button").click();
   await page.locator("#chrx-palette input").fill("students");
-  await expect(page.locator("#chrx-palette")).toContainText(/Import students/i);
+  await expect(page.locator("#chrx-palette")).toContainText("Students from a file");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await runTool(page, "Option blocks");
-  await expect(page.getByText("Option blocks (elective streams)")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Choice blocks" })).toBeVisible({ timeout: 15_000 });
   await page.keyboard.press("Escape");
   await page.waitForTimeout(500);
 
@@ -117,20 +117,20 @@ test("shell, export modal and palette expose the p309 entries", async ({ page })
   await expect(page.locator("#chrx-palette input")).toBeVisible({ timeout: 10_000 });
   await page.locator("#chrx-palette input").fill("Available teachers");
   const paletteDownload = page.waitForEvent("download", { timeout: 60_000 });
-  await page.locator("#chrx-palette .chrx-palette-item", { hasText: "Available teachers" }).first().click();
+  await page.locator("#chrx-palette .chrx-palette-item", { hasText: "Free teachers list in Excel" }).first().click();
   expect((await paletteDownload).suggestedFilename()).toMatch(/available_teachers.*\.xlsx$/);
 
   await page.keyboard.press("ControlOrMeta+k");
   await expect(page.locator("#chrx-palette input")).toBeVisible({ timeout: 10_000 });
   await page.locator("#chrx-palette input").fill("Import students CSV");
-  await expect(page.locator("#chrx-palette .chrx-palette-item", { hasText: "Import students CSV" }).first()).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator("#chrx-palette .chrx-palette-item", { hasText: "Students from a file" }).first()).toBeVisible({ timeout: 10_000 });
   await page.keyboard.press("Escape");
 
   await page.keyboard.press("ControlOrMeta+k");
   await expect(page.locator("#chrx-palette input")).toBeVisible({ timeout: 10_000 });
   await page.locator("#chrx-palette input").fill("Option blocks");
-  await page.locator("#chrx-palette .chrx-palette-item", { hasText: "Option blocks" }).first().click();
-  await expect(page.getByText("Option blocks (elective streams)")).toBeVisible({ timeout: 15_000 });
+  await page.locator("#chrx-palette .chrx-palette-item", { hasText: "Choice blocks" }).first().click();
+  await expect(page.getByRole("heading", { name: "Choice blocks" })).toBeVisible({ timeout: 15_000 });
 });
 
 test("per-student pivot preset fills grids from whole-class and elective lessons", async ({ page }) => {

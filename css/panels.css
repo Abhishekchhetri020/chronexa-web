@@ -136,3 +136,10 @@
 .csu-backdrop > .csu-prelaunch { scrollbar-gutter: auto !important; } .csu-phase:focus-visible, .csu-phase:focus { outline: 0 !important; }
 .chrx-adv-card .chrx-adv-badge, .chrx-adv-card [class*="sev"] { letter-spacing: 0; } .chrx-adv-sec-title svg, .chrx-adv-head h2 svg { display: none; }
 @media (max-width: 1023px) { .chrx-ent-dialog { z-index: 402; } }
+.chrx-ent-sheet summary { color: var(--chrx-accent); cursor: pointer; }
+
+/* The small question boxes: swap two days, move lessons, day patterns. */
+body.chrx-app > dialog { padding: 22px 24px 20px; border: 0; border-radius: 12px; background: var(--sheet); color: var(--ink); font: 400 14px/1.45 var(--e3-font); box-shadow: 0 18px 50px rgb(10 20 18 / .22); }
+body.chrx-app > dialog :is(h2, h3) { font: 700 20px/1.2 var(--e3-font); letter-spacing: 0; }
+body.chrx-app > dialog :is(p, label, button, select, input) { font-family: var(--e3-font); letter-spacing: 0; }
+body.chrx-app > dialog p { font-size: 14px; color: var(--mute); }

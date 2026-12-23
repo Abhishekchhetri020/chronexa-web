@@ -304,7 +304,7 @@ import "../ribbon/topbar.js";
     return score;
   }
 
-  global.VerificationPro = { collectViolations, countHardConflicts, computePenalty, statusChipText, suggestFix, listFixes, moveRefusal, applyFix };
+  global.VerificationPro = { open: () => global.ChrxPages?.open("check"), collectViolations, countHardConflicts, computePenalty, statusChipText, suggestFix, listFixes, moveRefusal, applyFix };
 
 })(window);
 

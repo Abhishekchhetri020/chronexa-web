@@ -244,7 +244,7 @@ import "../components/time_off_matrix.js";
     const distRow = D.el("div", { style: "display:flex;align-items:center;gap:4px;flex-wrap:wrap" });
     distRow.appendChild(fDist);
     distRow.appendChild(setForMoreLink("cardDistribution", "Card distribution", () => c.cardDistribution));
-    distRow.appendChild(D.el("span", { style: "font-size:11px;color:#64748b;margin-left:6px" }, "Can be only once per day"));
+    distRow.appendChild(D.el("span", { style: "font-size:11px;color:var(--chrx-fg-tertiary,#64748b);margin-left:6px" }, "Can be only once per day"));
 
     // ─── Max on the question marked ───
     const maxOptions = [
@@ -348,7 +348,7 @@ import "../components/time_off_matrix.js";
     const touching = relations.filter(rel =>
       Array.isArray(rel.subjectids) && rel.subjectids.includes(ref.id));
     const relList = D.el("div", { style: "margin-top:4px;padding:8px 10px;background:#f8fafc;border-radius:6px" });
-    relList.appendChild(D.el("div", { style: "font-size:11px;color:#475569;font-weight:600;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px" },
+    relList.appendChild(D.el("div", { style: "font-size:11px;color:var(--chrx-fg-secondary,#475569);font-weight:600;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px" },
       `Card relations touching ${ref.name} (${touching.length})`));
     if (!touching.length) {
       relList.appendChild(D.el("div", { style: "font-size:12px;color:#94a3b8;font-style:italic" },
@@ -360,7 +360,7 @@ import "../components/time_off_matrix.js";
         relList.appendChild(li);
       }
       if (touching.length > 10) {
-        relList.appendChild(D.el("div", { style: "font-size:11px;color:#64748b;margin-top:4px" },
+        relList.appendChild(D.el("div", { style: "font-size:11px;color:var(--chrx-fg-tertiary,#64748b);margin-top:4px" },
           `+ ${touching.length - 10} more — open Relations to see all.`));
       }
       const openRelBtn = D.el("button", { type: "button", class: "chrx-btn",

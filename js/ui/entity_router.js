@@ -83,7 +83,7 @@ import "./pages/page.js";
     // Reuse the entity-dialog shell for a quick informational sheet
     if (window.EntityDialog && window.EntityDialog.openSheet) {
       const div = document.createElement("div");
-      div.style.cssText = "padding:12px;max-width:480px;font-size:13px;color:#334155;line-height:1.5";
+      div.style.cssText = "padding:12px;max-width:480px;font-size:13px;color:var(--chrx-fg-secondary,#334155);line-height:1.5";
       div.innerHTML = `<p>${escapeHtml(body)}</p>`;
       window.EntityDialog.openSheet(div, { title });
       return;

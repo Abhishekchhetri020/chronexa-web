@@ -1237,7 +1237,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
         if (cmd === "advisor") { D.close(); window.Advisor.open(); return; }
         if (cmd === "all-lessons") return open({fromAdvisor:opts.fromAdvisor});
         if (cmd === "return-grid") return D.close();
-        if (cmd === "return") return window.dispatchEvent(new CustomEvent("app:open-entity", {detail:{ kind:opts.returnTo, selectId:opts.filterId }}));
+        if (cmd === "return") { D.close(); return window.dispatchEvent(new CustomEvent("app:open-entity", {detail:{ kind:opts.returnTo, selectId:opts.filterId }})); }
         if (cmd === "new")  return openEdit(null);
         if (cmd === "edit" && row) return openEdit(row);
 

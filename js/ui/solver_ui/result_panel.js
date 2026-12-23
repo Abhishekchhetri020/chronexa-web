@@ -85,7 +85,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     const view  = el("button", { type: "button", class: "chrx-btn", onclick: doView }, "See issues");
     const relaxedBtn = el("button", { type: "button", class: "chrx-btn", id: "csu-result-relaxed", hidden: "",
       onclick: () => global.SolverUI.Relaxed && global.SolverUI.Relaxed.open({
-        school: state.school, cards: assignmentToCards(state.result && state.result.assignment) }) }, "Relaxed conditions");
+        school: state.school, cards: assignmentToCards(state.result && state.result.assignment) }) }, "Relaxed rules");
     const disc  = el("button", { type: "button", class: "chrx-btn", onclick: doDiscard, id: "csu-result-discard", hidden: "" }, "Undo apply");
     const rejectBtn = el("button", { type: "button", class: "chrx-btn", onclick: doReject, id: "csu-result-reject" }, "Discard");
     const closeBtn = el("button", { type: "button", class: "chrx-btn", id: "csu-result-close", onclick: doClose }, "Close");

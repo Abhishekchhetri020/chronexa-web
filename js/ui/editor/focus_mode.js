@@ -256,7 +256,7 @@ import "../ribbon/topbar.js";
       Array.from(tabs.children).forEach(b => {
         const on = b.getAttribute("data-kind") === k;
         b.style.background = on ? "var(--chrx-accent)" : "transparent";
-        b.style.color = on ? "#fff" : "var(--chrx-fg)";
+        b.style.color = on ? "var(--chrx-accent-on,#fff)" : "var(--chrx-fg)";
       });
       paintList();
     }

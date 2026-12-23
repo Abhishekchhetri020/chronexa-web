@@ -422,17 +422,17 @@ import "./dialog_shell.js";
 
           const tdLabel = document.createElement("td");
           tdLabel.className = "chrx-ent-td";
-          tdLabel.style.cssText = "padding:8px;font-weight:600;color:#0f172a";
+          tdLabel.style.cssText = "padding:8px;font-weight:600;color:var(--chrx-fg,#0f172a)";
           tdLabel.textContent = f.label;
 
           const tdEntity = document.createElement("td");
           tdEntity.className = "chrx-ent-td";
-          tdEntity.style.cssText = "padding:8px;color:#475569";
+          tdEntity.style.cssText = "padding:8px;color:var(--chrx-fg-secondary,#475569)";
           tdEntity.textContent = getEntityLabel(f.entity);
 
           const tdType = document.createElement("td");
           tdType.className = "chrx-ent-td";
-          tdType.style.cssText = "padding:8px;color:#475569";
+          tdType.style.cssText = "padding:8px;color:var(--chrx-fg-secondary,#475569)";
           tdType.textContent = getTypeLabel(f.type);
 
           const tdChoices = document.createElement("td");

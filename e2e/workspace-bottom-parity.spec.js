@@ -331,10 +331,10 @@ test("Test outcome evidence links navigate directly to Verification and grid ent
   await expect(confirmDlg).toBeVisible();
   await page.locator("#csu-test-go").click();
 
-  // Passing toast exposes clickable evidence links (Open Verification, Statistics)
+  // Passing toast exposes clickable evidence links (Open Check, Statistics)
   const toast = page.locator(".csu-toast.is-on");
   await expect(toast).toContainText("Test passed", { timeout: 15000 });
-  const verifyBtn = toast.getByRole("button", { name: "Open Verification" });
+  const verifyBtn = toast.getByRole("button", { name: "Open Check" });
   await expect(verifyBtn).toBeVisible();
   await verifyBtn.click();
   await expect(page.locator('#chrx-page[data-page="check"]')).toBeVisible({ timeout: 5000 });

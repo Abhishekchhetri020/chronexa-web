@@ -74,7 +74,7 @@ async function captureSignature(page) {
       "[role='dialog'], dialog[open], [role='menu'], .chrx-dlg-scrim.is-open, .chrx-ent-dialog, .chrx-ent-sheet, .chrx-timeoff-body, .chrx-ent-tomatrix, .chrx-vh-panel, .chrx-vh-dialog, .chrx-exp-dialog, .chrx-export-dialog, .chrx-pub-dialog, .chrx-publish-dialog, .chrx-pp-overlay, #chrx-print-preview, .chrx-ver-drawer, .chrx-adv-dialog, .chrx-matrix-root, .chrx-sub-dialog, .chrx-sub-shell, .chrx-preview-overlay.is-open, .chrx-preview-shell, .chrx-popover, .chrx-menu-panel, .chrx-ctx-menu, #chrx-card-ctx, #chrx-row-ctx, #chrx-help-guide-scrim, .csu-dialog, .chrx-sv-pop, .chrx-vf-pop, .chrx-menu-sheet"
     );
     const toastTexts = Array.from(document.querySelectorAll(".chrx-toast, [role='status'], #chrx-toast"))
-      .filter((el) => el.offsetParent !== null)
+      .filter((el) => el.checkVisibility({ opacityProperty: true }))
       .map((el) => (el.textContent || "").trim())
       .filter(Boolean);
 
@@ -220,6 +220,9 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
     const pageErrors = [];
     page.on("pageerror", (e) => pageErrors.push(e.message || String(e)));
 
+    let asked = 0;
+    page.on("dialog", (d) => { asked++; d.dismiss(); });
+
     await page.setViewportSize({ width: 1440, height: 900 });
     await loadDemoSchool(page);
     await installEffectProbes(page);
@@ -233,13 +236,14 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
     for (let i = 0; i < toolCount; i++) {
       const before = await captureSignature(page);
       const tool = (await openTools(page)).nth(i), label = await tool.innerText();
+      const questions = asked;
       await tool.click();
-      const { effect } = await waitForEffect(page, before, `All tools: ${label}`);
+      const { effect } = asked > questions ? { effect: "asked before changing anything" } : await waitForEffect(page, before, `All tools: ${label}`);
       await assertNoComingSoon(page, `All tools: ${label}`);
       report.tools.push({ label, status: "WORKS", effect });
       await closeAnyOverlay(page);
     }
-    await page.evaluate(() => { window.APP.ribbon.setPerspective("class"); });
+    await page.evaluate(() => { window.APP.editor.viewMode = "overview"; window.APP.ribbon.setPerspective("class"); });
     await page.locator('[data-menu="view"]').click();
     await page.locator(".chrx-view-tools").getByText("Focus board").click();
 

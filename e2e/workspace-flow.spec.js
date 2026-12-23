@@ -53,6 +53,7 @@ test("print settings are foreground and cancel restores options",async({page})=>
   // What prints (times, teachers, rooms) is kept in the school file, the rest per computer.
   const settings=()=>page.evaluate(()=>JSON.stringify([APP.printSettings,APP.school.settings]));
   const before=await settings();
+  await page.getByText("More layout choices").click();
   await global.click();
   const sheet=page.locator(".chrx-ent-sheet");
   await expect(sheet).toBeFocused();
@@ -152,8 +153,9 @@ test("the four managers open and return from their scoped lesson list",async({pa
     await expect(list).toHaveAttribute("data-entity","lessons");
     expect(await list.locator(".chrx-ent-filter-select").evaluateAll(nodes=>nodes.map(n=>n.value))).toContain(id);
     await list.locator('[data-act="return"]').click();
-    await expect(list).toHaveAttribute("data-entity",kind);
-    await expect(list.locator(".chrx-ent-tr.is-selected")).toHaveAttribute("data-id",id);
+    // Back leads to the page for that name, with it chosen and nothing left on top.
+    await expect(list).toHaveCount(0);
+    await expect(page.locator(`#chrx-page[data-page="${kind}"]`)).toContainText(await page.evaluate(([kind,id])=>APP.school[kind].find(x=>x.id===id).name,[kind,id]));
   }
 });
 

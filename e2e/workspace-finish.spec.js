@@ -70,13 +70,13 @@ test("search lists a room and a subject with the same name, acts on them and kee
   await expect(hits.filter({ hasText: "Classroom" })).toHaveCount(1);
   const subject = hits.filter({ has: page.locator(".chrx-palette-item__sub", { hasText: "Subject" }) }).first();
   await subject.hover();
-  await subject.getByRole("button", { name: /^Lessons/ }).click();
-  await expect(page.locator('[data-entity="lessons"]')).toBeVisible();
+  await page.locator("#chrx-palette .pg-acts").getByRole("button", { name: /^Change lessons/ }).click();
+  await expect(page.locator('#chrx-page[data-page="lessons"]')).toBeVisible();
   await page.keyboard.press("Escape");
   await page.keyboard.press("Meta+k");
   await expect(search).toHaveValue(name);
   await subject.hover();
-  await subject.getByRole("button", { name: /^Timetable/ }).click();
+  await page.locator("#chrx-palette .pg-acts").getByRole("button", { name: /^Show in the timetable/ }).click();
   expect(await page.evaluate(() => APP.editor.perspective)).toBe("subject");
 });
 
@@ -104,7 +104,7 @@ test("a lesson shared by many teachers prints readable text and still names ever
 
 test("constraints are named in words, every classroom column fits, and Publish counts cards once", async ({ page }) => {
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:list-constraints")));
-  await expect(page.getByText("Parallel subgroups").filter({ visible: true }).first()).toBeVisible();
+  await expect(page.locator("#chrx-page").getByText(/run at the same time/).filter({ visible: true }).first()).toBeVisible();
   await expect(page.getByText(/^N \d+$/)).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.evaluate(() => EntityClassrooms.open());

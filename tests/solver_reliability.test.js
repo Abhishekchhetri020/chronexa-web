@@ -111,7 +111,7 @@ it("shows missing cards separately from collisions in a JS partial result", () =
     assignment: [start], status: "TIMEOUT",
     stats: { placed: 1, unplaced: 2, hardConflicts: 2, unplacedInHardConflicts: 2 },
   } });
-  expect(document.querySelector("#csu-result-status").textContent).toContain("No conflicts");
+  expect(document.querySelector("#csu-result-status").textContent).toContain("No clashes");
   expect(document.querySelector("#csu-result-title").textContent).toContain("1 of 3 placed");
   document.querySelector("#csu-result-close").click();
 });
