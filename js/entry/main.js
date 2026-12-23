@@ -180,6 +180,8 @@ import "../ui/substitution/main.js";
 import "../ui/substitution/candidate_ranker.js";
 import "../ui/editor/focus_mode.js";
 import "../ui/components/command_palette.js";
+import "../../css/woven.css";
+import "../ui/woven/dock_and_thread.js";
 
 // Solver shims for the main thread (was an inline <script type="module">
 // in index.html). Dynamic imports keep the solver graph in its own chunk.

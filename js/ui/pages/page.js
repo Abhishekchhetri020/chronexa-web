@@ -206,6 +206,7 @@ const GO = {
   lessons: d => { showLessons(d.scope, d.id); if (kind === "lessons") render(); else open("lessons"); },
   lesson: d => run("edit", "lessons", d.id),
   absent: d => fire("app:substitutions", { teacherId: d.id }),
+  thread: d => window.WovenDock?.showThread?.(d.id),
   print: d => fire("app:print-scope", { scope: { type: d.type, id: d.id } }),
   paste: d => window.BulkAddWizard.open(d.kind, app().school),
   hold: d => setRoomLimit(d.id, Number(d.n)),

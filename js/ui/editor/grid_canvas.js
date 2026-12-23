@@ -14,6 +14,7 @@ import { classGroupConflict, classGroupMask } from "../../solver/constraints.js"
 import * as BulkOps from "./bulk_ops.js";
 import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
 import { subjectTone, schoolColours } from "./card_tone.js";
+import { subjectFamily, wovenIcon } from "../woven/palette.js";
 import { subjectLabels, classLabels, personLabels } from "./card_labels.js";
 import { whileUnchanged } from "./unchanged.js";
 
@@ -1453,7 +1454,10 @@ window.Editor = (function () {
       const paintChip = () => {
         if (clash) {
           clash.hidden = !_chipConflicts;
-          clash.textContent = _chipConflicts === 1 ? "1 clash" : _chipConflicts + " clashes";
+          const label = _chipConflicts === 1 ? "1 clash" : _chipConflicts + " clashes";
+          const txt = clash.querySelector(".woven-clash-txt");
+          if (txt) txt.textContent = label;
+          else clash.innerHTML = wovenIcon("alert", 18) + `<span class="woven-clash-txt">${label}</span>`;
         }
         if (!S || !(S.lessons || []).length) {
           elc.textContent = "No lessons yet";
@@ -2265,17 +2269,20 @@ window.Editor = (function () {
       .filter(Boolean).join(", ") + ` — ${dayName} period ${period}` + (card.span > 1 ? `–${period + card.span - 1}` : "") + (locked ? ", locked" : "");
     // Overview cards get their final text, and so this name, when fitted.
     const ariaLabel = !inFocus && !display ? spoken : nameWithText(spoken, [line1, line2].filter(Boolean).join(" "));
+    const wFam = subjectFamily(subject);
+    const famStyle = wFam.custom ? `;--c:${wFam.c};--l:${wFam.l};--dl:${wFam.dl};--t:${wFam.t}` : "";
     return `
       <div class="chrx-vkarta${locked}${zoomClass}${stripeBg ? " chrx-vkarta--striped" : ""}"
            data-card-id="${cardId}"
            data-lesson-id="${esc(card.lessonId)}"
            data-day="${day}"
            data-period="${period}"
+           data-fam="${wFam.key}"
            data-block-len="${blockLen || 1}"${joint ? " data-joint" : ""}
            data-classroom-id="${esc(card.classroomId || "")}"
            role="button" tabindex="-1" aria-pressed="false" aria-label="${esc(ariaLabel)}"
            aria-roledescription="timetable card"
-           style="--chrx-card-hue:${hue};--chrx-card-solid:${solid.bg};--chrx-card-ink:${solid.ink};--card-s:${solid.s}%${bgStyle}">
+           style="--chrx-card-hue:${hue};--chrx-card-solid:${solid.bg};--chrx-card-ink:${solid.ink};--card-s:${solid.s}%${famStyle}${bgStyle}">
         ${subject?.pictureUrl ? `<img class="chrx-subject-picture" src="${esc(subject.pictureUrl)}" alt="" loading="lazy" draggable="false" referrerpolicy="no-referrer">` : ""}
         ${line1 ? `<div class="chrx-vk-line1">${esc(line1)}</div>` : ""}
         ${line2 ? `<div class="chrx-vk-line2">${esc(line2)}</div>` : ""}

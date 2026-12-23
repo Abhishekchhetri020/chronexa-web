@@ -1,0 +1,1648 @@
+/* ============================================================================
+ * Chronexa "Woven" — Stage 1 Stylesheet
+ * Palette, typography, frame, handloom border, Week grid, Teacher Thread,
+ * 42-light "Where this lesson can go" dock, Teachers page, Dark theme, Phone.
+ *
+ * Performance rule: ZERO :has() selectors on page frames (guarded by
+ * e2e/view-speed.spec.js).
+ * ========================================================================== */
+
+@font-face {
+  font-family: "Anek Latin";
+  src: url("../src/fonts/anek-latin-variable.woff2") format("woff2");
+  font-weight: 100 800;
+  font-stretch: 75% 125%;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ── Tokens (Light) ──────────────────────────────────────────────────────── */
+:root {
+  --ind: #20206b;
+  --ind2: #2d2e86;
+  --ind3: #4a4cae;
+  --mar: #ffb400;
+  --mar-ink: #1d1500;
+  --mad: #d81e4f;
+  --mad-ink: #ffffff;
+  --sheet: #f4f5fb;
+  --surface: #ffffff;
+  --surface-2: #eceef7;
+  --ink: #17173f;
+  --mut: #5b5c86;
+  --line: #dcdeee;
+  --free: #e3e5f3;
+  --free-ink: #5b5c86;
+  --bad: #d81e4f;
+  --woven-font: "Anek Latin", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* Map existing app tokens onto Woven so other pages & dialogs inherit cleanly */
+  --bg: var(--sheet);
+  --bg-page: var(--sheet);
+  --bg-surface: var(--surface);
+  --fg: var(--ink);
+  --fg-muted: var(--mut);
+  --border: var(--line);
+  --accent: var(--ind);
+  --chrx-bg: var(--sheet);
+  --chrx-surface: var(--surface);
+  --chrx-text: var(--ink);
+  --chrx-muted: var(--mut);
+  --chrx-border: var(--line);
+  --chrx-accent: var(--ind);
+  --chrx-font-sans: var(--woven-font);
+}
+
+/* ── Tokens (Dark — deeper indigo sheet, same strong Woven colours) ──────── */
+[data-theme="dark"] {
+  --ind: #15164a;
+  --ind2: #23256b;
+  --ind3: #3b3e96;
+  --mar: #ffb400;
+  --mar-ink: #1d1500;
+  --mad: #e52b5c;
+  --mad-ink: #ffffff;
+  --sheet: #0e1026;
+  --surface: #161938;
+  --surface-2: #20244d;
+  --ink: #f0f2ff;
+  --mut: #a7acd6;
+  --line: #2e3366;
+  --free: #252a56;
+  --free-ink: #b8bde3;
+  --bad: #e52b5c;
+}
+
+/* ── 11 Woven Subject Families (exact from design/woven/woven.html) ──────── */
+[data-fam="en"] { --c: #d81e4f; --l: #f9d5df; --t: #ffffff; }
+[data-fam="hi"] { --c: #e8590c; --l: #fbdcc8; --t: #ffffff; }
+[data-fam="ma"] { --c: #f2a900; --l: #fcebbd; --t: #2a1c00; }
+[data-fam="sc"] { --c: #12805c; --l: #c9e8dc; --t: #ffffff; }
+[data-fam="ss"] { --c: #7a4b2a; --l: #e8d9cd; --t: #ffffff; }
+[data-fam="ev"] { --c: #5a9e1b; --l: #dcedc6; --t: #0f2200; }
+[data-fam="it"] { --c: #1c6fd1; --l: #cfe1f8; --t: #ffffff; }
+[data-fam="la"] { --c: #7b2fbe; --l: #e5d4f5; --t: #ffffff; }
+[data-fam="gk"] { --c: #0b8fa3; --l: #c6e8ed; --t: #ffffff; }
+[data-fam="ar"] { --c: #c2188f; --l: #f7d0ea; --t: #ffffff; }
+[data-fam="li"] { --c: #6c6f93; --l: #dfe0ec; --t: #ffffff; }
+
+[data-theme="dark"] [data-fam="en"] { --l: #4a1b38; }
+[data-theme="dark"] [data-fam="hi"] { --l: #4d271c; }
+[data-theme="dark"] [data-fam="ma"] { --l: #463818; }
+[data-theme="dark"] [data-fam="sc"] { --l: #163b3b; }
+[data-theme="dark"] [data-fam="ss"] { --l: #3a292d; }
+[data-theme="dark"] [data-fam="ev"] { --l: #253e25; }
+[data-theme="dark"] [data-fam="it"] { --l: #1d3462; }
+[data-theme="dark"] [data-fam="la"] { --l: #36215c; }
+[data-theme="dark"] [data-fam="gk"] { --l: #143b52; }
+[data-theme="dark"] [data-fam="ar"] { --l: #451b4b; }
+[data-theme="dark"] [data-fam="li"] { --l: #2c2e5a; }
+
+/* ── Global Typography & Focus ───────────────────────────────────────────── */
+html, body {
+  font-family: var(--woven-font);
+  background: var(--sheet);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2.5px solid var(--ind);
+  outline-offset: 2px;
+}
+
+[data-theme="dark"] :focus-visible,
+.chrx-topbar :focus-visible,
+.woven-rail :focus-visible,
+.woven-brand :focus-visible,
+.woven-dock :focus-visible {
+  outline: 2.5px solid var(--mar);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ── Woven Shell Frame (84px left rail, 64px top bar, 22px handloom strip) ─ */
+#chrx-shell.chrx-shell,
+#chrx-shell.is-fullscreen,
+#chrx-shell.is-side-hidden,
+#chrx-shell.is-rail-hidden {
+  display: grid !important;
+  grid-template: 64px 22px minmax(0, 1fr) / 84px minmax(0, 1fr) !important;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--sheet);
+}
+
+#chrx-shell > .chrx-side,
+#chrx-shell > .chrx-rail,
+#chrx-shell > .chrx-status,
+#chrx-shell #ribbon-bar {
+  display: none !important;
+}
+
+/* Brand mark (top-left 84×64) */
+.woven-brand {
+  grid-column: 1;
+  grid-row: 1;
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  background: var(--ind);
+  cursor: pointer;
+  z-index: 40;
+}
+.woven-brand:hover {
+  background: var(--ind2);
+}
+
+/* Top bar (64px) */
+#chrx-shell > .chrx-topbar {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex !important;
+  align-items: center;
+  gap: 12px;
+  height: 64px !important;
+  min-height: 64px !important;
+  padding: 0 22px !important;
+  background: var(--ind) !important;
+  color: #ffffff !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  z-index: 40;
+}
+
+/* Flatten #chrx-ribbon / .chrx-slimbar into topbar flex flow */
+#chrx-shell > .chrx-topbar > #chrx-ribbon,
+#chrx-shell > .chrx-topbar > #chrx-ribbon > .chrx-slimbar {
+  display: contents !important;
+}
+
+/* Hide legacy Studio topbar clutter & old brand text */
+.chrx-topbar .chrx-slim-brand,
+.chrx-topbar > .chrx-shell-toggle[data-toggle="tools"],
+.chrx-topbar > .chrx-shell-toggle[data-toggle="fs"],
+.chrx-topbar > .chrx-crumbs,
+.chrx-topbar > .chrx-topbar-editor-tools,
+.chrx-topbar > .chrx-action-row,
+.chrx-topbar .chrx-slim-tabs,
+.chrx-topbar .chrx-slim-matrix,
+.chrx-topbar .chrx-slim-view,
+.chrx-topbar #chrx-menu-button,
+.chrx-topbar #chrx-check {
+  display: none !important;
+}
+
+.woven-school-head {
+  order: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+  margin-right: auto;
+}
+
+.woven-school-name {
+  font: 700 25px/1 var(--woven-font);
+  font-stretch: 88%;
+  letter-spacing: -0.01em;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 360px;
+}
+
+.woven-saved {
+  font: 500 14px/1 var(--woven-font);
+  color: #b9bbee;
+  white-space: nowrap;
+}
+
+/* Topbar Search Pill */
+.chrx-topbar .chrx-kbd-search {
+  order: 2;
+  display: inline-flex !important;
+  align-items: center;
+  gap: 10px;
+  width: 290px;
+  height: 40px;
+  padding: 0 14px 0 15px;
+  border-radius: 20px;
+  border: 0 !important;
+  background: var(--ind2) !important;
+  color: #d6d7f7 !important;
+  font: 500 14.5px/1 var(--woven-font);
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: none !important;
+}
+.chrx-topbar .chrx-kbd-search:hover {
+  background: var(--ind3) !important;
+  color: #ffffff !important;
+}
+.chrx-topbar .chrx-kbd-search__icon {
+  display: inline-flex;
+  color: #b9bbee;
+  flex-shrink: 0;
+}
+.chrx-topbar .woven-find-txt {
+  flex: 1;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chrx-topbar .chrx-kbd-search__kbd {
+  font: 600 12px/1 var(--woven-font);
+  color: #b9bbee;
+  background: rgba(255, 255, 255, 0.1);
+  padding: 4px 7px;
+  border-radius: 6px;
+  border: 0;
+}
+
+/* Topbar Clash Pill */
+.chrx-topbar #chrx-clash {
+  order: 3;
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: center;
+  gap: 7px;
+  height: 40px !important;
+  min-height: 40px !important;
+  padding: 0 16px !important;
+  border-radius: 20px !important;
+  border: 0 !important;
+  background: var(--mad) !important;
+  color: var(--mad-ink) !important;
+  font: 700 15px/1 var(--woven-font) !important;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: none !important;
+}
+.chrx-topbar #chrx-clash.is-zero,
+.chrx-topbar #chrx-clash.is-clean {
+  background: var(--ind2) !important;
+  color: #d6d7f7 !important;
+}
+.chrx-topbar #chrx-clash:hover {
+  filter: brightness(1.08);
+}
+
+/* Topbar Generate Pill (Marigold) */
+.chrx-topbar .chrx-slim-main.woven-btn--mar,
+.chrx-topbar .chrx-slim-main {
+  order: 4;
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: center;
+  gap: 8px;
+  height: 40px !important;
+  min-height: 40px !important;
+  padding: 0 20px !important;
+  border-radius: 20px !important;
+  border: 0 !important;
+  background: var(--mar) !important;
+  color: var(--mar-ink) !important;
+  font: 700 15px/1 var(--woven-font) !important;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: none !important;
+}
+.chrx-topbar .chrx-slim-main:hover {
+  filter: brightness(1.05);
+}
+
+/* Topbar Undo / Redo icon buttons */
+.chrx-topbar #chrx-undo,
+.chrx-topbar #chrx-redo,
+.chrx-topbar .chrx-slim-icon {
+  order: 5;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 17px;
+  border: 0 !important;
+  background: transparent !important;
+  color: #c8caf5 !important;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.chrx-topbar #chrx-undo:hover,
+.chrx-topbar #chrx-redo:hover {
+  background: var(--ind2) !important;
+  color: #ffffff !important;
+}
+.chrx-topbar #chrx-undo:disabled,
+.chrx-topbar #chrx-redo:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.woven-ic {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+/* ── Handloom Border Strip (22px, ONLY pattern in the app) ───────────────── */
+.woven-border {
+  grid-column: 2;
+  grid-row: 2;
+  height: 22px;
+  width: 100%;
+  background: #ffb400 url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='44' height='22'><rect width='44' height='22' fill='%23ffb400'/><rect width='44' height='3' fill='%23d81e4f'/><rect y='19' width='44' height='3' fill='%23d81e4f'/><path d='M0 19L11 3L22 19L33 3L44 19Z' fill='%2320206b'/><path d='M11 3L17 11L11 19L5 11Z M33 3L39 11L33 19L27 11Z' fill='%23d81e4f'/><path d='M11 7L14 11L11 15L8 11Z M33 7L36 11L33 15L30 11Z' fill='%23ffffff'/></svg>") repeat-x 0 0;
+  z-index: 38;
+}
+
+/* ── Left Rail (84px) ────────────────────────────────────────────────────── */
+#woven-rail.woven-rail {
+  grid-column: 1;
+  grid-row: 2 / 4;
+  display: flex !important;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: stretch;
+  width: 84px;
+  background: var(--ind);
+  padding: 12px 0 14px;
+  z-index: 40;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+#woven-rail .woven-nav {
+  position: static !important;
+  inset: auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 6px;
+  width: 100% !important;
+  height: auto !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+#woven-rail .woven-nav-item {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px;
+  width: auto !important;
+  height: 62px !important;
+  padding: 6px 4px !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: #c2c4f0 !important;
+  font: 600 12.5px/1 var(--woven-font) !important;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+#woven-rail .woven-nav-item:hover {
+  color: #ffffff !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
+#woven-rail .woven-nav-item[aria-current="page"],
+#woven-rail .woven-nav-item.is-on {
+  background: var(--sheet) !important;
+  color: var(--ind) !important;
+  border-radius: 14px 0 0 14px !important;
+  margin-left: 10px !important;
+  padding-right: 10px !important;
+  font-weight: 700 !important;
+}
+
+[data-theme="dark"] #woven-rail .woven-nav-item[aria-current="page"],
+[data-theme="dark"] #woven-rail .woven-nav-item.is-on {
+  background: var(--sheet) !important;
+  color: #ffffff !important;
+}
+
+#woven-rail .woven-theme-btn {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: 8px auto 0;
+  border-radius: 20px;
+  border: 1.5px solid #4a4cae;
+  background: var(--ind2);
+  color: #e4e5fb;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+#woven-rail .woven-theme-btn:hover {
+  background: var(--ind3);
+  color: #ffffff;
+}
+
+/* ── Main Workspace Area ─────────────────────────────────────────────────── */
+#chrx-shell > #chrx-main {
+  grid-column: 2;
+  grid-row: 3;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--sheet) !important;
+  color: var(--ink);
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+#chrx-main > #app-shell,
+#chrx-main > #editor-screen {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Dock overlays bottom cleanly without reflowing the grid */
+
+body.chrx-card-in-hand .woven-dock {
+  z-index: 50 !important;
+}
+
+/* ── Slim Week Utility Bar (above Week Grid) ─────────────────────────────── */
+.woven-week-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 16px;
+  background: var(--sheet);
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.woven-week-bar .chrx-slim-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--surface-2);
+  padding: 2px;
+  border-radius: 14px;
+}
+
+.woven-week-bar .chrx-slim-tabs button {
+  height: 22px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--mut);
+  font: 600 12px/1 var(--woven-font);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.woven-week-bar .chrx-slim-tabs button.is-on {
+  background: var(--ind);
+  color: #ffffff;
+}
+
+.woven-week-bar .chrx-slim-matrix,
+.woven-week-bar .chrx-slim-view,
+.woven-week-bar #chrx-menu-button,
+.woven-week-bar #chrx-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font: 600 12px/1 var(--woven-font);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.woven-week-bar button:hover {
+  border-color: var(--ind3);
+}
+
+.woven-week-bar .woven-bar-spacer {
+  flex: 1 1 auto;
+}
+
+/* ── The Week Grid (#editor-root) ────────────────────────────────────────── */
+#editor-root {
+  flex: 1 1 auto;
+  min-height: 0;
+  background: var(--sheet) !important;
+  color: var(--ink) !important;
+  font-family: var(--woven-font) !important;
+}
+
+#editor-root .chrx-overview-body {
+  background: var(--sheet) !important;
+  padding-top: 4px !important;
+  padding-left: 14px !important;
+  padding-right: 14px !important;
+  position: relative;
+}
+
+#editor-root .chrx-grid {
+  position: relative;
+  background: transparent !important;
+  border: 0 !important;
+}
+
+/* Header row (days + period numbers): never squeeze */
+#editor-root .chrx-row.chrx-row-head {
+  height: auto !important;
+  min-height: 36px !important;
+  background: var(--sheet) !important;
+}
+
+#editor-root .chrx-h-day {
+  font: 700 17px/1.1 var(--woven-font) !important;
+  font-stretch: 85%;
+  color: var(--ink) !important;
+  background: var(--sheet) !important;
+  border: 0 !important;
+  padding: 4px 4px 2px !important;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+#editor-root .chrx-h-day.is-today,
+#editor-root .chrx-h-day[data-today="1"] {
+  color: var(--mad) !important;
+}
+
+#editor-root .woven-day-count {
+  font: 600 11.5px/1 var(--woven-font);
+  font-style: normal;
+  color: var(--mut);
+}
+
+#editor-root .chrx-h-per {
+  font: 600 11.5px/14px var(--woven-font) !important;
+  color: var(--mut) !important;
+  background: var(--sheet) !important;
+  border: 0 !important;
+  text-align: center;
+  padding: 0 0 3px !important;
+}
+
+/* Class / Row labels */
+#editor-root .chrx-row-lbl,
+#editor-root .chrx-rhead {
+  font: 700 13px/1 var(--woven-font) !important;
+  font-stretch: 82%;
+  color: var(--ink) !important;
+  background: var(--sheet) !important;
+  border: 0 !important;
+  text-align: right;
+  padding-right: 8px !important;
+  white-space: nowrap;
+}
+
+/* Let grid zoom control row height while keeping clean Woven styling */
+#editor-root .chrx-row:not(.chrx-row-head) {
+  background: transparent;
+}
+
+#editor-root .chrx-slot {
+  border-color: transparent !important;
+  padding: 0.5px !important;
+  background: transparent !important;
+}
+
+#editor-root .chrx-slot.is-day-edge,
+#editor-root .chrx-slot[data-period="1"] {
+  border-left: 6px solid transparent !important;
+}
+
+#editor-root .chrx-slot.woven-slot-preview {
+  outline: 2px solid var(--mar) !important;
+  outline-offset: -1px;
+  background: rgba(255, 180, 0, 0.24) !important;
+  border-radius: 3px;
+  z-index: 6;
+}
+
+/* Woven Cards */
+#editor-root .chrx-vkarta {
+  background: var(--l, var(--surface-2)) !important;
+  color: var(--ink) !important;
+  border: 0 !important;
+  border-left: 0 !important;
+  border-radius: 3px !important;
+  box-shadow: none !important;
+  font: 600 10.5px/1 var(--woven-font) !important;
+  font-stretch: 75%;
+  padding: 0 3px !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#editor-root .chrx-vkarta:hover {
+  outline: 1.5px solid var(--ind);
+  outline-offset: -1px;
+  z-index: 5;
+}
+
+[data-theme="dark"] #editor-root .chrx-vkarta:hover {
+  outline-color: var(--mar);
+}
+
+#editor-root .chrx-vkarta.is-selected,
+#editor-root .chrx-vkarta.is-active {
+  outline: 2px solid var(--ind) !important;
+  outline-offset: 0;
+  box-shadow: 0 2px 8px rgba(32, 32, 107, 0.35) !important;
+  z-index: 6;
+}
+
+[data-theme="dark"] #editor-root .chrx-vkarta.is-selected,
+[data-theme="dark"] #editor-root .chrx-vkarta.is-active {
+  outline-color: var(--mar) !important;
+}
+
+#editor-root .chrx-vkarta.is-conflict,
+#editor-root .chrx-vkarta.is-clash {
+  background: var(--mad) !important;
+  color: #ffffff !important;
+  outline: 2px solid var(--mad) !important;
+  outline-offset: 1px;
+  font-weight: 800 !important;
+  z-index: 6;
+}
+
+/* ── Teacher Thread Overlay ──────────────────────────────────────────────── */
+#editor-root .chrx-overview-body.has-woven-thread .chrx-vkarta {
+  opacity: 0.56;
+}
+
+#editor-root .chrx-overview-body.has-woven-thread .chrx-vkarta.woven-thread-card {
+  opacity: 1 !important;
+  background: var(--woven-thread-c, var(--c)) !important;
+  color: var(--woven-thread-t, var(--t, #ffffff)) !important;
+  font-weight: 800 !important;
+  box-shadow: 0 2px 6px rgba(32, 32, 107, 0.38) !important;
+  position: relative;
+  z-index: 5 !important;
+}
+
+#editor-root .chrx-overview-body.has-woven-thread .chrx-vkarta.is-conflict,
+#editor-root .chrx-overview-body.has-woven-thread .chrx-vkarta.is-clash {
+  opacity: 1 !important;
+}
+
+.woven-thread-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 4;
+}
+
+.woven-thread-halo {
+  stroke: var(--sheet);
+}
+
+/* ── Bottom Indigo Dock (Thread Spool & 42-Light "Where this lesson can go") ─ */
+.woven-dock {
+  position: fixed;
+  left: 84px;
+  right: 0;
+  bottom: 0;
+  height: 112px;
+  background: var(--ind);
+  color: #ffffff;
+  z-index: 75;
+  border-top: 2px solid var(--ind3);
+  display: flex;
+  align-items: center;
+  padding: 0 24px;
+}
+
+.woven-dock[hidden] {
+  display: none !important;
+}
+
+.woven-dock-inner {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  min-width: 0;
+}
+
+.woven-spool {
+  width: 66px;
+  height: 74px;
+  flex-shrink: 0;
+}
+
+.woven-dock-meta,
+.woven-dock-info {
+  min-width: 190px;
+  max-width: 280px;
+  flex-shrink: 0;
+}
+
+.woven-dock-meta h2,
+.woven-dock-info h2 {
+  margin: 0;
+  font: 700 25px/1.05 var(--woven-font);
+  font-stretch: 88%;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.woven-dock-meta p,
+.woven-dock-info p {
+  margin: 5px 0 0;
+  font: 500 13.5px/1.2 var(--woven-font);
+  color: #c8caf5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.woven-dock-mini-acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.woven-dock-days {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(60px, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
+.woven-dock-day b {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font: 600 12px/1 var(--woven-font);
+  color: #c8caf5;
+  margin-bottom: 6px;
+}
+
+.woven-dock-day b em {
+  font-style: normal;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.woven-dock-bars {
+  display: grid;
+  grid-template-columns: repeat(var(--p, 7), 1fr);
+  gap: 3px;
+  height: 22px;
+}
+
+.woven-dock-bars i {
+  display: block;
+  border-radius: 3px;
+  background: var(--ind2);
+}
+
+.woven-dock-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.woven-gh {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 20px;
+  border: 1.5px solid #6c6fd0;
+  background: transparent;
+  color: #ffffff;
+  font: 700 14px/1 var(--woven-font);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.woven-gh:hover {
+  background: var(--ind2);
+  border-color: #9b9ee6;
+}
+
+.woven-gh.is-sm {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+/* 42-light "Where this lesson can go" board */
+.woven-where {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.woven-where-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.woven-where-head h3 {
+  margin: 0;
+  font: 700 14px/1 var(--woven-font);
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.woven-where-say {
+  font: 500 13px/1.2 var(--woven-font);
+  color: #d6d7f7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.woven-pads {
+  display: grid;
+  grid-template-columns: repeat(var(--d, 6), minmax(76px, 1fr));
+  gap: 12px;
+}
+
+.woven-pad-day {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.woven-pad-day b {
+  font: 700 11.5px/1 var(--woven-font);
+  color: #b9bbee;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.woven-pad-day span {
+  display: grid;
+  grid-template-columns: repeat(var(--p, 7), 1fr);
+  gap: 3px;
+}
+
+.woven-light {
+  height: 24px;
+  min-width: 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.woven-light:hover {
+  transform: translateY(-2px);
+}
+
+.woven-light.is-green {
+  background: #22c55e;
+}
+
+.woven-light.is-yellow {
+  background: var(--mar);
+}
+
+.woven-light.is-grey {
+  background: #3d3f85;
+  cursor: not-allowed;
+}
+
+.woven-light.is-here {
+  background: #ffffff;
+  box-shadow: inset 0 0 0 2.5px var(--mar);
+  cursor: default;
+}
+
+/* ── Pages Layer — ALWAYS stays inside the Woven frame (below border, right of rail) ─ */
+.pg {
+  position: fixed !important;
+  top: 86px !important;
+  left: 84px !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  z-index: 32 !important;
+  background: var(--sheet) !important;
+  color: var(--ink) !important;
+  font-family: var(--woven-font) !important;
+}
+
+.pg.pg-search {
+  z-index: 80 !important;
+}
+
+.pg-tabs {
+  background: var(--sheet) !important;
+  border-bottom: 1px solid var(--line) !important;
+  padding: 10px 26px !important;
+}
+
+.pg-tabs button {
+  border-radius: 18px !important;
+  font: 600 14px/1 var(--woven-font) !important;
+  color: var(--mut) !important;
+  border: 1.5px solid transparent !important;
+  background: transparent !important;
+  padding: 8px 15px !important;
+}
+
+.pg-tabs button[aria-current="page"],
+.pg-tabs button.is-on {
+  background: var(--ind) !important;
+  color: #ffffff !important;
+  border-color: var(--ind) !important;
+}
+
+.pg-body {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) 452px !important;
+  gap: 0 !important;
+  background: var(--sheet) !important;
+}
+
+.pg-body.is-wide {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+.pg-main {
+  padding: 18px 24px 28px 26px !important;
+  background: var(--sheet) !important;
+}
+
+/* ── Teachers Page (woven-teachers.png) ──────────────────────────────────── */
+.woven-tt-hd {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.woven-tt-hd h1 {
+  margin: 0 8px 0 0;
+  font: 700 38px/1 var(--woven-font) !important;
+  font-stretch: 86%;
+  color: var(--ink) !important;
+}
+
+.pg-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-right: auto;
+}
+
+.pg-chip {
+  height: 36px;
+  padding: 0 15px;
+  border-radius: 18px !important;
+  border: 1.5px solid var(--line) !important;
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  font: 600 13.5px/1 var(--woven-font) !important;
+  cursor: pointer;
+}
+
+.pg-chip[aria-pressed="true"] {
+  background: var(--ind) !important;
+  border-color: var(--ind) !important;
+  color: #ffffff !important;
+}
+
+.woven-add-btn {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+  height: 36px !important;
+  padding: 0 16px !important;
+  border-radius: 18px !important;
+  border: 0 !important;
+  background: var(--ind) !important;
+  color: #ffffff !important;
+  font: 700 14px/1 var(--woven-font) !important;
+}
+
+.woven-tt-tools {
+  margin-bottom: 12px;
+}
+
+.woven-tt-tools input {
+  width: 100%;
+  max-width: 320px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 19px;
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font: 500 14px/1 var(--woven-font);
+}
+
+.woven-sk-list {
+  display: flex !important;
+  flex-direction: column;
+  gap: 6px;
+  border: 0 !important;
+  background: transparent !important;
+}
+
+.pg-tr.woven-sk {
+  display: grid !important;
+  grid-template-columns: 42px minmax(145px, 185px) minmax(0, 1fr) 38px !important;
+  align-items: center !important;
+  gap: 12px !important;
+  min-height: 54px !important;
+  padding: 7px 14px !important;
+  border-radius: 12px !important;
+  border: 0 !important;
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+  box-shadow: 0 1px 0 var(--line);
+}
+
+.pg-tr.woven-sk:hover {
+  background: var(--surface-2) !important;
+}
+
+.pg-tr.woven-sk[aria-current="true"] {
+  background: var(--ind) !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+.woven-av {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--c, var(--ind));
+  color: var(--t, #ffffff);
+  font: 700 14px/1 var(--woven-font);
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+.pg-tr.woven-sk[aria-current="true"] .woven-av {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
+}
+
+.woven-sk-who {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.woven-sk-who b {
+  font: 700 15px/1.15 var(--woven-font);
+  color: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.woven-sk-who small {
+  font: 500 12.5px/1.15 var(--woven-font);
+  color: var(--mut);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pg-tr.woven-sk[aria-current="true"] .woven-sk-who small {
+  color: #c8caf5 !important;
+}
+
+/* Week Band Strip inside teacher row */
+.pg-tr.woven-sk .pg-strip {
+  display: grid !important;
+  grid-template-columns: repeat(6, 1fr) !important;
+  gap: 5px !important;
+  height: 30px !important;
+  width: 100% !important;
+}
+
+.pg-tr.woven-sk .pg-strip i {
+  display: block !important;
+  height: 30px !important;
+  border-radius: 3px !important;
+  background-color: var(--free);
+}
+
+.pg-tr.woven-sk[aria-current="true"] .pg-strip i {
+  outline: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.woven-sk-count {
+  font: 700 21px/1 var(--woven-font) !important;
+  font-style: normal !important;
+  text-align: right;
+  color: var(--ink) !important;
+}
+
+.pg-tr.woven-sk[aria-current="true"] .woven-sk-count {
+  color: #ffffff !important;
+}
+
+/* Right Detail Panel (452px) */
+.pg-side {
+  background: var(--surface) !important;
+  padding: 24px 26px !important;
+  box-shadow: -1px 0 0 var(--line) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  color: var(--ink) !important;
+}
+
+.woven-one-head {
+  margin-bottom: 16px;
+}
+
+.woven-one-head h2 {
+  margin: 0;
+  font: 700 28px/1.05 var(--woven-font) !important;
+  font-stretch: 88%;
+  color: var(--ink) !important;
+}
+
+.woven-one-head p {
+  margin: 6px 0 0;
+  font: 500 13.5px/1.3 var(--woven-font);
+  color: var(--mut) !important;
+}
+
+/* Side Panel 6×7 Week Grid */
+.pg-week {
+  display: grid;
+  grid-template-columns: 32px repeat(var(--n, 7), minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 18px;
+}
+
+.pg-week-h {
+  text-align: center;
+  font: 600 11.5px/16px var(--woven-font);
+  color: var(--mut);
+}
+
+.pg-week-d {
+  display: flex;
+  align-items: center;
+  font: 700 12.5px/1 var(--woven-font);
+  color: var(--mut);
+}
+
+.pg-cell {
+  height: 49px !important;
+  padding: 4px 3px !important;
+  border: 0 !important;
+  border-radius: 5px !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+  cursor: pointer;
+  overflow: hidden;
+  font: 600 11px/1.08 var(--woven-font);
+  background: var(--c, var(--ind)) !important;
+  color: var(--t, #ffffff) !important;
+}
+
+.pg-cell b {
+  font-weight: 700;
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.pg-cell span {
+  font-weight: 500;
+  font-size: 10px;
+  opacity: 0.92;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.pg-cell.is-small b {
+  font-size: 10px;
+}
+
+.pg-cell.is-free {
+  background: var(--surface-2) !important;
+  color: var(--free-ink) !important;
+  font-weight: 600;
+}
+
+.pg-cell.is-closed {
+  background: var(--free) !important;
+  color: var(--mut) !important;
+  outline: 1.5px dashed var(--mut);
+  outline-offset: -2px;
+}
+
+.pg-cell.is-clash {
+  background: var(--mad) !important;
+  color: #ffffff !important;
+}
+
+/* 3-Column Facts Bar (matches woven-teachers.png) */
+.woven-facts {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 16px;
+}
+
+.woven-facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.woven-facts b {
+  font: 700 24px/1 var(--woven-font);
+  color: var(--ink);
+}
+
+.woven-facts span {
+  font: 500 12.5px/1.2 var(--woven-font);
+  color: var(--mut);
+}
+
+/* Side Panel Action Buttons */
+.woven-one-act {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center;
+  gap: 8px !important;
+  margin-bottom: 14px;
+}
+
+.pg-btn {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 15px !important;
+  border-radius: 18px !important;
+  border: 1.5px solid var(--line) !important;
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  font: 700 13.5px/1 var(--woven-font) !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  width: auto !important;
+  cursor: pointer;
+}
+
+.pg-btn:hover {
+  border-color: var(--ind3) !important;
+}
+
+.pg-btn.woven-thread-btn {
+  background: var(--mar) !important;
+  border-color: var(--mar) !important;
+  color: var(--mar-ink) !important;
+}
+
+.pg-btn.woven-thread-btn:hover {
+  filter: brightness(1.04);
+}
+
+/* ── Responsive: Tablet (1024px) ─────────────────────────────────────────── */
+@media (max-width: 1120px) {
+  .chrx-topbar .chrx-kbd-search {
+    width: 200px;
+  }
+  .woven-school-name {
+    font-size: 21px;
+    max-width: 220px;
+  }
+  .woven-saved {
+    display: none;
+  }
+  .pg-body {
+    grid-template-columns: minmax(0, 1fr) 390px !important;
+  }
+  .pg-tr.woven-sk {
+    grid-template-columns: 38px minmax(115px, 145px) minmax(0, 1fr) 32px !important;
+    gap: 8px !important;
+  }
+  .woven-dock {
+    padding: 0 14px;
+  }
+  .woven-dock-meta,
+  .woven-dock-info {
+    min-width: 150px;
+    max-width: 200px;
+  }
+}
+
+/* ── Responsive: Phone (390px) — bottom bar, zero horizontal scroll ──────── */
+@media (max-width: 720px) {
+  #chrx-shell.chrx-shell,
+  #chrx-shell.is-fullscreen,
+  #chrx-shell.is-side-hidden,
+  #chrx-shell.is-rail-hidden {
+    grid-template: 56px 14px minmax(0, 1fr) 60px / minmax(0, 1fr) !important;
+  }
+
+  .woven-brand {
+    display: none !important;
+  }
+
+  #chrx-shell > .chrx-topbar {
+    grid-column: 1;
+    grid-row: 1;
+    height: 56px !important;
+    min-height: 56px !important;
+    padding: 0 10px !important;
+    gap: 6px;
+  }
+
+  .woven-school-name {
+    font-size: 17px;
+    max-width: 120px;
+  }
+
+  .woven-saved,
+  .chrx-topbar #chrx-undo,
+  .chrx-topbar #chrx-redo {
+    display: none !important;
+  }
+
+  .chrx-topbar .chrx-kbd-search {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+  .chrx-topbar .woven-find-txt,
+  .chrx-topbar .chrx-kbd-search__kbd {
+    display: none;
+  }
+
+  .chrx-topbar #chrx-clash {
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 0 10px !important;
+    font-size: 12.5px !important;
+  }
+
+  .chrx-topbar .chrx-slim-main {
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 0 12px !important;
+    font-size: 12.5px !important;
+  }
+
+  .woven-border {
+    grid-column: 1;
+    grid-row: 2;
+    height: 14px;
+    background-size: auto 14px;
+  }
+
+  #chrx-shell > #chrx-main {
+    grid-column: 1;
+    grid-row: 3;
+    overflow-x: hidden;
+  }
+
+  /* Left rail becomes bottom bar */
+  #woven-rail.woven-rail {
+    grid-column: 1;
+    grid-row: 4;
+    width: 100%;
+    height: 60px;
+    flex-direction: row;
+    align-items: center;
+    padding: 0 4px;
+    overflow: hidden;
+    border-top: 1px solid var(--ind3);
+  }
+
+  #woven-rail .woven-nav {
+    flex: 1 1 auto;
+    flex-direction: row !important;
+    justify-content: space-around;
+    gap: 2px;
+  }
+
+  #woven-rail .woven-nav-item {
+    height: 50px !important;
+    min-width: 0;
+    flex: 1 1 0;
+    padding: 4px 2px !important;
+    gap: 3px;
+    font-size: 10.5px !important;
+    border-radius: 10px !important;
+  }
+
+  #woven-rail .woven-nav-item[aria-current="page"],
+  #woven-rail .woven-nav-item.is-on {
+    margin-left: 0 !important;
+    padding-right: 2px !important;
+    border-radius: 10px !important;
+  }
+
+  #woven-rail .woven-theme-btn {
+    width: 34px;
+    height: 34px;
+    margin: 0 4px 0 2px;
+  }
+
+  /* Pages sit cleanly between border and bottom bar */
+  .pg {
+    top: 70px !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 60px !important;
+  }
+
+  .pg-tabs {
+    padding: 8px 12px !important;
+    overflow-x: auto;
+  }
+
+  .pg-body {
+    grid-template-columns: minmax(0, 1fr) !important;
+    overflow-y: auto;
+  }
+
+  .pg-main {
+    padding: 12px !important;
+    overflow-y: visible !important;
+  }
+
+  .woven-tt-hd h1 {
+    font-size: 28px !important;
+  }
+
+  .pg-tr.woven-sk {
+    grid-template-columns: 36px minmax(0, 1fr) 30px !important;
+  }
+
+  .pg-tr.woven-sk .pg-strip {
+    display: none !important;
+  }
+
+  .pg-side {
+    padding: 16px 12px 24px !important;
+    box-shadow: 0 -1px 0 var(--line) !important;
+    overflow-y: visible !important;
+  }
+
+  .pg-week {
+    grid-template-columns: 26px repeat(var(--n, 7), minmax(0, 1fr));
+    gap: 3px;
+  }
+
+  .pg-cell {
+    height: 40px !important;
+    font-size: 9.5px;
+  }
+
+  /* Curtain sits above bottom bar on phone so held-tile stays in viewport */
+  .chrx-curtain {
+    bottom: 60px !important;
+  }
+
+  /* Dock sits above bottom bar on phone */
+  .woven-dock {
+    left: 0;
+    right: 0;
+    bottom: 60px;
+    height: auto;
+    max-height: 44vh;
+    overflow-y: auto;
+    padding: 12px;
+  }
+
+  .woven-dock-inner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .woven-spool {
+    display: none;
+  }
+
+  .woven-dock-meta,
+  .woven-dock-info {
+    max-width: none;
+  }
+
+  .woven-dock-days,
+  .woven-pads {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+}
+
+/* ── Polish Overrides (rail order, curtain hide on pages, card text, add btn) ─ */
+#woven-rail.woven-rail { z-index: 65 !important; }
+#woven-rail .woven-nav { order: 1; }
+#woven-rail .woven-theme-btn { order: 2; }
+body.chrx-page-open .chrx-curtain { display: none !important; }
+.pg-btn.woven-add-btn {
+  background: var(--ind) !important;
+  border-color: var(--ind) !important;
+  color: #ffffff !important;
+}
+#editor-root .chrx-vkarta .chrx-vk-line1,
+#editor-root .chrx-vkarta .chrx-vk-line2 {
+  color: var(--ink) !important;
+}
+#editor-root .chrx-overview-body.has-woven-thread .chrx-vkarta.woven-thread-card,
+#editor-root .chrx-overview-body.has-woven-thread .chrx-vkarta.woven-thread-card .chrx-vk-line1,
+#editor-root .chrx-overview-body.has-woven-thread .chrx-vkarta.woven-thread-card .chrx-vk-line2 {
+  color: var(--woven-thread-t, var(--t, #ffffff)) !important;
+}
+#editor-root .chrx-overview-body.has-woven-thread .chrx-vkarta.woven-thread-card {
+  background-color: var(--woven-thread-c, var(--c)) !important;
+  background-image: none !important;
+  z-index: 8 !important;
+}
+#editor-root .chrx-vkarta.is-conflict .chrx-vk-line1,
+#editor-root .chrx-vkarta.is-clash .chrx-vk-line1 {
+  color: #ffffff !important;
+}
+.woven-thread-svg {
+  z-index: 3 !important;
+}

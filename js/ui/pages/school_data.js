@@ -3,6 +3,7 @@ import { count, nameOf, subjectName, cellName, stepOf, readLesson } from "./mode
 import { esc, plural, joined, btn, more, strip, bars, week, teachers, subject, rules } from "./parts.js";
 import { roomMaxConcurrentLessons } from "../../solver/constraints.js";
 import { subjectLabels } from "../editor/card_labels.js";
+import { teacherDominantFamily, teacherInitials, wovenIcon } from "../woven/palette.js";
 
 const natural = new Intl.Collator(undefined, { numeric: true });
 const byName = (a, b) => natural.compare(nameOf(a), nameOf(b));
@@ -27,7 +28,7 @@ const extraWork = (kind, entity, items = []) => more([...items, act("Time off", 
 const waiting = (m, list) => list.reduce((n, l) => n + Math.max(0, count(l) - (m.placed.get(l.id) || 0)), 0);
 const waitingSay = n => n ? `, ${plural(n, "period")} not placed yet` : "";
 
-// ── Teachers ──
+// ── Teachers (Woven layout) ──
 export function teachersPage(m, view) {
   const all = m.S.teachers || [];
   const load = new Map(all.map(t => [t.id, m.load("teachers", t.id)]));
@@ -40,16 +41,71 @@ export function teachersPage(m, view) {
   const rows = all.filter(view.filter === "heavy" ? heavy : view.filter === "idle" ? idle : () => true)
     .map(t => [t, teaches(t)]).filter(([t, s]) => matches(view, nameOf(t), t.abbr, s))
     .sort(view.filter === "name" ? (a, b) => byName(a[0], b[0]) : (a, b) => load.get(b[0].id) - load.get(a[0].id) || byName(a[0], b[0]));
-  const main = `${head("Teachers", "Each bar is that teacher’s real week. Gaps are free periods.", "teachers", "Add teacher", listTools("teachers"))}
-  <div class="pg-tools">${chips(view, [["", "Busiest first"], ["name", "A to Z"], ["heavy", "More than 30 periods", all.filter(heavy).length], ["idle", "No lessons yet", all.filter(idle).length]])}${find(view, "Find a teacher")}</div>
-  <div class="pg-table is-teachers"><div class="pg-tr is-head"><span>Name</span><span>Teaches</span><span class="pg-num">Periods</span>${dayHeads(m)}</div>
-  ${rows.map(([t, s]) => `<button type="button" class="pg-tr" data-go="pick" data-id="${esc(t.id)}"><b>${esc(nameOf(t))}</b><span class="pg-cut pg-mute">${esc(s)}</span><b class="pg-num">${load.get(t.id)}</b>${strip(m, "teachers", t.id)}</button>`).join("") || nothing(view, "No teachers here.")}</div>`;
+
+  const chipItems = [["", "Busiest first"], ["name", "A to Z"], ["heavy", "Over 30", all.filter(heavy).length]];
+  if (all.some(idle)) chipItems.push(["idle", "No lessons yet", all.filter(idle).length]);
+
+  const main = `<div class="woven-tt-hd">
+    <h1 tabindex="-1">Teachers</h1>
+    ${chips(view, chipItems)}
+    <button type="button" class="pg-btn is-main woven-add-btn" data-go="act" data-act="new" data-kind="teachers">${wovenIcon("plus", 17)} Teacher</button>
+    ${listTools("teachers", [act("Paste a list", "paste", "teachers")])}
+  </div>
+  <div class="pg-tools woven-tt-tools">${find(view, "Find a teacher")}</div>
+  <div class="pg-table is-teachers woven-sk-list">
+  ${rows.map(([t, s]) => {
+    const fam = teacherDominantFamily(m.S, t.id);
+    const avStyle = fam.custom ? ` style="--c:${fam.c};--t:${fam.t}"` : "";
+    return `<button type="button" class="pg-tr woven-sk" data-go="pick" data-id="${esc(t.id)}">` +
+      `<span class="woven-av" data-fam="${fam.key}"${avStyle} aria-hidden="true">${esc(teacherInitials(nameOf(t)))}</span>` +
+      `<span class="woven-sk-who"><b>${esc(nameOf(t))}</b><small class="pg-cut">${esc(s || "No lessons yet")}</small></span>` +
+      `${strip(m, "teachers", t.id)}` +
+      `<em class="pg-num woven-sk-count">${load.get(t.id)}</em>` +
+    `</button>`;
+  }).join("") || nothing(view, "No teachers here.")}</div>`;
+
   const first = rows[0]?.[0];
   return { main, first: first?.id, side: t => {
-    const own = m.lessonsOf("teachers", t.id), classes = new Set(own.flatMap(l => l.classIds || []));
-    return `${sideHead(t, own.length ? `${plural(load.get(t.id), "period")} a week in ${plural(classes.size, "class", "classes")}${waitingSay(waiting(m, own))}` : "No lessons yet", "teachers")}
-    ${week(m, "teachers", t)}${weekHint()}${rules(m, "teacher", t, "teachers")}
-    <div class="pg-row">${btn("Mark absent", "absent", { id: t.id })}${btn("Lessons", "lessons", { scope: "teachers", id: t.id })}${btn("Print week", "print", { type: "teacher", id: t.id })}${extraWork("teachers", t)}</div>`;
+    const own = m.lessonsOf("teachers", t.id);
+    const classes = new Set(own.flatMap(l => l.classIds || []));
+    const tWeek = m.week("teachers", t.id);
+    const totalSlots = m.nDays * m.nPeriods;
+    const filledSlots = tWeek.reduce((n, r) => n + r.filter(s => s.length).length, 0);
+    const freeSlots = Math.max(0, totalSlots - filledSlots);
+    const fullDayNames = tWeek
+      .map((r, d) => r.filter(s => s.length).length >= m.nPeriods ? m.days[d] : null)
+      .filter(Boolean);
+    const fullDaySub = fullDayNames.length
+      ? `full day${fullDayNames.length === 1 ? "" : "s"}, ${joined(fullDayNames)}`
+      : "full days";
+    const ownRules = (window.InputtedConstraintsDialog?.collectConstraints(m.S) || [])
+      .filter(r => /^teacher-(timeoff|constraint|field)/.test(r.type) && r.show?.[0] === "teacher" && r.show[1] === t.id);
+    const mainSubj = teaches(t);
+    const subLine = own.length
+      ? `Teaches ${mainSubj || "lessons"} to ${plural(classes.size, "class", "classes")}. Free ${plural(freeSlots, "period")} a week.${waitingSay(waiting(m, own))}`
+      : "No lessons yet.";
+
+    return `<div class="woven-one-head">
+      <h2>${esc(nameOf(t))}</h2>
+      <p class="pg-mute">${esc(subLine)}</p>
+    </div>
+    ${week(m, "teachers", t)}
+    <div class="woven-facts">
+      <div><b>${load.get(t.id)}</b><span>periods a week</span></div>
+      <div><b>${fullDayNames.length}</b><span>${esc(fullDaySub)}</span></div>
+      <div><b>${ownRules.length}</b><span>${ownRules.length === 1 ? "rule" : "rules"}</span></div>
+    </div>
+    <div class="pg-row woven-one-act">
+      <button type="button" class="pg-btn is-main woven-thread-btn" data-go="thread" data-id="${esc(t.id)}">Show thread</button>
+      ${btn("Mark absent", "absent", { id: t.id })}
+      ${btn("Edit details", "act", { act: "edit", kind: "teachers", id: t.id })}
+      ${extraWork("teachers", t, [
+        `<button type="button" data-go="lessons" data-scope="teachers" data-id="${esc(t.id)}">Lessons</button>`,
+        `<button type="button" data-go="print" data-type="teacher" data-id="${esc(t.id)}">Print week</button>`,
+      ])}
+    </div>
+    ${weekHint()}
+    ${rules(m, "teacher", t, "teachers")}`;
   } };
 }
 
