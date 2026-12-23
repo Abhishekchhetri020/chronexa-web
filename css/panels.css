@@ -143,3 +143,5 @@ body.chrx-app > dialog { padding: 22px 24px 20px; border: 0; border-radius: 12px
 body.chrx-app > dialog :is(h2, h3) { font: 700 20px/1.2 var(--e3-font); letter-spacing: 0; }
 body.chrx-app > dialog :is(p, label, button, select, input) { font-family: var(--e3-font); letter-spacing: 0; }
 body.chrx-app > dialog p { font-size: 14px; color: var(--mute); }
+/* On a phone the save message sits between Timetable and Undo, clear of the heading. */
+@media (max-width: 1023px) { html body.chrx-page-open #chrx-autosave-pill:not([data-tone="warn"]) { inset: 14px auto auto 50% !important; transform: translateX(-50%); padding: 2px 8px; background: none; box-shadow: none; border: 0; color: var(--mute); } }
