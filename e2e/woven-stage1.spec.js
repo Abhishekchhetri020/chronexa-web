@@ -217,7 +217,8 @@ test.describe("Woven Stage 1 — Section A regressions", () => {
       let hits = 0;
       if (path && svgRect) {
         const len = path.getTotalLength();
-        const textRects = cards.flatMap(c => [...c.querySelectorAll(".chrx-vk-line1, .chrx-vk-line2")].map(el => el.getBoundingClientRect()));
+        const allCards = [...document.querySelectorAll("#editor-root .chrx-vkarta")];
+        const textRects = allCards.flatMap(c => [...c.querySelectorAll(".chrx-vk-line1, .chrx-vk-line2")].filter(el => el.offsetParent && el.textContent.trim()).map(el => el.getBoundingClientRect()));
         for (let d = 0; d <= len; d += 3) {
           const pt = path.getPointAtLength(d);
           const vx = svgRect.x + pt.x, vy = svgRect.y + pt.y;

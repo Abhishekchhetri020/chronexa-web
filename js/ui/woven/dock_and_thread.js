@@ -72,41 +72,51 @@ export function threadPathFromElements(root, elements) {
   const o = root.getBoundingClientRect();
   const pt = elements.map(e => {
     const r = e.getBoundingClientRect();
+    const rowEl = e.closest(".chrx-row");
+    const slotEl = e.closest(".chrx-slot");
+    const rr = rowEl ? rowEl.getBoundingClientRect() : r;
+    const sr = slotEl ? slotEl.getBoundingClientRect() : r;
     return {
       l: r.x - o.x,
       r: r.right - o.x,
       y: r.y - o.y + r.height / 2,
-      b: r.bottom - o.y,
       t: r.y - o.y,
+      b: r.bottom - o.y,
+      rowT: rr.y - o.y,
+      rowB: rr.bottom - o.y,
+      slotL: sr.x - o.x,
+      slotR: sr.right - o.x,
     };
   });
   let d = "";
   for (let i = 1; i < pt.length; i++) {
     const a = pt[i - 1], b = pt[i];
-    // Same-period stacked cards: route strictly in the left gutter outside both cards.
+    // Same-period stacked cards: route strictly in the vertical gutter left of both slots.
     if (Math.abs(a.l - b.l) < 4) {
-      const gx = Math.max(0.5, Math.min(a.l, b.l) - 1.2);
+      const gx = Math.max(0.5, Math.min(a.slotL, b.slotL) - 0.5);
       d += `M${a.l} ${a.y}H${gx}V${b.y}H${b.l}`;
       continue;
     }
-    const gx1 = a.r + Math.min(1.2, Math.max(0.4, (b.l - a.r) * 0.25));
-    const gx2 = b.l - Math.min(1.2, Math.max(0.4, (b.l - a.r) * 0.25));
-    const far = b.l - a.r > 6;
+    const gx1 = a.slotR + 0.5;
+    const gx2 = b.slotL - 0.5;
+    const far = b.slotL - a.slotR > 4;
     if (Math.abs(a.y - b.y) < 2) {
       if (!far) {
         d += `M${a.r} ${a.y}H${b.l}`;
       } else {
-        const gy = a.b + 1.0;
+        // Horizontal run strictly in the inter-row gap (below the full .chrx-row, never across any card).
+        const gy = a.rowB + 0.5;
         d += `M${a.r} ${a.y}H${gx1}V${gy}H${gx2}V${b.y}H${b.l}`;
       }
       continue;
     }
     const up = b.y < a.y;
     if (!far) {
-      const midX = (a.r + b.l) / 2;
+      const midX = (a.slotR + b.slotL) / 2;
       d += `M${a.r} ${a.y}H${midX}V${b.y}H${b.l}`;
     } else {
-      const gy = up ? (a.t - 1.0) : (a.b + 1.0);
+      // Horizontal run strictly on the outer boundary of row a (between two .chrx-row elements).
+      const gy = up ? (a.rowT - 0.5) : (a.rowB + 0.5);
       d += `M${a.r} ${a.y}H${gx1}V${gy}H${gx2}V${b.y}H${b.l}`;
     }
   }
@@ -449,6 +459,8 @@ function renderCardDock() {
     return `<div class="woven-pad-day"><b>${DAY_SHORT[d]}</b><span style="--p:${periods.length}">${lights}</span></div>`;
   }).join("");
 
+  const freeCount = slots.filter(s => s.kind === "free").length;
+  const swapCount = slots.filter(s => s.kind === "swap").length;
   const greenCount = slots.filter(s => s.status === "green").length;
   const yellowCount = slots.filter(s => s.status === "yellow").length;
 
@@ -467,7 +479,7 @@ function renderCardDock() {
       `<div class="woven-where">` +
         `<div class="woven-where-head">` +
           `<h3>Where this lesson can go</h3>` +
-          `<span class="woven-where-say" id="woven-where-say" role="status">${greenCount} green · ${yellowCount} yellow · select a light to move</span>` +
+          `<span class="woven-where-say" id="woven-where-say" role="status">${freeCount} free · ${swapCount} can swap · select a light to move</span>` +
         `</div>` +
         `<div class="woven-pads" style="--d:${days}">${padsHtml}</div>` +
       `</div>` +

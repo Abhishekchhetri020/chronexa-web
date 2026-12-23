@@ -490,10 +490,10 @@ html, body {
 body.woven-dock-open #chrx-curtain[data-state="collapsed"],
 body.woven-dock-open #chrx-curtain:not([data-state="peek"]):not([data-state="expanded"]) {
   display: flex !important;
-  bottom: 92px !important;
-  height: 28px !important;
-  min-height: 28px !important;
-  max-height: 28px !important;
+  bottom: 88px !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  max-height: 32px !important;
   overflow: hidden !important;
   z-index: 41 !important;
   border-top: 2px solid var(--ind3) !important;
@@ -508,8 +508,8 @@ body.woven-dock-open #chrx-curtain[data-state="expanded"] {
   overflow: visible !important;
 }
 .woven-dock {
-  height: 92px !important;
-  min-height: 92px !important;
+  height: 88px !important;
+  min-height: 88px !important;
 }
 
 /* ── Slim Week Utility Bar (above Week Grid) ─────────────────────────────── */
@@ -2478,20 +2478,20 @@ html body #editor-root .chrx-grid-scroll {
 
 /* B4: Week cards show subject + teacher first name at 1440px without mid-glyph clipping */
 #editor-root .chrx-grid[data-perspective="class"] {
-  --chrx-rowlabel-w: 44px !important;
+  --chrx-rowlabel-w: 58px !important;
 }
-#editor-root .chrx-vkarta {
+#editor-root .chrx-overview-body .chrx-vkarta {
   align-items: stretch !important;
   padding: 1px 1px 0 !important;
 }
-#editor-root .chrx-vkarta .chrx-vk-line1 {
+#editor-root .chrx-overview-body .chrx-vkarta .chrx-vk-line1 {
   width: 100% !important;
   font: 600 10px/1 var(--woven-font) !important;
   font-stretch: 75% !important;
   text-align: center !important;
   text-overflow: ellipsis !important;
 }
-#editor-root .chrx-vkarta .chrx-vk-line2 {
+#editor-root .chrx-overview-body .chrx-vkarta .chrx-vk-line2 {
   width: 100% !important;
   font: 500 8px/1 var(--woven-font) !important;
   font-stretch: 75% !important;
@@ -2835,6 +2835,110 @@ html body #editor-root .chrx-grid .chrx-vkarta.is-clash:not(.chrx-vkarta--stripe
   #related-timetables:not([hidden]) {
     margin-bottom: 64px !important;
   }
+}
+
+/* REVIEW_3 Item 1 & 2: Phone 390px normal left-aligned cards (14px/12px, 12px pad, desktop colours, no overflow) + clean topbar/tray */
+@media (max-width: 720px) {
+  #woven-tb-hist-slot {
+    display: none !important;
+  }
+  #chrx-curtain .chrx-curtain__handle {
+    display: none !important;
+  }
+  #chrx-curtain .chrx-curtain__head {
+    gap: 6px !important;
+    padding: 0 10px !important;
+  }
+  #editor-root .chrx-focus-grid,
+  #editor-root .chrx-focus-row,
+  #editor-root .chrx-focus-slot {
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+  #editor-root .chrx-focus-slot .chrx-vkarta {
+    align-items: flex-start !important;
+    justify-content: center !important;
+    text-align: left !important;
+    padding: 8px 12px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    border-left: 4px solid var(--c, var(--ind)) !important;
+  }
+  #editor-root .chrx-focus-slot .chrx-vkarta:not(.chrx-vkarta--striped):not([data-halo="red"]) {
+    background-color: var(--l, var(--surface-2)) !important;
+  }
+  #editor-root .chrx-focus-slot .chrx-vkarta .chrx-vk-line1 {
+    font: 700 14px/1.2 var(--woven-font) !important;
+    font-stretch: normal !important;
+    text-align: left !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    width: 100% !important;
+  }
+  #editor-root .chrx-focus-slot .chrx-vkarta .chrx-vk-line2 {
+    display: block !important;
+    font: 500 12px/1.25 var(--woven-font) !important;
+    font-stretch: normal !important;
+    text-align: left !important;
+    margin-top: 2px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    width: 100% !important;
+  }
+}
+
+/* REVIEW_3 Item 4: Slim 34px tray row when dock/thread open — single line, unclipped buttons */
+body.woven-dock-open #chrx-curtain .chrx-curtain__head {
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 12px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-wrap: nowrap !important;
+  overflow: hidden !important;
+}
+body.woven-dock-open #chrx-curtain #chrx-carry-say,
+body.woven-dock-open #chrx-curtain #chrx-compact-preview {
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  line-height: 1.25 !important;
+  font-size: 11.5px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+body.woven-dock-open #chrx-curtain #chrx-put-back,
+body.woven-dock-open #chrx-curtain #chrx-held-tile {
+  height: 24px !important;
+  min-height: 24px !important;
+  line-height: 22px !important;
+  padding: 0 8px !important;
+  font-size: 11px !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  margin: 0 !important;
+}
+
+/* REVIEW_3 Item 5: Room row labels (1st Floor, 2nd Floor, 3rd Floor) fit without clipping */
+#editor-root .chrx-grid[data-perspective="class"] .chrx-rowlabel {
+  font-size: 10px !important;
+  padding-left: 4px !important;
+  padding-right: 4px !important;
+}
+
+/* REVIEW_3 Item 7: Softened joint Sports blocks never split into overlapping alpha strips */
+#editor-root .chrx-overview-body.has-woven-thread .chrx-vkarta[data-join="top"]:not(.woven-thread-card),
+#editor-root .chrx-overview-body.has-woven-thread .chrx-vkarta[data-join="mid"]:not(.woven-thread-card),
+#editor-root .chrx-overview-body.has-woven-thread .chrx-vkarta[data-join="end"]:not(.woven-thread-card) {
+  top: 0 !important;
+  bottom: 0 !important;
+  opacity: 0.28 !important;
 }
 
 }
