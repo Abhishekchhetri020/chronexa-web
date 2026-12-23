@@ -18,17 +18,15 @@ test.describe("Studio polish and timetable assistant (Gemini)", () => {
     await expect(drawer).toBeVisible();
     await expect(page.locator("body")).toHaveClass(/chrx-copilot-open/);
 
-    const shellPadRight = await page.evaluate(() => {
-      const s = document.querySelector(".chrx-shell");
-      return s ? parseFloat(getComputedStyle(s).paddingRight) : 0;
+    // Nothing of the timetable is under it, and the top bar keeps its full width.
+    const at = await page.evaluate(() => {
+      const box = (q) => document.querySelector(q).getBoundingClientRect(), left = box(".chrx-copilot-drawer").left;
+      return { grid: box("#editor-root").right - left, tray: box("#chrx-curtain").right - left, bar: box(".chrx-topbar").right, top: box(".chrx-copilot-drawer").top - box(".chrx-topbar").bottom };
     });
-    expect(shellPadRight).toBeGreaterThanOrEqual(330);
-
-    const overlap = await page.evaluate(() => {
-      const left = document.querySelector(".chrx-copilot-drawer").getBoundingClientRect().left;
-      return document.querySelector("#chrx-curtain").getBoundingClientRect().right - left;
-    });
-    expect(overlap).toBeLessThanOrEqual(0);
+    expect(at.grid).toBeLessThanOrEqual(0);
+    expect(at.tray).toBeLessThanOrEqual(0);
+    expect(at.bar).toBe(1450);
+    expect(at.top).toBeGreaterThanOrEqual(-1);
 
     // 3. Test 1-click "Explain gaps" chip
     await drawer.locator('[data-copilot-cmd="gaps"]').click();

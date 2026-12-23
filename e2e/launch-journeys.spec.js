@@ -81,13 +81,18 @@ test("blank school through verification, print and file recovery", async ({ page
   await page.keyboard.press("Escape");
 
   await page.evaluate(() => window.EntityLessons.open({ create: true }));
+  const form = page.locator(".chrx-ent-sheet");
+  await expect(form).toBeVisible();
   for (const label of ["Math", "Studio"]) {
-    await page.locator("select").filter({ has: page.locator('option:text-is("' + label + '")') }).last().selectOption({ label });
+    await form.locator("select").filter({ has: page.locator('option:text-is("' + label + '")') }).last().selectOption({ label });
   }
-  for (const name of ["Oak", "Alice"]) await page.getByText(name, { exact: true }).last().click();
+  for (const name of ["Oak", "Alice"]) await form.getByText(name, { exact: true }).last().click();
   await page.locator('input[max="20"]').fill("3");
   await button(page, "Save").click();
+  await expect(form).toHaveCount(0);
+  expect(await page.evaluate(() => window.APP.school.lessons.length)).toBe(1);
   await page.keyboard.press("Escape");
+  await expect(page.locator(".chrx-ent-dialog:visible")).toHaveCount(0);
 
   await page.evaluate(() => window.ChrxPages.open("bells"));
   await page.locator('#chrx-page [data-in="start"]').fill("08:00");

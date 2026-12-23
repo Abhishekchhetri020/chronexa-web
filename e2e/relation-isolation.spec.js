@@ -57,7 +57,7 @@ test("right-click Test uses the selected demo relationships, and one-by-one find
 });
 
 test.describe("phone", () => {
-  test.use({ hasTouch:true, reducedMotion:"reduce" });
+  test.use({ hasTouch:true, contextOptions:{ reducedMotion:"reduce" } });
 
   for (const [width, height] of [[320, 700], [390, 844]]) {
     test(`touch selection and test results fit a ${width}px viewport`, async ({ page }) => {
