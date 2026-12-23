@@ -2807,9 +2807,9 @@ body.chrx-app {
 }
 
 /* Task 3 polish: White text on red/clash cards for WCAG AA contrast (window-accessibility) */
-html body #editor-root .chrx-vkarta[data-halo="red"]:not(.chrx-vkarta--striped),
-html body #editor-root .chrx-vkarta.is-conflict:not(.chrx-vkarta--striped),
-html body #editor-root .chrx-vkarta.is-clash:not(.chrx-vkarta--striped) {
+html body #chrx-shell #editor-root .chrx-vkarta[data-halo="red"]:not(.chrx-vkarta--striped),
+html body #chrx-shell #editor-root .chrx-vkarta.is-conflict:not(.chrx-vkarta--striped),
+html body #chrx-shell #editor-root .chrx-vkarta.is-clash:not(.chrx-vkarta--striped) {
   background: #b91c1c !important;
   background-color: #b91c1c !important;
 }
@@ -2855,16 +2855,15 @@ html body #editor-root .chrx-vkarta.is-clash:not(.chrx-vkarta--striped) {
   }
   #chrx-curtain .chrx-curtain__handle {
     display: flex !important;
-    position: absolute !important;
-    top: 0 !important;
-    left: 50% !important;
-    transform: translateX(-50%) !important;
-    height: 18px !important;
-    min-height: 18px !important;
-    z-index: 3 !important;
-    padding: 3px 10px 0 10px !important;
+    position: static !important;
+    transform: none !important;
+    left: auto !important;
+    top: auto !important;
+    height: auto !important;
+    min-height: 24px !important;
+    padding: 0 2px !important;
     align-items: center !important;
-    justify-content: center !important;
+    justify-content: flex-start !important;
     white-space: nowrap !important;
     font-size: 10.5px !important;
     line-height: 1 !important;
@@ -2872,11 +2871,11 @@ html body #editor-root .chrx-vkarta.is-clash:not(.chrx-vkarta--striped) {
     pointer-events: auto !important;
   }
   #chrx-curtain .chrx-curtain__handle::before {
-    top: 1px !important;
-    height: 2px !important;
+    top: 2px !important;
+    height: 3px !important;
     pointer-events: none !important;
   }
-  #chrx-curtain .chrx-curtain__handle h3 {
+  body:not(.chrx-card-in-hand) #chrx-curtain .chrx-curtain__handle h3 {
     display: inline-flex !important;
     align-items: center !important;
     position: relative !important;
@@ -2888,9 +2887,9 @@ html body #editor-root .chrx-vkarta.is-clash:not(.chrx-vkarta--striped) {
   }
   #chrx-curtain .chrx-curtain__head {
     position: relative !important;
-    gap: 6px !important;
-    padding: 20px 10px 4px 10px !important;
-    min-height: 50px !important;
+    gap: 4px !important;
+    padding: 4px 6px 4px 8px !important;
+    min-height: 36px !important;
     box-sizing: border-box !important;
   }
   #editor-root .chrx-focus-grid,
