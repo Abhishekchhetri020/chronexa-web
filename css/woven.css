@@ -2728,7 +2728,7 @@ html body #chrx-curtain #chrx-curtain-toggle svg {
   max-height: calc(var(--grid-room, calc(100dvh - 120px)) - var(--chrx-tray-space, 0px) - 1px) !important;
 }
 body.woven-dock-open #chrx-shell.editing #editor-root .chrx-overview-body > .chrx-grid-scroll {
-  max-height: calc(var(--grid-room, calc(100dvh - 120px)) - 76px) !important;
+  max-height: 100% !important;
 }
 
 /* Task 3: Topbar height token + scrim clearance so topbar & rail stay clickable */
@@ -3458,4 +3458,24 @@ html body #chrx-shell.editing #editor-root .chrx-grid .chrx-row[data-tall] .chrx
   overflow: visible !important;
   max-width: none !important;
   flex-shrink: 0 !important;
+}
+
+
+/* FINAL_4 Point 1: Hide landing footer in editing mode so ancestors end at top of bottom bar */
+#chrx-shell.editing > #chrx-main > footer {
+  display: none !important;
+}
+#chrx-shell.editing > #chrx-main {
+  padding-bottom: 44px !important;
+}
+body.woven-dock-open #chrx-shell.editing > #chrx-main {
+  padding-bottom: 120px !important;
+}
+@media (max-width: 720px) {
+  #chrx-shell.editing > #chrx-main {
+    padding-bottom: 32px !important;
+  }
+  body.woven-dock-open #chrx-shell.editing > #chrx-main {
+    padding-bottom: 120px !important;
+  }
 }

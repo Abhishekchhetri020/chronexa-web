@@ -824,3 +824,172 @@ test.describe("Woven Stage 1 — FINAL_3 fixes (items 1–4)", () => {
     }
   });
 });
+
+
+test.describe("Woven Stage 1 — FINAL_4 fixes (points 1–2)", () => {
+  test("F4-1: ancestors end at top of bottom bar and elementFromPoint hits last row at 1280x800, 1440x900, 2000x1000 across closed/raised/dock/thread states", async ({ page }) => {
+    const checkLastRowVisible = async (label, expectScrollToBottom = false) => {
+      const res = await page.evaluate((scrollBottom) => {
+        const scroller = document.querySelector("#editor-root .chrx-grid-scroll");
+        if (scrollBottom && scroller) scroller.scrollTop = scroller.scrollHeight;
+        const rows = document.querySelectorAll("#editor-root .chrx-row[data-row]:not(.chrx-row-head)");
+        const last = rows[rows.length - 1];
+        const r = last.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + Math.min(120, r.width / 2), r.bottom - 3);
+        const curtain = document.getElementById("chrx-curtain");
+        const dock = document.getElementById("woven-dock");
+        const bottomBarTop = (dock && getComputedStyle(dock).display !== "none" && document.body.classList.contains("woven-dock-open"))
+          ? Math.min(curtain.getBoundingClientRect().top, dock.getBoundingClientRect().top)
+          : curtain.getBoundingClientRect().top;
+        const mainBottom = document.querySelector("#chrx-main > main").getBoundingClientRect().bottom;
+        const stepBottom = document.querySelector("#step-6").getBoundingClientRect().bottom;
+        const rootBottom = document.querySelector("#editor-root").getBoundingClientRect().bottom;
+        const bodyBottom = document.querySelector(".chrx-overview-body").getBoundingClientRect().bottom;
+        const scrollRect = scroller.getBoundingClientRect();
+        return {
+          rowCount: rows.length,
+          rowBottom: Math.round(r.bottom),
+          bottomBarTop: Math.round(bottomBarTop),
+          mainBottom: Math.round(mainBottom),
+          stepBottom: Math.round(stepBottom),
+          rootBottom: Math.round(rootBottom),
+          bodyBottom: Math.round(bodyBottom),
+          scrollBottom: Math.round(scrollRect.bottom),
+          hitInLastRow: Boolean(hit && last.contains(hit)),
+          hitDesc: hit ? (hit.tagName + "." + (hit.className || "").toString().slice(0, 40)) : "null",
+        };
+      }, expectScrollToBottom);
+      expect(res.hitInLastRow, label + ": elementFromPoint(x, rowBottom - 3) hit " + res.hitDesc + " (rowBottom=" + res.rowBottom + ", mainBottom=" + res.mainBottom + ", barTop=" + res.bottomBarTop + ")").toBe(true);
+      expect(res.scrollBottom, label + ": scroller must not be clipped by main").toBeLessThanOrEqual(res.mainBottom + 1);
+      expect(res.rowBottom, label + ": last row must sit above bottom bar").toBeLessThanOrEqual(res.bottomBarTop + 1);
+    };
+
+    const viewports = [
+      { width: 1280, height: 800 },
+      { width: 1440, height: 900 },
+      { width: 2000, height: 1000 },
+    ];
+
+    // 1. 34-row school: closed, raised (peek & expanded), dock open, thread open
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loadSynthetic34RowSchool(page);
+    for (const vp of viewports) {
+      await page.setViewportSize(vp);
+      await page.waitForTimeout(250);
+      await checkLastRowVisible(`34row@${vp.width}x${vp.height} closed`, true);
+    }
+
+    // Back to 1440x900 for raised tray, dock, and thread states
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(200);
+    await page.evaluate(() => window.Curtain?.setState?.("peek", { user: true }));
+    await page.waitForTimeout(300);
+    await checkLastRowVisible("34row@1440x900 tray-peek", true);
+
+    await page.evaluate(() => window.Curtain?.setState?.("expanded", { user: true }));
+    await page.waitForTimeout(300);
+    await checkLastRowVisible("34row@1440x900 tray-expanded", true);
+
+    await page.evaluate(() => window.Curtain?.setState?.("collapsed", { user: true }));
+    await page.waitForTimeout(300);
+
+    // Dock open (pick a card)
+    await page.evaluate(() => { document.querySelector("#editor-root .chrx-grid-scroll").scrollTop = 0; });
+    await page.locator("#editor-root .chrx-vkarta").first().click();
+    await expect(page.locator("#woven-dock")).toBeVisible();
+    await page.waitForTimeout(250);
+    await checkLastRowVisible("34row@1440x900 dock-open", true);
+
+    // Thread open
+    const threadBtn = page.locator("#woven-dock button", { hasText: /Show thread/i });
+    if (await threadBtn.count()) {
+      await threadBtn.first().click();
+      await page.waitForTimeout(250);
+      await checkLastRowVisible("34row@1440x900 thread-open", true);
+    }
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+
+    // 2. Sample school at all three viewports
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loadDemoSchool(page, { view: null });
+    for (const vp of viewports) {
+      await page.setViewportSize(vp);
+      await page.waitForTimeout(250);
+      await checkLastRowVisible(`sample@${vp.width}x${vp.height} closed`, true);
+    }
+  });
+
+  test("F4-2: at 1440 and 2000 wide in both schools, every single non-split non-joint card >= 19px high with a teacher shows a teacher name", async ({ page }) => {
+    const checkTeachers = async (tag) => {
+      const res = await page.evaluate(() => {
+        const S = window.APP.school;
+        const cards = [...document.querySelectorAll("#editor-root .chrx-vkarta")];
+        const missing = [];
+        const wrappedWithTeacher = [];
+        let checked = 0;
+        for (const c of cards) {
+          const slot = c.parentElement;
+          if (!slot || slot.classList.contains("chrx-slot--split") || slot.classList.contains("chrx-slot--split2")) continue;
+          if (c.hasAttribute("data-join")) continue;
+          const h = c.getBoundingClientRect().height;
+          if (h < 19) continue;
+          const lesson = S?._idx?.lessonById?.[c.dataset.lessonId];
+          if (!lesson || !(lesson.teacherIds && lesson.teacherIds.length)) continue;
+          checked++;
+          const l1 = c.querySelector(".chrx-vk-line1");
+          const l2 = c.querySelector(".chrx-vk-line2");
+          const t1 = l1?.textContent?.trim() || "";
+          const t2 = l2?.textContent?.trim() || "";
+          if (!t2) missing.push({ t1, h: Math.round(h), w: Math.round(c.getBoundingClientRect().width), fit: l1?.dataset?.fit || "" });
+          if (l1?.dataset?.fit === "wrap") wrappedWithTeacher.push({ t1, t2 });
+        }
+        return { checked, missing: missing.slice(0, 10), wrappedWithTeacher: wrappedWithTeacher.slice(0, 10) };
+      });
+      expect(res.checked, tag + ": expected >= 20 single cards >= 19px with teachers").toBeGreaterThanOrEqual(20);
+      expect(res.missing, tag + ": cards >= 19px with teacher missing teacher name").toEqual([]);
+      expect(res.wrappedWithTeacher, tag + ": subject wrapped onto 2 lines instead of showing teacher").toEqual([]);
+    };
+
+    // 1. Sample school at 1440 and 2000
+    for (const vp of [{ width: 1440, height: 900 }, { width: 2000, height: 1000 }]) {
+      await page.setViewportSize(vp);
+      await loadDemoSchool(page, { view: null });
+      await page.waitForTimeout(250);
+      await checkTeachers(`sample@${vp.width}`);
+    }
+
+    // 2. 34-row school (with multi-word subjects: Maths Lab, Fn. Hindi, Sleeping Time, Circle Time, Hindi Gram, Kaushal Bodh)
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loadSynthetic34RowSchool(page);
+    await page.evaluate(() => {
+      const S = window.APP.school;
+      const extraSubs = [
+        { id: "s_mlab", name: "Maths Lab", abbr: "Maths Lab", color: "#2563eb" },
+        { id: "s_fhin", name: "Fn. Hindi", abbr: "Fn. Hindi", color: "#059669" },
+        { id: "s_slp", name: "Sleeping Time", abbr: "Sleeping Time", color: "#7c3aed" },
+        { id: "s_cir", name: "Circle Time", abbr: "Circle Time", color: "#d97706" },
+        { id: "s_hgr", name: "Hindi Gram", abbr: "Hindi Gram", color: "#0d9488" },
+        { id: "s_kbd", name: "Kaushal Bodh", abbr: "Kaushal Bodh", color: "#db2777" },
+      ];
+      for (const s of extraSubs) {
+        S.subjects.push(s);
+        S._idx.subjectById[s.id] = s;
+      }
+      // Assign these multi-word subjects to the first 6 single lessons so they render in the grid
+      let idx = 0;
+      for (const l of S.lessons) {
+        if (l.classIds?.length === 1 && l.teacherIds?.length >= 1 && idx < extraSubs.length) {
+          l.subjectId = extraSubs[idx++].id;
+        }
+      }
+      window.Editor.render(document.getElementById("editor-root"));
+    });
+    await page.waitForTimeout(250);
+    for (const vp of [{ width: 1440, height: 900 }, { width: 2000, height: 1000 }]) {
+      await page.setViewportSize(vp);
+      await page.waitForTimeout(250);
+      await checkTeachers(`34row@${vp.width}`);
+    }
+  });
+});

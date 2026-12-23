@@ -2060,7 +2060,8 @@ window.Editor = (function () {
       if (!lesson || !slot) continue;
       const split = slot.classList.contains("chrx-slot--split2") || slot.classList.contains("chrx-slot--split");
       const joint = card.hasAttribute("data-join");
-      const kind = [split && slot.children.length, joint, card.dataset.blockLen, slot.dataset.day === String(wideDay)].join();
+      const preferTeacher = Boolean(document.body?.classList?.contains("chrx-app") || document.getElementById("woven-rail") || rootEl.closest?.("#chrx-shell"));
+      const kind = [split && slot.children.length, joint, card.dataset.blockLen, slot.dataset.day === String(wideDay), Math.round(card.clientHeight), preferTeacher].join();
       let box = samples.get(kind);
       if (!box) {
         const second = card.querySelector(".chrx-vk-line2");
@@ -2068,7 +2069,7 @@ window.Editor = (function () {
         el.style.fontSize = "";
         if (second) second.style.fontSize = "";
         box = { avail: Math.max(10, el.clientWidth) - 1, height: card.clientHeight, one: sample(el, 11.5),
-          two: second && !split && !joint && currentZoom() !== "near" ? sample(second, 10.5) : null, split, joint };
+          two: second && !split && !joint && currentZoom() !== "near" ? sample(second, 10.5) : null, split, joint, preferTeacher };
         el.style.fontSize = inline;
         if (second) second.style.fontSize = inline2;
         samples.set(kind, box);
@@ -2096,7 +2097,7 @@ window.Editor = (function () {
     }
   }
 
-  function fitCard(first, second, { avail, height, one, two, split, joint }) {
+  function fitCard(first, second, { avail, height, one, two, split, joint, preferTeacher }) {
     const sizeOf = (text, floor) => {
       for (let px = one.size; px >= floor; px -= FIT_STEP_PX) if (one.width(text, px) <= avail) return px;
       return null;
@@ -2106,13 +2107,42 @@ window.Editor = (function () {
       under: below ? below[0] : "", underPx: below && below[1] < two.size ? below[1] + "px" : "",
     });
     const under = (px) => {
-      if (!two || (one.size + two.size) * 0.98 > height) return "";
-      for (const text of second) for (let s2 = two.size; s2 >= 7.0; s2 -= FIT_STEP_PX) if (two.width(text, s2) <= avail) return [text, s2];
+      if (!two || !second.length) return "";
+      const line1H = Math.min(one.size, px || one.size);
+      if ((line1H + Math.min(two.size, 7.0)) * 0.98 > height) return "";
+      for (const text of second) {
+        for (let s2 = two.size; s2 >= 6.5; s2 -= FIT_STEP_PX) {
+          if ((line1H + s2) * 0.98 <= height && two.width(text, s2) <= avail) return [text, s2];
+        }
+      }
+      if (preferTeacher) {
+        const shortest = second.at(-1);
+        for (let s2 = 6.5; s2 >= 5.5; s2 -= FIT_STEP_PX) {
+          if (two.width(shortest, s2) <= avail) return [shortest, s2];
+        }
+        const words = shortest.split(/\s+/).filter(Boolean);
+        const init = words.length > 1 ? words.map(w => w[0]).join("") : shortest.slice(0, 3);
+        if (init && two.width(init, 6.5) <= avail) return [init, 6.5];
+      }
       return "";
     };
     const full = first[0] || "?";
     const whole = sizeOf(full, one.size - 1);
     if (whole) return out(full, whole, "", under(whole));
+    // FINAL_4 Point 2: When the card has room for two lines and a teacher,
+    // keep line 1 on ONE line (longest unique form) and show the teacher on line 2
+    // instead of wrapping the subject onto 2 lines and dropping the teacher.
+    const canShowTeacher = Boolean(preferTeacher && two && second.length && under(Math.min(one.size, FIT_COMFORT_PX)));
+    if (canShowTeacher) {
+      for (const floor of [Math.min(one.size, FIT_COMFORT_PX), FIT_MIN_PX, 7.0]) {
+        for (const text of first) {
+          const px = sizeOf(text, floor);
+          if (px) return out(text, px, "", under(px));
+        }
+      }
+      const shortest = first.at(-1) || "?";
+      return out(shortest, 7.0, "shrink", under(7.0));
+    }
     // Two lines, broken between words only.
     if (!split && !joint && full.includes(" ")) {
       for (let px = one.size; px >= FIT_COMFORT_PX; px -= FIT_STEP_PX) {
@@ -2130,7 +2160,7 @@ window.Editor = (function () {
     }
     // Not even the shortest name fits at 7px: shrink to fit instead of ellipsis.
     const shortest = first.at(-1) || "?";
-    return out(shortest, 7.0, "shrink");
+    return out(shortest, 7.0, "shrink", under(7.0));
   }
 
   /** A lesson shared by neighbouring rows reads as one block: the name sits on
@@ -3626,9 +3656,10 @@ window.Editor = (function () {
     const curtainActualH = (curtainEl && curtainEl.dataset.state === "collapsed")
       ? Math.round(curtainEl.getBoundingClientRect().height)
       : 0;
-    const reserve = (curtainActualH >= 24 && curtainActualH <= 56)
+    const restingFloor = window.innerWidth >= 901 ? 44 : 32;
+    const reserve = (curtainActualH >= restingFloor && curtainActualH <= 56)
       ? curtainActualH
-      : (window.Curtain?.collapsedHeight?.() ?? (window.innerWidth >= 901 ? 44 : 32));
+      : (window.Curtain?.collapsedHeight?.() ?? restingFloor);
     // Room for the grid above the resting tray; a raised tray takes its share in CSS.
     rootEl.style.setProperty("--grid-room", Math.floor(window.innerHeight - reserve - top) + "px");
     const denseRows = rows.length > 26;
