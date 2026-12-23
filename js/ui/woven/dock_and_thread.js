@@ -254,16 +254,9 @@ function ensureDock() {
   return dockEl;
 }
 
-function syncHeldTileIntoDock(visible) {
-  const tile = document.getElementById("chrx-held-tile");
-  if (!tile) return;
-  if (visible && dockEl && !dockEl.hidden) {
-    const acts = dockEl.querySelector(".woven-dock-actions");
-    if (acts && tile.parentElement !== acts) acts.prepend(tile);
-  } else {
-    const toggle = document.querySelector(".chrx-curtain__head #chrx-curtain-toggle");
-    if (toggle && tile.parentElement !== toggle.parentElement) toggle.before(tile);
-  }
+function syncHeldTileIntoDock() {
+  // #chrx-curtain stays visible as the slim 32px top row above the dock,
+  // so #chrx-held-tile, #chrx-curtain-handle, and the drag tip remain in place.
 }
 
 function setDockVisible(visible) {
@@ -274,7 +267,7 @@ function setDockVisible(visible) {
   if (main) {
     if (visible) {
       main.dataset.wovenPrevTraySpace = main.style.getPropertyValue("--chrx-tray-space") || "";
-      main.style.setProperty("--chrx-tray-space", "124px");
+      main.style.setProperty("--chrx-tray-space", "132px");
     } else if ("wovenPrevTraySpace" in main.dataset) {
       const prev = main.dataset.wovenPrevTraySpace;
       delete main.dataset.wovenPrevTraySpace;
@@ -394,7 +387,17 @@ function renderThreadDock() {
   paintThreadOverlay();
 }
 
+function isCurtainExpandedOrPeek() {
+  const c = document.getElementById("chrx-curtain");
+  const st = c?.dataset?.state;
+  return st === "peek" || st === "expanded";
+}
+
 function renderCardDock() {
+  if (isCurtainExpandedOrPeek()) {
+    setDockVisible(false);
+    return;
+  }
   const school = getSchool();
   const card = findCard(school, selectedCardRef);
   if (!school || !card) {
@@ -640,14 +643,17 @@ function wireEvents() {
     requestAnimationFrame(() => renderCardDock());
   };
   let downInfo = null;
+  let wasInHandAtDown = false;
   window.addEventListener("pointerdown", e => {
+    wasInHandAtDown = document.body.classList.contains("chrx-card-in-hand");
+    if (wasInHandAtDown) { downInfo = null; return; }
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const cardEl = e.target?.closest?.("#editor-root .chrx-vkarta");
     if (!cardEl) { downInfo = null; return; }
     downInfo = { x: e.clientX, y: e.clientY, el: cardEl };
   }, true);
   window.addEventListener("pointerup", e => {
-    if (!downInfo) return;
+    if (!downInfo || wasInHandAtDown) { downInfo = null; return; }
     const info = downInfo;
     downInfo = null;
     if (Math.hypot(e.clientX - info.x, e.clientY - info.y) > 5) return;
@@ -655,6 +661,7 @@ function wireEvents() {
     openForCardEl(info.el);
   }, true);
   document.addEventListener("click", e => {
+    if (wasInHandAtDown) { wasInHandAtDown = false; return; }
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const cardEl = e.target?.closest?.("#editor-root .chrx-vkarta");
     if (!cardEl) return;
@@ -738,13 +745,28 @@ window.WovenDock = {
   executeWhereCanGo,
 };
 
-  document.addEventListener("curtain:state", (ev) => {
-    const st = ev.detail && ev.detail.state;
-    if ((st === "peek" || st === "expanded") && mode !== "idle") {
+  const closeDockForCurtain = () => {
+    if (mode !== "idle" || (dockEl && !dockEl.hidden)) {
       threadTeacherId = null;
       clearThreadOverlay();
       selectedCardRef = null;
       mode = "idle";
       setDockVisible(false);
     }
+  };
+  document.addEventListener("curtain:state", (ev) => {
+    const st = ev.detail && ev.detail.state;
+    if (st === "peek" || st === "expanded") closeDockForCurtain();
   });
+  const watchCurtain = () => {
+    const c = document.getElementById("chrx-curtain");
+    if (!c) return;
+    new MutationObserver(() => {
+      if (isCurtainExpandedOrPeek()) closeDockForCurtain();
+    }).observe(c, { attributes: true, attributeFilter: ["data-state"] });
+  };
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", watchCurtain, { once: true });
+  } else {
+    watchCurtain();
+  }

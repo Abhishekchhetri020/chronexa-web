@@ -73,6 +73,7 @@
   --bad: #e52b5c;
 }
 
+@media screen {
 /* ── 11 Woven Subject Families (exact from design/woven/woven.html) ──────── */
 [data-fam="en"] { --c: #d81e4f; --l: #f9d5df; --t: #ffffff; }
 [data-fam="hi"] { --c: #e8590c; --l: #fbdcc8; --t: #ffffff; }
@@ -485,9 +486,30 @@ html, body {
 
 /* Dock overlays bottom cleanly without reflowing the grid */
 
-/* A1 + A2: dock and curtain never overlap (one bottom area) */
-body.woven-dock-open #chrx-curtain {
-  display: none !important;
+/* Task 1: keep slim 32px #chrx-curtain header as the top row of the dock so drop target, count, held tile, and drag tip stay live */
+body.woven-dock-open #chrx-curtain[data-state="collapsed"],
+body.woven-dock-open #chrx-curtain:not([data-state="peek"]):not([data-state="expanded"]) {
+  display: flex !important;
+  bottom: 100px !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  max-height: 32px !important;
+  overflow: hidden !important;
+  z-index: 41 !important;
+  border-top: 2px solid var(--ind3) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 -4px 16px rgba(15, 16, 48, 0.22) !important;
+}
+body.woven-dock-open #chrx-curtain[data-state="peek"],
+body.woven-dock-open #chrx-curtain[data-state="expanded"] {
+  bottom: 0 !important;
+  height: auto !important;
+  max-height: 62vh !important;
+  overflow: visible !important;
+}
+.woven-dock {
+  height: 100px !important;
+  min-height: 100px !important;
 }
 
 /* ── Slim Week Utility Bar (above Week Grid) ─────────────────────────────── */
@@ -1720,7 +1742,7 @@ body.chrx-page-open .chrx-curtain { display: none !important; }
 
 /* A2 + C14: Last class/room rows always scroll clear of peek/expanded curtain AND open dock */
 #editor-root .chrx-overview-body {
-  padding-bottom: calc(var(--chrx-tray-space, 0px) + 58px) !important;
+  padding-bottom: 0 !important;
 }
 
 /* A4: Calm "No clashes" pill when 0 clashes */
@@ -2165,8 +2187,11 @@ body.chrx-page-open #chrx-topbar-editor-slot {
 #chrx-topbar-editor-slot #editor-quick-tools > [hidden] {
   display: none !important;
 }
-#chrx-topbar-editor-slot #editor-quick-tools .chrx-history-tool {
-  display: none !important;
+#woven-tb-hist-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 @media (max-width: 1023px) {
@@ -2227,11 +2252,191 @@ body.chrx-page-open #chrx-topbar-editor-slot {
 }
 
 /* Round 2c: curtain:135 scroll clearance on .chrx-grid-scroll + editor-range 390px single more-tools trigger */
+#chrx-shell.editing {
+  --grid-room: calc(100dvh - 124px) !important;
+}
 #editor-root .chrx-grid-scroll {
-  padding-bottom: calc(var(--chrx-tray-space, 0px) + 58px) !important;
+  padding-bottom: 0 !important;
+}
+#chrx-curtain[data-state="peek"],
+#chrx-curtain[data-state="expanded"] {
+  z-index: 50 !important;
 }
 @media (max-width: 767px) {
   .woven-week-bar .chrx-slim-view {
+    display: none !important;
+  }
+}
+
+
+/* ============================================================================
+ * Round 3 Task 1: Topbar Undo/Redo, Copilot Dock Clearance, Print Isolation
+ * ========================================================================== */
+.chrx-topbar .woven-tb-hist {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 17px;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  background: rgba(255, 255, 255, 0.10) !important;
+  color: #ffffff !important;
+  font: 600 13px/1 var(--woven-font) !important;
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.chrx-topbar .woven-tb-hist:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.20) !important;
+}
+.chrx-topbar .woven-tb-hist:disabled {
+  opacity: 0.45 !important;
+  cursor: default;
+}
+@media (max-width: 1120px) {
+  .chrx-topbar .woven-tb-hist span {
+    display: none;
+  }
+  .chrx-topbar .woven-tb-hist {
+    padding: 0 9px;
+  }
+}
+
+/* Assistant / Copilot drawer clearance so it never covers the timetable or blocks clicks */
+.chrx-copilot-drawer {
+  top: 64px !important;
+}
+.pg.pg-search,
+#chrx-palette {
+  z-index: 190 !important;
+}
+.chrx-matrix-root {
+  z-index: 195 !important;
+}
+@media (max-width: 1023px) {
+  .pg.pg-search,
+  #chrx-palette {
+    z-index: 410 !important;
+  }
+}
+@media screen and (min-width: 1024px) {
+  body.chrx-copilot-open #chrx-shell > #chrx-main {
+    margin-right: 340px !important;
+  }
+  body.chrx-copilot-open #chrx-curtain,
+  body.chrx-copilot-open .chrx-curtain,
+  body.chrx-copilot-open .woven-dock,
+  body.chrx-copilot-open .pg:not(.pg-search),
+  body.chrx-copilot-open .chrx-topbar .woven-week-bar {
+    right: 340px !important;
+  }
+  body.chrx-copilot-open #chrx-shell.editing > .chrx-topbar > #chrx-topbar-editor-slot {
+    right: 352px !important;
+  }
+}
+
+.chrx-topbar #woven-tb-hist-slot #editor-undo,
+.chrx-topbar #woven-tb-hist-slot #editor-redo {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 5px;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 11px !important;
+  border-radius: 17px !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: #ffffff !important;
+  font: 600 13px/1 var(--woven-font) !important;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.chrx-topbar #woven-tb-hist-slot #editor-undo:hover:not(:disabled),
+.chrx-topbar #woven-tb-hist-slot #editor-redo:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.22) !important;
+}
+.chrx-topbar #woven-tb-hist-slot #editor-undo:disabled,
+.chrx-topbar #woven-tb-hist-slot #editor-redo:disabled {
+  opacity: 0.45 !important;
+}
+
+.chrx-topbar .chrx-slimbar {
+  flex-wrap: nowrap !important;
+}
+@media (max-width: 1120px) {
+  .chrx-topbar #woven-tb-hist-slot #editor-undo,
+  .chrx-topbar #woven-tb-hist-slot #editor-redo {
+    padding: 0 9px !important;
+    font-size: 12px !important;
+  }
+}
+@media (max-width: 960px) {
+  .chrx-topbar #chrx-search {
+    min-width: 110px !important;
+    flex: 1 1 110px !important;
+  }
+  .chrx-topbar #woven-clean-pill {
+    padding: 0 10px !important;
+    font-size: 12px !important;
+  }
+  .chrx-topbar .woven-btn--mar {
+    padding: 0 12px !important;
+    font-size: 13px !important;
+  }
+}
+
+@media (max-width: 720px) {
+  .chrx-topbar {
+    flex-wrap: nowrap !important;
+    z-index: 60 !important;
+    padding-left: 52px !important;
+    padding-right: 8px !important;
+    gap: 6px !important;
+  }
+  .chrx-topbar #chrx-search {
+    width: 36px !important;
+    min-width: 36px !important;
+    max-width: 36px !important;
+    flex: 0 0 36px !important;
+    padding: 0 !important;
+  }
+  .chrx-topbar #woven-tb-hist-slot {
+    gap: 4px !important;
+    margin-left: auto !important;
+  }
+  .chrx-topbar #woven-tb-hist-slot #editor-undo,
+  .chrx-topbar #woven-tb-hist-slot #editor-redo {
+    height: 32px !important;
+    min-height: 32px !important;
+    padding: 0 6px !important;
+    font-size: 11px !important;
+  }
+  .chrx-topbar #woven-clean-pill span {
+    display: none !important;
+  }
+  .chrx-topbar #woven-clean-pill {
+    padding: 0 7px !important;
+    height: 32px !important;
+  }
+  .chrx-topbar .woven-btn--mar {
+    height: 34px !important;
+    padding: 0 10px !important;
+    font-size: 12.5px !important;
+  }
+  .chrx-topbar .woven-week-bar {
+    top: 70px !important;
+  }
+  #chrx-shell.editing > .chrx-topbar > #chrx-topbar-editor-slot {
+    top: 102px !important;
+  }
+}
+
+}
+
+/* Print isolation: Woven screen rules are scoped to @media screen; hide only Woven-added chrome on paper */
+@media print {
+  .woven-brand, .woven-rail, .woven-border, .woven-dock, .woven-week-bar, #woven-tb-hist-slot {
     display: none !important;
   }
 }

@@ -321,6 +321,18 @@ import { ChrxIcons } from "../components/icons.js";
     markJob();
     window.addEventListener("page:changed", markJob);
 
+    const histSlot = el("span", { class: "woven-tb-hist-slot", id: "woven-tb-hist-slot" });
+    const adoptHistoryBtns = () => {
+      const u = document.getElementById("editor-undo");
+      const r = document.getElementById("editor-redo");
+      if (u && u.parentElement !== histSlot) { u.classList.add("woven-tb-hist"); histSlot.appendChild(u); }
+      if (r && r.parentElement !== histSlot) { r.classList.add("woven-tb-hist"); histSlot.appendChild(r); }
+    };
+    const slotObs = new MutationObserver(adoptHistoryBtns);
+    const qtRoot = document.getElementById("chrx-topbar-editor-slot") || document.body;
+    slotObs.observe(qtRoot, { childList: true, subtree: true });
+    requestAnimationFrame(adoptHistoryBtns);
+
     const genBtn = el("button", { type: "button", class: "chrx-slim chrx-slim-main chrx-btn--primary woven-btn woven-btn--mar",
       title: "Generate the timetable", "data-entbar-action": "app:generate",
       onclick: () => dispatch("app:generate") });
@@ -338,7 +350,7 @@ import { ChrxIcons } from "../components/icons.js";
       el("span", { class: "chrx-slim-gap" }),
       act("Check", "Check the timetable for clashes and broken rules", "app:verify", "chrx-slim-check"));
 
-    bar.append(el("b", { class: "chrx-slim-brand" }, "Chronexa"), weekTools, cleanPill, clash, genBtn);
+    bar.append(el("b", { class: "chrx-slim-brand" }, "Chronexa"), weekTools, histSlot, cleanPill, clash, genBtn);
     // The bar stays in reach beside a panel. Using it closes the panel first,
     // the same way Escape does, so unsaved changes are still asked about.
     const PANELS = ".chrx-ent-standalone, .chrx-ent-dialog, body > .chrx-ent-sheet-scrim, .chrx-adv-root, .chrx-export-modal-scrim, .chrx-bulk-root, .chrx-tpl-modal, .chrx-dlg-scrim.is-open";
