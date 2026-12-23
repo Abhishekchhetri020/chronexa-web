@@ -199,18 +199,19 @@ import "./state.js";
       const bar = document.createElement("div");
       bar.id = "chrx-update-banner";
       bar.style.cssText = [
-        "position:fixed", "right:16px", "top:12px",
+        // Above the tray, clear of Generate and the page's own buttons.
+        "position:fixed", "right:16px", "bottom:60px", "max-width:calc(100vw - 32px)", "box-sizing:border-box",
         "z-index:10050", "display:flex", "align-items:center", "gap:12px",
-        "background:#0d4f54", "color:#f6f1e6", "padding:9px 12px 9px 16px",
-        "border-radius:999px", "box-shadow:0 8px 28px rgba(15,23,42,.35)",
-        "font-family:var(--chrx-font-sans,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif)",
+        "background:var(--ink,#14201e)", "color:var(--sheet,#fff)", "padding:10px 12px 10px 16px",
+        "border-radius:10px", "box-shadow:0 8px 28px rgba(15,23,42,.35)",
+        "font-family:var(--e3-font,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif)",
         "font-size:13px", "font-weight:500",
       ].join(";");
       const refreshIcon = window.ChrxIcons ? window.ChrxIcons.svg("refresh", 15) : "";
       bar.innerHTML =
         `<span style="display:inline-flex;align-items:center;gap:6px;">${refreshIcon}A new version of Chronexa is ready.</span>` +
-        '<button type="button" data-reload style="background:#f6f1e6;color:#0d4f54;border:0;border-radius:999px;padding:5px 14px;font-weight:700;font-size:12.5px;cursor:pointer;">Reload</button>' +
-        '<button type="button" data-later style="background:transparent;color:rgba(246,241,230,.7);border:0;font-size:12.5px;cursor:pointer;">Later</button>';
+        '<button type="button" data-reload style="background:var(--sheet,#fff);color:var(--ink,#14201e);border:0;border-radius:8px;padding:7px 14px;font:inherit;font-weight:600;cursor:pointer;">Reload</button>' +
+        '<button type="button" data-later style="background:transparent;color:inherit;border:0;font:inherit;cursor:pointer;">Later</button>';
       bar.querySelector("[data-reload]").onclick = () => {
         refreshing = true;
         // Activate the waiting worker, then reload when it takes control.
