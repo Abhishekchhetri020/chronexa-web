@@ -1865,22 +1865,34 @@ html body #chrx-autosave-pill[data-tone="warn"] {
 }
 #editor-root .chrx-vkarta .chrx-vk-line1 {
   display: block !important;
-  font: 600 10.5px/1 var(--woven-font) !important;
-  font-stretch: 75% !important;
+  font-family: var(--woven-font);
+  font-weight: 600;
+  font-size: 10.5px;
+  line-height: 1;
   color: color-mix(in srgb, var(--c, var(--ind)) 45%, var(--ink)) !important;
-  white-space: nowrap !important;
+  white-space: nowrap;
   overflow: hidden !important;
+  text-overflow: clip !important;
   max-width: 100% !important;
+}
+#editor-root .chrx-vkarta .chrx-vk-line1[data-fit="wrap"] {
+  white-space: normal !important;
+  line-height: 1.05 !important;
+  word-break: normal !important;
+  overflow-wrap: normal !important;
 }
 #editor-root .chrx-vkarta .chrx-vk-line2 {
   display: block !important;
-  font: 500 8.8px/1 var(--woven-font) !important;
-  font-stretch: 75% !important;
+  font-family: var(--woven-font);
+  font-weight: 500;
+  font-size: 8.8px;
+  line-height: 1;
   margin-top: 1px !important;
   color: color-mix(in srgb, var(--c, var(--ind)) 45%, var(--ink)) !important;
   opacity: 0.88 !important;
   white-space: nowrap !important;
   overflow: hidden !important;
+  text-overflow: clip !important;
   max-width: 100% !important;
 }
 #editor-root.chrx-editor--zoom-far .chrx-vkarta:not([data-two]):not(.woven-thread-card) .chrx-vk-line2 {
@@ -2447,7 +2459,6 @@ html body #chrx-shell.editing {
   --mute: #5b5c86 !important;
   --brand: #20206b !important;
   --brand-on: #ffffff !important;
-  --grid-room: calc(100dvh - 120px) !important;
 }
 [data-theme="dark"] body #chrx-shell.editing {
   --sheet: #0e1026 !important;
@@ -3225,17 +3236,15 @@ body.woven-dock-open #chrx-curtain #editor-unplaced-count {
   padding-bottom: 0 !important;
 }
 
-/* FINAL_2 Item 4: Compact single-line split cards (Hin/San) when 34 rows make rowH < 24px */
-html body #editor-root .chrx-grid[data-compact-split] .chrx-slot--split2,
-html body #editor-root .chrx-grid[data-compact-split] .chrx-slot--split {
+/* FINAL_2 Item 4 + FINAL_3 Item 4: 2-way split compact side-by-side (Hin/San), 3-way split stacked cleanly in [data-tall] */
+html body #editor-root .chrx-grid[data-compact-split] .chrx-slot--split2 {
   display: flex !important;
   flex-direction: row !important;
   align-items: stretch !important;
   gap: 1px !important;
   padding: 1px !important;
 }
-html body #editor-root .chrx-grid[data-compact-split] .chrx-slot--split2 > .chrx-vkarta,
-html body #editor-root .chrx-grid[data-compact-split] .chrx-slot--split > .chrx-vkarta {
+html body #editor-root .chrx-grid[data-compact-split] .chrx-slot--split2 > .chrx-vkarta {
   position: relative !important;
   inset: auto !important;
   flex: 1 1 0 !important;
@@ -3248,9 +3257,8 @@ html body #editor-root .chrx-grid[data-compact-split] .chrx-slot--split > .chrx-
   border-left-width: 2px !important;
   overflow: hidden !important;
 }
-html body #editor-root .chrx-grid[data-compact-split] .chrx-slot--split2 > .chrx-vkarta .chrx-vk-line1,
-html body #editor-root .chrx-grid[data-compact-split] .chrx-slot--split > .chrx-vkarta .chrx-vk-line1 {
-  font-size: 8.5px !important;
+html body #editor-root .chrx-grid[data-compact-split] .chrx-slot--split2 > .chrx-vkarta .chrx-vk-line1 {
+  font-size: 8px !important;
   line-height: 1 !important;
   white-space: nowrap !important;
   overflow: hidden !important;
@@ -3258,8 +3266,69 @@ html body #editor-root .chrx-grid[data-compact-split] .chrx-slot--split > .chrx-
   margin: 0 !important;
   padding: 0 !important;
 }
-html body #editor-root .chrx-grid[data-compact-split] .chrx-slot--split2 > .chrx-vkarta .chrx-vk-line2,
-html body #editor-root .chrx-grid[data-compact-split] .chrx-slot--split > .chrx-vkarta .chrx-vk-line2 {
+html body #editor-root .chrx-grid[data-compact-split] .chrx-slot--split2 > .chrx-vkarta .chrx-vk-line2 {
+  display: none !important;
+}
+
+/* FINAL_3 Item 2: Sticky header row ALWAYS stays fixed at top above cards & thread overlays */
+html body #editor-root .chrx-row.chrx-row-head {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 20 !important;
+  background: var(--woven-sheet, #f4f5fb) !important;
+}
+html body #editor-root .chrx-row.chrx-row-head .chrx-rowlabel,
+html body #editor-root .chrx-row.chrx-row-head .chrx-corner {
+  z-index: 22 !important;
+  background: var(--woven-sheet, #f4f5fb) !important;
+}
+[data-theme="dark"] body #editor-root .chrx-row.chrx-row-head,
+[data-theme="dark"] body #editor-root .chrx-row.chrx-row-head .chrx-rowlabel,
+[data-theme="dark"] body #editor-root .chrx-row.chrx-row-head .chrx-corner {
+  background: var(--woven-sheet, #0e1026) !important;
+}
+
+/* FINAL_3 Items 3 & 4: Dense 34-row grade gaps + 3-way split stacked cleanly in [data-tall] row */
+html body #editor-root .chrx-grid[data-dense-rows] .chrx-row--grade {
+  margin-top: 2px !important;
+}
+html body #chrx-shell.editing #editor-root .chrx-grid .chrx-row[data-tall] {
+  height: calc(var(--stack, 3) * var(--tall-line, 13px)) !important;
+  min-height: 0 !important;
+}
+html body #chrx-shell.editing #editor-root .chrx-grid .chrx-row[data-tall] .chrx-slot {
+  height: 100% !important;
+}
+html body #chrx-shell.editing #editor-root .chrx-grid .chrx-row[data-tall] .chrx-slot--split {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 1px !important;
+  padding: 0 !important;
+}
+html body #chrx-shell.editing #editor-root .chrx-grid .chrx-row[data-tall] .chrx-slot--split > .chrx-vkarta {
+  position: relative !important;
+  inset: auto !important;
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  height: auto !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 2px !important;
+  border-left-width: 2px !important;
+  overflow: hidden !important;
+}
+html body #chrx-shell.editing #editor-root .chrx-grid .chrx-row[data-tall] .chrx-slot--split > .chrx-vkarta .chrx-vk-line1 {
+  font-size: 8.5px;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: clip !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+html body #chrx-shell.editing #editor-root .chrx-grid .chrx-row[data-tall] .chrx-slot--split > .chrx-vkarta .chrx-vk-line2 {
   display: none !important;
 }
 
@@ -3378,6 +3447,9 @@ html body #editor-root .chrx-grid[data-compact-split] .chrx-slot--split > .chrx-
   body.chrx-copilot-open #editor-root .chrx-grid-scroll {
     overflow-x: auto !important;
     max-width: 100% !important;
+  }
+  body.chrx-copilot-open #editor-root .chrx-grid {
+    min-width: 1200px !important;
   }
 }
 

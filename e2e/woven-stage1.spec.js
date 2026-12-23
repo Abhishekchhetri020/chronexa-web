@@ -251,15 +251,29 @@ async function loadSynthetic34RowSchool(page) {
       { id: "s_hin", name: "Hindi", abbr: "Hindi", color: "#e11d48" },
       { id: "s_san", name: "Sanskrit", abbr: "Sans", color: "#db2777" },
       { id: "s_urd", name: "Urdu", abbr: "Urdu", color: "#7c3aed" },
+      { id: "s_mlab", name: "Maths Lab", abbr: "Maths Lab", color: "#0284c7" },
+      { id: "s_slab", name: "Sci Lab", abbr: "Sci Lab", color: "#15803d" },
+      { id: "s_feng", name: "Fn. English", abbr: "Fn. English", color: "#6366f1" },
+      { id: "s_fhin", name: "Fn. Hindi", abbr: "Fn. Hindi", color: "#f43f5e" },
       { id: "s_che", name: "CHEMISTRY", abbr: "CHEMISTRY", color: "#0d9488" },
       { id: "s_flr", name: "Floor Duty", abbr: "Duty", color: "#475569" },
     ];
-    const classes = [];
-    for (let i = 1; i <= 32; i++) {
-      classes.push({ id: `c_${i}`, name: `C${Math.ceil(i / 3)} ${["A", "B", "C"][(i - 1) % 3]}` });
-    }
-    classes.push({ id: "c_33", name: "2nd Floor" });
-    classes.push({ id: "c_34", name: "3rd Floor" });
+    // 30 classes in 12 grade groups + 4 floor rows = 34 rows total
+    const classNames = [
+      "Nur A", "Nur B",
+      "KG A", "KG B",
+      "I A", "I B", "I C",
+      "II A", "II B", "II C",
+      "III A", "III B", "III C",
+      "IV A", "IV B", "IV C",
+      "V A", "V B", "V C",
+      "VI A", "VI B", "VI C",
+      "VII A", "VII B", "VII C",
+      "VIII A", "VIII B", "VIII C",
+      "IX A", "X A",
+      "1st Floor", "2nd Floor", "3rd Floor", "4th Floor",
+    ];
+    const classes = classNames.map((name, i) => ({ id: `c_${i + 1}`, name }));
 
     const teachers = [];
     for (let i = 1; i <= 40; i++) {
@@ -272,12 +286,22 @@ async function loadSynthetic34RowSchool(page) {
     const cards = [];
     let lid = 1;
 
-    // Regular classes (32 rows x 6 days x 8 periods, with split Hindi/Sanskrit & Hindi/Urdu in period 4)
-    for (let ci = 0; ci < 32; ci++) {
+    const regularSubjects = ["s_eng", "s_mat", "s_sci", "s_hin", "s_mlab", "s_slab", "s_feng", "s_fhin"];
+
+    // 30 regular classes x 6 days x 8 periods
+    for (let ci = 0; ci < 30; ci++) {
       const cid = classes[ci].id;
       for (let d = 0; d < daysPerWeek; d++) {
         for (let p = 1; p <= periodsPerDay; p++) {
-          if (p === 4 && ci < 6 && d < 2) {
+          if (ci === 20 && p === 3 && d === 1) {
+            // 3-way split (Urdu / Hindi / Sanskrit) in VI B
+            for (const [si, sid] of [["1", "s_urd"], ["2", "s_hin"], ["3", "s_san"]]) {
+              const l = `l_${lid++}`;
+              lessons.push({ id: l, subjectId: sid, classIds: [cid], teacherIds: [`t_${10 + Number(si)}`], preferredRoomId: "r_1", periodsPerWeek: 1 });
+              cards.push({ lessonId: l, day: d, period: p, classroomId: "r_1" });
+            }
+          } else if (p === 4 && ci < 6 && d < 2) {
+            // 2-way split (Hindi / Sans or Hindi / Urdu)
             const l1 = `l_${lid++}`;
             const l2 = `l_${lid++}`;
             lessons.push({ id: l1, subjectId: "s_hin", classIds: [cid], teacherIds: [`t_${(ci % 10) + 1}`], preferredRoomId: "r_1", periodsPerWeek: 1 });
@@ -285,7 +309,7 @@ async function loadSynthetic34RowSchool(page) {
             cards.push({ lessonId: l1, day: d, period: p, classroomId: "r_1" });
             cards.push({ lessonId: l2, day: d, period: p, classroomId: "r_1" });
           } else {
-            const sid = subjects[(ci + d + p) % 4].id;
+            const sid = regularSubjects[(ci + d + p) % regularSubjects.length];
             const l = `l_${lid++}`;
             lessons.push({ id: l, subjectId: sid, classIds: [cid], teacherIds: [`t_${((ci * 3 + d + p) % 38) + 1}`], preferredRoomId: "r_1", periodsPerWeek: 1 });
             cards.push({ lessonId: l, day: d, period: p, classroomId: "r_1" });
@@ -294,14 +318,15 @@ async function loadSynthetic34RowSchool(page) {
       }
     }
 
-    // Bottom 2 rows: floor duty teacher Ms. Sunita (all lessons in rows 33 & 34)
-    for (let d = 0; d < daysPerWeek; d++) {
-      const l33 = `l_${lid++}`;
-      const l34 = `l_${lid++}`;
-      lessons.push({ id: l33, subjectId: "s_flr", classIds: ["c_33"], teacherIds: ["t_floor"], preferredRoomId: "r_1", periodsPerWeek: 1 });
-      lessons.push({ id: l34, subjectId: "s_flr", classIds: ["c_34"], teacherIds: ["t_floor"], preferredRoomId: "r_1", periodsPerWeek: 1 });
-      cards.push({ lessonId: l33, day: d, period: 2, classroomId: "r_1" });
-      cards.push({ lessonId: l34, day: d, period: 5, classroomId: "r_1" });
+    // Bottom 4 rows: floor duty rows (1st..4th Floor), Ms. Sunita teaches on 3rd & 4th Floor
+    for (let fi = 30; fi < 34; fi++) {
+      const cid = classes[fi].id;
+      for (let d = 0; d < daysPerWeek; d++) {
+        const l = `l_${lid++}`;
+        const tid = fi >= 32 ? "t_floor" : `t_${30 + (fi - 30)}`;
+        lessons.push({ id: l, subjectId: "s_flr", classIds: [cid], teacherIds: [tid], preferredRoomId: "r_1", periodsPerWeek: 1 });
+        cards.push({ lessonId: l, day: d, period: (fi - 30) + 2, classroomId: "r_1" });
+      }
     }
 
     // Unplaced chemistry lesson so tray has a real group
@@ -455,7 +480,7 @@ test.describe("Woven Stage 1 — FINAL_2 fixes (items 1–8)", () => {
         };
       });
       expect(res.count).toBe(34);
-      expect(res.label).toBe("3rd Floor");
+      expect(res.label).toBe("4th Floor");
       expect(res.lastHeight, `34th row height at ${vp.width}x${vp.height}`).toBeGreaterThanOrEqual(16);
       expect(res.lastBottom, `34th row must not be cut by scroll container at ${vp.width}x${vp.height}`).toBeLessThanOrEqual(res.scrollBottom + 2);
       expect(res.lastBottom, `34th row must sit above slim tray at ${vp.width}x${vp.height}`).toBeLessThanOrEqual(res.curtainTop + 2);
@@ -602,5 +627,200 @@ test.describe("Woven Stage 1 — FINAL_2 fixes (items 1–8)", () => {
     expect(saved).not.toBeNull();
     expect(saved.text).not.toMatch(/:$/);
     expect(saved.clipped, `"${saved.text}" must not be clipped`).toBe(false);
+  });
+});
+
+test.describe("Woven Stage 1 — FINAL_3 fixes (items 1–4)", () => {
+  test("F3-1: no visible .chrx-vk-line1 overflows, has ellipsis, or shares text across subjects at 1280/1440/1920/2000 (assistant closed & open)", async ({ page }) => {
+    const checkAllLabels = async (tag) => {
+      const res = await page.evaluate(() => {
+        const S = window.APP.school;
+        const overflow = [];
+        const ellipses = [];
+        const textToSubject = new Map();
+        const dupes = [];
+        const lines = document.querySelectorAll("#editor-root .chrx-vkarta:not([data-join]) .chrx-vk-line1");
+        for (const el of lines) {
+          if (!el.offsetParent) continue;
+          const r = el.getBoundingClientRect();
+          if (r.width === 0 || r.height === 0) continue;
+          const txt = el.textContent.trim();
+          if (!txt) continue;
+          if (el.scrollWidth > el.clientWidth + 1) {
+            overflow.push({ txt, sw: el.scrollWidth, cw: el.clientWidth });
+          }
+          if (txt.includes("...") || txt.includes("\u2026")) {
+            ellipses.push(txt);
+          }
+          const card = el.closest(".chrx-vkarta");
+          const slot = card?.parentElement;
+          const isSplit2 = slot?.classList?.contains("chrx-slot--split2");
+          const lesson = S?._idx?.lessonById?.[card?.dataset?.lessonId];
+          if (!isSplit2 && lesson?.subjectId) {
+            const key = txt.toLowerCase();
+            if (textToSubject.has(key) && textToSubject.get(key) !== lesson.subjectId) {
+              dupes.push({ txt, s1: textToSubject.get(key), s2: lesson.subjectId });
+            } else {
+              textToSubject.set(key, lesson.subjectId);
+            }
+          }
+        }
+        return { count: lines.length, overflow: overflow.slice(0, 8), ellipses: ellipses.slice(0, 8), dupes: dupes.slice(0, 8) };
+      });
+      expect(res.count, `${tag}: expected rendered cards`).toBeGreaterThan(20);
+      expect(res.ellipses, `${tag}: ellipsis forbidden`).toEqual([]);
+      expect(res.overflow, `${tag}: scrollWidth > clientWidth`).toEqual([]);
+      expect(res.dupes, `${tag}: duplicate label across subjects`).toEqual([]);
+    };
+
+    const widths = [
+      { width: 1280, height: 800 },
+      { width: 1440, height: 900 },
+      { width: 1920, height: 1000 },
+      { width: 2000, height: 1000 },
+    ];
+
+    // 1. Sample school
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loadDemoSchool(page, { view: null });
+    for (const vp of widths) {
+      await page.setViewportSize(vp);
+      await page.waitForTimeout(250);
+      await checkAllLabels(`sample@${vp.width} closed`);
+      if (vp.width === 1440) {
+        await page.screenshot({ path: "/tmp/woven-f3-sample-1440.png" });
+      }
+      await page.evaluate(() => window.AICopilot?.open?.());
+      await page.waitForTimeout(250);
+      await checkAllLabels(`sample@${vp.width} assistant-open`);
+      await page.evaluate(() => window.AICopilot?.close?.());
+      await page.waitForTimeout(150);
+    }
+
+    // 2. 34-row school
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loadSynthetic34RowSchool(page);
+    for (const vp of widths) {
+      await page.setViewportSize(vp);
+      await page.waitForTimeout(250);
+      await checkAllLabels(`34row@${vp.width} closed`);
+      if (vp.width === 1440) {
+        await page.screenshot({ path: "/tmp/woven-f3-34row-1440.png" });
+      }
+      await page.evaluate(() => window.AICopilot?.open?.());
+      await page.waitForTimeout(250);
+      await checkAllLabels(`34row@${vp.width} assistant-open`);
+      await page.evaluate(() => window.AICopilot?.close?.());
+      await page.waitForTimeout(150);
+    }
+  });
+
+  test("F3-2: header row stays sticky at top of grid above all cards after floor-duty thread scrolls the week", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loadSynthetic34RowSchool(page);
+    await page.evaluate(() => {
+      const sc = document.querySelector("#editor-root .chrx-grid-scroll");
+      sc.scrollTop = 1e6;
+    });
+    await page.locator('#editor-root .chrx-row[data-row="c_34"] .chrx-vkarta').first().click();
+    await expect(page.locator("#woven-dock")).toBeVisible();
+    await page.locator('#woven-dock [data-dock-act="thread"]').click();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: "/tmp/woven-f3-thread-scroll.png" });
+
+    const hdr = await page.evaluate(() => {
+      const sc = document.querySelector("#editor-root .chrx-grid-scroll");
+      const head = document.querySelector("#editor-root .chrx-row.chrx-row-head");
+      const sr = sc.getBoundingClientRect();
+      const hr = head.getBoundingClientRect();
+      // Sample 5 points across the sticky header bar to ensure header is topmost (no card overlapping it).
+      const topHits = [];
+      for (const frac of [0.15, 0.35, 0.55, 0.75, 0.9]) {
+        const x = hr.left + hr.width * frac;
+        const y = hr.top + hr.height * 0.5;
+        const topEl = document.elementFromPoint(x, y);
+        topHits.push(Boolean(topEl && head.contains(topEl)));
+      }
+      return {
+        scrollTop: Math.round(sc.scrollTop),
+        topDelta: Math.round(Math.abs(hr.top - sr.top)),
+        headH: Math.round(hr.height),
+        allHeaderOnTop: topHits.every(Boolean),
+      };
+    });
+    expect(hdr.headH).toBeGreaterThanOrEqual(32);
+    expect(hdr.topDelta, "sticky header must stay pinned to top of scroll container").toBeLessThanOrEqual(2);
+    expect(hdr.allHeaderOnTop, "no card may overlap the sticky header after scrolling").toBe(true);
+  });
+
+  test("F3-3: 34-row school (30 grade-grouped classes + 3-way split + 4 floor rows) shows ALL 34 rows whole at 1440x900 and 2000x1000", async ({ page }) => {
+    for (const vp of [{ width: 1440, height: 900 }, { width: 2000, height: 1000 }]) {
+      await page.setViewportSize(vp);
+      await loadSynthetic34RowSchool(page);
+      if (vp.width === 2000) await page.screenshot({ path: "/tmp/woven-f3-34row-2000.png" });
+      const res = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll("#editor-root .chrx-row[data-row]:not(.chrx-row-head)")];
+        const r33 = rows[32];
+        const r34 = rows[33];
+        const sc = document.querySelector("#editor-root .chrx-grid-scroll");
+        const curtain = document.getElementById("chrx-curtain");
+        const sr = sc.getBoundingClientRect();
+        const cr = curtain.getBoundingClientRect();
+        const lr = r34.getBoundingClientRect();
+        return {
+          count: rows.length,
+          r33Label: r33?.querySelector(".chrx-rowlabel")?.textContent.trim(),
+          r34Label: r34?.querySelector(".chrx-rowlabel")?.textContent.trim(),
+          r34Height: Math.round(lr.height),
+          r34Bottom: Math.round(lr.bottom),
+          scrollBottom: Math.round(sr.bottom),
+          curtainTop: Math.round(cr.top),
+          overflowY: sc.scrollHeight - sc.clientHeight,
+        };
+      });
+      expect(res.count).toBe(34);
+      expect(res.r33Label).toBe("3rd Floor");
+      expect(res.r34Label).toBe("4th Floor");
+      expect(res.r34Height, `4th Floor height at ${vp.width}x${vp.height}`).toBeGreaterThanOrEqual(15);
+      expect(res.r34Bottom, `4th Floor must sit above scroll bottom at ${vp.width}x${vp.height}`).toBeLessThanOrEqual(res.scrollBottom + 1);
+      expect(res.r34Bottom, `4th Floor must sit above bottom bar at ${vp.width}x${vp.height}`).toBeLessThanOrEqual(res.curtainTop + 1);
+    }
+  });
+
+  test("F3-4: 3-way split (Urdu / Hindi / Sanskrit) stacks as 3 clean lines in taller row with zero cut letters", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loadSynthetic34RowSchool(page);
+
+    const split3 = await page.evaluate(() => {
+      const slot = document.querySelector("#editor-root .chrx-slot--split");
+      if (!slot) return null;
+      const row = slot.closest(".chrx-row");
+      const cards = [...slot.querySelectorAll(".chrx-vkarta")];
+      return {
+        rowTall: row?.hasAttribute("data-tall"),
+        flexDir: getComputedStyle(slot).flexDirection,
+        cards: cards.map(c => {
+          const l1 = c.querySelector(".chrx-vk-line1");
+          const cr = c.getBoundingClientRect();
+          return {
+            text: l1.textContent.trim(),
+            top: Math.round(cr.top),
+            height: Math.round(cr.height),
+            overflow: l1.scrollWidth > l1.clientWidth + 1,
+          };
+        }),
+      };
+    });
+    expect(split3).not.toBeNull();
+    expect(split3.rowTall).toBe(true);
+    expect(split3.flexDir).toBe("column");
+    expect(split3.cards.length).toBe(3);
+    // Stacked vertically: each card sits below the previous one
+    expect(split3.cards[1].top).toBeGreaterThan(split3.cards[0].top);
+    expect(split3.cards[2].top).toBeGreaterThan(split3.cards[1].top);
+    for (const c of split3.cards) {
+      expect(c.overflow, `3-way split card "${c.text}" must not clip horizontally`).toBe(false);
+      expect(c.text.length, `3-way split card "${c.text}" must not be cut to 2 chars`).toBeGreaterThanOrEqual(3);
+    }
   });
 });

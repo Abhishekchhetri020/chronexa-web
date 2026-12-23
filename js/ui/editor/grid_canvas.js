@@ -2122,14 +2122,15 @@ window.Editor = (function () {
           one.width(words.slice(i).join(" "), px) <= avail)) return out(full, px, "wrap");
       }
     }
-    for (const floor of [Math.min(one.size, FIT_COMFORT_PX), FIT_MIN_PX]) {
+    for (const floor of [Math.min(one.size, FIT_COMFORT_PX), FIT_MIN_PX, 7.0]) {
       for (const text of first) {
         const px = sizeOf(text, floor);
         if (px) return out(text, px, "", under(px));
       }
     }
-    // Not even the shortest name fits: dots, so it cannot pass for another code.
-    return out(first.at(-1) || "?", FIT_MIN_PX, "truncate");
+    // Not even the shortest name fits at 7px: shrink to fit instead of ellipsis.
+    const shortest = first.at(-1) || "?";
+    return out(shortest, 7.0, "shrink");
   }
 
   /** A lesson shared by neighbouring rows reads as one block: the name sits on
@@ -3621,10 +3622,21 @@ window.Editor = (function () {
     // Measure from where the first class row actually starts, so headers,
     // borders and toolbars above it are all accounted for.
     const firstTop = rows[0].getBoundingClientRect().top + scroll.scrollTop + offset;
-    const reserve = window.Curtain?.collapsedHeight?.() ?? (window.innerWidth >= 901 ? 44 : 32);
+    const curtainEl = document.getElementById("chrx-curtain");
+    const curtainActualH = (curtainEl && curtainEl.dataset.state === "collapsed")
+      ? Math.round(curtainEl.getBoundingClientRect().height)
+      : 0;
+    const reserve = (curtainActualH >= 24 && curtainActualH <= 56)
+      ? curtainActualH
+      : (window.Curtain?.collapsedHeight?.() ?? (window.innerWidth >= 901 ? 44 : 32));
     // Room for the grid above the resting tray; a raised tray takes its share in CSS.
     rootEl.style.setProperty("--grid-room", Math.floor(window.innerHeight - reserve - top) + "px");
-    const gradeGaps = 4 * grid.querySelectorAll(".chrx-row--grade").length;
+    const denseRows = rows.length > 26;
+    grid.toggleAttribute("data-dense-rows", denseRows);
+    const gradeGapPx = denseRows ? 2 : 4;
+    const tallLinePx = denseRows ? 11.5 : TALL_LINE;
+    grid.style.setProperty("--tall-line", tallLinePx + "px");
+    const gradeGaps = gradeGapPx * grid.querySelectorAll(".chrx-row--grade").length;
     // One subject runs in several classes at once. Its row grows until every
     // class in its busiest period has a line of its own.
     const stacked = window.APP.editor.perspective === "subject";
@@ -3636,10 +3648,10 @@ window.Editor = (function () {
       const most = Math.max(1, ...Array.from(row.querySelectorAll(stacked ? ".chrx-slot" : ".chrx-slot--split"), s => s.childElementCount));
       const grows = !stacked && most > 2 && window.innerWidth >= 1024;
       row.toggleAttribute("data-tall", grows);
-      if (grows) { tall++; tallH += most * TALL_LINE; }
+      if (grows) { tall++; tallH += most * tallLinePx; }
       if (stacked || grows) row.style.setProperty("--stack", most); else row.style.removeProperty("--stack");
     }
-    const avail = Math.floor(window.innerHeight - reserve - 1 - gradeGaps - Math.max(firstTop, top + headH));
+    const avail = Math.floor(window.innerHeight - reserve - 2 - gradeGaps - Math.max(firstTop, top + headH));
     // Fractional heights: rounding each of ~23 rows down to whole pixels left
     // a visible blank band under the last class.
     const fit = Math.max(FIT_ROW_MIN, Math.min(FIT_ROW_MAX, Math.floor((avail - tallH) / Math.max(1, rows.length - tall) * 100) / 100));
@@ -3661,7 +3673,7 @@ window.Editor = (function () {
     const compactSplit = fitted && rowH < 24;
     grid.toggleAttribute("data-compact-split", compactSplit);
     if (compactSplit) {
-      grid.querySelectorAll(".chrx-slot--split2 .chrx-vkarta, .chrx-slot--split .chrx-vkarta").forEach(cardEl => {
+      grid.querySelectorAll(".chrx-slot--split2 .chrx-vkarta").forEach(cardEl => {
         const l1 = cardEl.querySelector(".chrx-vk-line1");
         if (!l1) return;
         if (!("origSplitText" in l1.dataset)) l1.dataset.origSplitText = l1.textContent;
