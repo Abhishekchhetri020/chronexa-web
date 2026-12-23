@@ -1075,6 +1075,32 @@ export function roomTierRelationViolations(school) {
   return out;
 }
 
+let pass = null; // what the checks of one checkTogether() share
+
+/**
+ * Run many checkPlacement calls on one unchanged school. They share the lists
+ * that each would otherwise build from every card. `run` must not wait for
+ * anything or change the school; the lists are gone when it returns.
+ */
+export function checkTogether(school, run) {
+  const outer = pass;
+  pass = school ? { school } : null;
+  try { return run(); } finally { pass = outer; }
+}
+
+function sharedLists(school) {
+  if (!pass || (school !== pass.school && school !== pass.view)) return null;
+  if (!pass.view) {
+    pass.view = resolveSolverBells(school);
+    pass.byDay = new Map();
+    for (const c of pass.view.cards || []) {
+      if (!pass.byDay.has(c.day)) pass.byDay.set(c.day, []);
+      pass.byDay.get(c.day).push(c);
+    }
+  }
+  return pass;
+}
+
 // ---------------------------------------------------------------------------
 // checkPlacement — per-cell hard/soft violation checker for the editor.
 //
@@ -1091,7 +1117,10 @@ export function roomTierRelationViolations(school) {
 export function checkPlacement(school, lessonId, day, period, roomId, candidate) {
   const result = { hard: [], soft: [] };
   if (!school) return result;
-  school = resolveSolverBells(school);
+  const shared = sharedLists(school);
+  school = shared ? shared.view : resolveSolverBells(school);
+  // Loops over these still test the day: without a shared pass it is every card.
+  const dayCards = shared ? shared.byDay.get(day) || [] : school.cards || [];
   // Imported SchoolData and solver results do not necessarily carry the UI's
   // cached indexes. Build read-only fallbacks instead of reporting them clean.
   const index = rows => Object.fromEntries((rows || []).map(row => [row.id, row]));
@@ -1154,7 +1183,7 @@ export function checkPlacement(school, lessonId, day, period, roomId, candidate)
   // alike). When the card being checked already sits here and its partner
   // card is next to it, it covers only its own period — spanning it again
   // reported "no period 9" for every second half and counted real clashes twice.
-  let _byLessonDay = null;
+  let _byLessonDay = shared?.byLessonDay || null;
   const sameDayPeriods = (lid, d) => {
     if (!_byLessonDay) {
       _byLessonDay = new Map();
@@ -1163,6 +1192,7 @@ export function checkPlacement(school, lessonId, day, period, roomId, candidate)
         if (!_byLessonDay.has(k)) _byLessonDay.set(k, new Set());
         _byLessonDay.get(k).add(c.period);
       }
+      if (shared) shared.byLessonDay = _byLessonDay;
     }
     return _byLessonDay.get(lid + "|" + d) || new Set();
   };
@@ -1233,7 +1263,7 @@ function _cardPeriods(card) {
   return Array.from({ length }, (_, offset) => card.period + offset)
     .filter(p => _cardOccupies(idx, card, p));
 }
-const overlapping = (school.cards || []).filter(c => {
+const overlapping = dayCards.filter(c => {
   if (c.day !== day || c === existingCard || (!explicit && c.lessonId === lessonId)) return false;
   if (!runsWithMe(c)) return false;
   // A single card occupies [c.period, c.period + (lab?1:0)).
@@ -1251,7 +1281,7 @@ const overlapping = (school.cards || []).filter(c => {
       const mine = clock(lesson.classIds,day,p);
       for (const t of mine.keys) physical.set(t,{mine,rows:new Set()});
     }
-    for (const c of school.cards || []) {
+    for (const c of dayCards) {
       if (c.day !== day || c === existingCard || (!explicit && c.lessonId === lessonId) || !runsWithMe(c)) continue;
       const other = idx.lessonById[c.lessonId];
       if (!other || (!other.teacherIds?.some(t=>myTeachers.has(t)) &&
@@ -1326,7 +1356,7 @@ const overlapping = (school.cards || []).filter(c => {
     const overLimit = (cap, counts) => {
       const used = new Set();
       let own = 0;
-      for (const c of (school.cards || [])) {
+      for (const c of dayCards) {
         const other = c.day === day && c !== existingCard && idx.lessonById[c.lessonId];
         if (!other || !counts(other) || !runsWithMe(c)) continue;
         const periodsOfCard = _cardPeriods(c);
@@ -1485,7 +1515,7 @@ const overlapping = (school.cards || []).filter(c => {
   if (rid && buildingsAffectSolver(school) && school.settings && school.settings.classInOneBuildingPerDay) {
     const candBuilding = (room && (room.buildingId || room.buildingid)) || null;
     if (candBuilding) {
-      for (const c of (school.cards || [])) {
+      for (const c of dayCards) {
         if (c.day !== day || c.lessonId === lessonId || !runsWithMe(c)) continue;
         const other = idx.lessonById[c.lessonId];
         if (!other || !(other.classIds || []).some(x => myClasses.has(x))) continue;
