@@ -1,6 +1,6 @@
 import {teacherLimitIssues} from "../../solver/teacher_limits.js";
 import { groupBlocks } from "../editor/bulk_ops.js";
-import { classEducationViolations } from "../../solver/constraints.js";
+import { checkTogether, classEducationViolations } from "../../solver/constraints.js";
 import { classTeacherLoad, classTeacherShortfall } from "../../solver/class_teacher_rule.js";
 import { cardPeriodReader, cardsByLesson, lessonSpans, remainingCardSpans } from "../../solver/card_patterns.js";
 import { classTeacherIdOf, parseClassTeacherGrid, resolveSolverBells } from "../../solver/weekday_bells.js";
@@ -19,8 +19,12 @@ import "../ribbon/topbar.js";
     return `${name}, period ${period}`;
   }
 
-  function collectViolations(school, matches = () => true) {
+  function collectViolations(school, matches) {
     school = resolveSolverBells(school);
+    return checkTogether(school, () => violationsOf(school, matches));
+  }
+
+  function violationsOf(school, matches = () => true) {
     const out = [];
     const lessonById = (school._idx && school._idx.lessonById) ||
       Object.fromEntries((school.lessons || []).map(l => [l.id, l]));

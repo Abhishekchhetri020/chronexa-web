@@ -3,6 +3,7 @@ import "../state.js";
 import "../components/verification.js";
 import "./grid_canvas.js";
 import { whileUnchanged } from "./unchanged.js";
+import { checkTogether } from "../../solver/constraints.js";
 
 /**
  * CanvasGeometry — Classic-faithful pixel geometry helpers.
@@ -101,7 +102,7 @@ window.CanvasGeometry = (function () {
       }
       return rooms.get(key) || null;
     };
-    rootEl.querySelectorAll(".chrx-vkarta").forEach(el => {
+    checkTogether(S, () => rootEl.querySelectorAll(".chrx-vkarta").forEach(el => {
       const lessonId = el.dataset.lessonId;
       const day      = parseInt(el.dataset.day, 10);
       const period   = parseInt(el.dataset.period, 10);
@@ -120,7 +121,7 @@ window.CanvasGeometry = (function () {
       }
       if (!halo) el.removeAttribute("data-halo");
       else if (el.dataset.halo !== halo) el.setAttribute("data-halo", halo);
-    });
+    }));
   }
 
   // ─────────── install (wrap Editor.render additively) ───────────
