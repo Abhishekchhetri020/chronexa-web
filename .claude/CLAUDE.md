@@ -31,3 +31,11 @@ MORE CLI:
   swizzle <Name>     eject component source for deep customization
   upgrade --apply    run after any @astryxdesign/core bump
 <!-- ASTRYX:END -->
+
+## DeepSeek helper
+`python3 tools/deepseek_helper.py "task" [--file path] [--out path]` gives a text job to DeepSeek V4.1 Flash. Use it for routine work: a first draft of a function or test, a second review of a diff, explaining long logs, rewording interface text. Up to three at once. It works only where the maintainer's connection is configured; otherwise do the work yourself.
+
+- It sees only the text you send: include the relevant code. It cannot run, edit or test anything.
+- You coordinate and stay responsible: read what it returns, apply it yourself, run the tests, and say when a change started as a DeepSeek draft.
+- Never send keys, tokens, or real school, teacher or student data.
+- It never decides merges or releases.
