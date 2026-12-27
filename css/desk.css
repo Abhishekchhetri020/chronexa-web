@@ -235,27 +235,27 @@ body.chrx-landing-active #chrx-shell > #chrx-main { grid-area: 1 / 1; }
     flex: 0 0 auto !important; white-space: nowrap !important;
   }
 
-  /* Quick status row: 40-44px readable targets */
+  /* Quick status row: 44px readable targets */
   #chrx-shell.editing > .chrx-topbar > #chrx-topbar-editor-slot {
     top: 104px !important; left: 0 !important; right: 0 !important;
-    height: 44px !important; min-height: 44px !important;
+    height: 48px !important; min-height: 48px !important;
     padding: 0 8px !important; max-width: 100vw !important;
     justify-content: space-between !important;
     background: var(--sheet) !important; border-bottom: 1px solid var(--line) !important;
   }
   #chrx-topbar-editor-slot #editor-quick-tools {
-    height: 44px !important; width: 100%; justify-content: space-between !important; gap: 6px !important;
+    height: 48px !important; width: 100%; justify-content: space-between !important; gap: 6px !important;
   }
   #chrx-topbar-editor-slot #editor-quick-tools > :is(#editor-unplaced-count, #editor-tools-more) {
-    min-height: 36px !important; height: 36px !important;
+    min-height: 44px !important; height: 44px !important;
     padding: 0 12px !important; font-size: 12.5px !important;
     border-radius: 999px !important;
   }
   #chrx-topbar-editor-slot #editor-tools-more { min-width: 44px !important; }
-  #chrx-topbar-editor-slot #editor-quick-tools.is-tools-expanded { top: 148px !important; }
+  #chrx-topbar-editor-slot #editor-quick-tools.is-tools-expanded { top: 152px !important; }
 
-  /* Room for top bars (48 + 44 = 92) and bottom nav + collapsed tray (62 + 48 + 16 = 126) */
-  #chrx-shell.editing #editor-root { margin-top: 92px !important; }
+  /* Room for top bars (48 + 48 = 96) and bottom nav + collapsed tray (62 + 48 + 16 = 126) */
+  #chrx-shell.editing #editor-root { margin-top: 96px !important; }
   #chrx-shell.editing > #chrx-main { padding-bottom: 126px !important; }
   .chrx-shell.chrx-shell .chrx-focus-boardbar :is(.chrx-focus-boardbar__nav, .chrx-focus-boardbar__picker select, .chrx-focus-boardbar__overview) {
     min-height: 44px !important; font-size: 14px !important;
@@ -372,8 +372,20 @@ html body #chrx-shell.editing #chrx-curtain .chrx-vk-pending:hover {
   z-index: 4;
 }
 html body #chrx-shell.editing #chrx-curtain .chrx-pending-scroll {
-  padding-top: 8px !important;
-  padding-bottom: 8px !important;
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+}
+html body #chrx-shell.editing #chrx-curtain .chrx-pending-group {
+  gap: 2px !important;
+}
+html body #chrx-shell.editing #chrx-curtain .chrx-pending-why-link {
+  margin-top: 2px !important;
+  line-height: 1.2 !important;
+}
+html body #chrx-shell.editing #chrx-curtain .chrx-vk-pending {
+  min-height: 46px !important;
+  padding-top: 3px !important;
+  padding-bottom: 3px !important;
 }
 html body #chrx-shell.editing #chrx-curtain .chrx-vk-badge {
   background: #ffffff !important;

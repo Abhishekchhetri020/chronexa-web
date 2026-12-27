@@ -1059,6 +1059,9 @@ body > .chrx-ent-sheet-scrim {
   font-size: 15px !important;
   white-space: nowrap !important;
 }
+.csu-backdrop > .csu-progress.is-stopped .csu-dialog__actions :is(.chrx-btn[hidden], #csu-progress-accept[hidden]) {
+  display: none !important;
+}
 @media (max-width: 600px) {
   .csu-backdrop > .csu-progress.is-stopped {
     padding: 28px 20px !important;

@@ -756,7 +756,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       style:"display:flex;flex-direction:column;gap:8px" });
 
     function roomSelectEl(currentId, onChange) {
-      const sel = D.el("select", { "aria-label":"Classroom" }, D.el("option", { value:"" }, "—"));
+      const sel = D.el("select", { "aria-label":"Classroom" }, D.el("option", { value:"" }, "None"));
       (s.classrooms || []).forEach(rm => {
         const opt = D.el("option", { value:rm.id },
           D.formatOptionLabel(rm));
@@ -967,6 +967,8 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       v => { draft.termsDefId = v || ""; }, true);
 
     const section = (title, ...fields) => D.el("section", { class:"chrx-form-section" }, D.el("h4", null, title), ...fields);
+    fTeachWrap.appendChild(fWildTeachLabel);
+    const roomWrap = D.el("div", { style:"display:flex;flex-direction:column;gap:8px" }, roomBlock, fWildRoomLabel);
     D.buildEditSheet({
       onClose,
       title: isNew ? "New lesson" : "Edit lesson",
@@ -977,7 +979,6 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
             D.buildField("Subject", fSubj, "The subject taught in this lesson."),
             D.buildField("Classes", fClassWrap, "Choose every class or section that attends together."),
             D.buildField("Teachers", fTeachWrap, "Choose every teacher who must be free for this lesson."),
-            fWildTeachLabel,
           ),
           ),
           D.el("div", null,
@@ -987,11 +988,10 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
             cardPreview,
           ),
           section("Where",
-            D.buildField("Classroom", roomBlock, "Choose a room, set a room per period, or let Generate pick from allowed rooms."),
-            fWildRoomLabel,
+            D.buildField("Classroom", roomWrap, "Choose a room, set a room per period, or let Generate pick from allowed rooms."),
           ),
           section("Only if needed",
-            fConditionalLabel,
+            D.buildField("", fConditionalLabel),
             D.buildField("Day pattern", fDaysDef, "Limit this lesson to certain days of the week."),
             D.buildField("Week pattern", fWeeksDef, "Limit this lesson to alternating or chosen weeks."),
             D.buildField("Term", fTermsDef, "Limit this lesson to part of the school year."),

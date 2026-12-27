@@ -2335,7 +2335,8 @@ html[data-grid-overflows-tray] .chrx-shell .chrx-overview-body .chrx-row:not(.ch
 #chrx-curtain #chrx-held-tile:hover { filter: brightness(.9); }
 #chrx-curtain[data-unplace-ready="1"] .chrx-curtain__head:not(:has(#chrx-held-tile))::after {
   content: "Drop here to unplace";
-  margin-left: 10px;
+  flex: none;
+  margin-left: 12px;
   padding: 2px 9px;
   border-radius: 999px;
   font-size: 11px;

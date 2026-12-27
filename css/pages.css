@@ -181,7 +181,7 @@ button.pg-tr:hover { background: var(--soft); }
   .pg-main { padding: 10px 16px 24px; } .pg-side { padding: 20px 16px 32px; }
   .pg-back { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--brand) !important; font-weight: 600 !important; }
   .pg-rail { padding: 10px 16px; } .pg-names, .pg-names.is-one { display: flex; overflow-x: auto; } .pg-names button { flex: none; min-height: 44px; }
-  .pg-top { flex-wrap: wrap; margin-left: -12px; } .pg-tabs { order: 3; flex-basis: 100%; } .pg-top .pg-undo { margin-left: auto; }
+  .pg-top { flex-wrap: wrap; margin-left: 0; padding-inline: 0; } .pg-tabs { order: 3; flex-basis: 100%; } .pg-top .pg-undo { margin-left: auto; padding-inline: 4px; }
   .pg .pg-btn, .pg-tabs button, .pg-chip { min-height: 44px; }
   .is-teachers .pg-tr { grid-template-columns: minmax(0, 1fr) 40px; gap: 2px 10px; padding: 8px 4px; }
   .is-teachers .pg-tr > .pg-cut { grid-row: 2; } .is-teachers .pg-tr > .pg-strip { grid-column: 1 / -1; }
