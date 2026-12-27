@@ -301,3 +301,49 @@ both rows (and their slots after the reload).
   A's lesson is open again and B's lesson is back with its own teacher.
 - **Screen:** "Take back the chain" on either half and on the notice/days
   where a chain is shown.
+
+---
+
+## F4 Lessons that need no cover: moving a later lesson, or the edge of the day
+
+### `moveIdeas(school, plan, slot)`
+- **Call:** `moveIdeas(school, plan, slot)` for an open slot of an absent
+  teacher (filled, cancelled and shifted slots return `[]`).
+- **Result:** ideas, best first:
+  - bring: `{ kind: "bring", cardId, period, fromPeriod, classId, classIds,
+    classSection, subjectId, subject, teacherIds, teacher, classroomId, room,
+    why }` — a later lesson of the same class (same day) can come to the gap
+    period; its teacher is free then, its room is free and not out of use, and
+    every class of a joined lesson is free in the gap. `period` is the gap,
+    `fromPeriod` the lesson's own later period.
+  - edge: `{ kind: "end" | "start", period, classIds, classSection, why }` —
+    every class of the gap lesson has no lessons after the gap (`end`: finish
+    early) or none before it (`start`: start late). A first-period gap offers
+    `start`; a last-period gap offers `end`.
+  Bring ideas come first (nearest later period first), then the edge idea.
+  `why` is short plain sentences. The gap lesson itself is replaced, so its
+  room and class never count as a clash.
+- **Example:** `moveIdeas(school, plan, gapSlot)[0]` → `{ kind: "bring",
+  cardId: "cardE", period: 1, fromPeriod: 3, teacher: "Bala Iyer", room:
+  "Room 102", why: ["Bala Iyer is free in period 1", "Room 102 is free in
+  period 1"] }`.
+- **Screen:** the slot's chooser shows "No one needed" ideas: "Bring English
+  from period 3" with `why`, "Let IX A finish early" / "Let IX A start late".
+
+### `applyMove(school, plan, slotOrKey, idea)`
+- **Call:** inside `ctx.change("No cover needed", ...)` with one idea from
+  `moveIdeas`.
+- **Result:** `{ ok: true, moved?, cancelled, idea }` or `{ ok: false, reason }`
+  with one plain sentence ("This move no longer fits." or a clash reason).
+  - bring: the gap lesson is cancelled (`cancellationReason: "Lesson moved from
+    period 4"`) and the later lesson is moved to the gap with the existing
+    SHIFTED way (`movedFrom`, `period`, `status: "SHIFTED"`), after a
+    `shiftConflict` check. If the check fails, the cancellation is undone and
+    nothing changes.
+  - end / start: the gap lesson is cancelled with `cancellationReason: "The
+    class finishes early"` or `"The class starts late"`.
+- **Example:** `applyMove(school, plan, gapSlot.slotKey, idea)` → gap slot
+  `CANCELLED`, the lesson from period 3 has `period: 1`, `movedFrom: 3`,
+  `status: "SHIFTED"`; after `persistPlan` and `buildPlan` both are back and
+  `school.cards` is unchanged.
+- **Screen:** "Use this" on each idea; the plan saves as one Undo step.

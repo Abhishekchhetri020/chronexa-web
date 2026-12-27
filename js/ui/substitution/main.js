@@ -10,6 +10,7 @@ import {
   lessonChangesOn, extraLessonsOn, extraCardId, lessonChangeProblem, extraLessonProblem, changeTextOf,
 } from "../../subs/core/day_edits.js";
 import { chainOptions } from "../../subs/core/chain.js";
+import { moveIdeas } from "../../subs/core/moves.js";
 import { effectiveDayRows } from "./planner_model.js";
 
 /**
@@ -865,6 +866,48 @@ import { effectiveDayRows } from "./planner_model.js";
     return true;
   }
 
+  /**
+   * Apply a move idea: a later lesson comes forward (the existing SHIFTED
+   * way) and the gap lesson is cancelled; or the class finishes early or
+   * starts late (the gap lesson is cancelled). Returns { ok: true, ... } or
+   * { ok: false, reason }.
+   */
+  function applyMove(school, plan, slotOrKey, idea) {
+    const s = school || window.APP?.school;
+    if (!s || !plan) return { ok: false, reason: "There is no day to change." };
+    const slot = findPlanSlot(plan, slotOrKey);
+    if (!slot || !idea) return { ok: false, reason: "That lesson cannot be moved." };
+    const period = Number(idea.period ?? slot.period);
+    const live = moveIdeas(s, plan, slot).find((o) =>
+      o.kind === idea.kind && o.period === period &&
+      (o.kind !== "bring" || (o.cardId === idea.cardId && o.fromPeriod === Number(idea.fromPeriod))));
+    if (!live) return { ok: false, reason: "That move no longer fits." };
+
+    if (live.kind === "bring") {
+      let laterSlot = (plan.slots || []).find((x) =>
+        x.cardId === live.cardId && !x.extra && !x.lessonChange) || null;
+      if (!laterSlot) {
+        laterSlot = lessonOptions(s, plan).find((o) => o.cardId === live.cardId) || null;
+        if (laterSlot) plan.slots.push(laterSlot);
+      }
+      if (!laterSlot) return { ok: false, reason: "That lesson already has a change on this day." };
+      setCancelled(plan, slot.slotKey, true, `Lesson moved from period ${live.fromPeriod}`);
+      const conflict = shiftConflict(s, plan, laterSlot, live.period);
+      if (conflict) {
+        setCancelled(plan, slot.slotKey, false);
+        return { ok: false, reason: conflict };
+      }
+      if (!movePeriod(s, plan, laterSlot, live.period)) {
+        setCancelled(plan, slot.slotKey, false);
+        return { ok: false, reason: "That move no longer fits." };
+      }
+      return { ok: true, moved: laterSlot, cancelled: slot, idea: live };
+    }
+
+    setCancelled(plan, slot.slotKey, true, live.kind === "end" ? "The class finishes early" : "The class starts late");
+    return { ok: true, cancelled: slot, idea: live };
+  }
+
   /** Choose another room for a lesson. It never touches who teaches. */
   function setRoom(school, plan, slotKeyValue, roomId) {
     const s = school || window.APP?.school;
@@ -1333,6 +1376,7 @@ import { effectiveDayRows } from "./planner_model.js";
     setSubstitute, setCancelled, setRoom, movePeriod, mergeSlots, unmergeSlots,
     changeLesson, takeBackLessonChange, addExtraLesson, takeBackExtraLesson,
     lessonChangeProblem, extraLessonProblem, chainOptions, applyChain, undoChain,
+    moveIdeas, applyMove,
     recordRoomOut, removeRoomOut, listRoomOut, roomCandidates,
     planSmartFill, applySmartFill, undoSmartFill,
     shiftConflict, lessonOptions, generateCoverRange, publishDay, respondToDay, isDatedHoliday,
