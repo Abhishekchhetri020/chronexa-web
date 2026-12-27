@@ -1,0 +1,33 @@
+/* Staff and rules */
+.st-body { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 48px; margin-top: 26px; align-items: start; }
+.st-parts { display: grid; gap: 2px; position: sticky; top: 84px; }
+.st-parts button { min-height: 42px; padding: 0 16px; border: 0; border-radius: 11px; background: none; text-align: left; font-weight: 600; color: var(--ink); cursor: pointer; }
+.st-parts button:hover { background: var(--surface-2); } .st-parts button[aria-current] { background: var(--ind); color: #fff; }
+.st-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; justify-items: stretch; min-width: 0; } .st-main > p { max-width: 68ch; }
+.st-top { display: flex; justify-content: space-between; align-items: end; gap: 24px; } .st-top p { max-width: 60ch; margin-top: 6px; }
+.st-find { position: relative; flex: 0 0 230px; } .st-find svg { position: absolute; left: 13px; top: 10px; color: var(--mut); } .st-find .sb-input { width: 100%; padding-left: 42px; }
+.st-hint { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 16px; border-radius: 13px; background: var(--surface-2); }
+.st-main > .st-hint { max-width: none; }
+.st-all { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; } .st-all label { display: flex; align-items: center; gap: 8px; } .st-all input { width: 76px; }
+.st-people { width: 100%; border-collapse: collapse; } .st-people thead th { position: sticky; top: 60px; z-index: 2; background: var(--sheet); font-size: 13.5px; font-weight: 600; color: var(--mut); padding: 10px 10px 8px 0; text-align: left; border-bottom: 2px solid var(--ind); }
+.st-people :is(tbody th, td) { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); text-align: left; font-weight: 500; } .st-people tbody th { font-weight: 700; }
+.st-people .sb-input { min-height: 36px; width: 96px; } .st-people [type="tel"] { width: 160px; } .st-people .is-never th, .st-people .is-never td:nth-child(2) { color: var(--mut); text-decoration: line-through; text-decoration-thickness: 1px; }
+.st-switch { width: 50px; height: 32px; padding: 3px 0; border: 0; background: none; cursor: pointer; } .st-switch i { display: block; width: 46px; height: 26px; border-radius: 99px; background: #a08b93; position: relative; transition: background .15s; }
+.st-switch i::after { content: ""; position: absolute; inset: 3px auto 3px 3px; width: 20px; border-radius: 50%; background: #fff; transition: transform .15s; } .st-switch[aria-checked="true"] i { background: #12805c; } .st-switch[aria-checked="true"] i::after { transform: translateX(20px); }
+.st-paste summary { font-weight: 600; cursor: pointer; padding: 8px 0; } .st-paste form { display: grid; gap: 10px; justify-items: start; } .st-paste textarea { width: min(100%, 520px); }
+.st-list { list-style: none; margin: 0; padding: 0; } .st-list li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); } .st-list li:last-child { border-bottom: 1px solid var(--line); } .st-list small { display: block; color: var(--mut); font-size: 14px; }
+.st-tag { padding: 4px 12px; border-radius: 99px; background: var(--ind); color: #fff; font-weight: 600; font-size: 13.5px; }
+.st-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: end; max-width: 940px; } .st-form.is-short { grid-template-columns: minmax(0, 360px) auto; justify-content: start; } .st-form label, .st-from { display: grid; gap: 5px; font-weight: 600; } .st-form .sb-input { width: 100%; font-weight: 500; }
+.st-row { display: flex; gap: 10px; flex-wrap: wrap; } .st-file { position: relative; } .st-file:focus-within { outline: 3px solid var(--mar); outline-offset: 2px; }
+.st-points { display: grid; gap: 28px; max-width: 640px; } .st-main fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 4px; } .st-main legend { font: 700 17px/1.2 var(--woven-font); padding: 0; margin-bottom: 3px; }
+.st-point { display: grid; grid-template-columns: 1fr 96px 100px; gap: 12px; align-items: center; padding: 5px 0; border-top: 1px solid var(--line); } .st-point .sb-input { min-height: 36px; } .st-point small { color: var(--mut); }
+.st-diff { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px 32px; } .st-diff h3 { font: 700 17px/1.2 var(--woven-font); margin-bottom: 4px; } .st-update { display: grid; gap: 20px; justify-items: start; } .st-same { display: flex; gap: 10px; align-items: center; min-height: 36px; } .st-same input { width: 20px; height: 20px; accent-color: var(--ind); } .st-bad { color: var(--bad); font-weight: 600; }
+@media (max-width: 1020px) { .st-body { grid-template-columns: minmax(0, 1fr); gap: 22px; } .st-parts { position: static; display: flex; gap: 4px; overflow-x: auto; margin: 0 -16px; padding: 3px 16px; } .st-parts button { white-space: nowrap; background: var(--surface-2); flex: none; } }
+@media (max-width: 767px) {
+  .st-parts button { min-height: 44px; } .st-top, .st-hint { display: grid; } .st-find .sb-input { min-height: 44px; } .st-find svg { top: 12px; } .st-form.is-short { grid-template-columns: 1fr; }
+  .st-people thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .st-people, .st-people tbody { display: block; } .st-people tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; padding: 14px 0; border-bottom: 1px solid var(--line); } .st-people tr[hidden] { display: none; }
+  .st-people :is(tbody th, td) { border: 0; padding: 0; } .st-people tbody th { font-size: 18px; } .st-people td::before { content: attr(data-label); display: block; font-size: 13px; color: var(--mut); } .st-people td:nth-child(2) { text-align: right; } .st-people td:last-child { grid-column: 1 / -1; } .st-people td:nth-child(3) { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; } .st-people .sb-input, .st-people [type="tel"] { width: 100%; min-height: 44px; } .st-switch { height: 44px; padding: 9px 0; }
+  .st-point { grid-template-columns: 1fr 88px; } .st-point small { grid-column: 1 / -1; }
+}
+
+.st-tag { white-space: nowrap; }

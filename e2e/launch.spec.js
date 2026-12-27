@@ -42,7 +42,7 @@ test("a missing link returns to the start screen with working file and new actio
   await page.goto("/missing/link", { waitUntil: "commit" });
   await expect(page).toHaveURL("/");
   await page.waitForFunction(() => window.APP && window.Editor);
-  await expect(page.locator("#cta-landing-demo")).toHaveAccessibleName("Try demo");
+  await expect(page.locator("#cta-landing-demo")).toHaveAccessibleName("Try the sample");
   const chooser = page.waitForEvent("filechooser");
   await page.locator("#start-open-card").click();
   expect(await (await chooser).element().getAttribute("id")).toBe("xml-file");

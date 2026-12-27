@@ -70,7 +70,7 @@ function chronexaSwAndCopy() {
       const files = Object.keys(bundle).filter((f) =>
         /\.(js|mjs|css|html|wasm|png|webp|svg|woff2?)$/.test(f)
       );
-      precache = ["./", "./index.html", "./manifest.json", "./viewer.js", ...files.map((f) => "./" + f)];
+      precache = ["./", "./index.html", "./substitution.html", "./manifest.json", "./viewer.js", ...files.map((f) => "./" + f)];
       const appVer = readAppVer(root);
       const listHash = crypto.createHash("sha256").update(precache.join("\n")).digest("hex").slice(0, 8);
       const tpl = fs.readFileSync(path.join(root, "sw.template.js"), "utf8");
@@ -93,8 +93,9 @@ function chronexaSwAndCopy() {
       // Vite hashes <link rel="manifest"> into assets/, which breaks the
       // manifest's relative icon paths (assets/assets/icon-192.png → 404). The
       // verbatim root copy above is the real one, so point the page at it.
-      const page = path.join(root, outDir, "index.html");
-      if (fs.existsSync(page)) {
+      for (const name of ["index.html", "substitution.html"]) {
+        const page = path.join(root, outDir, name);
+        if (!fs.existsSync(page)) continue;
         const html = fs.readFileSync(page, "utf8");
         fs.writeFileSync(page, html.replace(/<link rel="manifest" href="[^"]*manifest[^"]*\.json">/, '<link rel="manifest" href="./manifest.json">'));
       }
@@ -219,7 +220,8 @@ function landingPaint() {
     apply: "build",
     transformIndexHtml: {
       order: "pre",
-      handler(html) {
+      handler(html, { filename }) {
+        if (!filename.endsWith("/index.html")) return html;
         const hero = fs.readFileSync("css/landing-redesign.css", "utf8")
           .split("/* End first viewport */")[0]
           .replace("../src/fonts/", "./src/fonts/");
@@ -236,7 +238,8 @@ function editorPriority() {
     apply: "build",
     transformIndexHtml: {
       order: "post",
-      handler(html) {
+      handler(html, { filename }) {
+        if (!filename.endsWith("/index.html")) return html;
         // Leave CSS in its original cascade order. Only the editor sheets
         // are nonblocking; keep their priority above the editor modules.
         return html.replaceAll(
@@ -261,9 +264,14 @@ export default defineConfig({
     sourcemap: true,
     target: "baseline-widely-available",
     rolldownOptions: {
+      // Two pages: the timetable app, and Substitution as a module of its own.
+      input: { index: "index.html", substitution: "substitution.html" },
       output: {
         codeSplitting: {
           groups: [
+            // Small pieces both pages need. Without this, substitution.html
+            // downloads the whole editor and solver to reach them.
+            { name: "shared",        test: /\/js\/(solver\/(card_patterns|weekday_bells|parallel_subgroups)|ui\/editor\/card_labels|ui\/io\/(free_teachers|lazy_cdn)|ui\/core\/mutate|ui\/state|ui\/wizard\/create_new|ui\/woven\/palette|xml\/(parse_timetable_xml|chronexa_extras|infer_parallel_subgroups))\.js$/, priority: 10 },
             { name: "solver",        test: /\/js\/solver\// },
             { name: "editor",        test: /\/js\/ui\/editor\// },
             // Keep print_bundle on its dynamic import boundary. A manual

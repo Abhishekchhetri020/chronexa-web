@@ -1772,15 +1772,74 @@ html body .pg[data-page="start"] .pg-narrow {
   max-width: 1180px !important;
 }
 
+html body .pg[data-page="start"] .pg-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px 28px;
+  margin-top: 20px;
+  padding: 22px 26px;
+  border-radius: 14px;
+  background: var(--ind) !important;
+  color: #ffffff !important;
+}
+
+html body .pg[data-page="start"] .pg-next-copy {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+html body .pg[data-page="start"] .pg-next-meta {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #fbd9e2;
+  margin-bottom: 4px;
+}
+
+html body .pg[data-page="start"] .pg-next h2 {
+  color: #ffffff !important;
+  font: 800 28px/1.1 var(--woven-font) !important;
+  font-stretch: 82%;
+  margin: 0 0 6px !important;
+}
+
+html body .pg[data-page="start"] .pg-next p {
+  color: #f7e4ea !important;
+  margin: 0 !important;
+  max-width: 56ch;
+}
+
+html body .pg[data-page="start"] .pg-next-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+html body .pg[data-page="start"] .pg-next .pg-btn:not(.is-main) {
+  background: rgba(255, 255, 255, 0.14) !important;
+  border-color: rgba(255, 255, 255, 0.36) !important;
+  color: #ffffff !important;
+}
+
+html body .pg[data-page="start"] .pg-next .pg-btn:not(.is-main):hover {
+  background: rgba(255, 255, 255, 0.24) !important;
+}
+
+html body .pg[data-page="start"] .pg-ways-h {
+  margin: 34px 0 8px;
+}
+
 html body .pg[data-page="start"] .pg-ways {
   display: grid;
-  grid-template-columns: 1.6fr 1fr 1fr;
+  grid-template-columns: 1.5fr 1fr 1fr;
   gap: 14px;
-  margin-top: 20px;
+  margin-top: 10px;
 }
 
 html body .pg[data-page="start"] .pg-ways > section {
-  padding: 22px 24px 24px !important;
+  padding: 20px 22px 22px !important;
   border-radius: 12px !important;
   background: var(--surface) !important;
   border: 1.5px solid var(--line) !important;
@@ -1793,7 +1852,7 @@ html body .pg[data-page="start"] .pg-ways > section.is-main {
 }
 
 html[data-theme="dark"] body .pg[data-page="start"] .pg-ways > section.is-main {
-  border-color: var(--mar) !important;
+  border-color: var(--line) !important;
   border-top-color: var(--mar) !important;
 }
 
@@ -1802,7 +1861,7 @@ html body .pg[data-page="start"] .pg-ways > section.is-over {
 }
 
 html body .pg[data-page="start"] .pg-steps-h {
-  margin: 34px 0 8px !important;
+  margin: 30px 0 8px !important;
 }
 
 html body .pg[data-page="start"] .pg-steps {
@@ -1810,8 +1869,29 @@ html body .pg[data-page="start"] .pg-steps {
 }
 
 html body .pg[data-page="start"] .pg-steps button {
-  padding: 10px 4px !important;
+  padding: 12px 10px !important;
   border-bottom: 1px solid var(--line) !important;
+}
+
+html body .pg[data-page="start"] .pg-steps li.is-next button {
+  background: var(--surface-2) !important;
+  border-left: 4px solid var(--mar);
+  padding-left: 14px !important;
+}
+
+html body .pg[data-page="start"] .pg-steps li.is-next .pg-link {
+  font-weight: 700 !important;
+  text-decoration: none !important;
+  padding: 4px 12px;
+  border-radius: 99px;
+  background: var(--mar);
+  color: var(--mar-ink) !important;
+}
+
+html body .pg[data-page="start"] .pg-opt {
+  font-weight: 500;
+  color: var(--mut);
+  font-size: 13.5px;
 }
 
 html body .pg[data-page="start"] .pg-steps button:hover {

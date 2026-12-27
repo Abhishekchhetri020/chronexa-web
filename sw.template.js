@@ -81,6 +81,9 @@ function isNetworkFirst(request, url) {
          path === "";
 }
 
+// Offline, each address opens its own page: the two are separate apps.
+const shellFor = (url) => (url.pathname.endsWith("/substitution.html") ? "./substitution.html" : "./index.html");
+
 self.addEventListener("fetch", (evt) => {
   const url = new URL(evt.request.url);
 
@@ -111,13 +114,13 @@ self.addEventListener("fetch", (evt) => {
         }
         return resp;
       })
-      .catch(() => caches.match(evt.request).then((cached) => {
+      .catch(() => caches.match(evt.request, { ignoreVary: true }).then((cached) => {
         if (cached) return cached;
-        if (evt.request.mode === "navigate") return caches.match("./index.html");
+        if (evt.request.mode === "navigate") return caches.match(shellFor(url), { ignoreVary: true });
       }));
   } else {
     // CACHE-FIRST for CSS, images, fonts, wasm, etc.
-    p = caches.match(evt.request).then((cached) => {
+    p = caches.match(evt.request, { ignoreVary: true }).then((cached) => {
       if (cached) return cached;
       return fetch(evt.request).then((resp) => {
         if (resp && resp.status === 200) {
@@ -126,7 +129,7 @@ self.addEventListener("fetch", (evt) => {
         }
         return resp;
       }).catch(() => {
-        if (evt.request.mode === "navigate") return caches.match("./index.html");
+        if (evt.request.mode === "navigate") return caches.match(shellFor(url), { ignoreVary: true });
       });
     });
   }

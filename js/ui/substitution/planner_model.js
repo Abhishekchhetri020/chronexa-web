@@ -107,6 +107,98 @@ export const STATUS = Object.freeze({
   SHIFTED: "SHIFTED",
 });
 
+/* ── The school's cover rules (school.coverRules) ─────────────────────────
+ *   { teachers: { [id]: { never, maxDay, maxWeek } },
+ *     keep: [{ teacherId?, classId?, subjectId?, why }] }
+ * A teacher marked `never` is not asked; maxDay / maxWeek are hard limits for
+ * automatic filling and a warning when a person picks by hand; a `keep` rule
+ * means the lesson is moved (RESCHEDULE), never filled automatically. */
+
+const NEVER_PENALTY = 1000;
+
+/** The cover-rule record for one teacher, or null. */
+export function coverRuleFor(school, teacherId) {
+  const rules = school && school.coverRules;
+  if (!rules || typeof rules !== "object") return null;
+  const table = rules.teachers;
+  if (!table || typeof table !== "object") return null;
+  const record = table[teacherId];
+  return record && typeof record === "object" ? record : null;
+}
+
+/** The first `keep` rule that says this slot must be rescheduled, or null. */
+export function needsReschedule(school, slot) {
+  const keep = school && school.coverRules && school.coverRules.keep;
+  if (!Array.isArray(keep) || !slot || typeof slot !== "object") return null;
+  for (const rule of keep) {
+    if (!rule || typeof rule !== "object") continue;
+    const hasTeacher = rule.teacherId != null && rule.teacherId !== "";
+    const hasClass = rule.classId != null && rule.classId !== "";
+    const hasSubject = rule.subjectId != null && rule.subjectId !== "";
+    if (!hasTeacher && !hasClass && !hasSubject) continue;
+    if (hasTeacher) {
+      const ids = [slot.absentTeacherId, ...(slot.teacherIds || [])].filter(Boolean);
+      if (!ids.includes(rule.teacherId)) continue;
+    }
+    if (hasClass) {
+      const ids = [slot.classId, ...(slot.classIds || [])].filter(Boolean);
+      if (!ids.includes(rule.classId)) continue;
+    }
+    if (hasSubject && slot.subjectId !== rule.subjectId) continue;
+    return rule;
+  }
+  return null;
+}
+
+/** Monday..Sunday of a plan's date, as YYYY-MM-DD strings (null if not a date). */
+export function weekRange(date) {
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const time = Date.parse(`${date}T00:00:00Z`);
+  if (!Number.isFinite(time) || new Date(time).toISOString().slice(0, 10) !== date) return null;
+  const dow = (new Date(time).getUTCDay() + 6) % 7;      // Monday = 0 … Sunday = 6
+  const monday = new Date(time - dow * 86400000).toISOString().slice(0, 10);
+  const sunday = new Date(time + (6 - dow) * 86400000).toISOString().slice(0, 10);
+  return { start: monday, end: sunday, monday, sunday };
+}
+
+/**
+ * Distinct date+period duties per teacher from the saved substitutions plus
+ * this plan's own filled slots (deduplicated, so a merged pair counts once).
+ * → { day: { [teacherId]: n }, week: { [teacherId]: n } }
+ */
+export function coverLoad(school, plan) {
+  const day = Object.create(null);
+  const week = Object.create(null);
+  const date = plan && typeof plan.date === "string" ? plan.date : null;
+  const range = date ? weekRange(date) : null;
+  if (!range) return { day, week };
+  const inPlan = new Set(((plan && plan.slots) || []).flatMap((slot) => [`${slot.absentTeacherId}|${slot.cardId}`, `${slot.absentTeacherId}|${slot.movedFrom ?? slot.period}`]));
+  const seen = new Set();
+  const add = (teacherId, when, period) => {
+    if (!teacherId || typeof when !== "string" || period == null) return;
+    const p = Number(period);
+    if (!Number.isFinite(p)) return;
+    if (when < range.start || when > range.end) return;
+    const key = `${teacherId}|${when}|${p}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    week[teacherId] = (week[teacherId] || 0) + 1;
+    if (when === date) day[teacherId] = (day[teacherId] || 0) + 1;
+  };
+  for (const sub of (school && school.substitutions) || []) {
+    if (!sub || !sub.substituteTeacherId) continue;
+    if (!(sub.status == null || sub.status === STATUS.FILLED || sub.status === STATUS.SUPERVISED)) continue;
+    // The plan decides for the lessons it holds: a name taken off there is off.
+    if (sub.date === date && inPlan.has(`${sub.absentTeacherId}|${sub.cardId ?? sub.period}`)) continue;
+    add(sub.substituteTeacherId, sub.date, sub.period);
+  }
+  for (const slot of (plan && plan.slots) || []) {
+    if (!isFilled(slot)) continue;
+    add(slot.substituteTeacherId, date, slot.period);
+  }
+  return { day, week };
+}
+
 /**
  * Absent teachers as ids. `plan.absent` is an array of IDS — that is what the
  * chips, the tabs and the tests read — while older code passed objects
@@ -410,10 +502,15 @@ export function rankCandidates(school, plan, slot, opts = {}) {
   const lastBy = opts.lastBy || lastAssigned(school);
   const taught = opts.taught || teacherSubjectClassSets(school, rows);
   const P = opts.policy || policyFor(school);
+  const rules = school && school.coverRules && typeof school.coverRules === "object" ? school.coverRules : null;
+  const load = rules ? (opts.coverLoad || coverLoad(school, plan)) : null;
   const out = [];
 
   for (const t of school.teachers || []) {
     const tid = t.id;
+    const rule = coverRuleFor(school, tid);
+    const isNever = !!(rule && rule.never);
+    if (isNever && !opts.includeNever) continue;
     const isCo = !!ctx.coTeachers[tid];
     const isMother = !!ctx.mother[tid];
     const already = ctx.allocated[tid] || null;
@@ -425,6 +522,12 @@ export function rankCandidates(school, plan, slot, opts = {}) {
     if (already && !opts.allowSwap) continue;             // already covering this period
     if (opts.forAuto && isMother) continue;
     if (teacherOffAt(t, ctx.day, +slot.period)) continue;  // marked unavailable
+
+    const maxDay = rule && Number.isFinite(rule.maxDay) ? rule.maxDay : null;
+    const maxWeek = rule && Number.isFinite(rule.maxWeek) ? rule.maxWeek : null;
+    const atDay = maxDay != null && !!load && (load.day[tid] || 0) >= maxDay;
+    const atWeek = maxWeek != null && !!load && (load.week[tid] || 0) >= maxWeek;
+    if (opts.forAuto && (atDay || atWeek)) continue;       // hard limit for automatic choice
 
     let score = 0;
     const why = [];
@@ -467,6 +570,14 @@ export function rankCandidates(school, plan, slot, opts = {}) {
     if (isMother) add(-P.motherTeacherPenalty, "early-years class teacher protected");
     if (already) add(-P.swapRequiredPenalty, "swap required");
 
+    if (isNever) {
+      score -= NEVER_PENALTY;
+      breakdown.push({ points: -NEVER_PENALTY, label: "marked as not to be asked" });
+      warnings.push("marked as not to be asked");
+    }
+    if (atDay) warnings.push(`already at the limit of ${maxDay} a day`);
+    if (atWeek) warnings.push(`already at the limit of ${maxWeek} a week`);
+
     const teacher = t;
     out.push({
       teacherId: tid,
@@ -487,6 +598,7 @@ export function rankCandidates(school, plan, slot, opts = {}) {
       alreadyInSlot: already,
       isOnDuty: ctx.dutyPool.has(tid),
       prospectiveStreak: streak,
+      ...(isNever ? { never: true } : {}),
     });
   }
   return out.sort((a, b) => fairCompare(a, b, lastBy));
@@ -498,7 +610,7 @@ export function rankCandidatesForGroup(school, plan, members, opts = {}) {
   const P = policyFor(school);
   const lists = members.map((slot) => {
     const byId = Object.create(null);
-    for (const c of rankCandidates(school, plan, slot, { ...opts, allowSwap: false, forAuto: true })) {
+    for (const c of rankCandidates(school, plan, slot, { ...opts, allowSwap: false, forAuto: true, includeNever: false })) {
       byId[c.teacherId] = c;
     }
     return byId;
@@ -607,7 +719,7 @@ export function optimisePeriod(school, plan, period, opts = {}) {
   const groups = pendingGroups(plan, period);
   if (!groups.length) return [];
   const rankings = groups.map((members) =>
-    rankCandidatesForGroup(school, plan, members, opts)
+    members.some((s) => needsReschedule(school, s)) ? [] : rankCandidatesForGroup(school, plan, members, opts)
   );
   const names = [...new Set(rankings.flat().map((c) => c.teacherId))];
   if (!names.length) return groups.map((members) => ({ members, candidate: null }));
@@ -667,6 +779,7 @@ export function eligibleActingCTs(school, plan, classId) {
     // Someone else's class teacher already has a class to run that day.
     if (holdsClass.has(t.id)) continue;
     if (absent.has(t.id) || takenBy.has(t.id)) continue;
+    if (coverRuleFor(school, t.id)?.never) continue;
     const teachesClass = teachesToday.has(t.id);
     const today = todayCount[t.id] || 0;
     const week = recent[t.id] || 0;
@@ -697,6 +810,26 @@ export function buildSmartPlan(school, plan) {
   const opts = { recent, lastBy };
   const assignments = [];
   const gaps = [];
+
+  // 0. A `keep` rule means move the lesson, never fill it automatically.
+  const kept = new Set();
+  for (const slot of next.slots) {
+    if (slot.status !== STATUS.PENDING || kept.has(slot)) continue;
+    const rule = needsReschedule(school, slot);
+    if (!rule) continue;
+    slot.status = STATUS.RESCHEDULE;
+    slot.smartReason = rule.why ? `Move this lesson: ${rule.why}` : "Move this lesson";
+    kept.add(slot);
+    if (slot.mergedWithKey) {
+      const partner = next.slots.find((s) => slotKey(s) === slot.mergedWithKey);
+      if (partner && partner !== slot && partner.status === STATUS.PENDING && !kept.has(partner)) {
+        partner.status = STATUS.RESCHEDULE;
+        partner.smartReason = slot.smartReason;
+        kept.add(partner);
+      }
+    }
+    gaps.push({ members: [slot], reason: "reschedule rule — do not substitute", rule });
+  }
 
   // 1. Keep merged partners together when one half is already decided.
   for (const slot of next.slots) {
@@ -825,6 +958,7 @@ export const SmartPlanner = {
   buildSlotContext, prospectiveStreak, rankCandidates, rankCandidatesForGroup,
   hungarianMax, pendingGroups, optimisePeriod, eligibleActingCTs,
   buildSmartPlan, planCounts, teacherLoad,
+  coverRuleFor, needsReschedule, coverLoad, weekRange,
 };
 
 if (typeof window !== "undefined") window.SmartPlanner = SmartPlanner;
