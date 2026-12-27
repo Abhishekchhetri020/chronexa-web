@@ -17,6 +17,7 @@ import { subjectTone, schoolColours } from "./card_tone.js";
 import { subjectFamily, wovenIcon, wovenShortSubject } from "../woven/palette.js";
 import { subjectLabels, classLabels, personLabels } from "./card_labels.js";
 import { whileUnchanged } from "./unchanged.js";
+import { realClassCount } from "../../util/class_rows.js";
 
 /**
  * Editor.render(rootEl) — writable timetable grid.
@@ -1091,11 +1092,13 @@ window.Editor = (function () {
     // buttons (perspective/color/density, wired in main.js) and cost the
     // grid a full row of height. The live unplaced count syncs into the
     // header's #editor-unplaced-count span instead (see render()).
+    const persp = window.APP.editor.perspective || "class";
+    const rowCount = persp === "class" ? realClassCount(S) : rows.length;
     return `
       <div class="chrx-overview-bar">
         <div class="chrx-ob-lockup">
           <span class="chrx-ob-title">${esc(overviewTitle())}</span>
-          <span class="chrx-ob-sub">${rows.length} ${esc(PERSPECTIVE_PLURAL[window.APP.editor.perspective || "class"] || "rows")} · ${periods.length || 8} periods</span>
+          <span class="chrx-ob-sub">${rowCount} ${esc(PERSPECTIVE_PLURAL[persp] || "rows")} · ${periods.length || 8} periods</span>
         </div>
         ${entityBarHtml()}
         <div class="chrx-ob-stats" id="chrx-ob-stats" aria-live="polite"></div>
@@ -1342,7 +1345,7 @@ window.Editor = (function () {
       ];
     } else {
       els = [
-        stat(rows.length, PERSPECTIVE_PLURAL[perspective] || "rows"),
+        stat(perspective === "class" ? realClassCount(S) : rows.length, PERSPECTIVE_PLURAL[perspective] || "rows"),
         stat(days, "days"),
         stat(periodCount, "periods"),
         stat(placed, "placed"),
