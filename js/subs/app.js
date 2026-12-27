@@ -215,3 +215,5 @@ document.addEventListener("keydown", e => {
   root.dataset.ready = "1";
 })();
 export { ctx, addDays, longDate, isSchoolDay };
+// After one visit the page also opens without internet.
+if (location.protocol !== "file:") window.addEventListener("load", () => navigator.serviceWorker?.register("./sw.js", { updateViaCache: "none" }).catch(() => {}));

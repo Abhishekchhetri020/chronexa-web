@@ -1278,3 +1278,4 @@ html body .chrx-tpl-modal .chrx-tpl-cancel { min-height: 40px; padding: 0 18px !
 @media (min-width: 1000px) {
   html body.chrx-landing-active #step-1 .chrx-landing.cx-home #chrx-hero-title { max-width: none !important; white-space: nowrap !important; }
 }
+html body #step-1 .cx-home .chrx-landing-demo__days span { color: var(--mut) !important; font-size: 12px !important; letter-spacing: 0 !important; text-transform: none !important; }

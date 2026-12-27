@@ -827,7 +827,7 @@ export function buildSmartPlan(school, plan) {
         kept.add(partner);
       }
     }
-    gaps.push({ members: [slot], reason: "protected lesson, move it", rule });
+    gaps.push({ members: [slot], reason: "reschedule rule — do not substitute", rule });
   }
 
   // 1. Keep merged partners together when one half is already decided.
@@ -855,7 +855,7 @@ export function buildSmartPlan(school, plan) {
     const solvable = [];
     for (const members of groups) {
       if (members.some((s) => s.status === STATUS.RESCHEDULE || s.mustReschedule)) {
-        gaps.push({ members, reason: "protected lesson, move it" });
+        gaps.push({ members, reason: "reschedule rule — do not substitute" });
       } else {
         solvable.push(members);
       }

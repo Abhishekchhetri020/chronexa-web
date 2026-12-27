@@ -153,14 +153,14 @@ test("a changed timetable starts on its day, and earlier days keep the old one",
   expect(await page.evaluate(id => window.Subs.plan().absent.includes(id), gone.id)).toBe(true);
 });
 
-test("a copy brings everything back on another computer", async ({ page, browser }) => {
+test("a copy brings everything back on another computer", async ({ page, browser, baseURL }) => {
   await demo(page);
   const [gone] = await away(page);
   await saved(page);
   await page.evaluate(() => window.Subs.go("staff", { part: "copy" }));
   const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download a copy" }).click()]);
   const buffer = await readFile(await file.path());
-  const other = await browser.newContext(), there = await other.newPage();
+  const other = await browser.newContext({ baseURL }), there = await other.newPage();
   await there.goto("/substitution.html#start");
   await ready(there);
   await there.locator("#sb-restore-file").setInputFiles({ name: "copy.json", mimeType: "application/json", buffer });
@@ -195,3 +195,19 @@ for (const [view, params] of [["start"], ["day"], ["notice"], ["register"], ["st
     await expect(page.locator(`#subs[data-view="${view}"]`)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
+
+test("after one visit it opens without internet, and nothing is lost", async ({ browser, browserName, baseURL }) => {
+  test.skip(browserName !== "chromium", "offline switch is only reliable in Chrome");
+  const context = await browser.newContext({ baseURL, serviceWorkers: "allow" }), page = await context.newPage();
+  await demo(page);
+  const [gone] = await away(page);
+  await saved(page);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await expect.poll(() => page.evaluate(async () => (await Promise.all((await caches.keys()).map(async k => !!(await (await caches.open(k)).match("./substitution.html"))))).some(Boolean))).toBe(true);
+  await context.setOffline(true);
+  await page.goto("/substitution.html");
+  await ready(page);
+  await page.evaluate(d => window.Subs.setDate(d, "day"), MONDAY);
+  expect(await page.evaluate(id => window.Subs.plan().absent.includes(id), gone.id)).toBe(true);
+  await context.close();
+});

@@ -80,13 +80,14 @@ function monthContext(ws, from, to) {
     const schoolDay = rows.length > 0 && !isDatedHoliday(school, date);
     return { date, school, der, schoolDay };
   });
-  return { ws, dates, byDate, coverBySchool };
+  return { ws, dates, byDate, coverBySchool, schoolByEntry };
 }
 
-function latestSchoolOf(ws) {
+function latestSchoolOf(ws, ctx) {
   const list = Array.isArray(ws?.timetables) ? ws.timetables.slice().sort((a, b) => String(a.from).localeCompare(String(b.from))) : [];
   if (!list.length) return null;
-  return schoolOn(ws, list[list.length - 1].from);
+  const entry = list[list.length - 1];
+  return ctx.schoolByEntry.get(entry) || schoolOn(ws, entry.from);
 }
 
 /* ── Cover records for one timetable, read once per call ─────────────────── */
@@ -266,7 +267,7 @@ function regularOf(der, teacherId) {
  */
 export function coverRegister(ws, from, to) {
   const ctx = monthContext(ws, from, to);
-  const latest = latestSchoolOf(ws);
+  const latest = latestSchoolOf(ws, ctx);
   if (!latest) return [];
   const der = derivedOf(latest);
   const rules = latest.coverRules || ws?.cover?.coverRules || null;

@@ -70,7 +70,7 @@ function chronexaSwAndCopy() {
       const files = Object.keys(bundle).filter((f) =>
         /\.(js|mjs|css|html|wasm|png|webp|svg|woff2?)$/.test(f)
       );
-      precache = ["./", "./index.html", "./manifest.json", "./viewer.js", ...files.map((f) => "./" + f)];
+      precache = ["./", "./index.html", "./substitution.html", "./manifest.json", "./viewer.js", ...files.map((f) => "./" + f)];
       const appVer = readAppVer(root);
       const listHash = crypto.createHash("sha256").update(precache.join("\n")).digest("hex").slice(0, 8);
       const tpl = fs.readFileSync(path.join(root, "sw.template.js"), "utf8");
