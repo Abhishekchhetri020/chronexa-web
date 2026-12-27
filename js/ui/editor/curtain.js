@@ -34,6 +34,7 @@
 // [vite-esm] The stylesheet import below is a deliberate lane-local bootstrap;
 // the canonical cascade position is js/entry/main.js (see css/lane-curtain.css).
 import "../../../css/lane-curtain.css";
+import { setTrayRoom, trayRoom } from "../core/tray_room.js";
 
 window.Curtain = (function () {
   "use strict";
@@ -103,7 +104,7 @@ window.Curtain = (function () {
     if (s === "peek") {
       if (!countKnown || !count) return tight ? PEEK_TIGHT_PX : PEEK_EMPTY_PX;
       // Phone grouping tabs occupy a second row above the stacks.
-      return PEEK_WORK_PX + (window.innerWidth <= 767 ? 18 : 0);
+      return PEEK_WORK_PX + (window.innerWidth <= 767 ? 32 : 0);
     }
     return clamp(expandedHeight, collapsedHeight() + CLOSE_SLOP_PX, maxHeight());
   }
@@ -156,8 +157,7 @@ window.Curtain = (function () {
     const scroller = () => (innerWidth >= 1024 && main.querySelector(".chrx-overview-body .chrx-grid-scroll")) || main;
     const box = scroller();
     const wanted = Math.max(0, Math.ceil(height) - collapsedHeight());
-    const old = parseFloat(main.style.getPropertyValue("--chrx-tray-space")) || 0;
-    const set = px => main.style.setProperty("--chrx-tray-space", px + "px");
+    const old = trayRoom(), set = setTrayRoom;
     // Someone who lowers the tray wants the grid back at once.
     if (user || wanted >= old || !box.scrollTop) return set(wanted);
     const natural = box.scrollHeight - box.clientHeight - old;

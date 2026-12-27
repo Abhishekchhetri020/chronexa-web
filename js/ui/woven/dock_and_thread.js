@@ -11,6 +11,7 @@
 import { subjectFamily, teacherDominantFamily, wovenIcon } from "./palette.js";
 import { evaluateWhereCanGo, executeWhereCanGo } from "./where_can_go.js";
 import { cardPeriodReader } from "../../solver/card_patterns.js";
+import { setTrayRoom, trayRoom } from "../core/tray_room.js";
 
 const DAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DAY_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -318,21 +319,17 @@ function syncHeldTileIntoDock() {
   // so #chrx-held-tile, #chrx-curtain-handle, and the drag tip remain in place.
 }
 
+let roomBefore = null; // the tray's own room, while the dock is open
 function setDockVisible(visible) {
   const el = ensureDock();
   el.hidden = !visible;
   document.body.classList.toggle("woven-dock-open", visible);
-  const main = document.getElementById("chrx-main");
-  if (main) {
-    if (visible) {
-      main.dataset.wovenPrevTraySpace = main.style.getPropertyValue("--chrx-tray-space") || "";
-      main.style.setProperty("--chrx-tray-space", "120px");
-    } else if ("wovenPrevTraySpace" in main.dataset) {
-      const prev = main.dataset.wovenPrevTraySpace;
-      delete main.dataset.wovenPrevTraySpace;
-      if (prev) main.style.setProperty("--chrx-tray-space", prev);
-      else main.style.removeProperty("--chrx-tray-space");
-    }
+  if (visible) {
+    roomBefore ??= trayRoom();
+    setTrayRoom(120);
+  } else if (roomBefore !== null) {
+    setTrayRoom(roomBefore);
+    roomBefore = null;
   }
   if (!visible) restoreHeldControls();
   syncHeldTileIntoDock(visible);

@@ -89,7 +89,7 @@ test("room-tier select appears immediately after choosing a room", async ({ page
     return room.id;
   });
   expect(changed).toBeTruthy();
-  await expect(page.getByText(/Room preference tiers/)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/Room order/)).toBeVisible({ timeout: 10_000 });
 });
 
 test("colour-by-building option exists and applies", async ({ page }) => {

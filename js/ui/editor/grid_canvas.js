@@ -208,7 +208,11 @@ window.Editor = (function () {
     // if the cells turn out different, they are fitted again.
     window.CanvasGeometry?.paintHalos?.(rootEl);
     const known = _boxes.get(fitKey(rows.length));
-    if (known) autoFitSubjectCodes(rootEl, null, known);
+    if (known) {
+      // The kept sizes are filed by row height, so the rows must have grown first.
+      if (g) growRows(g, g.querySelectorAll(".chrx-row:not(.chrx-row-head)"), 0);
+      autoFitSubjectCodes(rootEl, null, known);
+    }
     fitRowsToHeight(rootEl);
     if (!known || known.cell !== cellBox(rootEl)) {
       autoFitSubjectCodes(rootEl);
@@ -3699,20 +3703,7 @@ window.Editor = (function () {
     const tallLinePx = denseRows ? 11.5 : TALL_LINE;
     setSize(grid, "--tall-line", tallLinePx + "px");
     const gradeGaps = gradeGapPx * grid.querySelectorAll(".chrx-row--grade").length;
-    // One subject runs in several classes at once. Its row grows until every
-    // class in its busiest period has a line of its own.
-    const stacked = window.APP.editor.perspective === "subject";
-    grid.toggleAttribute("data-stacked", stacked);
-    // Elsewhere only a row with three lessons side by side (Hindi, Urdu and
-    // Sanskrit groups) needs more height than its neighbours.
-    let tall = 0, tallH = 0;
-    for (const row of rows) {
-      const most = Math.max(1, ...Array.from(row.querySelectorAll(stacked ? ".chrx-slot" : ".chrx-slot--split"), s => s.childElementCount));
-      const grows = !stacked && most > 2 && window.innerWidth >= 1024;
-      row.toggleAttribute("data-tall", grows);
-      if (grows) { tall++; tallH += most * tallLinePx; }
-      if (stacked || grows) row.style.setProperty("--stack", most); else row.style.removeProperty("--stack");
-    }
+    const { stacked, tall, tallH } = growRows(grid, rows, tallLinePx);
     const avail = Math.floor(window.innerHeight - reserve - 2 - gradeGaps - Math.max(firstTop, top + headH));
     // Fractional heights: rounding each of ~23 rows down to whole pixels left
     // a visible blank band under the last class.
@@ -3735,26 +3726,29 @@ window.Editor = (function () {
     grid.toggleAttribute("data-fit-rows", fitted);
     const compactSplit = fitted && rowH < 24;
     grid.toggleAttribute("data-compact-split", !stacked && compactSplit);
-    if (compactSplit) {
-      grid.querySelectorAll(".chrx-slot--split2 .chrx-vkarta").forEach(cardEl => {
-        const l1 = cardEl.querySelector(".chrx-vk-line1");
-        if (!l1) return;
-        if (!("origSplitText" in l1.dataset)) l1.dataset.origSplitText = l1.textContent;
-        const orig = l1.dataset.origSplitText.trim();
-        const short = orig.replace(/[^A-Za-z0-9]+/g, "").slice(0, 3);
-        if (short && l1.textContent !== short) { l1.textContent = short; nameCard(cardEl); }
-      });
-    } else {
-      grid.querySelectorAll(".chrx-vk-line1[data-orig-split-text]").forEach(l1 => {
-        l1.textContent = l1.dataset.origSplitText;
-        delete l1.dataset.origSplitText;
-        nameCard(l1.parentElement);
-      });
-    }
     applyLabels?.();
     _fits.set(fitKey(rows.length), { row: fitted ? rowH.toFixed(2) + "px" : "", label: grid.style.getPropertyValue("--chrx-rowlabel-w"),
       wrap: grid.hasAttribute("data-label-wrap"), overflows, room: rootEl.style.getPropertyValue("--grid-room"), tall: tallLinePx, stacked, dense: denseRows, compact: !stacked && compactSplit });
     try { localStorage.setItem(FITS_KEY, JSON.stringify({ ver: window.APP_VER, fits: [..._fits].slice(-24) })); } catch (_e) {}
+  }
+
+  /** Rows that hold several lessons side by side say how many lines they need. */
+  function growRows(grid, rows, tallLinePx) {
+    // One subject runs in several classes at once. Its row grows until every
+    // class in its busiest period has a line of its own.
+    const stacked = window.APP.editor.perspective === "subject";
+    grid.toggleAttribute("data-stacked", stacked);
+    // Elsewhere only a row with three lessons side by side (Hindi, Urdu and
+    // Sanskrit groups) needs more height than its neighbours.
+    let tall = 0, tallH = 0;
+    for (const row of rows) {
+      const most = Math.max(1, ...Array.from(row.querySelectorAll(stacked ? ".chrx-slot" : ".chrx-slot--split"), s => s.childElementCount));
+      const grows = !stacked && most > 2 && window.innerWidth >= 1024;
+      row.toggleAttribute("data-tall", grows);
+      if (grows) { tall++; tallH += most * tallLinePx; }
+      if (stacked || grows) row.style.setProperty("--stack", most); else row.style.removeProperty("--stack");
+    }
+    return { stacked, tall, tallH };
   }
 
   function setSize(el, name, value) {
