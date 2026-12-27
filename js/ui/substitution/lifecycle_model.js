@@ -75,8 +75,13 @@ export function shiftConflict(school, plan, slot, period) {
 export function describeAssignment(row) {
   if (row.cancelled) return row.cancellationReason ? `Cancelled — ${row.cancellationReason}` : "Cancelled";
   if (row.status === "RESCHEDULE") return "Reschedule";
-  if (row.chosen) return row.supervised ? `${row.chosen.teacher} (supervision)` : row.chosen.teacher;
+  if (row.chosen) {
+    const base = row.supervised ? `${row.chosen.teacher} (supervision)` : row.chosen.teacher;
+    if (!row.roomChange) return base;
+    return row.newRoom ? `${base}, room ${row.newRoom}` : `${base}, another room needed`;
+  }
   if (row.status === "SHIFTED") return row.originalTeacher || "Original teacher";
+  if (row.roomChange) return row.newRoom ? `Room changed to ${row.newRoom}` : "Another room needed";
   return "Substitute still needed";
 }
 

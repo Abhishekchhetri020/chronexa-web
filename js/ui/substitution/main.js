@@ -5,6 +5,7 @@ import {
   absentAt, coverDates, dateToDay, dayOf, getPublication, isDatedHoliday, publicationContent,
   publicationIsCurrent, savePublication, saveResponse, shiftConflict,
 } from "./lifecycle_model.js";
+import { roomOutAt, roomCandidates, listRoomOut, recordRoomOut, removeRoomOut } from "../../subs/core/rooms.js";
 
 /**
  * Substitutions: the day's plan and everything that changes it. The page that
@@ -129,6 +130,7 @@ import {
         plan.slots.push(makeSlot(s, row, cancelled.absentTeacherId, cancelled));
         continue;
       }
+      const first = plan.slots.length;
       const shifted = savedForCard.find((sub) => sub.movedFrom != null);
       const affected = row.teacherIds.filter((id) => absentAt(plan, id, shifted?.period ?? row.card.period));
       if (shifted && !affected.length) {
@@ -153,6 +155,24 @@ import {
           slot.smartReason = "";
         }
         plan.slots.push(slot);
+      }
+      // A room out of use turns this lesson into a room change. It can need a
+      // teacher as well: the same slot carries both.
+      const out = roomOutAt(s, date, shifted ? shifted.period : row.card.period, row.card.classroomId);
+      if (out) {
+        const room = (s.classrooms || []).find((r) => r && r.id === out.roomId);
+        const why = `${room?.name || room?.short || out.roomId} is out of use${out.reason ? `: ${out.reason}` : ""}`;
+        const mine = plan.slots.slice(first);
+        if (mine.length) {
+          for (const slot of mine) { slot.roomChange = true; slot.roomReason = why; }
+        } else {
+          const kept = savedForCard.find((sub) => sub.absentTeacherId == null && sub.newRoomId);
+          const slot = makeSlot(s, row, null, kept);
+          slot.lessonAction = true;
+          slot.roomChange = true;
+          slot.roomReason = why;
+          plan.slots.push(slot);
+        }
       }
     }
     sortSlots(plan);
@@ -210,6 +230,10 @@ import {
       smartScore: saved?.smartScore,
       smartReason: saved?.smartReason || "",
       note: saved?.note || "",
+      newRoomId: saved?.newRoomId || null,
+      newRoom: saved?.newRoomId ? (idx.classroomById?.[saved.newRoomId]?.name || saved.newRoomId) : "",
+      roomChange: !!saved?.roomChange,
+      roomReason: saved?.roomReason || "",
     };
   }
 
@@ -257,6 +281,10 @@ import {
         movedFrom: slot.movedFrom,
         status: slot.status,
         type: slot.type,
+        newRoomId: slot.newRoomId || null,
+        newRoom: slot.newRoom || "",
+        roomChange: !!slot.roomChange,
+        roomReason: slot.roomReason || "",
       };
     });
   }
@@ -322,7 +350,7 @@ import {
       // decision even while pending: persisting mergedWithKey is the only
       // way the merge survives the reload that follows every persist.
       if (slot.movedFrom == null && (slot.status === "PENDING" || slot.status === "SHIFTED") &&
-          !slot.substituteTeacherId && !slot.mergedWithKey) continue;
+          !slot.substituteTeacherId && !slot.mergedWithKey && !slot.newRoomId) continue;
       rows.push({
         id: (sc.substitutions || []).find((row) =>
           row.date === date && row.cardId === slot.cardId && row.absentTeacherId === slot.absentTeacherId)?.id
@@ -347,6 +375,7 @@ import {
         smartScore: slot.smartScore != null ? slot.smartScore : undefined,
         smartReason: slot.smartReason || "",
         roomId: slot.classroomId || undefined,
+        newRoomId: slot.newRoomId || undefined,
         note: slot.note || "",
         createdAt: new Date().toISOString(),
       });
@@ -433,6 +462,19 @@ import {
     if (opts.score != null) target.smartScore = opts.score;
     if (opts.reason) target.smartReason = opts.reason;
     syncMerge(plan, target);
+    return target;
+  }
+
+  /** Choose another room for a lesson. It never touches who teaches. */
+  function setRoom(school, plan, slotKeyValue, roomId) {
+    const s = school || window.APP?.school;
+    const target = (plan?.slots || []).find((x) => x.slotKey === slotKeyValue);
+    if (!target) return null;
+    if (!roomId) { delete target.newRoomId; target.newRoom = ""; return target; }
+    const room = s?._idx?.classroomById?.[roomId] || (s?.classrooms || []).find((r) => r && r.id === roomId);
+    if (!room) return null;
+    target.newRoomId = roomId;
+    target.newRoom = room.name || room.short || roomId;
     return target;
   }
 
@@ -887,7 +929,8 @@ import {
     applyGridOverrides, wireDateControl,
     // plan lifecycle (ported from the school's standalone planner)
     buildPlan, loadPlan, persistPlan, projectAssignments,
-    setSubstitute, setCancelled, movePeriod, mergeSlots, unmergeSlots,
+    setSubstitute, setCancelled, setRoom, movePeriod, mergeSlots, unmergeSlots,
+    recordRoomOut, removeRoomOut, listRoomOut, roomCandidates,
     planSmartFill, applySmartFill, undoSmartFill,
     shiftConflict, lessonOptions, generateCoverRange, publishDay, respondToDay, isDatedHoliday,
   };

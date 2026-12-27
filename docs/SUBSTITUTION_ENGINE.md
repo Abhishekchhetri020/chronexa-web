@@ -83,3 +83,80 @@ New saved fields are optional and bad values are ignored:
   `schoolOn(ws, "2026-10-05")` uses the first again.
 - **Screen:** in Staff and rules → Timetable, a "Used until" date beside a
   timetable entry; the timetable list marks the one in use today.
+
+---
+
+## F1 Room out of use
+
+Data: `school.roomOut = [{ id, date, untilDate, roomId, periods, reason }]`
+(a cover record, saved with the workspace). `untilDate` defaults to `date`,
+`periods` is `"all"`, a number, or `"3-5"`. Bad records are ignored.
+
+### `recordRoomOut(school, { date, untilDate?, roomId, periods?, reason? })`
+- **Call:** inside `ctx.edit("Room out of use", s => recordRoomOut(s, input))`.
+- **Result:** the record `{ id, date, untilDate, roomId, room, periods, reason }`.
+  Same room and start date and periods replaces the old record. Throws a plain
+  sentence for a bad date, no room, a last date before the first, or bad
+  periods.
+- **Example:** `recordRoomOut(school, { date: "2026-09-07", roomId: "r1",
+  reason: "repair" })` → Room 101 is out of use all day on 7 September.
+- **Screen:** Staff and rules (or the day screen): "Room out of use" with room,
+  first and last day, periods and a reason; list the records with Remove.
+
+### `removeRoomOut(school, { id?, date?, roomId? })`
+- **Call:** `removeRoomOut(school, { id })` or `{ date, roomId }` or `{ date }`.
+- **Result:** number of records removed.
+- **Example:** `removeRoomOut(school, { date: "2026-09-07", roomId: "r1" })` → `1`.
+- **Screen:** "Remove" beside a room-out record; a click on the room-out slot
+  can clear it for that date.
+
+### `listRoomOut(school, date?)`
+- **Call:** `listRoomOut(school)` for all, `listRoomOut(school, date)` for the
+  records in use on that date.
+- **Result:** `[{ id, date, untilDate, roomId, room, periods, reason }]`, oldest
+  first. `room` is the room name when the timetable has it.
+- **Example:** `listRoomOut(school, "2026-09-07")[0].room` → `"Room 101"`.
+- **Screen:** the list of rooms out of use; the day screen marks those rooms.
+
+### `buildPlan` room-change slots
+`buildPlan(school, date)` adds or marks one slot per affected lesson (a card in
+a room that is out of use at that period):
+- `roomChange: true`
+- `roomReason`: `"Room 101 is out of use: repair"` (plain sentence)
+- `classroomId`: the original room
+- `newRoomId`: chosen room or `null`
+- `newRoom`: chosen room name or `""`
+- `absentTeacherId`: the absent teacher when there is one, else `null`.
+
+A lesson can need both a teacher and a room: it is still ONE slot with
+`absentTeacherId` and `roomChange`. Cancelled lessons are not room-change slots.
+
+### `roomCandidates(school, plan, slot)`
+- **Call:** `roomCandidates(school, plan, slot)` for a slot with `roomChange`.
+- **Result:** free rooms only (not used by another lesson that period, not out
+  of use), best first:
+  `[{ roomId, room, score, why, warnings }]`.
+  Points in order: seats the class +40, allowed for this subject +30, same
+  kind of room +20, same building +10. A room that fails one gets a warning
+  instead. `why` and `warnings` are short plain sentences. The lesson's own
+  row is ignored (it is leaving its room).
+- **Example:** `roomCandidates(school, plan, slot)[0]` →
+  `{ roomId: "r3", room: "Lab 1", score: 70, why: ["seats 30 students",
+  "allowed for this subject"], warnings: ["a different kind of room", "in
+  another building"] }`.
+- **Screen:** the room chooser lists `room`, `why` and `warnings`; picking one
+  calls `setRoom` and saves with `ctx.change`.
+
+### `setRoom(school, plan, slotKey, roomId)`
+- **Call:** inside `ctx.change("Move the room", plan => setRoom(ctx.school, plan, slotKey, roomId))`.
+- **Result:** the slot with `newRoomId` and `newRoom` set (or null if the slot
+  or room is unknown; `roomId = null` clears it). It never touches the
+  substitute, status, score or type: who teaches is unchanged.
+- **Example:** `setRoom(school, plan, slot.slotKey, "r3")` → `slot.newRoomId
+  === "r3"`, all teaching fields the same.
+- **Screen:** the "Choose another room" list on a room-change slot and on a
+  lesson that also needs a teacher.
+
+`describeAssignment(row)` says `"Another room needed"` or `"Room changed to
+Lab 1"` for a room-change row without a teacher, and appends `", room Lab 1"`
+to a teacher when both are set.

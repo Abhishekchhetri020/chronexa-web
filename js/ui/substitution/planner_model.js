@@ -261,7 +261,13 @@ export function effectiveDayRows(school, plan, rows = timetableRows(school)) {
     const teacherIds = row.teacherIds.filter((id) =>
       !replacements.some((slot) => slot.absentTeacherId === id));
     for (const slot of replacements) teacherIds.push(slot.substituteTeacherId);
-    const card = shifted ? { ...row.card, cardId, period: shifted.period } : row.card;
+    const movedRoom = slots.find((slot) => slot.newRoomId);
+    const card = {
+      ...row.card,
+      cardId,
+      ...(shifted ? { period: shifted.period } : {}),
+      ...(movedRoom ? { classroomId: movedRoom.newRoomId } : {}),
+    };
     return [{ ...row, card, teacherIds }];
   });
 }
