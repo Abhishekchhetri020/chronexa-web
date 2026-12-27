@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   STATUS, buildSmartPlan, buildSmartPlanOneByOne, isFilled, pendingGroups,
-  rankCandidatesForGroup, needsReschedule, policyFor,
+  rankCandidatesForGroup, needsReschedule, policyFor, extraCoverCost, coverLoad,
 } from "../js/ui/substitution/planner_model.js";
 
 const DAY = "2026-09-07";
@@ -135,7 +135,8 @@ function baseGroups(school, plan) {
   return groups;
 }
 
-function evaluate(base, resultPlan) {
+function evaluate(base, resultPlan, had = {}, P = policyFor({})) {
+  const taken = {};
   const result = new Map(resultPlan.slots.map((s) => [s.slotKey, s]));
   let filled = 0;
   let score = 0;
@@ -144,12 +145,25 @@ function evaluate(base, resultPlan) {
     filled += covered.length;
     if (!covered.length) continue;
     const chosen = group.candidates.find((c) => c.teacherId === result.get(covered[0].slotKey).substituteTeacherId);
-    score += chosen ? chosen.score : 0;
+    if (!chosen) continue;
+    // Asking the same teacher again costs more each time.
+    const id = chosen.teacherId;
+    score += chosen.score - extraCoverCost(P, had[id] || 0, taken[id] || 0);
+    taken[id] = (taken[id] || 0) + 1;
   }
   return { filled, score };
 }
 
 describe("fill the day as one assignment", () => {
+  it("each further cover in a day costs a teacher more than the one before", () => {
+    const P = policyFor({});
+    for (const had of [0, 1, 3]) {
+      const step = n => extraCoverCost(P, had, n + 1) - extraCoverCost(P, had, n);
+      expect(extraCoverCost(P, had, 0)).toBe(0);
+      for (let n = 0; n < 6; n++) expect(step(n + 1)).toBeGreaterThanOrEqual(step(n));
+    }
+  });
+
   it("never covers fewer or scores lower than the one-by-one fill on 300 seeded random schools", () => {
     let checked = 0;
     for (let seed = 1; seed <= 300; seed++) {
@@ -158,8 +172,9 @@ describe("fill the day as one assignment", () => {
       const base = baseGroups(school, plan);
       const oldWay = buildSmartPlanOneByOne(school, plan);
       const newWay = buildSmartPlan(school, plan);
-      const oldDone = evaluate(base, oldWay.plan);
-      const newDone = evaluate(base, newWay.plan);
+      const had = coverLoad(school, plan).day;
+      const oldDone = evaluate(base, oldWay.plan, had);
+      const newDone = evaluate(base, newWay.plan, had);
       // First more lessons covered; at the same coverage, never a lower score.
       expect(newDone.filled, `seed ${seed} covered`).toBeGreaterThanOrEqual(oldDone.filled);
       if (newDone.filled === oldDone.filled) {

@@ -1094,6 +1094,14 @@ function applyCandidateResults(P, results, assignments, gaps) {
   }
 }
 
+/** What the n-th more cover of this fill costs a teacher who already had some
+ *  today, beyond what the ranking has taken off for those. It rises with n, so
+ *  the day is shared out before anyone is asked again and again. */
+export function extraCoverCost(P, had, n) {
+  const over = (k) => Math.max(0, k - P.preferredDailyMaximum + 1) * P.overDailyMaximumPenalty;
+  return n * (P.todayAssignmentPenalty + P.recentAssignmentPenalty) + over(had + n) - over(had);
+}
+
 /**
  * Fill every PENDING slot the policy is willing to fill, as ONE assignment for
  * the whole day: first as many lessons covered as possible, then the best total
@@ -1122,11 +1130,11 @@ export function fillDay(school, plan) {
     }
   }
 
-  let rankings = [];
+  let rankings = [], baseLoad = null;
   if (groups.length) {
     const rows = timetableRows(school);
     const taught = teacherSubjectClassSets(school, rows);
-    const baseLoad = coverLoad(school, next);
+    baseLoad = coverLoad(school, next);
     const shared = rankShared(school, next, rows);
     const fillOpts = { recent, lastBy, rows, taught, policy: P, coverLoad: baseLoad, shared };
     rankings = groups.map((g) => rankCandidatesForGroup(school, next, g.members, fillOpts));
@@ -1156,7 +1164,8 @@ export function fillDay(school, plan) {
     const SCORE_SCALE = 1000;
     let maxScore = 0;
     for (const list of rankings) for (const c of list) if (c.score > maxScore) maxScore = c.score;
-    const BIG = Math.max(1, Math.round(maxScore * SCORE_SCALE) * groups.length + 1);
+    const most = Math.min(groups.length, new Set(groups.map((g) => g.period)).size);
+    const BIG = Math.max(1, Math.round((maxScore + extraCoverCost(P, 0, most)) * SCORE_SCALE) * groups.length + 1);
     const source = 0;
     const groupBase = 1;
     const teacherBase = groupBase + groups.length;
@@ -1195,7 +1204,11 @@ export function fillDay(school, plan) {
     const sink = pairBase + pairNode.size;
     for (const t of teachers) {
       const cap = paidCap.get(t.id) || 0;
-      if (cap > 0) edges.push({ from: teacherNode.get(t.id), to: sink, cap, cost: 0 });
+      // One edge for each further cover, each dearer than the last.
+      const had = baseLoad.day[t.id] || 0;
+      for (let n = 0; n < Math.min(cap, most); n++) {
+        edges.push({ from: teacherNode.get(t.id), to: sink, cap: 1, cost: Math.round(extraCoverCost(P, had, n) * SCORE_SCALE) });
+      }
       const free = freeCap.get(t.id) || 0;
       if (free > 0) edges.push({ from: freeNode.get(t.id), to: sink, cap: free, cost: 0 });
     }
@@ -1274,11 +1287,14 @@ export function fillDay(school, plan) {
     const scoreOf = (resPlan) => {
       const map = new Map(resPlan.slots.map((s) => [s.slotKey, s]));
       let total = 0;
+      const taken = new Map();
       for (let gi = 0; gi < groups.length; gi++) {
         const first = groups[gi].members.find((m) => isFilled(map.get(m.slotKey)));
         if (!first) continue;
         const chosen = rankings[gi].find((c) => c.teacherId === map.get(first.slotKey).substituteTeacherId);
-        total += chosen ? chosen.score : 0;
+        if (!chosen) continue;
+        total += chosen.score - extraCoverCost(P, baseLoad.day[chosen.teacherId] || 0, taken.get(chosen.teacherId) || 0);
+        taken.set(chosen.teacherId, (taken.get(chosen.teacherId) || 0) + 1);
       }
       return total;
     };

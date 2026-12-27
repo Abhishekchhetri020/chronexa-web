@@ -422,7 +422,8 @@ school's periods per day). Bad records are ignored; other cover rules are kept.
 `buildSmartPlan(school, plan)` (also `fillDay`) fills every open slot as ONE
 assignment for the whole day instead of one period after another:
 1. as many lessons covered as possible (a merged pair counts as two lessons),
-2. then the best total points,
+2. then the best total points, where each further cover in a day costs the same
+   teacher more (`extraCoverCost`), so nobody is asked again and again,
 3. then fair share: a bounded pass (at most 4 rounds, 200 moves) moves an
    equal-score cover from a more loaded teacher to a less loaded one.
 
