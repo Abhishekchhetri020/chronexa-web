@@ -70,7 +70,10 @@ import "./main.js";
       recent: w("recentAssignmentPenalty", 3), today: w("todayAssignmentPenalty", 5), adjacent: w("adjacentLessonBonus", 5),
     };
     const classTeacherOf = Object.create(null);
-    for (const c of school.classes || []) if (c._teacherId) classTeacherOf[c.id] = c._teacherId;
+    for (const c of school.classes || []) {
+      const ct = c._teacherId || c.teacherId || c.classTeacherId || c.teacherid || c.classteacher || c.classTeacher;
+      if (ct) classTeacherOf[c.id] = ct;
+    }
     const absentSet = new Set(absentIds);
     const teachers = school.teachers || [];
     const idx = school._idx;

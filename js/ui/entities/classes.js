@@ -34,7 +34,7 @@ import { openBulkGroupRename } from "./bulk_group_rename.js";
     return ((window.APP.school?.classes) || []).map(c => {
       const rowObj = {
         id: c.id, name: c.name || "", short: c.abbr || c.short || c.name || "",
-        teacher: idxT[c.teacherId || c._teacherId]?.name || "",
+        teacher: idxT[c.teacherId || c._teacherId || c.classTeacherId || c.teacherid || c.classteacher || c.classTeacher]?.name || "",
         classrooms: (c.classroomIds || c._classroomIds || [])
           .map(id => idxR[id]?.name).filter(Boolean).join(", "),
         bell: c.bell || "default", color: c.color || "",
@@ -88,7 +88,7 @@ import { openBulkGroupRename } from "./bulk_group_rename.js";
     const draft = isNew
       ? { name:"", short:"", color:"", teacherIds:[], classroomIds:[], bellId:"", bell:"", studentCount:"" }
       : { name:r.name, short:r.short, color:r.color, studentCount: r._ref.studentCount ?? "",
-          teacherIds: (r._ref.teacherIds || (r._ref.teacherId ? [r._ref.teacherId] : r._ref._teacherId ? [r._ref._teacherId] : [])).slice(),
+          teacherIds: (r._ref.teacherIds || (r._ref.teacherId ? [r._ref.teacherId] : r._ref._teacherId ? [r._ref._teacherId] : r._ref.classTeacherId ? [r._ref.classTeacherId] : r._ref.teacherid ? [r._ref.teacherid] : r._ref.classteacher ? [r._ref.classteacher] : r._ref.classTeacher ? [r._ref.classTeacher] : [])).slice(),
           classroomIds: (r._ref.classroomIds || r._ref._classroomIds || []).slice(),
           bellId: r._ref.bellId || "",
           bell: r._ref.bell || "" };

@@ -287,7 +287,7 @@ import { entityLabel } from "../../util/entity_label.js";
   }
 
   function pickTeacherName(school, classRow) {
-    const tid = classRow?._teacherId || classRow?.teacherId || classRow?.classTeacherId;
+    const tid = classRow?._teacherId || classRow?.teacherId || classRow?.classTeacherId || classRow?.teacherid || classRow?.classteacher || classRow?.classTeacher;
     if (!tid) return "";
     const t = (school.teachers || []).find(x => x.id === tid);
     return t?.name || entityLabel(t, "abbreviation") || "";
@@ -420,7 +420,7 @@ import { entityLabel } from "../../util/entity_label.js";
   function classesForTeacher(school, teacherId) {
     const out = [];
     for (const cls of (school.classes || [])) {
-      const tid = cls?._teacherId || cls?.teacherId || cls?.classTeacherId;
+      const tid = cls?._teacherId || cls?.teacherId || cls?.classTeacherId || cls?.teacherid || cls?.classteacher || cls?.classTeacher;
       if (tid === teacherId) out.push(cls.name || entityLabel(cls, "abbreviation") || cls.id);
     }
     return out;

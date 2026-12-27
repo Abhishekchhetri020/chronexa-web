@@ -41,7 +41,7 @@ const tables = [
   })],
   ["classes", "class", (s) => s.classes, (c) => ({
     id: c.id, name: c.name, short: c.short ?? c.name, classroomids: ids(c.classroomIds ?? c._classroomIds),
-    teacherid: c.teacherId ?? c._teacherId, grade: c._grade, studentcount: c.studentCount ?? undefined, partner_id: "",
+    teacherid: c.teacherId ?? c._teacherId ?? c.classTeacherId ?? c.teacherid ?? c.classteacher ?? c.classTeacher, grade: c._grade, studentcount: c.studentCount ?? undefined, partner_id: "",
   })],
   ["groups", "group", (s) => s.groups, (g) => ({
     id: g.id, classid: g.classId ?? g.classid, name: g.name, entireclass: g.entireClass || g.entireclass ? "1" : "0",

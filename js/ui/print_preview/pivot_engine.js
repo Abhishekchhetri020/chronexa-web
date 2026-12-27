@@ -706,7 +706,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
     let pageHomeRoom = "";
     if (classEnt) {
       const cls = (school.classes || []).find(c => c.id === classEnt.id);
-      const tid = cls && (cls._teacherId || cls.teacherId || cls.classTeacherId);
+      const tid = cls && (cls._teacherId || cls.teacherId || cls.classTeacherId || cls.teacherid || cls.classteacher || cls.classTeacher);
       const tObj = tid && (school.teachers || []).find(t => t.id === tid);
       const ctName = tObj ? (entityFull(tObj) || entityLabel(tObj, "abbreviation")) : "";
       pageClassTeacher = ctName;
@@ -732,7 +732,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
       if (pageHomeRoom) facts.push("Home classroom: " + pageHomeRoom);
       const teacherId = pageBindings.get("teacher")?.id;
       if (teacherId != null) {
-        const own = (school.classes || []).filter(c => (c._teacherId || c.teacherId || c.classTeacherId) === teacherId).map(c => c.name);
+        const own = (school.classes || []).filter(c => (c._teacherId || c.teacherId || c.classTeacherId || c.teacherid || c.classteacher || c.classTeacher) === teacherId).map(c => c.name);
         if (own.length) facts.push("Class teacher of " + own.join(", "));
         const n = pageCards.filter(c => !c._isDuty).length;
         if (n) facts.push(n + " periods a week");

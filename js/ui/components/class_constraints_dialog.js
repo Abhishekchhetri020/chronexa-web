@@ -270,7 +270,7 @@ const help = (key) => enforcementHelp("class", key) || undefined;
     // "preferred" unless changed; freshly configured classes default to "mandatory"
     // so ticking Period 1 every day is strictly honored by both solver engines.
     const hadPriorCtpos = hasMarkedCtpos(classRow.constraints?.classTeacherPos);
-    c.teacherPositionMode ||= (classRow._teacherId && hadPriorCtpos) ? "preferred" : "mandatory";
+    c.teacherPositionMode ||= ((classRow._teacherId || classRow.teacherId || classRow.classTeacherId || classRow.teacherid || classRow.classteacher || classRow.classTeacher) && hadPriorCtpos) ? "preferred" : "mandatory";
     const mode = el("select", { onchange: e => c.teacherPositionMode = e.target.value });
     for (const label of ["Mandatory", "Preferred", "Disabled"]) mode.appendChild(el("option", { value: label.toLowerCase() }, label));
     mode.value = c.teacherPositionMode;
