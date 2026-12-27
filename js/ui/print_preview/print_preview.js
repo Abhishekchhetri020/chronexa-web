@@ -812,12 +812,25 @@ import { sheetPicker, makeStrip, pageName } from "./page_strip.js";
       })) return true;
       // Wrapped labels grow toward the middle of the cell: shrink when the
       // text of two different elements (e.g. subject and teacher list) collides.
-      const ink = texts.filter(t => t.dataset.chrxEl).map(inkBox);
+      const marked = texts.filter(t => t.dataset.chrxEl);
+      const ink = marked.map(inkBox);
+      // On a styled sheet, lines anchored apart in a box keep clear space between
+      // them. Lines stacked in one block already flow one under the other.
+      const styled = pageEl.classList.contains("pp-sheet");
+      const anchor = (t) => {
+        for (let n = t.parentElement; n && n !== cell; n = n.parentElement) if (n.style.position === "absolute") return n;
+        return null;
+      };
+      // A name that only just fits one line wraps onto the line under it as soon
+      // as the letters round differently (screen zoom), so it keeps some room.
+      if (styled && marked.some((t, i) => t.dataset.chrxEl === "subject" && anchor(t) && ink[i].width > rect.width * 0.88)) return true;
       for (let i = 0; i < ink.length; i++) {
         for (let j = i + 1; j < ink.length; j++) {
           const a = ink[i], b = ink[j];
+          const one = anchor(marked[i]), two = anchor(marked[j]);
+          const clear = styled && one && two && one !== two ? 2.5 : -0.6;
           if (a.left < b.right - 0.6 && b.left < a.right - 0.6 &&
-              a.top < b.bottom - 0.6 && b.top < a.bottom - 0.6) return true;
+              a.top < b.bottom + clear && b.top < a.bottom + clear) return true;
         }
       }
       return false;
@@ -905,6 +918,8 @@ import { sheetPicker, makeStrip, pageName } from "./page_strip.js";
       // With the names gone, a styled sheet can give the subject its size back.
       const roomy = pageEl.classList.contains("pp-sheet") && item.cell.clientWidth > 150 && item.cell.clientWidth > 1.8 * item.cell.clientHeight ? Math.max(item.lo, 0.85) : item.lo;
       item.texts.forEach((t, i) => { t.style.fontSize = Math.max(READABLE_PX, item.bases[i] * (t === list ? item.lo : roomy)).toFixed(2) + "px"; });
+      // "16 teachers · note 1" must be read on paper: never tiny (10px is 7.5pt).
+      list.style.fontSize = Math.max(pageEl.classList.contains("pp-sheet") ? 10 : 8.7, parseFloat(list.style.fontSize)).toFixed(2) + "px";
     }
   }
 

@@ -133,6 +133,8 @@
 
 @media print {
   .chrx-preview-overlay.is-open { background: #fff !important; }
+  /* A pointer left over a box must not print a wash. */
+  .chrx-preview-doc .pp-sheet[data-sheet="saver"] td.chrx-pivot-datacell:hover { background-color: transparent; }
   /* Paper keeps the screen's margins (the older print rules would squeeze them). */
   .chrx-preview-page.pp-sheet { padding: calc(var(--pp-k) * 8mm) calc(var(--pp-k) * 9mm) calc(var(--pp-k) * 6mm) !important; }
 }
