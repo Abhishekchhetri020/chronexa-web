@@ -336,7 +336,7 @@ test.describe("on a phone", () => {
     expect(sheet.y + sheet.height).toBeLessThanOrEqual(nav.y + 1);
     expect(await wide()).toBeLessThanOrEqual(390);
     await panel(page).locator(".dy-cand").first().tap();
-    await panel(page).getByRole("button", { name: "Close" }).tap();
+    // On a phone, choosing a cover closes the sheet by itself.
     await expect(panel(page)).toBeHidden();
   });
 
