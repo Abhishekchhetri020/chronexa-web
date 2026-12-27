@@ -7,6 +7,7 @@ import { combo, options, match, picker } from "../day/away.js";
 import { extras } from "../day/extras.js";
 import { dragging } from "../day/drag.js";
 import * as addToday from "../day/add.js";
+import * as other from "../day/ways.js";
 
 const phone = matchMedia("(max-width: 767px)");
 const Sub = () => window.Substitution;
@@ -136,6 +137,8 @@ function paint() {
   // Set here, not in the markup: saving a note must not redraw the panel under the next press.
   const note = el("panel").querySelector("[data-note]");
   if (note && note !== document.activeElement) note.value = side.slotOf(d, note.dataset.note)?.note || "";
+  const work = el("panel").querySelector("[data-work]");
+  if (work && work !== document.activeElement) work.value = Sub().classWorkFor(S, ctx.date, work.dataset.work) || "";
   syncHistory(!!html);
 }
 
@@ -292,8 +295,13 @@ const added = addToday.actions({
 });
 
 /* ── Events ── */
+const chains = other.actions({
+  ctx: () => ctx, state: () => state, onSlot: (label, key, fn) => onSlot(label, key, fn), focus: key => focusKey(key),
+  toast: (text, o) => ctx.toast(text, o),
+});
 const ACTS = {
   ...added.acts,
+  ...chains,
   "ask-change": () => { state.ask = state.ask === "change" ? "" : "change"; state.form = {}; paint(); },
   date: id => { if (id) ctx.setDate(id); },
   picker: () => { state.picker = !state.picker; state.ticked.clear(); paint(); focusKey("picker"); },
@@ -392,6 +400,10 @@ function onChange(e) {
   }
   else if (what === "until") state.until = value;
   else if (what === "note") onSlot("Note for the teacher", state.open.key, (plan, s) => { s.note = value.trim(); });
+  else if (what === "work") {
+    const cardId = t.dataset.work, date = ctx.date;
+    if (value.trim() !== (Sub().classWorkFor(ctx.school, date, cardId) || "")) ctx.edit("Work for the class", school => { Sub().setClassWork(school, { date, cardId, text: value }); });
+  }
   else if (what === "acting") ctx.change(value ? "Assign acting class teacher" : "Clear acting class teacher", plan => {
     plan.actingCT = { ...plan.actingCT };
     if (value) plan.actingCT[t.dataset.id] = value; else delete plan.actingCT[t.dataset.id];

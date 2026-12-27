@@ -325,3 +325,9 @@ button.dy-cand:hover .dy-do, button.dy-cand:focus-visible .dy-do { background: v
   .dy-runs button, .dy-rooms .sb-link { min-height: 44px; } .dy-days .sb-btn { flex: 1 1 40%; }
   #subs.has-sheet .sb-toast { top: 62px; bottom: auto; }
 }
+.dy-work { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); padding-top: 2px; }
+.dy-block.is-long .dy-work { grid-column: 1 / -1; min-width: 0; }
+.dy-ways li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.dy-ways b { display: block; font-size: 15px; line-height: 1.3; } .dy-ways small { display: block; font-size: 13.5px; color: var(--mut); line-height: 1.35; }
+.dy-ways .sb-btn { flex: none; min-height: 36px; padding: 0 14px; font-size: 14px; }
+@media (max-width: 767px) { .dy-ways .sb-btn { min-height: 44px; } }

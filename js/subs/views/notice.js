@@ -44,7 +44,8 @@ function read(ctx) {
 
 /* ── The paper ── */
 const table = (head, body) => `<table><thead><tr>${head.map(h => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${body.join("")}</tbody></table>`;
-const takes = r => `<b${r.uncovered ? ' class="nt-open"' : ""}>${esc(r.said)}</b>${r.note ? `<small>${esc(r.note)}</small>` : ""}`;
+const work = r => (r.cancelled ? "" : r.classWork || "");
+const takes = r => `<b${r.uncovered ? ' class="nt-open"' : ""}>${esc(r.said)}</b>${r.note ? `<small>${esc(r.note)}</small>` : ""}${work(r) ? `<small>Class work: ${esc(work(r))}</small>` : ""}`;
 function paper(ctx, d, layout) {
   const s = ctx.school, note = noteOf(ctx), sign = rules(ctx).notice?.sign ?? "";
   const swatch = r => `<i class="nt-sw" ${fam(s, r.subjectId)}></i>`;
@@ -60,7 +61,7 @@ function paper(ctx, d, layout) {
       rows.map(r => `<tr><td class="nt-p">${esc(periodText(r))}</td><td>${swatch(r)}${esc(r.subject)}</td><td>${takes(r)}</td></tr>`))}</section>`).join("")}</div>`;
   } else {
     body = `<div class="nt-slips">${d.people.map(p => `<section class="nt-slip"><h3>${esc(p.name)}</h3><p>${longDate(ctx.date)}</p>${p.rows.length ? table(["Period", "Time", "Class", "Subject", "In place of"],
-      p.rows.map(r => `<tr><td class="nt-p">${esc(periodText(r))}</td><td>${r.time}</td><td><b>${esc(r.classSection)}</b>${r.room ? `<small>${esc(r.room)}</small>` : ""}</td><td>${swatch(r)}${esc(r.subject)}</td><td>${r.own ? "Your own lesson, moved" : esc(r.originalTeacher)}${r.supervised ? "<small>Only watch the class</small>" : ""}${r.note ? `<small>${esc(r.note)}</small>` : ""}</td></tr>`)) : ""}
+      p.rows.map(r => `<tr><td class="nt-p">${esc(periodText(r))}</td><td>${r.time}</td><td><b>${esc(r.classSection)}</b>${r.room ? `<small>${esc(r.room)}</small>` : ""}</td><td>${swatch(r)}${esc(r.subject)}</td><td>${r.own ? "Your own lesson, moved" : esc(r.originalTeacher)}${r.supervised ? "<small>Only watch the class</small>" : ""}${r.note ? `<small>${esc(r.note)}</small>` : ""}${work(r) ? `<small>Class work: ${esc(work(r))}</small>` : ""}</td></tr>`)) : ""}
       ${p.acting.length ? `<p><b>Class teacher today for ${esc(p.acting.join(", "))}</b></p>` : ""}<p class="nt-sign"><span>Signature</span></p></section>`).join("")}</div>`;
   }
   const acting = layout !== "slips" && d.acting.length ? `<section><h3>Class teacher for the day</h3><p class="nt-acting">${d.acting.map(a => `<span><b>${esc(a.className)}</b> ${esc(a.teacher)}</span>`).join("")}</p></section>` : "";
@@ -73,7 +74,7 @@ function paper(ctx, d, layout) {
 const line = r => `Period ${periodText(r)}${r.time ? ` (${r.time})` : ""}: ${r.classSection}, ${r.subject}`;
 function messageFor(ctx, p) {
   return [`Hello ${p.name},`, `for ${longDate(ctx.date)}:`,
-    ...p.rows.map(r => r.own ? `• Your lesson moved. ${line(r)}` : `• ${line(r)}, in place of ${r.originalTeacher}${r.supervised ? " (only watch the class)" : ""}${r.room ? `, ${r.room}` : ""}${r.note ? `. ${r.note}` : ""}`),
+    ...p.rows.map(r => r.own ? `• Your lesson moved. ${line(r)}` : `• ${line(r)}, in place of ${r.originalTeacher}${r.supervised ? " (only watch the class)" : ""}${r.room ? `, ${r.room}` : ""}${r.note ? `. ${r.note}` : ""}${work(r) ? `. Class work: ${work(r)}` : ""}`),
     ...(p.acting.length ? [`• Class teacher for the day: ${p.acting.join(", ")}`] : []), "Thank you.", ctx.ws.name].join("\n");
 }
 function messageAll(ctx, d) {
@@ -83,7 +84,7 @@ function messageAll(ctx, d) {
   for (const r of d.rows) { const id = r.originalTeacherId || ""; groups.set(id, [...groups.get(id) || [], r]); }
   for (const [id, rows] of groups) {
     out.push("", id ? `*In place of ${teacherName(ctx.school, id)}*` : "*Other lesson changes*");
-    for (const r of rows) out.push(`Period ${periodText(r)}, ${r.classSection}, ${r.subject}: ${r.said}`);
+    for (const r of rows) out.push(`Period ${periodText(r)}, ${r.classSection}, ${r.subject}: ${r.said}${work(r) ? `. Class work: ${work(r)}` : ""}`);
   }
   if (d.acting.length) out.push("", "*Class teacher for the day*", ...d.acting.map(a => `${a.className}: ${a.teacher}`));
   if (noteOf(ctx).trim()) out.push("", noteOf(ctx).trim());

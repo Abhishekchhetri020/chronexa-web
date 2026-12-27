@@ -24,11 +24,12 @@ export function block(d, s, { open = false, long = false, lead = "" } = {}) {
     s.extra ? "Extra lesson" : "",
     s.roomChange && state !== "room" && state !== "cancel" ? (s.newRoomId ? (extra ? "New room" : `Room ${s.newRoom}`) : "Needs a room") : "",
   ].filter(Boolean);
-  const label = `${s.classSection}, ${s.subject}, period ${s.period}. ${done ? `${taker} takes it` : who}${notes.length ? `. ${notes.join(". ")}` : ""}`;
+  const work = s.status === "CANCELLED" ? "" : s.classWork || "";
+  const label = `${s.classSection}, ${s.subject}, period ${s.period}. ${done ? `${taker} takes it` : who}${notes.length ? `. ${notes.join(". ")}` : ""}${work ? `. Class work: ${work}` : ""}`;
   return `<button type="button" class="dy-block is-${state}${long ? " is-long" : ""}${open ? " is-picked" : ""}" ${fam(d.school, s.subjectId)} data-act="slot" data-slot="${esc(s.slotKey)}" data-period="${s.period}" data-k="slot:${esc(s.slotKey)}" aria-label="${esc(label)}" title="${esc(label)}" aria-expanded="${open}">${lead}
     <span class="dy-what"><b>${esc(d.brief(s.classIds || [s.classId]) || "No class")}</b><span>${esc(long ? tidyName(s.subject) : d.short(s.subjectId) || s.subject)}</span></span>
     <span class="dy-who"${done ? ` data-drag="s:${esc(s.slotKey)}"` : ""}>${joined ? icon("join", 14) : s.movedFrom != null ? icon("move", 14) : ""}<span>${esc(who)}</span></span>
-    ${notes.length ? `<span class="dy-note">${esc(notes.join(", "))}</span>` : ""}</button>`;
+    ${notes.length ? `<span class="dy-note">${esc(notes.join(", "))}</span>` : ""}${work ? `<span class="dy-work">${esc(work)}</span>` : ""}</button>`;
 }
 
 const SAY = { lesson: "teaches", cover: "covers", duty: "duty in", off: "not available in", away: "away in", free: "free in", cancel: "cancelled in" };
