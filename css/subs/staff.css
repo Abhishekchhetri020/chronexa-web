@@ -3,7 +3,7 @@
 .st-parts { display: grid; gap: 2px; position: sticky; top: 84px; }
 .st-parts button { min-height: 42px; padding: 0 16px; border: 0; border-radius: 11px; background: none; text-align: left; font-weight: 600; color: var(--ink); cursor: pointer; }
 .st-parts button:hover { background: var(--surface-2); } .st-parts button[aria-current] { background: var(--ind); color: #fff; }
-.st-main { display: grid; gap: 18px; justify-items: stretch; min-width: 0; } .st-main > p { max-width: 68ch; }
+.st-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; justify-items: stretch; min-width: 0; } .st-main > p { max-width: 68ch; }
 .st-top { display: flex; justify-content: space-between; align-items: end; gap: 24px; } .st-top p { max-width: 60ch; margin-top: 6px; }
 .st-find { position: relative; flex: 0 0 230px; } .st-find svg { position: absolute; left: 13px; top: 10px; color: var(--mut); } .st-find .sb-input { width: 100%; padding-left: 42px; }
 .st-hint { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 16px; border-radius: 13px; background: var(--surface-2); }
@@ -29,3 +29,5 @@
   .st-people :is(tbody th, td) { border: 0; padding: 0; } .st-people tbody th { font-size: 18px; } .st-people td::before { content: attr(data-label); display: block; font-size: 13px; color: var(--mut); } .st-people td:nth-child(2) { text-align: right; } .st-people td:last-child { grid-column: 1 / -1; } .st-people td:nth-child(3) { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; } .st-people .sb-input, .st-people [type="tel"] { width: 100%; min-height: 44px; } .st-switch { height: 44px; padding: 9px 0; }
   .st-point { grid-template-columns: 1fr 88px; } .st-point small { grid-column: 1 / -1; }
 }
+
+.st-tag { white-space: nowrap; }

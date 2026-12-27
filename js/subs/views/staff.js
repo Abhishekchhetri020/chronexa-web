@@ -75,8 +75,8 @@ function timetable() {
     <ul class="st-list">${rows}</ul><div class="st-row"><label class="sb-btn is-dark st-file">${icon("upload", 20)}Bring a changed timetable<input type="file" class="sb-sr" data-in="timetable" accept=".xml,.chronexa,.json"></label></div>${problem ? `<p class="st-bad" role="alert">${esc(problem)}</p>` : ""}`;
   const d = incoming.diff, change = (title, x) => x.added.length || x.removed.length ? `<div><h3>${title}</h3>${x.added.length ? `<p><b>New:</b> ${x.added.map(t => esc(t.name)).join(", ")}</p>` : ""}${x.removed.length ? `<p><b>No longer there:</b> ${x.removed.map(t => esc(t.name)).join(", ")}</p>` : ""}</div>` : "";
   const unsure = [["teachers", d.teachers], ["classes", d.classes], ["subjects", d.subjects]].flatMap(([kind, x]) => (x.maybeSame || []).map((p, i) => ({ kind, p, i })));
-  return `<h2>What changes in ${esc(incoming.fileName)}</h2><p>${d.summary.map(esc).join(" ") || "Nothing changes."}</p><div class="st-diff">${change("Teachers", d.teachers)}${change("Classes", d.classes)}${change("Subjects", d.subjects)}</div>
-    <form class="st-update" data-form="update">${unsure.length ? `<fieldset><legend>Is this the same?</legend><p class="sb-mute">The spelling changed. Say yes to carry the record on.</p>${unsure.map(({ kind, p, i }) => `<label class="st-same"><input type="checkbox" name="same" value="${kind}:${i}"><span><b>${esc(p.old.name)}</b> is now <b>${esc(p.new.name)}</b></span></label>`).join("")}</fieldset>` : ""}
+  return `<h2>What changes in ${esc(incoming.fileName)}</h2><p>${[...d.teachers.notes || [], ...d.classes.notes || [], ...d.subjects.notes || [], d.summary.at(-1)].map(esc).join(" ")}</p><div class="st-diff">${change("Teachers", d.teachers)}${change("Classes", d.classes)}${change("Subjects", d.subjects)}</div>
+    <form class="st-update" data-form="update">${unsure.length ? `<fieldset><legend>Is this the same?</legend><p class="sb-mute">Tick it to carry the old record on. Leave it empty for a different person.</p>${unsure.map(({ kind, p, i }) => `<label class="st-same"><input type="checkbox" name="same" value="${kind}:${i}"><span><b>${esc(p.old.name)}</b> is now <b>${esc(p.new.name)}</b></span></label>`).join("")}</fieldset>` : ""}
       <label class="st-from">Use it from<input class="sb-input" type="date" name="from" required value="${nextSchoolDay(ctx.school, todayYmd()) || todayYmd()}"></label><div class="st-row"><button class="sb-btn is-main">Use this timetable</button><button type="button" class="sb-btn" data-do="forget">Not now</button></div>${problem ? `<p class="st-bad" role="alert">${esc(problem)}</p>` : ""}</form>`;
 }
 
@@ -189,6 +189,8 @@ export const staffView = {
     const key = d && (d.do || d.in) ? `[data-${d.do ? "do" : "in"}="${d.do || d.in}"]${d.id ? `[data-id="${CSS.escape(d.id)}"]` : ""}${d.key ? `[data-key="${d.key}"]` : ""}` : "";
     root.innerHTML = `<h1 tabindex="-1">Staff and rules</h1><div class="st-body"><nav class="st-parts" aria-label="Staff and rules">${PARTS.map(([id, label]) => `<button type="button" data-do="part" data-id="${id}"${id === part ? ' aria-current="true"' : ""}>${label}</button>`).join("")}</nav><section class="st-main">${BODY[part]()}</section></div>`;
     if (part === "people") filter();
+    const bar = root.querySelector(".st-parts"), now = bar.querySelector("[aria-current]");
+    bar.scrollLeft = now.offsetLeft - (bar.clientWidth - now.offsetWidth) / 2;
     if (key) { root.querySelector(key)?.focus({ preventScroll: true }); window.scrollTo(0, y); }
   },
   leave() { incoming = null; problem = ""; find = ""; },

@@ -137,31 +137,19 @@ function matchKind(oldRecords, newRecords, label) {
     }
   }
 
-  // 2. Different names but the same initials, when that initial is unique on
-  //    both sides among the people still unmatched.
-  const poolOld = groupBy(
-    olds.filter((e) => !matchedOld.has(e.id) && e.abbrNorm),
-    (e) => e.abbrNorm
-  );
-  const poolNew = groupBy(
-    news.filter((e) => !matchedNew.has(e.id) && e.abbrNorm),
-    (e) => e.abbrNorm
-  );
-  for (const [abbr, listO] of poolOld) {
-    const listN = poolNew.get(abbr) || [];
-    if (listO.length !== 1 || listN.length !== 1) continue;
-    if (blockedOld.has(listO[0].id) || blockedNew.has(listN[0].id)) continue;
-    match(listO[0], listN[0]);
-  }
-
   // 3. Near matches are never applied — they wait for the person to confirm.
   const leftOld = olds.filter((e) => !matchedOld.has(e.id) && !blockedOld.has(e.id));
   const leftNew = news.filter((e) => !matchedNew.has(e.id) && !blockedNew.has(e.id));
   const pairs = [];
+  // Initials that one old and one new entry share can be the same person under a
+  // new name, or a new person in an old place: ask, after the close spellings.
+  const once = (list) => { const g = groupBy(list, (e) => e.abbrNorm); return (e) => !!e.abbrNorm && g.get(e.abbrNorm)?.length === 1; };
+  const onceOld = once(leftOld), onceNew = once(leftNew);
   for (const o of leftOld) {
     for (const n of leftNew) {
       const dist = smallChange(o.norm, n.norm);
       if (dist) pairs.push({ o, n, dist });
+      else if (o.abbrNorm === n.abbrNorm && onceOld(o) && onceNew(n)) pairs.push({ o, n, dist: 9 });
     }
   }
   pairs.sort((a, b) =>
@@ -179,7 +167,7 @@ function matchKind(oldRecords, newRecords, label) {
     maybeSame.push({
       old: entryOf(o),
       new: entryOf(n),
-      why: `The name "${o.name}" is close to "${n.name}" (${letters} different${initials}).`,
+      why: dist === 9 ? `"${o.name}" and "${n.name}" have the same initials (${o.abbr}).` : `The name "${o.name}" is close to "${n.name}" (${letters} different${initials}).`,
     });
   }
 
