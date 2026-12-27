@@ -2,30 +2,27 @@
  * Part 1: the paper, on screen and on paper alike.
  * Part 2: the page around it, screen only. */
 
-/* The only brand colours used here, for the page and the sheets. Recolour here.
- * (Subject colours come from js/ui/woven/palette.js.) */
-:root {
-  --pr-accent: #1b1b1f;      /* titles, day names, chosen things */
+/* The page's colours are the Desk tokens (css/woven.css). Recolour here. */
+.chrx-preview-shell {
+  --pr-accent: var(--ind);        /* chosen things */
   --pr-accent-ink: #ffffff;
-  --pr-main: #1b1b1f;        /* the one Print button */
-  --pr-main-ink: #ffffff;
-  --pr-ground: #efeeec;      /* behind the sheet */
-  --pr-panel: #ffffff;
-  --pr-ink: #1b1b1f;
-  --pr-mut: #55555c;
-  --pr-line: #dcdad7;
+  --pr-main: var(--mar);          /* the one Print button */
+  --pr-main-ink: var(--mar-ink);
+  --pr-ground: var(--surface-2);  /* behind the sheet */
+  --pr-panel: var(--surface);
+  --pr-ink: var(--ink);
+  --pr-mut: var(--mut);
+  --pr-line: var(--line);
 }
-/* Dark app: the controls go dark, the paper stays as it is. */
-[data-theme="dark"] .chrx-preview-shell { --pr-ground: #111113; }
-[data-theme="dark"] .chrx-preview-controls {
-  --pr-accent: #ececee; --pr-accent-ink: #17171a; --pr-main: #ffffff; --pr-main-ink: #17171a;
-  --pr-panel: #1d1d20; --pr-ink: #f2f2f3; --pr-mut: #b4b4ba; --pr-line: #3a3a40;
-}
+/* Dark app: a lighter plum, so chosen things show on the dark panels. */
+[data-theme="dark"] .chrx-preview-shell { --pr-accent: var(--ind3); }
 
 /* ── 1. The paper ─────────────────────────────────────────────────────────── */
 
 /* A sheet is white paper with dark ink, whatever the app's theme. */
 .chrx-preview-page {
+  /* Paper keeps these whatever the app's theme. */
+  --pr-accent: #5b1230; --pr-accent-ink: #ffffff; --pp-pale: #faf0eb; --pp-head: #f8e8e0;
   --chrx-fg: #161618; --chrx-fg-secondary: #2b2b30;
   color-scheme: light; font-synthesis: none;
 }
@@ -76,6 +73,9 @@
 .pp-sheet table.chrx-pivot-grid th.pp-colh { font-weight: 800; }
 .pp-sheet table.chrx-pivot-grid td.chrx-pivot-datacell { color: var(--ink); position: relative; }
 .pp-sheet .chrx-pivot-cell { border-radius: inherit; }
+/* The letters take the box's ink (white on a solid notice board colour). */
+.pp-sheet td.pp-lesson:not(.pp-user) .chrx-pivot-cell,
+.pp-sheet td.pp-lesson:not(.pp-user) .chrx-pivot-cell > div { color: inherit !important; }
 /* Words never touch a box's edge. */
 .pp-sheet td.pp-lesson .chrx-pivot-cell > div { margin: calc(var(--pp-k) * 2px) calc(var(--pp-k) * 2px) calc(var(--pp-k) * 1px) calc(var(--pp-k) * 5px); }
 .pp-sheet [data-chrx-el="subject"] { font-weight: 800 !important; font-stretch: 85%; line-height: 1.05 !important; color: inherit !important; }
@@ -87,12 +87,12 @@
 .pp-sheet .chrx-pivot-extras { font-family: inherit; }
 .pp-sheet .chrx-pivot-extras :is(th, td) { border-color: #cccccc !important; }
 
-/* Colour: near-black days, pale tints with a solid edge, calm breaks. */
-.pp-sheet[data-sheet="colour"] table.chrx-pivot-grid :is(th.pp-colh, th.pp-corner) { background-color: #eeeeef; color: var(--pr-accent); }
+/* Colour: plum days, pale tints with a solid edge, calm breaks. */
+.pp-sheet[data-sheet="colour"] table.chrx-pivot-grid :is(th.pp-colh, th.pp-corner) { background-color: var(--pp-head); color: var(--pr-accent); }
 .pp-sheet[data-sheet="colour"] table.chrx-pivot-grid thead th.pp-corner { background-color: transparent; }
 .pp-sheet[data-sheet="colour"] table.chrx-pivot-grid td.pp-rowh { background-color: var(--pr-accent); color: #fff; }
-.pp-sheet[data-sheet="colour"] :is(td.pp-break, th.pp-breakh) { background-color: #f5f5f5; color: #4a4a50 !important; }
-.pp-sheet[data-sheet="colour"] :is(td.pp-free, td.out-of-bell) { background-color: #f5f5f5; }
+.pp-sheet[data-sheet="colour"] :is(td.pp-break, th.pp-breakh) { background-color: var(--pp-pale); color: #5c474f !important; }
+.pp-sheet[data-sheet="colour"] :is(td.pp-free, td.out-of-bell) { background-color: var(--pp-pale); }
 .pp-sheet[data-sheet="colour"] td.pp-split { padding: 0; }
 .pp-sheet[data-sheet="colour"][data-colours="on"] .pp-lesson:not(.pp-user) {
   --pp-edge: calc(var(--pp-k) * 5px);
@@ -104,9 +104,9 @@
 /* Notice board: solid colour and very large type, read from across a room. */
 .pp-sheet[data-sheet="notice"] table.chrx-pivot-grid :is(th.pp-colh, td.pp-rowh) { background-color: var(--pr-accent); color: var(--pr-accent-ink); }
 .pp-sheet[data-sheet="notice"] table.chrx-pivot-grid thead th * { color: var(--pr-accent-ink) !important; }
-.pp-sheet[data-sheet="notice"] :is(td.pp-break, th.pp-breakh) { background-color: #eeeeef; color: var(--pr-accent) !important; }
+.pp-sheet[data-sheet="notice"] :is(td.pp-break, th.pp-breakh) { background-color: var(--pp-head); color: var(--pr-accent) !important; }
 .pp-sheet[data-sheet="notice"] thead th.pp-breakh * { color: var(--pr-accent) !important; }
-.pp-sheet[data-sheet="notice"] :is(td.pp-free, td.out-of-bell) { background-color: #eeeeef; }
+.pp-sheet[data-sheet="notice"] :is(td.pp-free, td.out-of-bell) { background-color: var(--pp-head); }
 .pp-sheet[data-sheet="notice"][data-colours="on"] .pp-lesson:not(.pp-user) {
   --chrx-fg: var(--pp-t); --chrx-fg-secondary: var(--pp-t);
   background: var(--pp-c); color: var(--pp-t);
@@ -139,6 +139,9 @@
 
 /* ── 2. The page around the paper ─────────────────────────────────────────── */
 @media screen {
+/* Pointing at a box (it opens its style) draws a plum line, not an old teal wash. */
+.chrx-preview-doc .pp-sheet td.chrx-pivot-datacell:hover { box-shadow: inset 0 0 0 2px var(--pr-accent); }
+.chrx-preview-doc .pp-sheet[data-sheet="saver"] td.chrx-pivot-datacell:hover { background-color: var(--pp-pale); }
 .chrx-preview-shell:not(.is-direct) {
   position: relative; background: var(--pr-ground); color: var(--pr-ink);
   grid-template: "head bar bar" auto "choices paper strip" minmax(0, 1fr) "foot paper strip" auto / 300px minmax(0, 1fr) auto;
@@ -147,6 +150,7 @@
 .pg .chrx-preview-shell .pg-btn:hover { border-color: var(--pr-accent) !important; }
 .pg .chrx-preview-shell .pg-link { color: var(--pr-ink) !important; }
 .pg .chrx-preview-shell :focus-visible { outline: 2px solid var(--pr-accent) !important; outline-offset: 1px; }
+[data-theme="dark"] .pg .chrx-preview-shell :focus-visible { outline-color: var(--mar) !important; }
 .pg .chrx-preview-shell .chrx-pp-back { color: var(--pr-ink) !important; }
 .chrx-pp-head { grid-area: head; background: var(--pr-panel); padding: 14px 20px 6px; }
 .chrx-preview-shell .chrx-pp-head h1 { font-size: 36px; line-height: 1; font-weight: 800; font-stretch: 80%; margin: 0; color: var(--pr-ink); }
@@ -171,8 +175,8 @@
   width: 100%; height: 46px; box-sizing: border-box; padding: 4px; background: #fff; border-radius: 6px; border: 2px solid var(--pr-line);
 }
 .chrx-pp-mini-art i { border-radius: 1px; }
-.chrx-pp-mini-art .is-title { grid-column: 1 / -1; width: 50%; background: #1b1b1f; }
-.chrx-pp-mini-art .is-box { background: linear-gradient(90deg, #d81e4f 0 2px, #f9d5df 2px); }
+.chrx-pp-mini-art .is-title { grid-column: 1 / -1; width: 50%; background: #5b1230; }
+.chrx-pp-mini-art .is-box { background: linear-gradient(90deg, #c3122f 0 2px, #f9d5df 2px); }
 .chrx-pp-mini-art .is-box:nth-of-type(3n) { background: linear-gradient(90deg, #12805c 0 2px, #c9e8dc 2px); }
 .chrx-pp-mini-art .is-box:nth-of-type(3n+1) { background: linear-gradient(90deg, #f2a900 0 2px, #fcebbd 2px); }
 [data-style="saver"] .chrx-pp-mini-art .is-title { background: #000; }
@@ -181,9 +185,9 @@
 [data-style="classic"] .chrx-pp-mini-art .is-title { justify-self: center; background: #111; }
 [data-style="classic"] .chrx-pp-mini-art .is-box { background: #fff; box-shadow: 0 0 0 .5px #111; border-radius: 0; }
 [data-style="notice"] .chrx-pp-mini-art .is-title { width: 80%; }
-[data-style="notice"] .chrx-pp-mini-art .is-box { background: #d81e4f; }
+[data-style="notice"] .chrx-pp-mini-art .is-box { background: #c3122f; }
 [data-style="notice"] .chrx-pp-mini-art .is-box:nth-of-type(3n) { background: #12805c; }
-[data-style="notice"] .chrx-pp-mini-art .is-box:nth-of-type(3n+1) { background: #1c6fd1; }
+[data-style="notice"] .chrx-pp-mini-art .is-box:nth-of-type(3n+1) { background: #f2a900; }
 .chrx-pp-mini-name { font-size: 12px; font-weight: 600; line-height: 1.1; white-space: nowrap; }
 .chrx-pp-mini[aria-pressed="true"] .chrx-pp-mini-art { border-color: var(--pr-accent); box-shadow: 0 0 0 2px var(--pr-accent); }
 .chrx-pp-mini[aria-pressed="true"] { color: var(--pr-ink) !important; }
@@ -235,7 +239,7 @@
 .chrx-pp-tile:hover { background: var(--pr-panel); }
 .chrx-pp-tile[aria-current="page"] { background: var(--pr-accent) !important; color: var(--pr-accent-ink) !important; }
 .chrx-pp-tile-art { display: flex; flex-direction: column; gap: 1px; aspect-ratio: 1.414; box-sizing: border-box; padding: 5px; background: #fff; border-radius: 3px; overflow: hidden; }
-.chrx-pp-tile-art::before { content: ""; flex: none; width: 40%; height: 6px; background: #1b1b1f; border-radius: 1px; margin-bottom: 2px; }
+.chrx-pp-tile-art::before { content: ""; flex: none; width: 40%; height: 6px; background: #5b1230; border-radius: 1px; margin-bottom: 2px; }
 .chrx-pp-tile-art span { flex: 1; display: flex; gap: 1px; min-height: 0; }
 .chrx-pp-tile-art i { flex: 1 1 0; min-width: 0; background: #eeeeef; }
 .chrx-pp-tile-art i.is-word { background: #c6c6c9; }
@@ -257,6 +261,9 @@
 .chrx-preview-shell .chrx-pp-share li span { color: var(--pr-mut); }
 .chrx-preview-shell .chrx-pp-share li button:hover { background: var(--pr-ground); }
 }
+
+/* Desk: the Print page sits under the bar and toolbar. */
+@media screen and (min-width: 721px) { .pg.chrx-preview-overlay { top: var(--ft); } }
 
 @media screen and (min-width: 1600px) {
   .chrx-preview-shell:not(.is-direct) {

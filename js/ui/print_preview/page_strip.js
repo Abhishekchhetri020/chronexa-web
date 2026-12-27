@@ -47,7 +47,7 @@ function drawArt(art, page) {
       const box = el("i");
       const lesson = td.classList.contains("pp-lesson") ? td : td.querySelector(".pp-lesson");
       const own = td.style.backgroundColor;
-      if (own) box.style.background = own;
+      if (own && own !== "rgb(255, 255, 255)") box.style.background = own;
       else if (lesson) box.style.setProperty("--pp-c", lesson.style.getPropertyValue("--pp-c"));
       if (lesson) box.className = "is-lesson";
       else if (td.textContent.trim()) box.className = "is-word";
