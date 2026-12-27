@@ -293,3 +293,35 @@ button.dy-cand:hover .dy-do, button.dy-cand:focus-visible .dy-do { background: v
 }
 [data-theme="dark"] .dy-strip > .is-cover[aria-hidden] { background: var(--ind3); border-color: var(--ind3); }
 [data-theme="dark"] .dy :is(.dy-week button, .dy-toggle button, .dy-freerow button)[aria-pressed="true"], [data-theme="dark"] .dy .dy-freerow button[aria-expanded="true"] { background: var(--ind3); border-color: var(--ind3); }
+
+/* Add to today */
+.dy-addbtn { gap: 6px; } .dy-addbtn i { font-style: normal; }
+.dy-runs { flex-basis: 100%; margin-top: -4px; }
+.dy-runs button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 14px; border: 0; border-radius: 99px; background: var(--mar); color: var(--mar-ink); font-weight: 700; cursor: pointer; }
+.dy-choices li + li { border-top: 1px solid var(--line); }
+.dy-choices button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 9px 8px; border: 0; border-radius: 10px; background: none; color: var(--ink); text-align: left; cursor: pointer; }
+.dy-choices button:hover { background: var(--surface-2); }
+.dy-choices b { display: block; font-size: 16px; } .dy-choices small { display: block; font-size: 14px; color: var(--mut); line-height: 1.3; }
+.dy-choices svg { flex: none; color: var(--mut); }
+.dy-addform { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
+.dy-addform .sb-input { width: 100%; font-weight: 500; }
+.dy-addform > .sb-btn { align-self: flex-start; }
+.dy-rooms { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
+.dy-rooms p { display: flex; align-items: center; gap: 8px; } .dy-rooms small { font-size: 13px; color: var(--mut); }
+.dy-rooms .sb-link { align-self: flex-start; }
+.dy-out { display: flex; flex-direction: column; gap: 10px; padding-bottom: 16px; border-bottom: 2px solid var(--line); }
+.dy-outhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.dy-outhead b { display: block; font-size: 17px; } .dy-outhead small { display: block; font-size: 14px; color: var(--mut); }
+.dy-out > .sb-btn { align-self: flex-start; }
+.dy-out li { padding: 10px 0; border-top: 1px solid var(--line); } .dy-out li > b { font-size: 14.5px; } .dy-out li span { font-weight: 500; }
+.dy-roombox { padding: 12px 14px; border-radius: 12px; background: var(--surface-2); }
+.dy-changed { font-weight: 600; font-size: 14px; }
+.dy-days { display: flex; flex-wrap: wrap; gap: 6px; }
+.dy-days .sb-btn[aria-pressed="true"] { background: var(--ind); border-color: var(--ind); color: #fff; }
+[data-theme="dark"] .dy-days .sb-btn[aria-pressed="true"] { background: var(--ind3); border-color: var(--ind3); }
+.dy-block.is-room { background: var(--surface); border: 2px dashed var(--dy-bad); } .dy-block.is-room .dy-who { color: var(--dy-bad); }
+@media (max-width: 767px) {
+  .dy-addbtn { flex: none; min-height: 44px; padding: 0 12px; } .dy-addbtn i { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .dy-runs button, .dy-rooms .sb-link { min-height: 44px; } .dy-days .sb-btn { flex: 1 1 40%; }
+  #subs.has-sheet .sb-toast { top: 62px; bottom: auto; }
+}
