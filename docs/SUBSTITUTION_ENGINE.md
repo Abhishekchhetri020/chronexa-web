@@ -459,3 +459,56 @@ min-cost max-flow.
 - **Result:** the old result shape, one period after another.
 - **Example:** same inputs as above; its result is compared with the whole-day
   fill.
+
+---
+
+## F8 Register patterns
+
+Pure functions in `js/subs/core/register.js`; each takes the workspace and two
+dates (YYYY-MM-DD) like the other register functions. Over a month they are
+quick (the register cache is shared).
+
+### `absencePatterns(ws, from, to)`
+- **Call:** `absencePatterns(ws, "2026-09-01", "2026-10-31")`.
+- **Result:** `{ total, weekdays: [{ day, name, days } x7], months: [{ month,
+  days }] }`. Days are counted like `absenceRegister`: a full day is 1, a part
+  day is the fraction of that teacher's own lessons it covers; only school
+  days count. Weekdays are all seven (0 = Monday to 6 = Sunday); months are
+  every month the range touches, oldest first.
+- **Example:** `absencePatterns(ws, "2026-09-07", "2026-09-08")` →
+  `{ total: 1.5, weekdays: [{ day: 0, name: "Monday", days: 1 }, { day: 1,
+  name: "Tuesday", days: 0.5 }, ...], months: [{ month: "2026-09", days: 1.5 }] }`.
+- **Screen:** Register → Patterns: a weekday bar list ("Mondays are the most
+  missed") and a month list.
+
+### `lostLessonPatterns(ws, from, to)`
+- **Call:** `lostLessonPatterns(ws, from, to)`.
+- **Result:** `{ total, byClass: [{ classId, className, lessons, open,
+  cancelled }], bySubject: [{ subjectId, subject, lessons, open, cancelled }] }`,
+  sorted by lessons (most first, then name). `open` is a lesson of an absent
+  teacher that ended with nobody; `cancelled` is a cancelled lesson (including
+  a class out or a lesson cancelled by hand). A joined lesson counts once in
+  `total` and once in each of its classes. Shifted and changed lessons are not
+  lost.
+- **Example:** `lostLessonPatterns(ws, "2026-09-07", "2026-09-08")` → `{ total:
+  4, byClass: [{ classId: "c1", className: "VI A", lessons: 3, open: 2,
+  cancelled: 1 }, ...], bySubject: [...] }`.
+- **Screen:** Register → Patterns: "Lessons lost" two small tables, by class and
+  by subject, with nobody and cancelled shown.
+
+### `coverSharePattern(ws, from, to)`
+- **Call:** `coverSharePattern(ws, from, to)`.
+- **Result:** `{ totalCovers, totalFreePeriods, teachers: [{ teacherId, name,
+  covered, freePeriods, expected, difference, never? }] }`. `covered` comes
+  from `coverRegister` (a merged pair counts once; supervised included). A
+  free period is a teaching period on a school day when the teacher has no
+  lesson after that day's cancellations and shifts, is not away then, and is
+  not marked never or cannot-ask. `expected` is
+  `totalCovers * freePeriods / totalFreePeriods` over the teachers who may be
+  asked, rounded to three decimals; `difference` is `covered - expected`.
+- **Example:** one cover on a day where t2 has 3 free periods, t3 has 2 and t4
+  has 3: `totalFreePeriods: 8`, t2 `expected: 0.375`, t3 `expected: 0.25`
+  (covered 1, difference 0.75).
+- **Screen:** Register → Patterns: each teacher's covers, free periods, expected
+  share and difference (over/under), with never teachers marked and left out
+  of the share.

@@ -3,8 +3,10 @@
  * (YYYY-MM-DD) and reads each date's timetable through store.schoolOn, caching
  * the derived lookups per timetable so a month stays quick. */
 import { schoolOn, timetableOn } from "./store.js";
-import { addDays, dayOf, isDatedHoliday } from "./kit.js";
+import { addDays, dayOf, isDatedHoliday, teachingPeriods } from "./kit.js";
 import { cardPeriods } from "../../solver/card_patterns.js";
+import { effectiveDayRows } from "../../ui/substitution/planner_model.js";
+import { cannotAskAt } from "./staff_rules.js";
 
 const isYmd = (value) =>
   typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
@@ -457,4 +459,184 @@ export function registerSheets(ws, from, to) {
   }
 
   return { Absences: absRows, "Cover done": coverRows, "Lessons with no cover": openRows };
+}
+
+/* ── Patterns ────────────────────────────────────────────────────────────── */
+
+const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+/**
+ * absencePatterns(ws, from, to) → absences by weekday and by month:
+ *   { total, weekdays: [{ day, name, days } x7], months: [{ month, days }] }
+ * Days count like the register: a full day is 1, a part day is the fraction
+ * of that teacher's own lessons it covers.
+ */
+export function absencePatterns(ws, from, to) {
+  const ctx = monthContext(ws, from, to);
+  const weekdays = WEEKDAYS.map((name, day) => ({ day, name, days: 0 }));
+  const months = new Map();
+  for (const date of ctx.dates) if (!months.has(date.slice(0, 7))) months.set(date.slice(0, 7), 0);
+  let total = 0;
+  for (const { date, school, der, schoolDay } of ctx.byDate) {
+    if (!school || !schoolDay) continue;
+    const cover = coverOf(ctx, school);
+    const day = dayOf(school, date);
+    for (const absence of absencesOn(cover, date)) {
+      const cards = der.teacherDay.get(`${absence.teacherId}|${day}`) || [];
+      const range = periodRange(absence.periods);
+      const affected = range ? cards.filter((c) => c.period >= range[0] && c.period <= range[1]) : cards;
+      const fraction = range && cards.length ? affected.length / cards.length : 1;
+      weekdays[day].days += fraction;
+      const month = date.slice(0, 7);
+      months.set(month, (months.get(month) || 0) + fraction);
+      total += fraction;
+    }
+  }
+  return {
+    total: round3(total),
+    weekdays: weekdays.map((w) => ({ ...w, days: round3(w.days) })),
+    months: [...months].sort((a, b) => a[0].localeCompare(b[0])).map(([month, days]) => ({ month, days: round3(days) })),
+  };
+}
+
+/**
+ * lostLessonPatterns(ws, from, to) → lessons lost (nobody or cancelled):
+ *   { total, byClass: [{ classId, className, lessons, open, cancelled }],
+ *     bySubject: [{ subjectId, subject, lessons, open, cancelled }] }
+ * A joined lesson counts once in `total` and in each of its classes.
+ */
+export function lostLessonPatterns(ws, from, to) {
+  const ctx = monthContext(ws, from, to);
+  const byClass = new Map();
+  const bySubject = new Map();
+  let total = 0;
+
+  const add = (kind, classIds, der, subjectId) => {
+    total += 1;
+    for (const classId of classIds) {
+      let row = byClass.get(classId);
+      if (!row) {
+        row = { classId, className: der.classNameById.get(classId) || classId, lessons: 0, open: 0, cancelled: 0 };
+        byClass.set(classId, row);
+      }
+      row.lessons += 1;
+      row[kind] += 1;
+    }
+    const subjectKey = subjectId || "";
+    let row = bySubject.get(subjectKey);
+    if (!row) {
+      row = { subjectId: subjectKey, subject: der.subjectNameById.get(subjectKey) || subjectKey, lessons: 0, open: 0, cancelled: 0 };
+      bySubject.set(subjectKey, row);
+    }
+    row.lessons += 1;
+    row[kind] += 1;
+  };
+
+  for (const { date, school, der, schoolDay } of ctx.byDate) {
+    if (!school || !schoolDay) continue;
+    const cover = coverOf(ctx, school);
+    const subs = substitutionsOn(cover, date);
+    const seen = new Set();
+    for (const rec of subs) {
+      if (!rec || rec.status !== "CANCELLED") continue;
+      const key = `${rec.cardId || rec.slotKey || rec.id || ""}|${rec.classId || ""}|${rec.absentTeacherId || ""}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const classIds = (rec.classIds && rec.classIds.length ? rec.classIds : [rec.classId]).filter(Boolean);
+      add("cancelled", classIds, der, rec.subjectId);
+    }
+    const day = dayOf(school, date);
+    for (const absence of absencesOn(cover, date)) {
+      const tid = absence.teacherId;
+      const cards = der.teacherDay.get(`${tid}|${day}`) || [];
+      const range = periodRange(absence.periods);
+      for (const card of cards) {
+        if (range && (card.period < range[0] || card.period > range[1])) continue;
+        if (lessonState(subs, tid, card) !== "open") continue;
+        add("open", (card.lesson.classIds || []).filter(Boolean), der, card.lesson.subjectId);
+      }
+    }
+  }
+
+  const sortRows = (key) => (a, b) => b.lessons - a.lessons || String(a[key]).localeCompare(String(b[key]));
+  return {
+    total,
+    byClass: [...byClass.values()].sort(sortRows("className")),
+    bySubject: [...bySubject.values()].sort(sortRows("subject")),
+  };
+}
+
+/**
+ * coverSharePattern(ws, from, to) → covers per teacher against the share
+ * expected from their free periods:
+ *   { totalCovers, totalFreePeriods,
+ *     teachers: [{ teacherId, name, covered, freePeriods, expected,
+ *                  difference, never? }] }
+ * A free period is a teaching period on a school day when the teacher has no
+ * lesson (after that day's cancellations and shifts), is not away then and is
+ * not marked never or cannot-ask. `expected` is
+ * totalCovers * freePeriods / totalFreePeriods over the teachers who may be
+ * asked; `difference` is covered minus expected. Rounded to three decimals.
+ */
+export function coverSharePattern(ws, from, to) {
+  const ctx = monthContext(ws, from, to);
+  const rows = coverRegister(ws, from, to);
+  const freePeriods = new Map();
+  for (const { date, school, der, schoolDay } of ctx.byDate) {
+    if (!school || !schoolDay) continue;
+    const cover = coverOf(ctx, school);
+    const day = dayOf(school, date);
+    const periods = teachingPeriods(school);
+    const savedSlots = substitutionsOn(cover, date).map((s) => ({
+      slotKey: s.slotKey, cardId: s.cardId, status: s.status, period: s.period,
+      movedFrom: s.movedFrom ?? null, absentTeacherId: s.absentTeacherId,
+      substituteTeacherId: s.substituteTeacherId, mergedWithKey: s.mergedWithKey,
+    }));
+    const effective = effectiveDayRows(school, { date, day, slots: savedSlots });
+    const busy = new Set();
+    for (const row of effective) {
+      for (const tid of row.teacherIds || []) busy.add(`${tid}|${row.card.period}`);
+    }
+    const away = new Map();
+    for (const absence of absencesOn(cover, date)) away.set(absence.teacherId, periodRange(absence.periods));
+    const rules = school.coverRules || ws?.cover?.coverRules || null;
+    for (const teacher of school.teachers || []) {
+      if (!teacher || teacher.id == null) continue;
+      if (rules?.teachers?.[teacher.id]?.never) continue;
+      let free = 0;
+      const awayRange = away.has(teacher.id) ? away.get(teacher.id) : null;
+      for (const p of periods) {
+        if (busy.has(`${teacher.id}|${p}`)) continue;
+        if (away.has(teacher.id) && (!awayRange || (p >= awayRange[0] && p <= awayRange[1]))) continue;
+        if (cannotAskAt(school, teacher.id, day, p)) continue;
+        free += 1;
+      }
+      freePeriods.set(teacher.id, (freePeriods.get(teacher.id) || 0) + free);
+    }
+  }
+
+  const totalCovers = rows.reduce((sum, row) => sum + (Number(row.covered) || 0), 0);
+  const pool = rows.filter((row) => row && row.never !== true);
+  let totalFreePeriods = 0;
+  for (const row of pool) totalFreePeriods += freePeriods.get(row.teacherId) || 0;
+
+  return {
+    totalCovers,
+    totalFreePeriods,
+    teachers: rows.map((row) => {
+      const free = freePeriods.get(row.teacherId) || 0;
+      const expected = row.never === true || !totalFreePeriods
+        ? 0
+        : round3((totalCovers * free) / totalFreePeriods);
+      return {
+        teacherId: row.teacherId,
+        name: row.name,
+        covered: row.covered,
+        freePeriods: free,
+        expected,
+        difference: round3(row.covered - expected),
+        ...(row.never === true ? { never: true } : {}),
+      };
+    }),
+  };
 }
