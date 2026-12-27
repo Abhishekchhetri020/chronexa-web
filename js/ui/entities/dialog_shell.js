@@ -776,6 +776,10 @@ import "../components/help_tooltip.js";
 
   // ---- form helpers (shared by entity modules) ---------------------------
   function buildField(label, control, helpText) {
+    // The help button inside a <label> takes the label for itself, so name the box.
+    if (label && helpText && control?.matches?.("input,select,textarea") && !control.hasAttribute("aria-label")) {
+      control.setAttribute("aria-label", label);
+    }
     // A grouped field is not a <label>, which would have named its first control.
     const first = control?.querySelector?.("input,select,textarea");
     if (label && first && !first.labels?.length &&
@@ -794,6 +798,22 @@ import "../components/help_tooltip.js";
     return wrap;
   }
 
+
+  /** Say why a save was refused, beside the field, and read it out. */
+  function fieldError(control, message) {
+    const wrap = control.closest(".chrx-ent-field") || control;
+    wrap.parentNode?.querySelector(":scope > .chrx-field-error")?.remove();
+    const note = el("p", { class:"chrx-field-error", role:"alert", id:uid("err") }, message);
+    wrap.after(note);
+    control.setAttribute("aria-invalid", "true");
+    control.setAttribute("aria-describedby", note.id);
+    control.addEventListener("input", () => {
+      note.remove();
+      control.removeAttribute("aria-invalid");
+      control.removeAttribute("aria-describedby");
+    }, { once: true });
+    control.focus();
+  }
 
   // ── Multi-select field (chips + Choose…) ────────────────────────────────
   // A native <select multiple> is a trap: you must know to ctrl-click, the
@@ -899,13 +919,22 @@ import "../components/help_tooltip.js";
     }
     form = el("form", { class:"chrx-ent-form",
       onsubmit:(e)=>{ e.preventDefault(); saveForm(); } });
+    // Fields marked `more` are the rare ones: kept, but folded away.
+    const rare = [];
     (opts.fields || []).forEach(f => {
-      form.appendChild(f.label === null ? f.control : buildField(f.label, f.control, f.helpText));
+      const node = f.label === null ? f.control : buildField(f.label, f.control, f.helpText);
+      if (f.more) rare.push(node); else form.appendChild(node);
     });
+    if (rare.length) form.appendChild(el("details", { class:"chrx-ent-more", open: opts.moreOpen ? "open" : null },
+      el("summary", null, "More"), ...rare));
     form.appendChild(el("div", { class:"chrx-ent-form__foot" },
       el("button", { type:"button", class:"chrx-btn", onclick:()=>{
         if (mayDiscard()) opts.onCancel ? opts.onCancel() : closeSheet();
       } }, "Cancel"),
+      opts.addAnother ? el("button", { type:"button", class:"chrx-btn chrx-ent-again", onclick:()=>{
+        // A rejected save leaves the sheet open, with its message.
+        if (saveForm() !== false && !form.isConnected) opts.addAnother();
+      } }, "Save and add another") : null,
       el("button", { type:"submit", class:"chrx-btn chrx-btn--primary" }, "Save"),
     ));
 
@@ -1357,7 +1386,7 @@ import "../components/help_tooltip.js";
     open, act, close, refresh, openSheet, closeSheet, dismissSheet,
     openSubSheet, closeSubSheet,
     SWATCHES, SWATCHES_EXTENDED, el, esc, uid,
-    buildField, buildSwatchPicker, buildEditSheet, buildIdMultiPicker,
+    buildField, fieldError, buildSwatchPicker, buildEditSheet, buildIdMultiPicker,
     buildTimeOffMini, openTimeOffSheet,
     buildSetForMoreLink, openPickEntitiesPopover, openBatchEditSheet,
     openCopyChooser, autoPickColor,

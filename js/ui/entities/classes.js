@@ -264,7 +264,7 @@ import { openBulkGroupRename } from "./bulk_group_rename.js";
           bell:draft.bell || undefined,
           studentCount: draft.studentCount ? parseInt(draft.studentCount, 10) : undefined,
           customValues: Object.keys(draftCustomValues).length ? { ...draftCustomValues } : undefined };
-        if (all.some(x => x.name === nc.name)) { fName.focus(); return false; }
+        if (all.some(x => x.name === nc.name)) { D.fieldError(fName, "A class with this name is already on the list."); return false; }
         window.APP.mutate("Add class", (school) => {
           school.classes.push(nc);
           window.APP.audit.append({ entity:"classes", op:"add", after:{...nc} });
@@ -282,12 +282,14 @@ import { openBulkGroupRename } from "./bulk_group_rename.js";
         { label:"Name", control:fName, helpText:"Full class or section name used in reports, such as Grade 7 A." },
         { label:"Short", control:fShort, helpText:"Compact grid label, such as VII-A or 7A." },
         { label:"Class teacher (optional)", control:teacherPicker.wrap, helpText:"Assign the homeroom or class teacher. This does not automatically create lessons." },
-        { label:"Home classrooms (optional)", control:roomPicker.wrap, helpText:"Rooms this class normally uses. Lesson-specific room choices can override these." },
-        { label:"Bell schedule", control:D.el("div",null,fBell,bellPreview),helpText:bellGuide+" Edit schedules in Specification → Bell times / Periods." },
-        { label:"Student count", control:fStudentCount, helpText:"How many students are in this class — used for shared-room capacity sums." },
+        { label:"Home classrooms (optional)", more:true, control:roomPicker.wrap, helpText:"Rooms this class normally uses. Lesson-specific room choices can override these." },
+        { label:"Bell schedule", more:true, control:D.el("div",null,fBell,bellPreview),helpText:bellGuide+" Edit schedules in Specification → Bell times / Periods." },
+        { label:"Student count", more:true, control:fStudentCount, helpText:"How many students are in this class — used for shared-room capacity sums." },
         { label:"Color", control:fColor, helpText:"Used when the editor or printout is colored by class." },
         ...cfInputs,
       ],
+      addAnother: isNew ? () => openEdit(null) : null,
+      moreOpen: !!(draft.bellId || draft.studentCount || draft.classroomIds?.length),
       onSave: save,
       siblingRows: isNew ? null : rows(),
       currentRowId: isNew ? null : r.id,
