@@ -535,6 +535,7 @@ function renderCardDock() {
       `<div class="woven-where">` +
         `<div class="woven-where-head">` +
           `<h3>Where this lesson can go</h3>` +
+          `<span class="woven-where-key" aria-hidden="true"><span><i></i>Fits</span><span><i class="is-tray"></i>Sends the other lesson to the tray</span></span>` +
           `<span class="woven-where-say" id="woven-where-say" role="status">${freeCount} free · ${swapCount} can swap · select a light to move</span>` +
         `</div>` +
         `<div class="woven-pads" style="--d:${days}">${padsHtml}</div>` +
