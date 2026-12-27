@@ -151,10 +151,16 @@ function coverEmptyState(m, plan, day) {
   });
   const maxFree = Math.max(1, ...periods.map(x => x.free));
   const taughtPeriods = periods.filter(x => x.taught);
-  const tight = (taughtPeriods.length ? taughtPeriods : periods).reduce((best, x) => !best || x.free < best.free ? x : best, null);
+  const pool = taughtPeriods.length ? taughtPeriods : periods;
+  const minFree = Math.min(...pool.map(x => x.free));
+  const tightList = minFree < maxFree ? pool.filter(x => x.free === minFree) : [];
+  const tightSet = new Set(tightList.map(x => x.p));
+  const tightText = tightList.length
+    ? ` · Fewest free: ${tightList.length === 1 ? `period ${tightList[0].p}` : `periods ${tightList.map(x => x.p).join(", ")}`} (${minFree})`
+    : "";
   const cols = periods.map(x => {
     const pct = Math.max(8, Math.round((x.free / maxFree) * 100));
-    const isTight = tight && x.p === tight.p && x.free < maxFree;
+    const isTight = tightSet.has(x.p);
     return `<div class="wv-cov-col${isTight ? " is-tight" : ""}" role="listitem" aria-label="${esc(`Period ${x.p}: ${x.free} teachers free`)}">
       <b class="wv-cov-n">${x.free}</b>
       <div class="wv-cov-track"><i style="height:${pct}%"></i></div>
@@ -172,7 +178,7 @@ function coverEmptyState(m, plan, day) {
     </div>
     <div class="wv-cov-chart-head">
       <b>Free teachers by period</b>
-      <span>${plural(staff.length, "teacher")}${tight ? ` · Fewest free: period ${tight.p} (${tight.free})` : ""}</span>
+      <span>${plural(staff.length, "teacher")}${tightText}</span>
     </div>
     <div class="wv-cov-bars" role="list" style="--n:${periods.length}">${cols}</div>
     <p class="wv-cov-foot">Use the bar above to type a name, or pick another day in the week strip.</p>

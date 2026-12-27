@@ -32,9 +32,9 @@ function facts(m, view) {
 function histogram(f, m) {
   const most = Math.max(...f.busy.map(t => t.teaching)), by = Array.from({ length: most + 1 }, () => []);
   for (const t of f.busy) by[t.teaching].push(t);
-  const avgPos = Math.max(2, Math.min(96, ((f.average - 0.5) / Math.max(1, most)) * 100));
+  const avgPos = Math.max(5, Math.min(95, ((f.average - 0.5) / Math.max(1, most)) * 100));
   return `<div class="wv-hist-wrap">
-    <div class="wv-avg-line" style="left:${avgPos.toFixed(2)}%" aria-hidden="true"><span>Avg ${f.average}</span></div>
+    <div class="wv-avg-line" style="left:${avgPos.toFixed(2)}%" aria-hidden="true"><span>Avg&nbsp;${f.average}</span></div>
     <div class="pg-hist" role="list" style="--n:${most}">${by.slice(1).map((list, i) => {
       const n = i + 1;
       const isHeavy = n > f.heavy;
@@ -79,7 +79,7 @@ export function reportsPage(m, view) {
       <div class="${top.length ? "is-heavy" : ""}"><b>${top.length}</b><span>above ${f.heavy} periods</span></div>
     </div>
     ${histogram(f, m)}
-    <p class="wv-report-note">Each block is one teacher, coloured by their main subject.${top.length ? ` Outlined in madder above ${f.heavy}: ${esc(top.length > 4 ? plural(top.length, "teacher") : joined(top.map(t => `${t.name} (${t.teaching})`)))}.` : ""}</p>
+    <p class="wv-report-note">Each block is one teacher, coloured by their main subject.${top.length ? ` Outlined in red above ${f.heavy}: ${esc(top.length > 4 ? plural(top.length, "teacher") : joined(top.map(t => `${t.name} (${t.teaching})`)))}.` : ""}</p>
   </section>
   <div class="pg-thirds"><section><h2>Who waits between lessons</h2><p class="pg-mute">Free periods between two lessons on the same day, in a week.</p>${wait.length ? `<ul class="pg-waits">${wait.map(t => `<li><button type="button" class="pg-name pg-cut" data-go="who" data-id="${esc(t.id)}">${esc(t.name)}</button><i><i style="width:${Math.round(100 * t.windows / wait[0].windows)}%"></i></i><b>${t.windows}</b></li>`).join("")}</ul>` : "<p>Nobody waits.</p>"}</section>
   <section><h2>Teachers free in each period</h2><p class="pg-mute">${f.hard ? `Hardest time to find a substitute: ${DAY_FULL[f.hard.d]}, period ${f.hard.p + 1}.` : ""}</p><div class="pg-scroll"><table class="pg-heat"><thead><tr><td></td>${f.free[0].map((_, p) => `<th scope="col">${p + 1}</th>`).join("")}</tr></thead><tbody>${f.free.map((row, d) => `<tr><th scope="row">${m.days[d]}</th>${row.map((n, p) => { const ratio = (n - least) / Math.max(1, most - least); return `<td class="${f.hard?.d === d && f.hard.p === p ? "is-hard " : ""}${ratio > 0.62 ? "is-deep" : ""}" style="--a:${(10 + 46 * ratio).toFixed(0)}%">${n}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div></section>

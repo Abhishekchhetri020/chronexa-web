@@ -282,7 +282,13 @@
       <header class="lx-nav">
         <div class="lx-wrap lx-nav__in">
           <a class="chrx-lattice-brand" href="#step-1" aria-label="Chronexa home">
-            <svg class="wv-logo" width="32" height="32" viewBox="0 0 40 40" aria-hidden="true"><g stroke-width="6" fill="none" stroke-linecap="round"><path d="M12 5v30M28 5v30" stroke="#ff6a3d"/><path d="M5 12h30" stroke="#fff"/><path d="M5 28h30" stroke="#ff5c86"/><path d="M12 8v9M28 24v9" stroke="#ff6a3d"/></g></svg>
+            <svg class="dk-logo" width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+              <rect x="2" y="2" width="28" height="28" rx="8" fill="#5b1230"/>
+              <rect x="7" y="8" width="8" height="7" rx="2" fill="#ff6a3d"/>
+              <rect x="17" y="8" width="8" height="7" rx="2" fill="#f2a900"/>
+              <rect x="7" y="17" width="8" height="7" rx="2" fill="#12805c"/>
+              <rect x="17" y="17" width="8" height="7" rx="2" fill="#ffe9df"/>
+            </svg>
             <span>Chronexa</span>
           </a>
           <nav aria-label="Landing navigation">
@@ -293,114 +299,111 @@
           <button id="cta-nav-demo" type="button" data-closing-demo class="lx-btn lx-btn--ghost lx-btn--sm">Try demo</button>
         </div>
       </header>
-      <div class="wv-loom-strip" aria-hidden="true"></div>
 
       <section class="chrx-lattice-hero lx-hero" aria-labelledby="chrx-hero-title">
-        <div class="lx-wrap wv-hero-in">
-          <div class="lx-hero__copy wv-hero-copy">
+        <div class="lx-wrap dk-hero-in">
+          <div class="lx-hero__copy dk-hero-copy">
             <h1 id="chrx-hero-title">Every period, in its place.</h1>
             <p class="lx-lead">Build your school timetable, spot clashes and keep classes, teachers and rooms in sync.</p>
-            <div class="lx-actions wv-hero-actions">
+            <div class="lx-actions dk-hero-actions">
               <input type="file" id="xml-file" accept=".xml,.har,.chronexa" tabindex="-1" class="lx-file" aria-hidden="true">
               <button type="button" id="start-open-card" class="lx-btn lx-btn--primary">Open a timetable file</button>
               <button id="cta-landing-demo" type="button" class="lx-btn lx-btn--ghost">Try demo</button>
               <button id="cta-build-new" type="button" class="lx-btn lx-btn--quiet">Start new</button>
             </div>
-            <p class="wv-hero-note">Works offline in your browser. Opens aSc XML, Untis XML, HAR and Chronexa files.</p>
+            <p class="dk-hero-note">Works offline in your browser. Opens aSc XML, Untis XML, HAR and Chronexa files.</p>
           </div>
 
-          <figure id="wv-loom" class="wv-loom" aria-label="A woven 6-day school timetable showing all 11 subject colours with no clashes">
-            <div class="wv-loom-head">
-              <strong>Class 8A</strong>
-              <span>Mon to Sat, 7 periods</span>
-              <span class="wv-loom-status" data-loom-status>42 of 42 periods placed · No clashes</span>
-            </div>
-            <div class="wv-loom-stage">
-              <div class="wv-loom-days" aria-hidden="true">
-                <span></span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+          <figure id="dk-hero-board" class="dk-board is-settled" aria-label="A 6-day school timetable showing all 11 subject colours with no clashes">
+            <div class="dk-board-head">
+              <div class="dk-board-title">
+                <strong>Class 8A</strong>
+                <span>Mon to Sat, 7 periods</span>
               </div>
-              <div class="wv-loom-grid" aria-hidden="true">
-                <span class="wv-p">1</span>
-                <span class="wv-cell" data-fam="ma" data-pos="0,0"><b>Maths</b><small>101</small></span>
-                <span class="wv-cell" data-fam="en" data-pos="0,1"><b>Eng</b><small>204</small></span>
-                <span class="wv-cell" data-fam="sc" data-pos="0,2"><b>Sci</b><small>Lab</small></span>
-                <span class="wv-cell" data-fam="hi" data-pos="0,3"><b>Hindi</b><small>106</small></span>
-                <span class="wv-cell" data-fam="ma" data-pos="0,4"><b>Maths</b><small>101</small></span>
-                <span class="wv-cell" data-fam="en" data-pos="0,5"><b>Eng</b><small>204</small></span>
-
-                <span class="wv-p">2</span>
-                <span class="wv-cell" data-fam="en" data-pos="1,0"><b>Eng</b><small>204</small></span>
-                <span class="wv-cell" data-fam="ma" data-pos="1,1"><b>Maths</b><small>101</small></span>
-                <span class="wv-cell" data-fam="hi" data-pos="1,2"><b>Hindi</b><small>106</small></span>
-                <span class="wv-cell" data-fam="sc" data-pos="1,3"><b>Sci</b><small>Lab</small></span>
-                <span class="wv-cell" data-fam="ss" data-pos="1,4"><b>SST</b><small>108</small></span>
-                <span class="wv-cell" data-fam="ma" data-pos="1,5"><b>Maths</b><small>101</small></span>
-
-                <span class="wv-p">3</span>
-                <span class="wv-cell" data-fam="sc" data-pos="2,0"><b>Sci</b><small>Lab</small></span>
-                <span class="wv-cell" data-fam="ss" data-pos="2,1"><b>SST</b><small>108</small></span>
-                <span class="wv-cell" data-fam="ss" data-pos="2,2" data-loom-clash><b>SST</b><small>108</small></span>
-                <span class="wv-cell" data-fam="en" data-pos="2,3"><b>Eng</b><small>204</small></span>
-                <span class="wv-cell" data-fam="hi" data-pos="2,4"><b>Hindi</b><small>106</small></span>
-                <span class="wv-cell" data-fam="ev" data-pos="2,5"><b>EVS</b><small>103</small></span>
-
-                <span class="wv-p">4</span>
-                <span class="wv-cell" data-fam="hi" data-pos="3,0"><b>Hindi</b><small>106</small></span>
-                <span class="wv-cell" data-fam="it" data-pos="3,1"><b>IT</b><small>Comp</small></span>
-                <span class="wv-cell" data-fam="en" data-pos="3,2"><b>Eng</b><small>204</small></span>
-                <span class="wv-cell" data-fam="ss" data-pos="3,3"><b>SST</b><small>108</small></span>
-                <span class="wv-cell" data-fam="sc" data-pos="3,4"><b>Sci</b><small>Lab</small></span>
-                <span class="wv-cell" data-fam="la" data-pos="3,5"><b>Sans</b><small>Lang</small></span>
-
-                <span class="wv-p">5</span>
-                <span class="wv-cell" data-fam="ss" data-pos="4,0"><b>SST</b><small>108</small></span>
-                <span class="wv-cell" data-fam="ev" data-pos="4,1"><b>EVS</b><small>103</small></span>
-                <span class="wv-cell" data-fam="it" data-pos="4,2"><b>IT</b><small>Comp</small></span>
-                <span class="wv-cell" data-fam="ma" data-pos="4,3" data-loom-mover><b>Maths</b><small>101</small></span>
-                <span class="wv-cell" data-fam="la" data-pos="4,4"><b>Sans</b><small>Lang</small></span>
-                <span class="wv-cell" data-fam="gk" data-pos="4,5"><b>GK</b><small>202</small></span>
-
-                <span class="wv-p">6</span>
-                <span class="wv-cell" data-fam="it" data-pos="5,0"><b>IT</b><small>Comp</small></span>
-                <span class="wv-cell" data-fam="la" data-pos="5,1"><b>Sans</b><small>Lang</small></span>
-                <span class="wv-cell" data-fam="gk" data-pos="5,2"><b>GK</b><small>202</small></span>
-                <span class="wv-cell" data-fam="ev" data-pos="5,3"><b>EVS</b><small>103</small></span>
-                <span class="wv-cell" data-fam="ar" data-pos="5,4"><b>Art</b><small>Hall</small></span>
-                <span class="wv-cell" data-fam="ar" data-pos="5,5"><b>Sport</b><small>Field</small></span>
-
-                <span class="wv-p">7</span>
-                <span class="wv-cell" data-fam="ar" data-pos="6,0"><b>Music</b><small>Hall</small></span>
-                <span class="wv-cell" data-fam="gk" data-pos="6,1"><b>GK</b><small>202</small></span>
-                <span class="wv-cell" data-fam="li" data-pos="6,2"><b>Leis</b><small>Lib</small></span>
-                <span class="wv-cell" data-fam="li" data-pos="6,3"><b>Leis</b><small>Lib</small></span>
-                <span class="wv-cell" data-fam="ev" data-pos="6,4"><b>EVS</b><small>103</small></span>
-                <span class="wv-cell" data-fam="li" data-pos="6,5"><b>Leis</b><small>Lib</small></span>
-              </div>
-              <svg class="wv-loom-threads" viewBox="0 0 600 420" preserveAspectRatio="none" aria-hidden="true">
-                <g class="wv-warp">
-                  <path d="M90 0 V420 M190 0 V420 M290 0 V420 M390 0 V420 M490 0 V420" />
-                </g>
-                <g class="wv-weft">
-                  <path d="M0 60 H600 M0 120 H600 M0 180 H600 M0 240 H600 M0 300 H600 M0 360 H600" />
-                </g>
-                <path class="wv-thread-ind" d="M50 30 L150 90 L250 150 L350 270 L450 30" />
-                <path class="wv-thread-mar" d="M250 150 Q300 185 350 270" />
-                <circle class="wv-thread-dot is-from" cx="250" cy="150" r="5" />
-                <circle class="wv-thread-dot is-to" cx="350" cy="270" r="6" />
-              </svg>
+              <span class="dk-board-status" data-board-status>42 of 42 placed · No clashes</span>
             </div>
-            <figcaption class="wv-loom-legend" aria-hidden="true">
-              <span data-fam="en"><i></i>English</span>
-              <span data-fam="hi"><i></i>Hindi</span>
-              <span data-fam="ma"><i></i>Maths</span>
-              <span data-fam="sc"><i></i>Science</span>
-              <span data-fam="ss"><i></i>SST</span>
-              <span data-fam="ev"><i></i>EVS</span>
-              <span data-fam="it"><i></i>IT</span>
-              <span data-fam="la"><i></i>Lang</span>
-              <span data-fam="gk"><i></i>GK</span>
-              <span data-fam="ar"><i></i>Arts</span>
-              <span data-fam="li"><i></i>Other</span>
+
+            <div class="dk-board-body">
+              <div class="dk-board-days" aria-hidden="true">
+                <span></span><b>Mon</b><b>Tue</b><b>Wed</b><b>Thu</b><b>Fri</b><b>Sat</b>
+              </div>
+              <div class="dk-board-grid" aria-hidden="true">
+                <span class="dk-p">1</span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="ma" data-pos="0,0"><b>Maths</b><small>101</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="en" data-pos="0,1"><b>Eng</b><small>204</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="sc" data-pos="0,2"><b>Sci</b><small>Lab</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="hi" data-pos="0,3" data-rise="1"><b>Hindi</b><small>106</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="ma" data-pos="0,4"><b>Maths</b><small>101</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="en" data-pos="0,5"><b>Eng</b><small>204</small></span></span>
+
+                <span class="dk-p">2</span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="en" data-pos="1,0"><b>Eng</b><small>204</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="ma" data-pos="1,1"><b>Maths</b><small>101</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="hi" data-pos="1,2"><b>Hindi</b><small>106</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="sc" data-pos="1,3" data-rise="2"><b>Sci</b><small>Lab</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="ss" data-pos="1,4"><b>SST</b><small>108</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="ma" data-pos="1,5"><b>Maths</b><small>101</small></span></span>
+
+                <span class="dk-p">3</span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="sc" data-pos="2,0"><b>Sci</b><small>Lab</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="ss" data-pos="2,1"><b>SST</b><small>108</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="ss" data-pos="2,2" data-board-clash><b>SST</b><small>108</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="en" data-pos="2,3"><b>Eng</b><small>204</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="hi" data-pos="2,4"><b>Hindi</b><small>106</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="ev" data-pos="2,5"><b>EVS</b><small>103</small></span></span>
+
+                <span class="dk-p">4</span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="hi" data-pos="3,0"><b>Hindi</b><small>106</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="it" data-pos="3,1" data-rise="3"><b>IT</b><small>Comp</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="en" data-pos="3,2"><b>Eng</b><small>204</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="ss" data-pos="3,3"><b>SST</b><small>108</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="sc" data-pos="3,4"><b>Sci</b><small>Lab</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="la" data-pos="3,5"><b>Sans</b><small>Lang</small></span></span>
+
+                <span class="dk-p">5</span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="ss" data-pos="4,0"><b>SST</b><small>108</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="ev" data-pos="4,1"><b>EVS</b><small>103</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="it" data-pos="4,2"><b>IT</b><small>Comp</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="ma" data-pos="4,3" data-board-mover><b>Maths</b><small>101</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="la" data-pos="4,4" data-rise="4"><b>Sans</b><small>Lang</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="gk" data-pos="4,5"><b>GK</b><small>202</small></span></span>
+
+                <span class="dk-p">6</span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="it" data-pos="5,0"><b>IT</b><small>Comp</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="la" data-pos="5,1"><b>Sans</b><small>Lang</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="gk" data-pos="5,2"><b>GK</b><small>202</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="ev" data-pos="5,3"><b>EVS</b><small>103</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="ar" data-pos="5,4" data-rise="5"><b>Art</b><small>Hall</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="ar" data-pos="5,5"><b>Sport</b><small>Field</small></span></span>
+
+                <span class="dk-p">7</span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="ar" data-pos="6,0"><b>Music</b><small>Hall</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="gk" data-pos="6,1"><b>GK</b><small>202</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="li" data-pos="6,2"><b>Leis</b><small>Lib</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="li" data-pos="6,3"><b>Leis</b><small>Lib</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="ev" data-pos="6,4"><b>EVS</b><small>103</small></span></span>
+                <span class="dk-slot"><span class="dk-cell" data-fam="li" data-pos="6,5"><b>Leis</b><small>Lib</small></span></span>
+              </div>
+            </div>
+
+            <figcaption class="dk-tray">
+              <div class="dk-tray-head">
+                <strong>Unplaced lessons</strong>
+                <span class="dk-tray-count" data-tray-count>All placed</span>
+              </div>
+              <div class="dk-tray-slots" aria-hidden="true">
+                <span class="dk-tray-key" data-fam="en"><i></i>Eng</span>
+                <span class="dk-tray-key" data-fam="hi"><i></i>Hindi</span>
+                <span class="dk-tray-key" data-fam="ma"><i></i>Maths</span>
+                <span class="dk-tray-key" data-fam="sc"><i></i>Sci</span>
+                <span class="dk-tray-key" data-fam="ss"><i></i>SST</span>
+                <span class="dk-tray-key" data-fam="ev"><i></i>EVS</span>
+                <span class="dk-tray-key" data-fam="it"><i></i>IT</span>
+                <span class="dk-tray-key" data-fam="la"><i></i>Lang</span>
+                <span class="dk-tray-key" data-fam="gk"><i></i>GK</span>
+                <span class="dk-tray-key" data-fam="ar"><i></i>Arts</span>
+                <span class="dk-tray-key" data-fam="li"><i></i>Other</span>
+              </div>
             </figcaption>
           </figure>
         </div>
@@ -449,12 +452,12 @@
                 <span class="woven-av" data-fam="ma" aria-hidden="true">Ra</span>
                 <div class="wv-mt-who"><b>Ms. Rao</b><small>Maths, 6A, 7B, 8A · 24 periods</small></div>
                 <span class="wv-mt-strip" aria-hidden="true">
-                  <i style="background:linear-gradient(90deg,#f2a900 0 14%,#f6e7df 14% 28%,#f2a900 28% 42%,#f2a900 42% 56%,#f6e7df 56% 70%,#f2a900 70% 84%,#f6e7df 84%)"></i>
-                  <i style="background:linear-gradient(90deg,#f6e7df 0 14%,#f2a900 14% 28%,#f6e7df 28% 42%,#f2a900 42% 56%,#f2a900 56% 70%,#f6e7df 70% 84%,#f2a900 84%)"></i>
-                  <i style="background:linear-gradient(90deg,#f2a900 0 14%,#f2a900 14% 28%,#f6e7df 28% 42%,#f2a900 42% 56%,#f6e7df 56% 70%,#f2a900 70% 84%,#f6e7df 84%)"></i>
-                  <i style="background:linear-gradient(90deg,#f6e7df 0 14%,#f2a900 14% 28%,#f2a900 28% 42%,#f6e7df 42% 56%,#f2a900 56% 70%,#f6e7df 70% 84%,#f6e7df 84%)"></i>
-                  <i style="background:linear-gradient(90deg,#f2a900 0 14%,#f6e7df 14% 28%,#f2a900 28% 42%,#f6e7df 42% 56%,#f2a900 56% 70%,#f2a900 70% 84%,#f6e7df 84%)"></i>
-                  <i style="background:linear-gradient(90deg,#f6e7df 0 14%,#f2a900 14% 28%,#f6e7df 28% 42%,#f2a900 42% 56%,#f6e7df 56% 70%,#f6e7df 70% 84%,#f6e7df 84%)"></i>
+                  <span><i data-fam="ma"></i><i></i><i data-fam="ma"></i><i data-fam="ma"></i><i></i><i data-fam="ma"></i><i></i></span>
+                  <span><i></i><i data-fam="ma"></i><i></i><i data-fam="ma"></i><i data-fam="ma"></i><i></i><i data-fam="ma"></i></span>
+                  <span><i data-fam="ma"></i><i data-fam="ma"></i><i></i><i data-fam="ma"></i><i></i><i data-fam="ma"></i><i></i></span>
+                  <span><i></i><i data-fam="ma"></i><i data-fam="ma"></i><i></i><i data-fam="ma"></i><i></i><i></i></span>
+                  <span><i data-fam="ma"></i><i></i><i data-fam="ma"></i><i></i><i data-fam="ma"></i><i data-fam="ma"></i><i></i></span>
+                  <span><i></i><i data-fam="ma"></i><i></i><i data-fam="ma"></i><i></i><i></i><i></i></span>
                 </span>
               </div>
               <div class="wv-mt-week" aria-hidden="true">
@@ -473,9 +476,9 @@
           <div class="wv-piece is-flip">
             <div class="wv-piece-copy">
               <h3>Lights that show where a lesson can go</h3>
-              <p>Select any card to see all 42 periods light up before you move it: open, soft note, blocked or current slot.</p>
+              <p>Select any card to see all 42 periods light up before you move it: free, note, busy or current slot.</p>
             </div>
-            <div class="wv-piece-view wv-mock-dock" aria-label="Example 42-light dock showing open, caution, blocked and current slots">
+            <div class="wv-piece-view wv-mock-dock" aria-label="Example 42-light dock showing free, note, busy and current slots">
               <div class="wv-md-top">
                 <div><strong>Maths · 8A</strong><span>Ms. Rao · Room 101</span></div>
                 <div class="wv-md-key" aria-hidden="true">
@@ -517,7 +520,7 @@
                   <tr><th>Sat</th><td>Eng</td><td>Maths</td><td>EVS</td><td>Sans</td><td>GK</td><td>Sport</td></tr>
                 </tbody>
               </table>
-              <div class="wv-ms-foot"><span>Printed from Chronexa</span><span>Signature: __________</span></div>
+              <div class="wv-ms-foot"><span>Printed from Chronexa</span><span class="wv-ms-sig">Signature</span></div>
             </div>
           </div>
         </div>

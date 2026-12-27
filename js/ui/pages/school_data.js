@@ -142,7 +142,7 @@ export function classroomsPage(m, view) {
   const list = all.filter(r => matches(view, nameOf(r), r.abbr)).sort((a, b) => used.get(b.id) - used.get(a.id) || byName(a, b));
   const { d, p } = view.slot, free = all.filter(r => !m.week("classrooms", r.id)[d]?.[p]?.length && m.closed(r, d, p) !== 2).sort(byName);
   const pick = (what, options, now) => `<select data-in="${what}" aria-label="${what === "day" ? "Day" : "Period"}">${options.map((o, i) => `<option value="${i}"${i === now ? " selected" : ""}>${o}</option>`).join("")}</select>`;
-  const main = `${head("Classrooms", "Coloured periods are taken, grey ones are free. Red means a clash.", "classrooms", "Add classroom", listTools("classrooms"))}
+  const main = `${head("Classrooms", "Coloured periods are taken, blank ones are free. Red means a clash.", "classrooms", "Add classroom", listTools("classrooms"))}
   ${all.length > 12 ? `<div class="pg-tools">${find(view, "Find a classroom")}</div>` : ""}
   <div class="pg-table is-rooms"><div class="pg-tr is-head"><span>Room</span><span>Periods</span>${dayHeads(m)}</div>
   ${list.map(r => `<button type="button" class="pg-tr" data-go="pick" data-id="${esc(r.id)}"><b>${esc(nameOf(r))}</b><span class="pg-mute">${used.get(r.id) ? `${total - used.get(r.id)} free` : "Not used"}</span>${strip(m, "classrooms", r.id)}</button>`).join("") || nothing(view, "No classrooms yet.")}</div>
