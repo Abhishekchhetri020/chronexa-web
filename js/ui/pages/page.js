@@ -236,6 +236,7 @@ const GO = {
     else if (was?.removed) say(`${plural(was.removed, "placed period")} taken off the timetable. Undo brings it back.`);
   },
   act: d => {
+    if (d.act === "new" && d.kind === "lessons" && d.id) return window.EntityLessons.createDirect(d.id);
     const ids = d.ids === "own" ? shown.own : d.ids === "picked" ? view().picked : d.id;
     run(d.act, d.kind, ids);
   },

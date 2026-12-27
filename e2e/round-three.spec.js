@@ -126,3 +126,17 @@ test.describe("on a phone", () => {
     expect(box.x + box.width).toBeLessThanOrEqual(360);
   });
 });
+
+test("a new lesson started from a class's page is for that class", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => window.APP && window.Editor);
+  await page.locator("#cta-landing-demo").click();
+  await page.locator("#editor-root .chrx-vkarta").first().waitFor();
+  await page.evaluate(() => window.ChrxPages.open("lessons"));
+  await page.locator(".pg-names button", { hasText: /^VI A$/ }).click();
+  await page.locator("details.pg-more summary:visible").first().click();
+  await page.getByRole("button", { name: "New lesson with every option" }).click();
+  const dialog = page.locator("[role=dialog]:visible").last();
+  await expect(dialog.getByRole("checkbox", { name: "VI A", exact: true })).toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: "I A", exact: true })).not.toBeChecked();
+});
