@@ -161,3 +161,59 @@ test.describe("holding a lesson on a phone", () => {
     await expect(page.locator("#chrx-curtain #pending-count")).toBeHidden();
   });
 });
+
+test("Back and Esc put away the Generate box and the assistant, and stay on the timetable", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => window.APP && window.Editor);
+  await page.locator("#cta-landing-demo").click();
+  await page.locator("#editor-root .chrx-vkarta").first().waitFor();
+  const tool = async (name) => {
+    await page.locator("#chrx-menu-button").click();
+    await page.locator("#chrx-palette").getByRole("button", { name, exact: true }).click();
+  };
+  await tool("Generate");
+  await expect(page.locator(".csu-prelaunch")).toBeVisible();
+  await page.goBack();
+  await expect(page.locator(".csu-prelaunch")).toBeHidden();
+  await tool("Assistant");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".chrx-copilot-drawer")).toHaveCount(0);
+  await tool("Assistant");
+  await page.goBack();
+  await expect(page.locator(".chrx-copilot-drawer")).toHaveCount(0);
+  await expect(page.locator("#editor-root .chrx-vkarta").first()).toBeVisible();
+});
+
+test("a subject's lesson list has no bar that is only \"+23 more\"", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => window.APP && window.Editor);
+  await page.locator("#cta-landing-demo").click();
+  await page.locator("#editor-root .chrx-vkarta").first().waitFor();
+  await page.evaluate(() => window.ChrxPages.open("rules"));
+  await page.getByRole("button", { name: /^Change: Maths Lab/ }).first().click();
+  await expect(page.locator(".pg-table.is-lessons")).toBeVisible();
+  await expect(page.locator(".pg-stack")).toHaveCount(0);
+});
+
+test("the week being built shows the draft as soon as improving starts, and finished steps show only a tick", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => window.APP && window.Editor);
+  await page.locator("#cta-landing-demo").click();
+  await page.locator("#editor-root .chrx-vkarta").first().waitFor();
+  await page.evaluate(() => {
+    const school = window.APP.school;
+    window.SolverUI.Progress.open({ school, mode: "generate", source: {
+      subscribe: (fn) => { window.emitSolver = fn; return () => {}; },
+      getPartial: () => ({ assignment: school.cards }), cancel() {},
+    } });
+    window.emitSolver({ type: "phase", phase: "polishing" });
+  });
+  await expect.poll(() => page.evaluate(() => {
+    const canvas = document.querySelector(".csu-live canvas");
+    const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+    let solid = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3] === 255 && Math.abs(data[i] - data[i + 2]) > 40) solid++;
+    return solid;
+  })).toBeGreaterThan(5000);
+  await expect(page.locator("#csu-phase-validating svg")).toBeHidden();
+});

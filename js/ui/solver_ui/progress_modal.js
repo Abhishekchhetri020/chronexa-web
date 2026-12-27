@@ -548,6 +548,8 @@ import { createLiveWeek } from "./live_week.js";
     if (ev.type === "phase") {
       state.phase = ev.phase;
       setPhase(ev.phase);
+      // The draft is ready when improving starts; no progress report follows it for a while.
+      refs.live.show(state.source.getPartial?.()?.assignment);
       if (refs.tStuck) refs.tStuck.textContent = PHASE_LABELS[ev.phase] || "Working";
       if (refs.sub) {
         if (ev.phase === "validating") refs.sub.textContent = "Checking your school schedule…";
