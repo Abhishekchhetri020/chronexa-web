@@ -28,6 +28,9 @@ import { sheetPicker, makeStrip, pageName } from "./page_strip.js";
   const APP = window.APP;
   const notify = window._chrxNotify || console.log;
   const DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat"];
+  const DAYS7 = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+  /** A seven-day school keeps its Sunday; five and six day schools are unchanged. */
+  const daysOf = (school) => (Number(school && school.daysPerWeek) >= 7 ? DAYS7 : DAYS);
 
   let overlay = null;
   let docShell = null;
@@ -1041,6 +1044,7 @@ import { sheetPicker, makeStrip, pageName } from "./page_strip.js";
 
   function gridTable(periods, daysIn, cellFn) {
     const s = APP.school;
+    const dayLabels = daysOf(s);
     const sortedPeriods = periods.slice().sort((a, b) => (a.startMin || 0) - (b.startMin || 0));
     const tbl = el("table", { class: "chrx-print-table", style: "table-layout:fixed" });
     // The <colgroup> must mirror the header row column-for-column, breaks
@@ -1069,7 +1073,7 @@ import { sheetPicker, makeStrip, pageName } from "./page_strip.js";
     const tb = el("tbody");
     daysIn.forEach((d, di) => {
       const tr = el("tr");
-      tr.appendChild(el("th", { class: "chrx-print-th-day" }, DAYS[di]));
+      tr.appendChild(el("th", { class: "chrx-print-th-day" }, dayLabels[di]));
       
       sortedPeriods.forEach((p, idx) => {
         tr.appendChild(cellFn(di, p));
@@ -1180,13 +1184,14 @@ import { sheetPicker, makeStrip, pageName } from "./page_strip.js";
 
   function perEntityPages(school, kind, periods, entities, byIdx) {
     if (!entities || !entities.length) return [];
+    const dayLabels = daysOf(school);
     return entities.map(ent => {
       const page = el("div", { class: "chrx-preview-page" });
       page.appendChild(pageHeader(
         ent.name + (kind === "class" ? "" : kind === "teacher" ? " (Teacher)" : " (Room)"),
         school.schoolName || ""));
       const list = (byIdx && byIdx[ent.id]) || [];
-      const tbl = gridTable(periods, DAYS, (di, p) => {
+      const tbl = gridTable(periods, dayLabels, (di, p) => {
         let card = null;
         if (kind === "class")        card = list.find(c => c.day === di && c.period === p.index);
         else if (kind === "teacher") card = list.find(c => c.day === di && c.period === p.index);
@@ -1201,11 +1206,12 @@ import { sheetPicker, makeStrip, pageName } from "./page_strip.js";
   }
 
   function summaryPage(school, periods) {
+    const dayLabels = daysOf(school);
     const page = el("div", { class: "chrx-preview-page" });
     page.appendChild(pageHeader("Summary of classes", school.schoolName || ""));
     const tbl = el("table");
     const tr0 = el("tr"); tr0.appendChild(el("th", null, "Class"));
-    DAYS.forEach((d) => tr0.appendChild(el("th", null, d)));
+    dayLabels.forEach((d) => tr0.appendChild(el("th", null, d)));
     tbl.appendChild(el("thead", null, tr0));
     const tb = el("tbody");
     const byClass = school._idx?.cardsByClass || {};
@@ -1213,7 +1219,7 @@ import { sheetPicker, makeStrip, pageName } from "./page_strip.js";
       const tr = el("tr");
       tr.appendChild(el("th", null, c.name));
       const list = byClass[c.id] || [];
-      DAYS.forEach((_, di) => {
+      dayLabels.forEach((_, di) => {
         const subjects = periods.map(p => {
           const card = list.find(x => x.day === di && x.period === p.index);
           return card ? (card.subjectAbbr || card.subject || "·").slice(0, 5) : "·";
@@ -1227,6 +1233,7 @@ import { sheetPicker, makeStrip, pageName } from "./page_strip.js";
   }
 
   function posterPage(school, periods) {
+    const dayLabels = daysOf(school);
     const page = el("div", { class: "chrx-preview-page",
       style: "width:297mm;min-height:210mm;padding:10mm 12mm" });
     page.appendChild(pageHeader("Wall poster · " + (school.schoolName || ""), new Date().toLocaleDateString()));
@@ -1234,9 +1241,9 @@ import { sheetPicker, makeStrip, pageName } from "./page_strip.js";
     const grid = el("div", { style: "display:grid;grid-template-columns:repeat(" + (school.classes.length + 1) + ",1fr);gap:1px;background:#999;border:1px solid #444" });
     grid.appendChild(headerCell("Period"));
     school.classes.forEach(c => grid.appendChild(headerCell(c.name)));
-    for (let di = 0; di < DAYS.length; di++) {
+    for (let di = 0; di < dayLabels.length; di++) {
       for (const p of periods) {
-        grid.appendChild(headerCell(DAYS[di] + " P" + p.index));
+        grid.appendChild(headerCell(dayLabels[di] + " P" + p.index));
         for (const c of school.classes) {
           const list = byClass[c.id] || [];
           const card = list.find(x => x.day === di && x.period === p.index);

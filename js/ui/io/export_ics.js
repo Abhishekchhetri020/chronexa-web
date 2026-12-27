@@ -22,7 +22,10 @@ import "../ribbon/topbar.js";
  */
 const APP = (typeof window !== "undefined" ? window.APP : null) || {};
 const notify = (typeof window !== "undefined" && window._chrxNotify) || console.log;
-const DAYS_SHORT = ["Mon","Tue","Wed","Thu","Fri","Sat"];
+const DAYS_SHORT = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const ICS_DAYS = ["MO","TU","WE","TH","FR","SA","SU"];
+/** A seven-day school keeps its Sunday; five and six day schools are unchanged. */
+const daysOf = (school) => (Number(school && school.daysPerWeek) >= 7 ? 7 : 6);
 
   function need() {
     if (!APP.school) { notify("Open a timetable first.", "error"); return false; }
@@ -119,7 +122,7 @@ const DAYS_SHORT = ["Mon","Tue","Wed","Thu","Fri","Sat"];
       if (!cardMatchesScope(c, lesson, scope, scopeId)) continue;
       const pt = periodTimes(s, c.period | 0);
       if (!pt) continue;
-      if (c.day < 0 || c.day > 5) continue;
+      if (c.day < 0 || c.day >= daysOf(s)) continue;
 
       const start = new Date(monday);
       start.setDate(start.getDate() + (c.day | 0));
@@ -154,7 +157,7 @@ const DAYS_SHORT = ["Mon","Tue","Wed","Thu","Fri","Sat"];
       lines.push(fold("SUMMARY:" + escIcs(summary)));
       if (description) lines.push(fold("DESCRIPTION:" + escIcs(description)));
       if (room) lines.push(fold("LOCATION:" + escIcs(room)));
-      lines.push(`RRULE:FREQ=WEEKLY;COUNT=${COUNT};BYDAY=${["MO","TU","WE","TH","FR","SA"][c.day | 0]}`);
+      lines.push(`RRULE:FREQ=WEEKLY;COUNT=${COUNT};BYDAY=${ICS_DAYS[c.day | 0]}`);
       lines.push("END:VEVENT");
       emitted++;
     }

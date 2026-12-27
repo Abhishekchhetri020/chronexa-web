@@ -275,6 +275,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     const periods = (school && school.bell && school.bell.periods) || [];
     if (!periods.length) return;
     const dayNames = (global.I18N && I18N.STRINGS && I18N.STRINGS.days && I18N.STRINGS.days.en) || ["Mon","Tue","Wed","Thu","Fri","Sat"];
+    const dayCount = Math.max(1, Math.min(7, Number(school && school.daysPerWeek) || 6));
     const periodIdxs = periods.map(p => p.index).sort((a, b) => a - b);
 
     // Build a (day,period) → count of placements.
@@ -293,7 +294,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     }
     refs.grid.appendChild(header);
 
-    for (let d = 0; d < 6; d++) {
+    for (let d = 0; d < dayCount; d++) {
       const row = el("div", { class: "csu-result__gridRow" });
       row.appendChild(el("div", { class: "csu-result__gridCell csu-result__gridCell--day" }, dayNames[d] || ("D" + (d + 1))));
       for (const p of periodIdxs) {

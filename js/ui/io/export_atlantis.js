@@ -12,7 +12,7 @@ import "../ribbon/topbar.js";
   "use strict";
   const APP = window.APP;
   const notify = window._chrxNotify || console.log;
-  const DAYS = ["Mo","Di","Mi","Do","Fr","Sa"];
+  const DAYS = ["Mo","Di","Mi","Do","Fr","Sa","So"];
 
   function esc(v) {
     if (v == null) return "";

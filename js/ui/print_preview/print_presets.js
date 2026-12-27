@@ -639,8 +639,8 @@ import { entityLabel } from "../../util/entity_label.js";
   }
 
   function dayPeriodSlots(school, periods) {
-    const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-    const days = Math.max(1, Math.min(6, school?.daysPerWeek || 6));
+    const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    const days = Math.max(1, Math.min(7, school?.daysPerWeek || 6));
     const slots = [];
     for (let day = 0; day < days; day++) {
       for (const per of periods) {
@@ -684,8 +684,8 @@ import { entityLabel } from "../../util/entity_label.js";
     const report = activeReportFor("wall_poster_classrooms");
     const rooms = orderedItems(school?.classrooms || [], report?.filters?.rooms);
     const periods = orderedPeriods(periodsArg || school?.bell?.periods || [], report?.filters?.periods);
-    const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-    const days = Math.max(1, Math.min(6, school?.daysPerWeek || 6));
+    const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    const days = Math.max(1, Math.min(7, school?.daysPerWeek || 6));
     const dayList = orderedDays(days, report?.filters?.days);
     const pages = [];
 
@@ -818,7 +818,7 @@ import { entityLabel } from "../../util/entity_label.js";
   }
 
   function renderDailySlip(school, cls, day, periods, report) {
-    const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
     const slip = el("div", {
       style: "border:1px solid #999;display:flex;flex-direction:column;min-height:86mm;background:#fff;page-break-inside:avoid",
     });
@@ -880,7 +880,7 @@ import { entityLabel } from "../../util/entity_label.js";
   }
 
   function renderTeacherSlip(school, teacher, periods, dayList, report) {
-    const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
     const slip = el("div", {
       style: "border:1px solid #999;display:flex;flex-direction:column;min-height:86mm;background:#fff;page-break-inside:avoid",
     });
@@ -943,7 +943,7 @@ import { entityLabel } from "../../util/entity_label.js";
       entityLabel(a, "abbreviation").localeCompare(entityLabel(b, "abbreviation")));
     const teachers = orderedItems(sortedTeachers, report?.filters?.teachers);
     const periods = orderedPeriods(periodsArg || school?.bell?.periods || [], report?.filters?.periods);
-    const days = Math.max(1, Math.min(6, school?.daysPerWeek || 6));
+    const days = Math.max(1, Math.min(7, school?.daysPerWeek || 6));
     const dayList = orderedDays(days, report?.filters?.days);
     const pages = [];
     const perPage = APP.printSettings?.orientation === "portrait" ? 2 : 1;
@@ -971,7 +971,7 @@ import { entityLabel } from "../../util/entity_label.js";
     const report = activeReportFor("daily_attendance");
     const classes = orderedItems(school?.classes || [], report?.filters?.classes);
     const periods = orderedPeriods(school?.bell?.periods || [], report?.filters?.periods);
-    const days = Math.max(1, Math.min(6, school?.daysPerWeek || 6));
+    const days = Math.max(1, Math.min(7, school?.daysPerWeek || 6));
     const dayList = orderedDays(days, report?.filters?.days);
     const pages = [];
     for (const day of dayList) {

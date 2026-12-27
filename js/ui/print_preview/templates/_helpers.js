@@ -10,6 +10,9 @@ import { timetableEntry } from "../../../util/timetable_entry.js";
   "use strict";
   const APP = (window.APP = window.APP || {});
   const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const DAYS7 = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  /** A seven-day school keeps its Sunday; five and six day schools are unchanged. */
+  function daysFor(school) { return Number(school && school.daysPerWeek) >= 7 ? DAYS7 : DAYS; }
 
   function el(tag, attrs, ...kids) {
     const n = document.createElement(tag);
@@ -201,7 +204,7 @@ import { timetableEntry } from "../../../util/timetable_entry.js";
   }
 
   APP.printTemplateUtils = {
-    DAYS, el, page, header, footer, emptyPage, schoolTitle, dateLine,
+    DAYS, daysFor, el, page, header, footer, emptyPage, schoolTitle, dateLine,
     cardsAtFor, timetableEntries, subjectLabel, teacherList, cellTextMode,
     tableCSS, gridCSS, gridCols, thCSS, tdCSS,
     structureFor,

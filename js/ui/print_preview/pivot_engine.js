@@ -30,7 +30,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
   const APP = (window.APP = window.APP || {});
 
   const PERIODS_DEFAULT = 8;
-  const DAYS_DEFAULT = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+  const DAYS_DEFAULT = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
   const DAYS_SHORT = ["Mo","Tu","We","Th","Fr","Sa","Su"];
 
   function el(tag, attrs, ...kids) {
