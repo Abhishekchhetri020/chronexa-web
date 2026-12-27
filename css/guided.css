@@ -1,0 +1,77 @@
+/* Guided states, the paste preview, field messages and other small additions.
+   Desk colours only (css/woven.css tokens); light and dark follow by themselves. */
+
+/* ── An empty page ── */
+html body .pg .pg-guided {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 20px;
+  max-width: 640px; margin: 8px 0 0; padding: 36px 32px 32px;
+  border-radius: 14px; background: var(--surface-2); color: var(--ink);
+}
+/* Three periods of a day: the one quiet mark on the page. */
+html body .pg .pg-guided::before {
+  content: ""; width: 28px; height: 10px; border-radius: 4px; background: var(--mar);
+  box-shadow: 34px 0 0 color-mix(in srgb, var(--mar) 55%, var(--surface-2)), 68px 0 0 color-mix(in srgb, var(--mar) 25%, var(--surface-2));
+}
+html body .pg .pg-guided p { margin: 0; max-width: 30ch; font: 600 24px/1.3 var(--woven-font); color: var(--ink); text-wrap: balance; }
+html body .pg .pg-guided .pg-row { gap: 12px; flex-wrap: wrap; margin: 0; }
+html body .pg .pg-guided .pg-btn { min-height: 44px; padding-inline: 22px; }
+html body .pg .pg-guided .pg-btn:not(.is-main) { background: var(--sheet); }
+
+html body .pg .pg-orphans {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 0 0 16px; padding: 14px 16px; border-radius: 12px; background: var(--surface-2); color: var(--ink);
+}
+html body .pg .pg-orphans p { margin: 0; font-weight: 600; }
+html body .pg .pg-unsaved { align-self: center; padding: 4px 12px; border-radius: 999px; background: var(--surface-2); color: var(--ink); font-size: 14px; font-weight: 600; }
+
+@media (max-width: 767px) {
+  html body .pg .pg-guided { padding: 28px 20px 24px; }
+  html body .pg .pg-guided p { font-size: 20px; }
+  html body .pg .pg-guided .pg-row { flex-direction: column; align-items: stretch; align-self: stretch; }
+  html body .pg .pg-guided .pg-row .pg-btn { width: 100%; justify-content: center; }
+}
+
+/* ── Forms ── */
+html body .chrx-ent-sheet .chrx-field-error { margin: -6px 0 4px; font-size: 14px; font-weight: 600; color: var(--bad); }
+html body .chrx-ent-sheet [aria-invalid="true"] { border-color: var(--bad) !important; }
+html body .chrx-ent-sheet .chrx-ent-more { margin-top: 4px; }
+html body .chrx-ent-sheet .chrx-ent-more > summary { min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; color: var(--ink); list-style: none; }
+html body .chrx-ent-sheet .chrx-ent-more > summary::-webkit-details-marker { display: none; }
+html body .chrx-ent-sheet .chrx-ent-more > summary::after { content: "+"; font-size: 20px; line-height: 1; }
+html body .chrx-ent-sheet .chrx-ent-more[open] > summary::after { content: "\2212"; }
+/* Three buttons in a narrow sheet wrap rather than squeeze. */
+html body .chrx-ent-sheet .chrx-ent-form__foot { flex-wrap: wrap; }
+
+/* ── Paste a list ── */
+/* The paste box takes the Desk colours, not the editor's green ones. */
+html body .chrx-bulk-root { --brand: var(--mar); --brand-on: var(--mar-ink); --sheet: var(--woven-sheet); --ink: #2a1a1f; --mute: #745f67; --mut: #745f67; --soft: var(--woven-surface-2); --rule: #f0dcd2; --line: #f0dcd2; accent-color: var(--mar); }
+html[data-theme="dark"] body .chrx-bulk-root { --brand: var(--mar); --brand-on: var(--mar-ink); --sheet: var(--woven-sheet); --soft: var(--woven-surface-2); --ink: #fbeef1; --mute: #cfb1bb; --mut: #cfb1bb; --rule: #4d353f; --line: #4d353f; }
+html body .chrx-bulk-root .chrx-bulk-panel { background: var(--woven-sheet) !important; }
+html body .chrx-bulk-root .chrx-bulk-header { accent-color: var(--mar) !important; }
+html body .chrx-bulk-panel { max-height: min(90dvh, 820px); }
+html body .chrx-bulk-panel .chrx-bulk-text { flex: none; min-height: 132px !important; height: 150px; }
+html body .chrx-bulk-panel > * { flex-shrink: 0; }
+.chrx-bulk-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; font-size: 14px; color: var(--ink); }
+.chrx-bulk-choices[hidden], .chrx-bulk-tablewrap[hidden], .chrx-bulk-choices label[hidden] { display: none; }
+.chrx-bulk-choices label { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; }
+html body .chrx-bulk-panel .chrx-bulk-column { max-width: 220px; }
+html body .chrx-bulk-panel .chrx-bulk-preview { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); min-height: 20px; }
+html body .chrx-bulk-panel > .chrx-bulk-tablewrap { flex: 0 1 auto; min-height: 120px; max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+.chrx-bulk-table { width: 100%; border-collapse: collapse; font-size: 14px; color: var(--ink); }
+html body .chrx-bulk-table :is(th, td) { padding: 7px 12px; text-align: left; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+html body .chrx-bulk-table th { position: sticky; top: 0; background: var(--surface-2); font-weight: 600; }
+.chrx-bulk-table tr:is(.is-there, .is-twice) td { color: var(--mut); }
+.chrx-bulk-table tr:is(.is-there, .is-twice) td:first-child { text-decoration: line-through; }
+html body .chrx-bulk-root .chrx-bulk-panel footer .chrx-bulk-go { border-color: var(--mar) !important; background: var(--mar) !important; color: var(--mar-ink) !important; }
+@media (max-width: 767px) {
+  html body .chrx-bulk-root { padding: 8px; }
+  html body .chrx-bulk-panel { max-height: 96dvh; padding: 20px !important; }
+  html body .chrx-bulk-panel .chrx-bulk-text { height: 110px; min-height: 100px !important; }
+}
+/* A short laptop screen: give the room to the preview. */
+@media (max-height: 760px) and (min-width: 768px) {
+  html body .chrx-bulk-panel { max-height: 96dvh; gap: 10px; }
+  html body .chrx-bulk-panel .chrx-bulk-text { height: 96px; min-height: 90px !important; }
+  html body .chrx-bulk-panel > .chrx-bulk-tablewrap { min-height: 180px; }
+}
+html body .chrx-bulk-root .chrx-bulk-panel footer .chrx-bulk-cancel { background: var(--woven-surface) !important; border-color: var(--line) !important; color: var(--ink) !important; }
