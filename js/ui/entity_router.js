@@ -72,7 +72,7 @@ import "./pages/page.js";
 
   // The everyday lists are pages. A page opens on the row it is asked for; the
   // old list window is left for jobs that start in Check, Advisor or Rules.
-  const LISTS = new Set(["teachers", "classes", "subjects", "classrooms", "lessons"]);
+  const LISTS = new Set(["teachers", "classes", "subjects", "classrooms", "lessons", "students"]);
   function openPage(kind, d) {
     if (!LISTS.has(kind) || d.focusEdit || d.focusTimeoff || d.focusConstraintId || d.focusDivision ||
         d.focusLessonId || d.create || d.filterLessonIds || d.fromAdvisor || d.returnGrid) return false;

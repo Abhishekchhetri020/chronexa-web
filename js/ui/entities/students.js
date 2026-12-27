@@ -205,7 +205,7 @@ export function removeStudentEnrollments(school, studentId) {
     function genderSelect() {
       const sel = D.el("select");
       ["", "F", "M", "X"].forEach(g => {
-        const o = D.el("option", { value: g }, g || "—");
+        const o = D.el("option", { value: g }, g || "Not set");
         if (g === draft.gender) o.selected = true;
         sel.appendChild(o);
       });
@@ -216,7 +216,7 @@ export function removeStudentEnrollments(school, studentId) {
     const cfInputs = (window.CustomFields && window.CustomFields.buildEditFields("students", draftCustomValues)) || [];
 
     D.buildEditSheet({
-      title: isNew ? "New student" : "Edit student — " + ((draft.firstName + " " + draft.lastName).trim() || ""),
+      title: isNew ? "New student" : "Edit student: " + ((draft.firstName + " " + draft.lastName).trim() || ""),
       fields: [
         { label: "First name",      control: textIn("firstName") },
         { label: "Last name",       control: textIn("lastName") },
@@ -266,8 +266,8 @@ export function removeStudentEnrollments(school, studentId) {
       entity: "students", title: "Students",
       emptyState:()=>D.el("div",null,
         D.el("strong",null,"Individual students are optional"),
-        D.el("p",null,"Use classes and groups for a common timetable. Add students for individual electives or import Students CSV from File. Seminar sections are assigned after generation without moving lessons."),
-        D.el("button",{class:"chrx-btn",onclick:()=>openEdit(null)},"Add student"),
+        D.el("p",null,"Use classes and groups for a common timetable. Add students for individual electives or use Import CSV. Seminar sections are assigned after generation without moving lessons."),
+        D.el("button",{class:"chrx-btn chrx-btn--primary",onclick:()=>openEdit(null)},"Add student"),
         D.el("button",{class:"chrx-btn",onclick:()=>openSeminars(D)},"Seminar sections")),
       columns: columns(), rows: rows(),
       getRows: rows, getColumns: columns,
@@ -276,7 +276,7 @@ export function removeStudentEnrollments(school, studentId) {
         { id: "seminars", label: "Seminar sections…", needRow: false },
         { id: "customfields", label: "Custom fields…", needRow: false },
       ],
-      onAction: (cmd, row) => {
+      onAction: (cmd, row, selectedRows) => {
         if (cmd === "new") return openEdit(null);
         if (cmd === "edit" && row) return openEdit(row);
         if (cmd === "importcsv") return window.APP.io?.importStudentsCsv?.();
@@ -287,15 +287,22 @@ export function removeStudentEnrollments(school, studentId) {
           }
           return;
         }
-        if (cmd === "delete" && row) {
+        if (cmd === "delete" && (row || (selectedRows && selectedRows.length))) {
           const list = ensure();
-          const i = list.findIndex(x => x.id === row._ref.id);
-          if (i !== -1) {
-            window.APP.mutate("Delete student", (school) => {
-              const removed = list[i];
-              list.splice(i, 1);
-              removeStudentEnrollments(school, removed.id);
-              window.APP.audit.append({ entity: "students", op: "remove", before: { ...removed } });
+          const targets = (Array.isArray(selectedRows) && selectedRows.length ? selectedRows : [row])
+            .map(r => r && r._ref)
+            .filter(Boolean);
+          const ids = new Set(targets.map(t => t.id));
+          if (ids.size) {
+            window.APP.mutate(ids.size > 1 ? `Delete ${ids.size} students` : "Delete student", (school) => {
+              for (let i = list.length - 1; i >= 0; i--) {
+                if (ids.has(list[i].id)) {
+                  const removed = list[i];
+                  list.splice(i, 1);
+                  removeStudentEnrollments(school, removed.id);
+                  window.APP.audit.append({ entity: "students", op: "remove", before: { ...removed } });
+                }
+              }
             });
             D.refresh(rows());
           }

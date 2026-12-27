@@ -81,6 +81,9 @@ button.pg-tr:hover { background: var(--soft); }
 .is-rooms .pg-tr { grid-template-columns: minmax(120px, 190px) 84px minmax(0, 1fr); min-height: 56px; }
 .is-rooms .pg-tr.is-head { min-height: 28px; }
 .is-rooms .pg-strip i { height: 26px; }
+.is-students .pg-tr { grid-template-columns: minmax(140px, 1.35fr) minmax(76px, .7fr) minmax(120px, 1.2fr) 64px minmax(140px, 1.15fr); min-height: 46px; }
+.is-students .pg-tr.is-head { min-height: 30px; }
+.is-students.has-cf { min-width: 780px; }
 .pg-strip { display: flex; gap: 6px; }
 .pg-strip > * { flex: 1; min-width: 0; }
 .pg-strip i { height: 18px; }
@@ -179,6 +182,12 @@ button.pg-tr:hover { background: var(--soft); }
   .is-teachers .pg-tr { grid-template-columns: minmax(0, 1fr) 40px; gap: 2px 10px; padding: 8px 4px; }
   .is-teachers .pg-tr > .pg-cut { grid-row: 2; } .is-teachers .pg-tr > .pg-strip { grid-column: 1 / -1; }
   .is-rooms .pg-tr { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 8px 4px; } .is-rooms .pg-tr > .pg-strip { grid-column: 1 / -1; }
+  .is-students .pg-tr { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 10px 8px; }
+  .is-students .pg-tr > span:nth-child(3) { grid-column: 1 / -1; font-size: 13.5px; }
+  .is-students .pg-tr > span:nth-child(4), .is-students .pg-tr > span:nth-child(5) { display: none; }
+  .is-students.has-cf { min-width: 0; }
+  .is-students.has-cf .pg-tr { grid-template-columns: minmax(0, 1fr) auto !important; }
+  .is-students.has-cf .pg-tr > span:nth-child(n+6) { display: none; }
   .pg-table .is-head { display: none; }
   .is-lessons .pg-tr { grid-template-columns: minmax(0, 1fr) 116px 36px; gap: 2px 8px; padding: 6px 0; } .is-lessons .pg-dots { grid-column: 1 / -1; } .is-lessons .pg-tr > span:nth-child(2) { grid-column: 1; grid-row: 2; }
   .pg-head .pg-more-list { right: auto; left: 0; }

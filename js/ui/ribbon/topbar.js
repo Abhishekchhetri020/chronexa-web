@@ -452,7 +452,7 @@ import { goHome } from "../way_home.js";
         else checkBtn.removeAttribute("aria-current");
       }
       const targetJob = overlay ? "" : !p ? "timetable" : p === "bells" ? "data" : JOBS.some(j => j[0] === p) ? p : "";
-      const targetEntity = overlay === "students" ? "students" : (!overlay && /^(teachers|classes|subjects|classrooms|lessons)$/.test(p || "")) ? p : "";
+      const targetEntity = overlay === "students" ? "students" : (!overlay && /^(teachers|classes|subjects|classrooms|lessons|students)$/.test(p || "")) ? p : "";
       const targetDesk = overlay || (p === "help" ? "app:help-center" : "");
       for (const b of jobs.querySelectorAll("button")) {
         const isOn = (targetJob && b.dataset.job === targetJob)

@@ -6,7 +6,7 @@ for (const [size, width, height] of [["laptop", 1440, 900], ["phone", 390, 844]]
   test(`a window asked for from a page opens over it (${size})`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await loadDemoSchool(page, { view: null });
-    for (const kind of ["relations", "students", "groups", "buildings"]) {
+    for (const kind of ["relations", "groups", "buildings"]) {
       await page.evaluate(k => { window.ChrxPages.open("teachers"); window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: k } })); }, kind);
       const head = page.locator(".chrx-ent-dialog h2").first();
       await expect(head).toBeVisible();
@@ -14,6 +14,8 @@ for (const [size, width, height] of [["laptop", 1440, 900], ["phone", 390, 844]]
       await page.evaluate(() => window.EntityDialog.close());
       await expect(page.locator('#chrx-page[data-page="teachers"]')).toBeVisible();
     }
+    await page.evaluate(() => { window.ChrxPages.open("teachers"); window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: "students" } })); });
+    await expect(page.locator('#chrx-page[data-page="students"]')).toBeVisible();
   });
 }
 
