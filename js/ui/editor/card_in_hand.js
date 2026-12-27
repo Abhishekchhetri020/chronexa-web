@@ -468,6 +468,7 @@ import { subjectFamily } from "../woven/palette.js";
   function leaveGridForTray() {
     if (lastSlot) {
       lastSlot.removeAttribute("data-validity");
+      lastSlot.removeAttribute("data-no-drop");
       lastSlot.removeAttribute("title");
       lastSlot = null;
     }
@@ -739,6 +740,7 @@ import { subjectFamily } from "../woven/palette.js";
         showDragTooltip(["Use the highlighted row for " + label.textContent.trim()], "amber", x, y);
         dragTooltipEl.querySelector("[data-title]").firstChild.data = period;
         updateCarryPanel(slot, { validity: "red", reasons: ["Use the highlighted row"] });
+        slot.setAttribute("data-no-drop", "");
         return;
       }
     }
@@ -1366,7 +1368,7 @@ import { subjectFamily } from "../woven/palette.js";
     document.removeEventListener("click", swallowClick, true);
     setUnplaceZoneState(false, false);
     suppressClickUntil = 0;
-    if (lastSlot) { lastSlot.removeAttribute("data-validity"); lastSlot.removeAttribute("title"); }
+    if (lastSlot) { lastSlot.removeAttribute("data-validity"); lastSlot.removeAttribute("data-no-drop"); lastSlot.removeAttribute("title"); }
     lastSlot = null;
     hideDragTooltip();
     closeCollisionMenu();

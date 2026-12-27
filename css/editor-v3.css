@@ -727,19 +727,16 @@
 
 /* Rows that cannot receive the card recede; legal rows stay crisp */
 body.chrx-card-in-hand .chrx-shell .chrx-row { transition: opacity 180ms var(--e3-ease); }
-body.chrx-card-in-hand .chrx-shell .chrx-row[data-drop-dim] { opacity: 0.28; }
-body.chrx-card-in-hand .chrx-shell .chrx-row[data-drop-dim] .chrx-slot,
-body.chrx-card-in-hand .chrx-shell .chrx-row[data-drop-dim] .chrx-vkarta,
-body.chrx-card-in-hand .chrx-shell .chrx-row[data-drop-dim] .chrx-rowlabel { opacity: 1; filter: none; }
-body.chrx-card-in-hand .chrx-shell .chrx-row[data-drop-target] .chrx-rowlabel { color: var(--chrx-accent); }
+body .chrx-shell .chrx-row[data-drop-dim][data-drop-dim] { opacity: 0.28; }
+body .chrx-shell .chrx-row[data-drop-target][data-drop-target] .chrx-rowlabel { color: var(--chrx-accent); }
 /* kill the legacy breathing overlay + dashed outlines */
-body.chrx-card-in-hand .chrx-row[data-drop-target] .chrx-slot[data-validity]:not(.out-of-bell)::after { animation: none; }
-body.chrx-card-in-hand .chrx-shell .chrx-slot.empty { outline: none; background: transparent; }
-body.chrx-card-in-hand .chrx-shell .chrx-slot.is-today { background: var(--chrx-accent-soft); }
+body .chrx-row[data-drop-target][data-drop-target] .chrx-slot[data-validity]:not(.out-of-bell)::after { animation: none; }
+body .chrx-shell :where([data-drop-target]) .chrx-slot.empty, body.chrx-card-in-hand .chrx-shell .chrx-focus-slot.empty { outline: none; background: transparent; }
+body .chrx-shell :where([data-drop-target]) .chrx-slot.is-today, body.chrx-card-in-hand .chrx-shell .chrx-focus-slot.is-today { background: var(--chrx-accent-soft); }
 
 /* Drop preview — a translucent copy of the card materialises in the slot */
-body.chrx-card-in-hand .chrx-shell .chrx-slot[data-validity] { outline: none; }
-body.chrx-card-in-hand .chrx-shell .chrx-slot[data-validity]:not(.out-of-bell)::after {
+body .chrx-shell .chrx-slot[data-validity][data-validity] { outline: none; }
+body .chrx-shell .chrx-slot[data-validity][data-validity]:not(.out-of-bell)::after {
   content: ""; position: absolute; inset: 2px; border-radius: 6px; pointer-events: none; z-index: 2;
   opacity: 1; animation: e3-preview-in 160ms var(--e3-ease) both;
   background: hsl(var(--chrx-hand-hue, 210) var(--e3-card-bg-s) var(--e3-card-bg-l) / 0.75);
@@ -747,23 +744,23 @@ body.chrx-card-in-hand .chrx-shell .chrx-slot[data-validity]:not(.out-of-bell)::
   box-shadow: inset 3px 0 0 hsl(var(--chrx-hand-hue, 210) var(--e3-card-rail-s) var(--e3-card-rail-l) / 0.9);
 }
 @keyframes e3-preview-in { from { transform: scale(0.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-body.chrx-card-in-hand .chrx-shell .chrx-slot[data-validity="green"] { background: var(--chrx-green-bg); cursor: grabbing; }
-body.chrx-card-in-hand .chrx-shell .chrx-slot[data-validity="amber"] { background: var(--chrx-amber-bg); cursor: grabbing; }
-body.chrx-card-in-hand .chrx-shell .chrx-slot[data-validity="amber"]::after { border-color: var(--chrx-amber); box-shadow: inset 3px 0 0 var(--chrx-amber); }
-body.chrx-card-in-hand .chrx-shell .chrx-slot[data-validity="red"] { background: var(--chrx-red-bg); cursor: not-allowed; }
-body.chrx-card-in-hand .chrx-shell .chrx-slot[data-validity="red"]::after {
+body .chrx-shell .chrx-slot[data-validity="green"][data-validity="green"] { background: var(--chrx-green-bg); cursor: grabbing; }
+body .chrx-shell .chrx-slot[data-validity="amber"][data-validity="amber"] { background: var(--chrx-amber-bg); cursor: grabbing; }
+body .chrx-shell .chrx-slot[data-validity="amber"][data-validity="amber"]::after { border-color: var(--chrx-amber); box-shadow: inset 3px 0 0 var(--chrx-amber); }
+body .chrx-shell .chrx-slot[data-validity="red"][data-validity="red"] { background: var(--chrx-red-bg); cursor: not-allowed; }
+body .chrx-shell .chrx-slot[data-validity="red"][data-validity="red"]::after {
   background: transparent; border: 1.5px solid var(--chrx-red); box-shadow: none;
 }
-body.chrx-card-in-hand .chrx-shell .chrx-slot:not(.empty)[data-validity="green"],
-body.chrx-card-in-hand .chrx-shell .chrx-slot:not(.empty)[data-validity="amber"] { outline: none; }
-body.chrx-card-in-hand .chrx-shell .chrx-slot:not(.empty)[data-validity]::after {
+body .chrx-shell .chrx-slot:not(.empty)[data-validity="green"][data-validity="green"],
+body .chrx-shell .chrx-slot:not(.empty)[data-validity="amber"][data-validity="amber"] { outline: none; }
+body .chrx-shell .chrx-slot:not(.empty)[data-validity][data-validity]::after {
   background: transparent; border-style: solid; box-shadow: none;
   border-color: hsl(var(--chrx-hand-hue, 210) var(--e3-card-rail-s) var(--e3-card-rail-l));
 }
-body.chrx-card-in-hand .chrx-shell .chrx-slot:not(.empty)[data-validity="red"]::after { border-color: var(--chrx-red); }
-body.chrx-card-in-hand .chrx-shell .chrx-slot:not(.empty)[data-validity="green"] .chrx-vkarta,
-body.chrx-card-in-hand .chrx-shell .chrx-slot:not(.empty)[data-validity="amber"] .chrx-vkarta { opacity: 0.55; transform: scale(0.94); }
-body.chrx-card-in-hand .chrx-shell .chrx-slot.empty:focus { outline: 2px solid var(--chrx-accent); outline-offset: -2px; }
+body .chrx-shell .chrx-slot:not(.empty)[data-validity="red"][data-validity="red"]::after { border-color: var(--chrx-red); }
+body .chrx-shell .chrx-slot:not(.empty)[data-validity="green"][data-validity="green"] .chrx-vkarta,
+body .chrx-shell .chrx-slot:not(.empty)[data-validity="amber"][data-validity="amber"] .chrx-vkarta { opacity: 0.55; transform: scale(0.94); }
+body .chrx-shell :where([data-drop-target]) .chrx-slot.empty:focus, body.chrx-card-in-hand .chrx-shell .chrx-focus-slot.empty:focus { outline: 2px solid var(--chrx-accent); outline-offset: -2px; }
 
 /* Landed */
 @keyframes e3-card-land { 0% { transform: scale(1.04); opacity: 0.9; } 100% { transform: scale(1); opacity: 1; } }
@@ -1227,7 +1224,7 @@ body.chrx-card-in-hand .chrx-shell .chrx-card-panel { display: none; }
   .chrx-shell .chrx-overview-bar button, .chrx-shell .chrx-focus-boardbar button, .chrx-toast,
   .chrx-card-ghost, .chrx-card-ghost > .chrx-vkarta { transition: none !important; animation: none !important; }
   .chrx-shell .chrx-vkarta:hover, .chrx-shell .chrx-vkarta.chrx-vkarta--lift { transform: none; }
-  body.chrx-card-in-hand .chrx-shell .chrx-slot[data-validity]::after { animation: none; }
+  body .chrx-shell .chrx-slot[data-validity][data-validity]::after { animation: none; }
 }
 /* Touch: 40px is the practical floor for a tappable row (Apple HIG asks for
    44px targets; the 22px "far" and 36px "mid" rows are below it). This lives
@@ -1629,20 +1626,20 @@ body.chrx-card-in-hand .chrx-shell .chrx-card-panel { display: none; }
 
 /* ─── Wave 2 Lane 5: Availability Shading on Card Select ─── */
 body.chrx-card-in-hand .chrx-shell .chrx-focus-slot.chrx-avail-ok,
-body.chrx-card-in-hand .chrx-shell .chrx-focus-slot[data-availability="ok"] {
+body .chrx-shell .chrx-focus-slot[data-availability="ok"][data-availability="ok"] {
   background-color: rgba(22, 163, 74, 0.08) !important;
   box-shadow: inset 0 0 0 1px rgba(22, 163, 74, 0.18);
 }
 
 body.chrx-card-in-hand .chrx-shell .chrx-focus-slot.chrx-avail-soft-conflict,
-body.chrx-card-in-hand .chrx-shell .chrx-focus-slot[data-availability="soft-conflict"] {
+body .chrx-shell .chrx-focus-slot[data-availability="soft-conflict"][data-availability="soft-conflict"] {
   background-color: rgba(217, 119, 6, 0.10) !important;
   box-shadow: inset 0 0 0 1px rgba(217, 119, 6, 0.22);
 }
 
 body.chrx-card-in-hand .chrx-shell .chrx-focus-slot.chrx-avail-hard-conflict,
 body.chrx-card-in-hand .chrx-shell .chrx-focus-slot.chrx-avail-forbidden,
-body.chrx-card-in-hand .chrx-shell .chrx-focus-slot[data-availability="hard-conflict"] {
+body .chrx-shell .chrx-focus-slot[data-availability="hard-conflict"][data-availability="hard-conflict"] {
   background-color: rgba(156, 67, 34, 0.10) !important;
   box-shadow: inset 0 0 0 1px rgba(156, 67, 34, 0.22);
 }
@@ -2232,10 +2229,6 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
   }
   .chrx-shell .chrx-overview-body .chrx-row:not(.chrx-row-head):hover .chrx-rowlabel {
     background: #ffdf66; color: #302706;
-  }
-  body:not(.chrx-card-in-hand) .chrx-overview-body .chrx-slot.empty:not(.out-of-bell, .is-time-off) {
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chrx-fg) 9%, transparent);
-    border-radius: 3px;
   }
   .chrx-shell .chrx-overview-body .chrx-day-body-group:not(:last-child),
   .chrx-shell .chrx-overview-body .chrx-day-head-group:not(:last-child) {

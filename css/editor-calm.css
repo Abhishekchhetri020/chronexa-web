@@ -70,9 +70,11 @@
   /* ── Cells ── */
   #editor-root .chrx-overview-body .chrx-slot { border: 0; margin: 0 1px 1px 0; }
   #editor-root .chrx-overview-body .chrx-slot.empty { background: none; border-radius: 3px; }
-  body:not(.chrx-card-in-hand) #editor-root .chrx-overview-body .chrx-slot.empty:not(.out-of-bell, .is-time-off) {
+  body #editor-root .chrx-overview-body .chrx-slot.empty:not(:where(.out-of-bell, .is-time-off)) {
     box-shadow: none; border: 1px dashed color-mix(in srgb, var(--mute) 60%, var(--sheet));
   }
+  /* In the rows a lesson in hand may go to, the tick marks say what is free. */
+  body #editor-root .chrx-overview-body :where([data-drop-target]) .chrx-slot.empty:not(:where(.out-of-bell, .is-time-off)) { border: 0; }
   #editor-root .chrx-overview-body .chrx-slot.empty.is-time-off { background: var(--soft); }
 
   /* ── Cards ── */
@@ -130,17 +132,17 @@
 #editor-root :is(.chrx-h-period, .chrx-focus-period)[data-availability="soft-conflict"] { background: var(--soft); color: var(--ink); font-weight: 700; }
 #editor-root :is(.chrx-h-period, .chrx-focus-period)[data-availability="hard-conflict"] { background: none; color: var(--mute); }
 @media screen {
-  body.chrx-card-in-hand #editor-root .chrx-overview-body .chrx-row[data-drop-dim] { opacity: .38; }
-  body.chrx-card-in-hand #editor-root .chrx-overview-body .chrx-row[data-drop-target] .chrx-rowlabel { color: var(--brand); }
-  html body.chrx-card-in-hand #editor-root .chrx-overview-body .chrx-slot[data-target] { outline: 0; box-shadow: none; }
-  html body.chrx-card-in-hand #editor-root .chrx-overview-body .chrx-slot[data-target]:not([data-validity]) { background: none; }
-  html body.chrx-card-in-hand #editor-root .chrx-overview-body .chrx-slot[data-target="free"] {
+  body #editor-root .chrx-overview-body .chrx-row[data-drop-dim][data-drop-dim] { opacity: .38; }
+  body #editor-root .chrx-overview-body .chrx-row[data-drop-target][data-drop-target] .chrx-rowlabel { color: var(--brand); }
+  html body #editor-root .chrx-overview-body .chrx-slot[data-target][data-target] { outline: 0; box-shadow: none; }
+  html body #editor-root .chrx-overview-body .chrx-slot[data-target][data-target]:not([data-validity]) { background: none; }
+  html body #editor-root .chrx-overview-body .chrx-slot[data-target="free"][data-target="free"] {
     background: var(--ok-bg); border: 1.5px solid var(--ok); border-radius: 4px; cursor: pointer;
   }
   #editor-root .chrx-overview-body .chrx-slot[data-target="free"]:not([data-validity])::after {
     content: "✓"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--ok); font: 600 14px/1 var(--e3-font); pointer-events: none;
   }
-  html body.chrx-card-in-hand #editor-root .chrx-overview-body .chrx-slot[data-target="home"] {
+  html body #editor-root .chrx-overview-body .chrx-slot[data-target="home"][data-target="home"] {
     background: none; border: 0; outline: 1.5px dashed var(--ink); outline-offset: -2px; border-radius: 4px; cursor: pointer;
   }
   #editor-root .chrx-overview-body .chrx-slot[data-target="blocked"] { cursor: not-allowed; }

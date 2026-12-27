@@ -75,6 +75,12 @@ import "./placement_validator.js";
     return result;
   }
 
+  // Only rows the lesson can go to are marked: the others are dimmed as a whole, and
+  // marking every period of the school made picking up a lesson slow.
+  const SLOT = "#editor-root .chrx-slot, .chrx-editor .chrx-slot";
+  const LANDING = "#editor-root [data-drop-target] .chrx-slot";
+  const slotsToMark = () => document.querySelectorAll(document.querySelector("#editor-root [data-drop-target]") ? LANDING : SLOT);
+
   function paint(inHand) {
     const hand = inHand || (window.APP && window.APP.editor && window.APP.editor.cardInHand);
     if (!hand || !hand.lessonId) return;
@@ -86,7 +92,7 @@ import "./placement_validator.js";
       ? performance.now()
       : Date.now();
 
-    const slots = document.querySelectorAll("#editor-root .chrx-slot, .chrx-editor .chrx-slot");
+    const slots = slotsToMark();
     const counts = { ok: 0, soft: 0, hard: 0 };
     const len = slots.length;
 
@@ -100,15 +106,15 @@ import "./placement_validator.js";
       const state = res.state;
 
       if (state === "ok") {
-        slot.classList.add("chrx-avail-ok", "chrx-slot--avail-ok");
+        slot.classList.add("chrx-avail-ok");
         slot.setAttribute("data-availability", "ok");
         counts.ok++;
       } else if (state === "soft-conflict") {
-        slot.classList.add("chrx-avail-soft-conflict", "chrx-slot--avail-soft-conflict");
+        slot.classList.add("chrx-avail-soft-conflict");
         slot.setAttribute("data-availability", "soft-conflict");
         counts.soft++;
       } else {
-        slot.classList.add("chrx-avail-hard-conflict", "chrx-avail-forbidden", "chrx-slot--avail-hard-conflict", "chrx-slot--avail-forbidden");
+        slot.classList.add("chrx-avail-hard-conflict", "chrx-avail-forbidden");
         slot.setAttribute("data-availability", "hard-conflict");
         counts.hard++;
       }
@@ -180,10 +186,8 @@ import "./placement_validator.js";
 
   function reapplyIfRendered(counts) {
     if (!activeInHand) return;
-    const unshaded = document.querySelector(".chrx-editor .chrx-slot:not([data-availability])");
-    if (!unshaded) return;
-
-    const slots = document.querySelectorAll("#editor-root .chrx-slot, .chrx-editor .chrx-slot");
+    const slots = slotsToMark();
+    if ([...slots].every(s => s.hasAttribute("data-availability"))) return;
     const len = slots.length;
     for (let i = 0; i < len; i++) {
       const slot = slots[i];
@@ -192,13 +196,13 @@ import "./placement_validator.js";
 
       const state = res.state;
       if (state === "ok") {
-        slot.classList.add("chrx-avail-ok", "chrx-slot--avail-ok");
+        slot.classList.add("chrx-avail-ok");
         slot.setAttribute("data-availability", "ok");
       } else if (state === "soft-conflict") {
-        slot.classList.add("chrx-avail-soft-conflict", "chrx-slot--avail-soft-conflict");
+        slot.classList.add("chrx-avail-soft-conflict");
         slot.setAttribute("data-availability", "soft-conflict");
       } else {
-        slot.classList.add("chrx-avail-hard-conflict", "chrx-avail-forbidden", "chrx-slot--avail-hard-conflict", "chrx-slot--avail-forbidden");
+        slot.classList.add("chrx-avail-hard-conflict", "chrx-avail-forbidden");
         slot.setAttribute("data-availability", "hard-conflict");
       }
     }
@@ -248,15 +252,13 @@ import "./placement_validator.js";
 
     const shadedSlots = document.querySelectorAll(
       ".chrx-avail-ok, .chrx-avail-soft-conflict, .chrx-avail-hard-conflict, .chrx-avail-forbidden, " +
-      ".chrx-slot--avail-ok, .chrx-slot--avail-soft-conflict, .chrx-slot--avail-hard-conflict, .chrx-slot--avail-forbidden, " +
       "[data-availability], [data-day-availability]"
     );
 
     for (let i = 0; i < shadedSlots.length; i++) {
       const el = shadedSlots[i];
       el.classList.remove(
-        "chrx-avail-ok", "chrx-avail-soft-conflict", "chrx-avail-hard-conflict", "chrx-avail-forbidden",
-        "chrx-slot--avail-ok", "chrx-slot--avail-soft-conflict", "chrx-slot--avail-hard-conflict", "chrx-slot--avail-forbidden"
+        "chrx-avail-ok", "chrx-avail-soft-conflict", "chrx-avail-hard-conflict", "chrx-avail-forbidden"
       );
       el.removeAttribute("data-availability");
       el.removeAttribute("data-day-availability");

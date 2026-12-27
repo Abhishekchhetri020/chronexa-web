@@ -109,15 +109,15 @@ main:has(#step-6:not(.hidden)){max-width:none;padding:6px 10px 8px}
    rules drew a spurious heavy line mid-day on 9-period schools and were
    redundant for 7/8-period ones; removed. */
 .chrx-slot{transition:outline-color var(--chrx-duration-fast) var(--chrx-ease),background var(--chrx-duration-fast) var(--chrx-ease)}
-body.chrx-card-in-hand .chrx-row[data-drop-target] .chrx-slot:not(.out-of-bell){cursor:copy}
-body.chrx-card-in-hand .chrx-slot[data-validity="green"]{outline-color:var(--chrx-green);background:var(--chrx-green-bg)}
-body.chrx-card-in-hand .chrx-slot[data-validity="amber"]{outline-color:#f59e0b;background:rgba(245,158,11,.12)}
-body.chrx-card-in-hand .chrx-slot[data-validity="red"]{outline-color:#ef4444;background:rgba(239,68,68,.12)}
+body .chrx-row[data-drop-target][data-drop-target] .chrx-slot:not(.out-of-bell){cursor:copy}
+body .chrx-slot[data-validity="green"][data-validity="green"]{outline-color:var(--chrx-green);background:var(--chrx-green-bg)}
+body .chrx-slot[data-validity="amber"][data-validity="amber"]{outline-color:#f59e0b;background:rgba(245,158,11,.12)}
+body .chrx-slot[data-validity="red"][data-validity="red"]{outline-color:#ef4444;background:rgba(239,68,68,.12)}
 /* Per-class bell — slots outside this class's bell schedule (Top-30 #3).
    Visually struck-through so the user sees the class isn't taught at this
    period; the underlying classify() also rejects drops here. */
 .chrx-slot.empty.out-of-bell{background:repeating-linear-gradient(45deg,rgba(148,163,184,.18) 0 4px,transparent 4px 8px);cursor:not-allowed;pointer-events:none}
-body.chrx-card-in-hand .chrx-slot.empty.out-of-bell{outline:1px solid var(--chrx-line-soft);background:repeating-linear-gradient(45deg,rgba(148,163,184,.25) 0 4px,transparent 4px 8px);cursor:not-allowed}
+body :where([data-drop-target]) .chrx-slot.empty.out-of-bell, body.chrx-card-in-hand .chrx-focus-slot.empty.out-of-bell{outline:1px solid var(--chrx-line-soft);background:repeating-linear-gradient(45deg,rgba(148,163,184,.25) 0 4px,transparent 4px 8px);cursor:not-allowed}
 .chrx-vkarta{--hue:var(--chrx-card-hue,210);position:absolute;inset:1px;border-radius:1.5px;background:hsl(var(--hue) 58% 84%);color:hsl(var(--hue) 55% 16%);padding:1px 3px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;text-align:left;font-size:var(--chrx-font-cell-m);line-height:1.05;cursor:grab;touch-action:none;user-select:none;overflow:hidden;box-shadow:0 1px 0 hsl(var(--hue) 40% 70%/.8),inset 0 0 0 1px hsl(var(--hue) 45% 55%/.4);transition:transform var(--chrx-duration-fast) var(--chrx-ease),box-shadow var(--chrx-duration-fast) var(--chrx-ease)}
 .chrx-vkarta.chrx-vk-source{opacity:.2;pointer-events:none;box-shadow:inset 0 0 0 1px currentColor;filter:saturate(.25)}
 /* A card in conflict drops the muted look: strong red fill, white text, thick
@@ -581,7 +581,7 @@ body.chrx-body--resizing * {
    (compositor-friendly) so it layers over drag_ux.css's outline without
    fighting its background. Disabled under reduced-motion. */
 @media (prefers-reduced-motion: no-preference){
-  body.chrx-card-in-hand .chrx-row[data-drop-target] .chrx-slot[data-validity]:not(.out-of-bell)::after{
+  body .chrx-row[data-drop-target][data-drop-target] .chrx-slot[data-validity]:not(.out-of-bell)::after{
     content:""; position:absolute; inset:0; pointer-events:none; z-index:0;
     background:hsl(150 55% 45% / .16);
     animation:chrx-slot-breathe 1.7s ease-in-out infinite;
@@ -674,22 +674,6 @@ body.chrx-body--resizing * {
 :root[data-theme="dark"] .chrx-card-panel__chip { background: var(--chrx-bg-tile); color: var(--chrx-fg); }
 :root[data-theme="dark"] .chrx-day-tab.active { color: var(--chrx-accent-on); }
 
-/* ── Drag heatmap: rows that can never receive the in-hand card recede so the
-   legal landing strip reads at a glance. Applies in both drag mode and
-   click-to-place mode; room view keeps all rows live. */
-.chrx-row[data-drop-dim] .chrx-vkarta,
-.chrx-row[data-drop-dim] .chrx-slot{
-  opacity:.36;
-}
-.chrx-row[data-drop-dim] .chrx-rowlabel{
-  opacity:.55;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .chrx-row[data-drop-dim] .chrx-vkarta,
-  .chrx-row[data-drop-dim] .chrx-slot{
-    transition:opacity var(--chrx-duration-fast) var(--chrx-ease);
-  }
-}
 
 
 

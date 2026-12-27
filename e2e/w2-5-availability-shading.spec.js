@@ -96,7 +96,7 @@ test.describe("Lane W2-5 — Availability shading on card select", () => {
     expect(perfResult.shadingDuration).toBeLessThan(process.env.CHRX_STRICT_PERF ? 50 : 250);
     expect(perfResult.pickupDuration).toBeLessThan(process.env.CHRX_STRICT_PERF ? 100 : 500);
 
-    // Shaded slots count should cover all slots across all classes (>900)
+    // Every period of the rows this lesson can go to is marked, and no other
     const okCount = await page.locator("#editor-root .chrx-slot.chrx-avail-ok").count();
     const softCount = await page.locator("#editor-root .chrx-slot.chrx-avail-soft-conflict").count();
     const hardCount = await page.locator("#editor-root .chrx-slot.chrx-avail-hard-conflict").count();
@@ -104,13 +104,15 @@ test.describe("Lane W2-5 — Availability shading on card select", () => {
     const totalShaded = okCount + softCount + hardCount;
     const totalSlots = await page.locator("#editor-root .chrx-slot").count();
     expect(totalSlots).toBeGreaterThan(800);
-    expect(totalShaded).toBe(totalSlots);
+    const landing = await page.locator("#editor-root [data-drop-target] .chrx-slot").count();
+    expect(landing).toBeGreaterThan(20);
+    expect(totalShaded).toBe(landing);
 
     // Verify counts match classify() across all slots
     const expectedCounts = await page.evaluate(() => {
       const inHand = window.APP.editor.cardInHand;
       const lesson = inHand && window.APP.school._idx.lessonById[inHand.lessonId];
-      const slots = Array.from(document.querySelectorAll("#editor-root .chrx-slot"));
+      const slots = Array.from(document.querySelectorAll("#editor-root [data-drop-target] .chrx-slot"));
       let ok = 0, soft = 0, hard = 0;
       for (const slot of slots) {
         const d = parseInt(slot.dataset.day, 10);
