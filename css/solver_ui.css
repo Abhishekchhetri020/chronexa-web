@@ -192,6 +192,7 @@
   content: "✓";
 }
 .csu-phase.is-done .csu-phase__icon { font-size: 0; }
+.csu-phase.is-done .csu-phase__icon svg { display: none; } /* the tick replaces the step's own picture */
 .csu-phase.is-done .csu-phase__icon::before { font-size: 11px; }
 .csu-phase.is-active {
   background: rgba(37, 99, 235, 0.10);

@@ -194,3 +194,26 @@ test("a subject's lesson list has no bar that is only \"+23 more\"", async ({ pa
   await expect(page.locator(".pg-table.is-lessons")).toBeVisible();
   await expect(page.locator(".pg-stack")).toHaveCount(0);
 });
+
+test("the week being built shows the draft as soon as improving starts, and finished steps show only a tick", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => window.APP && window.Editor);
+  await page.locator("#cta-landing-demo").click();
+  await page.locator("#editor-root .chrx-vkarta").first().waitFor();
+  await page.evaluate(() => {
+    const school = window.APP.school;
+    window.SolverUI.Progress.open({ school, mode: "generate", source: {
+      subscribe: (fn) => { window.emitSolver = fn; return () => {}; },
+      getPartial: () => ({ assignment: school.cards }), cancel() {},
+    } });
+    window.emitSolver({ type: "phase", phase: "polishing" });
+  });
+  await expect.poll(() => page.evaluate(() => {
+    const canvas = document.querySelector(".csu-live canvas");
+    const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+    let solid = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3] === 255 && Math.abs(data[i] - data[i + 2]) > 40) solid++;
+    return solid;
+  })).toBeGreaterThan(5000);
+  await expect(page.locator("#csu-phase-validating svg")).toBeHidden();
+});
