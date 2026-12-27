@@ -182,12 +182,16 @@ window.Curtain = (function () {
    * measured it a frame earlier is looking at where it no longer is. User 
    * gestures (drag, key, toggle, open) animate normally.
    */
+  let appliedPx = "";
   function applyHeight(h, instant, user) {
     if (!root) return;
     const px = Math.round(h) + "px";
+    const same = px === appliedPx;
+    appliedPx = px;
     // Changing the scroll room lays out the whole grid again, which dropped
     // frames on every step of a drag. Releasing applies the final height.
     if (!dragging) updateScrollRoom(h, user);
+    if (instant && same) return;
     if (!instant) {
       root.style.setProperty("--chrx-curtain-h", px);
       return;
@@ -200,6 +204,17 @@ window.Curtain = (function () {
     root.classList.remove("no-anim");
   }
 
+  // Measuring the ceiling lays out the whole timetable. Only assistive tools
+  // read it, so it waits for the next frame and is asked once.
+  let maxFrame = 0;
+  function syncMaxHeight() {
+    if (maxFrame) return;
+    maxFrame = requestAnimationFrame(() => {
+      maxFrame = 0;
+      if (handle) handle.setAttribute("aria-valuemax", String(maxHeight()));
+    });
+  }
+
   /** Push the current state into the DOM (attributes, ARIA, visibility). */
   function reflect() {
     if (!root) return;
@@ -210,7 +225,7 @@ window.Curtain = (function () {
 
     if (handle) {
       handle.setAttribute("aria-valuemin", String(collapsedHeight()));
-      handle.setAttribute("aria-valuemax", String(maxHeight()));
+      syncMaxHeight();
       handle.setAttribute("aria-valuenow", String(Math.round(h)));
       handle.setAttribute("aria-valuetext", h + " pixels — " + state);
     }
@@ -293,7 +308,7 @@ window.Curtain = (function () {
     // that is about to grab one.
     if (state === "peek" && !dragging) {
       const want = heightFor("peek");
-      if (root && Math.round(root.getBoundingClientRect().height) !== want) applyHeight(want, true);
+      if (root && appliedPx !== want + "px") applyHeight(want, true);
     }
 
     reflect();
