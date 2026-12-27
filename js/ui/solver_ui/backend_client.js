@@ -561,7 +561,7 @@ import { betterPatternResult, expectedCardCount, generatorCardModes, blockSchool
       if (performance.now() - t0 > jobBudgetMs) {
         stopPolling();
         cancelJob();
-        sub.emit({ type: "error", message: "cloud job exceeded " + Math.round(jobBudgetMs / 1000) + "s with no result — backend overloaded? Try the in-browser solver." });
+        sub.emit({ type: "error", message: "The online search took too long and stopped.", cloudError: true });
         return;
       }
       const ctl = pollRequest = new AbortController();
@@ -702,17 +702,25 @@ import { betterPatternResult, expectedCardCount, generatorCardModes, blockSchool
       if (finished) return;
       const rawMsg = (err && err.message) || String(err);
       if (options.cloudOnly) {
-        emit({ type:"error",message:"Online solve stopped. No local retry. " + rawMsg });
+        const plainCloudErr = !baseUrl
+          ? "Online search is not set up right now."
+          : rawMsg === "inconsistent-cloud-assignment"
+            ? "The online search returned an incomplete result."
+            : rawMsg === "mixed-card-patterns-unsupported"
+              ? "The online search cannot handle mixed lesson lengths yet."
+              : "The online search is unavailable right now.";
+        try { console.debug("[solver] cloud error:", rawMsg); } catch {}
+        emit({ type: "error", message: plainCloudErr, cloudError: true });
         return;
       }
       const isServiceDown = /503|502|504|Service Unavailable|Failed to fetch|NetworkError|Timeout|Abort/i.test(rawMsg);
       const plainMsg = rawMsg === "inconsistent-cloud-assignment"
-        ? "Cloud placements did not match the lesson lengths. Running on your device."
+        ? "Online placements did not match the lesson lengths. Running on this computer instead."
         : rawMsg === "mixed-card-patterns-unsupported"
-        ? "This cloud solver version does not support card length patterns. Running on your device."
+        ? "The online search does not support mixed lesson lengths. Running on this computer instead."
         : isServiceDown
-          ? "The cloud solver is temporarily unavailable — running on your device instead."
-          : "Could not reach the cloud solver — running on your device instead.";
+          ? "The online search is unavailable right now. Running on this computer instead."
+          : "Could not reach the online search. Running on this computer instead.";
       try {
         active = runBrowser(school, options);
       } catch (workerErr) {

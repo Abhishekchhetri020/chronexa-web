@@ -206,8 +206,9 @@ import { createLiveWeek } from "./live_week.js";
     // ---- buttons with visual hierarchy
     const cancelBtn = el("button", { type: "button", class: "chrx-btn csu-btn--ghost", onclick: doCancel }, "Cancel");
     const pauseBtn  = el("button", { type: "button", class: "chrx-btn csu-btn--secondary", onclick: doPauseResume }, "Pause");
+    const localBtn  = el("button", { type: "button", class: "chrx-btn chrx-btn--primary", id: "csu-progress-local", hidden: "", onclick: doRetryLocal }, "Search on this computer instead");
     const acceptBtn = el("button", { type: "button", class: "chrx-btn csu-btn--gradient", id: "csu-progress-accept", onclick: doAcceptPartial }, "Use what we have so far");
-    const actions = el("div", { class: "csu-dialog__actions" }, cancelBtn, pauseBtn, acceptBtn);
+    const actions = el("div", { class: "csu-dialog__actions" }, cancelBtn, pauseBtn, acceptBtn, localBtn);
 
     const noticeBar = el("div", { class: "csu-progress__notice", id: "csu-progress-fallback", role: "status", hidden: "" }, "");
     // Steps across the top, then the headline with the ring, one bar and a
@@ -219,7 +220,7 @@ import { createLiveWeek } from "./live_week.js";
 
     refs = {
       title, sub, placedHero, bar1Fill, bar2Fill, tSpeed, tIter, tHard, tSoft, tElapsed, tStuck,
-      live, faultsList, placingLabel, pauseBtn, cancelBtn, acceptBtn,
+      live, faultsList, placingLabel, pauseBtn, localBtn, cancelBtn, acceptBtn,
       ringCircle: ring.circle, ringPct: ring.pctText, ringCircumference: ring.circumference,
       branches,
       phaseRow, phaseEls, noticeBar,
@@ -326,6 +327,50 @@ import { createLiveWeek } from "./live_week.js";
     try { state.source.cancel(); } catch {}
     closeAndCallback(null, "cancel");
   }
+  function doRetryLocal() {
+    if (!state) return;
+    const saved = {
+      school: state.school || global.APP?.school,
+      mode: state.mode,
+      timeLimitSec: state.timeLimitSec,
+      totalLessons: state.totalLessons,
+      keepCards: !!state.keepCards,
+      showReport: state.showReport,
+      onDone: state.onDone,
+      onCancel: state.onCancel,
+    };
+    state.terminating = "retry-local";
+    try { state.source?.cancel?.(); } catch {}
+    state.unsubscribe && state.unsubscribe();
+    state = null;
+    close();
+    if (!saved.school || !global.SolverUI?.run) {
+      window.dispatchEvent(new CustomEvent("app:generate"));
+      return;
+    }
+    const localSource = global.SolverUI.run({
+      school: saved.school,
+      options: {
+        mode: saved.keepCards ? "improve" : "best",
+        timeLimitSec: saved.timeLimitSec,
+        cloudOnly: false,
+        warmStart: saved.keepCards,
+        useLNS: saved.keepCards,
+      },
+      algorithm: "auto",
+    });
+    open({
+      source: localSource,
+      school: saved.school,
+      mode: saved.mode,
+      timeLimitSec: saved.timeLimitSec,
+      totalLessons: saved.totalLessons,
+      keepCards: saved.keepCards,
+      showReport: saved.showReport,
+      onDone: saved.onDone,
+      onCancel: saved.onCancel,
+    });
+  }
   function doAcceptPartial() {
     if (!state) return;
     // Branch workers attach a best-so-far placement snapshot to progress
@@ -338,7 +383,7 @@ import { createLiveWeek } from "./live_week.js";
     const result = state.lastResult || partial;
     if (!result || !result.assignment || !result.assignment.length) {
       if (refs && refs.acceptBtn) {
-        refs.acceptBtn.textContent = "No partial yet — try in a few seconds";
+        refs.acceptBtn.textContent = "No draft yet. Try again in a few seconds.";
         setTimeout(() => {
           if (refs && refs.acceptBtn) refs.acceptBtn.textContent = "Use what we have so far";
         }, 2500);
@@ -366,6 +411,8 @@ import { createLiveWeek } from "./live_week.js";
     if (!host) build();
     state = {
       source: opts.source,
+      school: opts.school || null,
+      keepCards: !!opts.keepCards,
       mode: opts.mode || "generate",
       showReport: opts.showReport !== false,
       timeLimitSec: opts.timeLimitSec || 60,
@@ -388,10 +435,10 @@ import { createLiveWeek } from "./live_week.js";
     // Reset DOM
     refs.title.textContent = state.mode === "test" ? "Checking your timetable…" : "Building your timetable…";
     const modeLabel = (opts.source && opts.source.mode === "cloud")
-      ? "cloud (OR-Tools)"
+      ? "online search"
       : (opts.source && opts.source.branches)
-        ? opts.source.branches + " branches · browser"
-        : "browser worker";
+        ? opts.source.branches + " searches at once on this computer"
+        : "on this computer";
     refs.sub.textContent = "Cycle 1 · " + modeLabel;
     // The cloud (CP-SAT) backend reports cards-placed, not search iterations,
     // so relabel those two tiles to avoid the misleading "Iterations / sec".
@@ -406,6 +453,12 @@ import { createLiveWeek } from "./live_week.js";
     refs.bar1Fill.style.width = "0%";
     refs.bar2Fill.style.width = "0%";
     refs.pauseBtn.textContent = "Pause";
+    refs.pauseBtn.hidden = false;
+    refs.pauseBtn.style.display = "";
+    refs.localBtn.hidden = true;
+    refs.localBtn.style.display = "none";
+    refs.sub.style.color = "";
+    refs.acceptBtn.hidden = false;
     refs.acceptBtn.style.display = state.mode === "test" ? "none" : "";
     // "Keep what you have so far" is only meaningful once something exists.
     refs.acceptBtn.disabled = true;
@@ -592,12 +645,29 @@ import { createLiveWeek } from "./live_week.js";
       if (ev.result && state.startedAt) ev.result.wallMs = Date.now() - state.startedAt;
       closeAndCallback(ev.result, "done");
     } else if (ev.type === "error") {
-      refs.sub.textContent = "Error — " + (ev.message || "unknown");
-      // This dialog closes itself; the reason must outlast it.
-      window._chrxNotify?.(ev.message || "The run stopped because of an error.", "error");
-      refs.sub.style.color = "var(--chrx-red)";
-      // Treat as terminal: caller's onDone gets null + we close after a beat.
-      setTimeout(() => closeAndCallback(null, "cancel"), 1500);
+      stopElapsedTicker();
+      const rawErr = String(ev.message || "Something stopped the search.");
+      const safeMsg = /\bHTTP\s*\d{3}\b/i.test(rawErr)
+        ? "The online search is unavailable right now."
+        : rawErr.replace(/\s*—\s*/g, ". ");
+      const isCloudErr = !!ev.cloudError || state.source?.mode === "cloud";
+      refs.title.textContent = isCloudErr ? "Online search stopped" : "Search stopped";
+      refs.sub.textContent = safeMsg;
+      refs.sub.style.color = "#ffd9dc";
+      refs.pauseBtn.hidden = true;
+      refs.pauseBtn.style.display = "none";
+      if (isCloudErr) {
+        if (!state.bestPlaced) {
+          refs.acceptBtn.hidden = true;
+          refs.acceptBtn.style.display = "none";
+        }
+        refs.localBtn.hidden = false;
+        refs.localBtn.style.display = "";
+        refs.localBtn.focus();
+      } else {
+        window._chrxNotify?.(safeMsg, "error");
+        setTimeout(() => closeAndCallback(null, "cancel"), 1500);
+      }
     } else if (ev.type === "cancelled") {
       // No-op: the user's cancel/accept handler already drove closeAndCallback.
     }
@@ -626,8 +696,19 @@ import { createLiveWeek } from "./live_week.js";
   }
 
  global.SolverUI = global.SolverUI || {};
- global.SolverUI.Progress = { open, close, setPhase, PHASE_ORDER };
+ global.SolverUI.Progress = { open, close, setPhase, setNotice, PHASE_ORDER };
  global.SolverUI.expectedCardCount = expectedCardCount;
+
+  if (typeof document !== "undefined") {
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || e.defaultPrevented || !state || !host?.classList.contains("is-open")) return;
+      if (refs?.localBtn && !refs.localBtn.hidden) {
+        e.preventDefault();
+        e.stopPropagation();
+        doCancel();
+      }
+    }, true);
+  }
 
   window.addEventListener("app:generate-stop", () => {
     if (state && state.source) {

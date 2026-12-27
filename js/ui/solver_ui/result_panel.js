@@ -87,8 +87,8 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
       onclick: () => global.SolverUI.Relaxed && global.SolverUI.Relaxed.open({
         school: state.school, cards: assignmentToCards(state.result && state.result.assignment) }) }, "Relaxed rules");
     const disc  = el("button", { type: "button", class: "chrx-btn", onclick: doDiscard, id: "csu-result-discard", hidden: "" }, "Undo apply");
-    const rejectBtn = el("button", { type: "button", class: "chrx-btn", onclick: doReject, id: "csu-result-reject" }, "Discard");
-    const closeBtn = el("button", { type: "button", class: "chrx-btn", id: "csu-result-close", onclick: doClose }, "Close");
+    const rejectBtn = el("button", { type: "button", class: "chrx-btn", onclick: doReject, id: "csu-result-reject" }, "Throw this away");
+    const closeBtn = el("button", { type: "button", class: "chrx-btn", id: "csu-result-close", title: "Put this aside and keep it. You can open it again from Review generated timetable.", onclick: doClose }, "Close");
     // Quiet actions on the left, the decision on the right.
     const actionsLeft = el("div", { class: "csu-result__actionsLeft" }, disc, rejectBtn);
     const actions = el("div", { class: "csu-dialog__actions" }, actionsLeft, retry, closeBtn, apply);
@@ -383,7 +383,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
       const summary = capacity.length
         ? "The current workload cannot fit. Resolve the shortages above before retrying."
         : impossible.length
-        ? `${impossible.length} cannot be placed in ANY timetable — these need a file change (free the teacher, add a room, or relax a fixed slot). ` +
+        ? `${impossible.length} cannot be placed in any timetable. These need a change to your school data (free the teacher, add a room, or loosen a fixed slot). ` +
           (contention.length ? `The other ${contention.length} are contention (a better run may place them).` : "")
         : `The search left ${contention.length} lessons unresolved. Review the blockers below or allow more search time.`;
       refs.diagSection.appendChild(el("div", { class: "csu-result__diagTip" }, summary));
@@ -428,12 +428,12 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
           const label = k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()).trim();
           list.appendChild(el("li", {},
             el("strong", {}, label),
-            el("span", { class: "csu-result__diagReason" }, " — " + Number(v).toLocaleString() + " penalty points"),
+            el("span", { class: "csu-result__diagReason" }, ": " + Number(v).toLocaleString() + " points"),
           ));
         }
         const tip = el("div", { class: "csu-result__diagTip" },
-          "These are the largest contributors to your soft score. Increasing the corresponding weight in Solver Parameters will prioritize them in the next run.");
-        refs.diagSection.appendChild(wrap("Soft score breakdown", list));
+          "These have the biggest effect on timetable balance. Raise a weight in Settings to give it more priority next time.");
+        refs.diagSection.appendChild(wrap("Quality details", list));
         refs.diagSection.lastChild.appendChild(tip);
       }
     }
@@ -581,7 +581,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     if (state.onApply) try { state.onApply(newCards); } catch (e) { console.error(e); }
     close();
     if (typeof global._chrxNotify === "function") {
-      try { global._chrxNotify("Timetable applied — press ⌘Z to undo.", "success"); } catch (_) {}
+      try { global._chrxNotify("Timetable applied. Undo brings your previous timetable back.", "success"); } catch (_) {}
     }
   }
 
@@ -654,7 +654,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     state.discarded = true;
     refs.apply.disabled = false;
     refs.disc.disabled = true;
-    refs.status.textContent = "Discarded — your previous timetable is restored.";
+    refs.status.textContent = "Undone. Your previous timetable is back.";
     refs.status.style.color = "var(--chrx-orange)";
     try {
       const editorRoot = document.querySelector(".chrx-editor");
@@ -674,7 +674,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
   }
   function doReject() {
     if (!state) return;
-    if (state.result?.assignment?.length && !global.confirm("Discard this generated timetable? Your current grid will stay unchanged.")) return;
+    if (state.result?.assignment?.length && !global.confirm("Throw this timetable away? Your current timetable will stay as it is.")) return;
     forgetDraft(state);
     state.discarded = true;
     close();
@@ -785,15 +785,15 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     if (state.mode === "test") {
       refs.title.textContent = "Check finished";
     } else if (shortage) {
-      refs.title.textContent = `Teacher workload cannot fit — ${fmt(placedNum)} of ${fmt(totalLessons)} placed`;
+      refs.title.textContent = `Teacher workload cannot fit: ${fmt(placedNum)} of ${fmt(totalLessons)} placed`;
     } else if (state.needsReview) {
-      refs.title.textContent = `Review timetable — ${fmt(placedNum)} of ${fmt(totalLessons)} placed`;
+      refs.title.textContent = `Review timetable: ${fmt(placedNum)} of ${fmt(totalLessons)} placed`;
     } else if (pct >= 1) {
-      refs.title.textContent = "Timetable ready — everything placed";
+      refs.title.textContent = "Timetable ready, everything placed";
     } else if (pct >= 0.9) {
-      refs.title.textContent = `Almost there — ${fmt(placedNum)} of ${fmt(totalLessons)} placed`;
+      refs.title.textContent = `Almost there: ${fmt(placedNum)} of ${fmt(totalLessons)} placed`;
     } else {
-      refs.title.textContent = `Needs attention — ${fmt(placedNum)} of ${fmt(totalLessons)} placed`;
+      refs.title.textContent = `Needs attention: ${fmt(placedNum)} of ${fmt(totalLessons)} placed`;
     }
     const durMs = state.result.wallMs || state.result.stats?.durationMs;
     const durSec = durMs ? Math.max(1, Math.round(durMs / 1000)) : 0;
@@ -877,6 +877,21 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
   global.SolverUI.Result = { open, close };
 
   if (typeof document !== "undefined") {
+    const putAside = () => {
+      if (state && host && host.classList.contains("is-open")) doClose();
+    };
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (document.getElementById("chrx-apply-confirm")) return;
+      if (state && host && host.classList.contains("is-open")) {
+        e.preventDefault();
+        e.stopPropagation();
+        doClose();
+      }
+    }, true);
+    for (const ev of ["page:changed", "app:open-entity", "app:test", "app:generate", "app:generate-cloud", "app:verify", "app:list-constraints", "app:statistics", "app:print-preview", "app:help-center"]) {
+      window.addEventListener(ev, putAside);
+    }
     document.addEventListener("app:school-loaded", () => queueMicrotask(restoreDraft));
     window.addEventListener("app:school-loaded", () => queueMicrotask(restoreDraft));
     if (global.APP?.school) queueMicrotask(restoreDraft);

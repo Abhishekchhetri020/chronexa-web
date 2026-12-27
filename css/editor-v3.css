@@ -1152,7 +1152,8 @@ body.chrx-card-in-hand .chrx-shell .chrx-slot.empty:focus { outline: 2px solid v
    9 · TOASTS + BANNERS
    ──────────────────────────────────────────────────────────────────────── */
 .chrx-toast {
-  top: auto; bottom: 22px; left: 50%;
+  top: auto; bottom: 56px; left: 50%;
+  z-index: 10020;
   transform: translate(-50%, 24px);
   padding: 10px 16px 12px; border: 0; border-radius: 12px;
   background: var(--chrx-bg-modal); color: var(--chrx-fg);
