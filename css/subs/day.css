@@ -344,3 +344,4 @@ button.dy-cand:hover .dy-do, button.dy-cand:focus-visible .dy-do { background: v
   #subs.has-sheet .sb-toast, #subs.has-sheet[data-view="day"] .sb-toast { top: 62px; bottom: auto; }
 }
 @media print { .dy-sample { display: none; } }
+@media (max-width: 767px) { .dy-runs { grid-column: 1 / -1; margin: 0; } .dy-runs button { white-space: nowrap; } }
