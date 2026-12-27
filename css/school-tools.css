@@ -68,7 +68,7 @@
 .cx-move-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));max-height:24vh;overflow:auto;gap:6px;padding:10px 0}.cx-move-list label{cursor:pointer}
 .chrx-slot.cx-gap-target {outline:3px solid var(--chrx-accent);outline-offset:-3px;background:var(--chrx-bg-tile)}
 .cx-view-display {font-size:12px;line-height:1.5}
-.cx-view-display summary {cursor:pointer;font-weight:650;color:#086c65}
+.cx-view-display summary {cursor:pointer;font-weight:650;color:#5b1230}
 .cx-view-display > * {margin-block:6px}
 .cx-view-display :is(select,input[type=search],button) {border:1px solid #bcced5;border-radius:5px;padding:4px;background:white;min-width:0}
 .cx-view-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:5px}

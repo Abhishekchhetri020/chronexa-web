@@ -462,7 +462,7 @@ button.pg-tr:hover { background: var(--soft); }
 .pg-versions li b, .pg-versions li div > span { display: block; }
 a.pg-btn { text-decoration: none; }
 .pg-pointed { animation: pg-point 1.05s ease-out 3; border-radius: 8px; }
-@keyframes pg-point { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand, #0c665f) 70%, transparent); } to { box-shadow: 0 0 0 14px transparent; } }
+@keyframes pg-point { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand, #5b1230) 70%, transparent); } to { box-shadow: 0 0 0 14px transparent; } }
 @media (prefers-reduced-motion: reduce) { .pg-pointed { animation: none; outline: 3px solid var(--brand); outline-offset: 3px; } }
 .pg .chrx-vh-body { max-width: 1184px; }
 .chrx-vh-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 0; border-bottom: 1px solid var(--rule); }

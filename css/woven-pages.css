@@ -3115,9 +3115,9 @@ html body #chrx-palette .pg-acts button:hover {
   html body .pg-tabs {
     overflow-x: auto !important;
     scrollbar-width: none;
-    padding-right: 28px !important;
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
-    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+    padding-right: 40px !important;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
   }
   html body .pg .pg-btn,
   html body .pg .pg-chip,

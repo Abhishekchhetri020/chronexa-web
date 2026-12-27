@@ -821,7 +821,7 @@ input:focus,select:focus,textarea:focus{
   box-sizing: border-box;
 }
 .chrx-preview-doc .chrx-pivot-datacell:hover {
-  background-color: rgba(11, 110, 115, 0.04);
+  background-color: rgba(91, 18, 48, 0.04);
 }
 
 /* ───── p-UI-01: Polished Hero Landing Page ───────────────
@@ -1445,8 +1445,8 @@ body:has(#step-1:not(.hidden)) .chrx-main{ overflow:visible; height:auto; }
 :root[data-theme="dark"] #editor-toggle-skin[aria-pressed="true"],
 :root[data-theme="dark"] #editor-toggle-skin.is-active {
   background: var(--chrx-bg-tile, #2c2c2e) !important;
-  color: var(--chrx-accent, #4fc3c9) !important;
-  border-color: var(--chrx-accent, #4fc3c9) !important;
+  color: var(--chrx-accent, #e9c9d1) !important;
+  border-color: var(--chrx-accent, #e9c9d1) !important;
 }
 
 /* Block L3: theme-aware topbar date controls, dark-mode shell toggles, and dialog/preview dark-mode parity */
@@ -1492,8 +1492,8 @@ body:has(#step-1:not(.hidden)) .chrx-main{ overflow:visible; height:auto; }
 :root[data-theme="dark"] .chrx-shell.is-rail-hidden .chrx-shell-toggle[data-toggle="rail"],
 :root[data-theme="dark"] .chrx-shell.is-fullscreen .chrx-shell-toggle[data-toggle="fs"] {
   background: var(--chrx-bg-tile, #2c2c2e) !important;
-  color: var(--chrx-accent, #4fc3c9) !important;
-  border-color: var(--chrx-accent, #4fc3c9) !important;
+  color: var(--chrx-accent, #e9c9d1) !important;
+  border-color: var(--chrx-accent, #e9c9d1) !important;
 }
 :root[data-theme="dark"] .chrx-date-clear {
   background: transparent;

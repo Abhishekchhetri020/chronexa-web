@@ -69,7 +69,7 @@ body.chrx-viewer-active .chrx-landing {
   color: #fff;
   cursor: pointer;
 }
-.chrx-pub-print:hover { background: #0a3f43; }
+.chrx-pub-print:hover { background: #74203f; }
 
 .chrx-pub-tabs {
   display: flex;
@@ -141,7 +141,7 @@ body.chrx-viewer-active .chrx-landing {
   text-align: center;
 }
 .chrx-pub-grid-corner { width: 110px; }
-.chrx-pub-grid-day.is-today { background: #13676e; text-decoration: underline; text-underline-offset: 3px; }
+.chrx-pub-grid-day.is-today { background: #5b1230; text-decoration: underline; text-underline-offset: 3px; }
 .chrx-pub-grid-row { border-top: 1px solid #f1f5f9; }
 .chrx-pub-grid-period {
   width: 110px;
