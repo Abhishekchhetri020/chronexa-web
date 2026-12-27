@@ -109,10 +109,6 @@ import { WOVEN_LOGO_SVG, wovenIcon } from "./woven/palette.js";
     search.appendChild(el("span", { class: "woven-find-txt" }, "Find or do anything"));
     search.appendChild(el("span", { class: "chrx-kbd-search__kbd" }, "⌘K"));
 
-    const actions = el("div", { class: "chrx-action-row", style: "display:flex; gap:8px" },
-      el("button", { class: "chrx-btn", onclick: () => fire("app:test") }, "Test"),
-      el("button", { class: "chrx-btn chrx-btn--primary", onclick: () => fire("app:generate") }, "Generate"));
-
     const fsBtn = el("button", { class: "chrx-shell-toggle", "data-toggle": "fs",
       title: "Full screen  F (Esc to leave)", "aria-label": "Full screen",
       onclick: () => togglePanel() });
@@ -124,7 +120,6 @@ import { WOVEN_LOGO_SVG, wovenIcon } from "./woven/palette.js";
       editorToolsSlot,
       el("div", { class: "chrx-topbar__spacer" }),
       search,
-      actions,
       fsBtn);
   }
 
