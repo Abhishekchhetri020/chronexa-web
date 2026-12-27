@@ -260,6 +260,11 @@ const help = (key) => enforcementHelp("class", key) || undefined;
 
   function open(classRow, onSave) {
     if (!classRow) return;
+    // Any spelling of the class teacher counts; the rest of this dialog reads _teacherId.
+    if (!classRow._teacherId) {
+      const ct = classRow.teacherId || classRow.classTeacherId || classRow.teacherid || classRow.classteacher || classRow.classTeacher;
+      if (ct) classRow = { ...classRow, _teacherId: ct };
+    }
     const c = Object.assign(defaultConstraints(), classRow.constraints || {});
     if (c.maxperiodsday === "*" && classRow.maxPerDay != null && classRow.maxPerDay !== "") c.maxperiodsday = classRow.maxPerDay;
     if (c.minperiodsday === "*" && classRow.minPerDay != null && classRow.minPerDay !== "") c.minperiodsday = classRow.minPerDay;
@@ -270,7 +275,7 @@ const help = (key) => enforcementHelp("class", key) || undefined;
     // "preferred" unless changed; freshly configured classes default to "mandatory"
     // so ticking Period 1 every day is strictly honored by both solver engines.
     const hadPriorCtpos = hasMarkedCtpos(classRow.constraints?.classTeacherPos);
-    c.teacherPositionMode ||= ((classRow._teacherId || classRow.teacherId || classRow.classTeacherId || classRow.teacherid || classRow.classteacher || classRow.classTeacher) && hadPriorCtpos) ? "preferred" : "mandatory";
+    c.teacherPositionMode ||= (classRow._teacherId && hadPriorCtpos) ? "preferred" : "mandatory";
     const mode = el("select", { onchange: e => c.teacherPositionMode = e.target.value });
     for (const label of ["Mandatory", "Preferred", "Disabled"]) mode.appendChild(el("option", { value: label.toLowerCase() }, label));
     mode.value = c.teacherPositionMode;
