@@ -1,9 +1,9 @@
 /* Small shared helpers for the Substitution screens. Names, dates, icons. */
-import { dateToDay, isDatedHoliday, teachingPeriods } from "../../ui/substitution/lifecycle_model.js";
+import { dateToDay, dayOf, isDatedHoliday, teachingPeriods } from "../../ui/substitution/lifecycle_model.js";
 import { subjectFamily } from "../../ui/woven/palette.js";
 import { periodClockInterval } from "../../solver/weekday_bells.js";
 
-export { dateToDay, isDatedHoliday, teachingPeriods };
+export { dateToDay, dayOf, isDatedHoliday, teachingPeriods };
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 export const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -25,7 +25,7 @@ export function longDate(ymd, short = false) {
   return short ? `${d} ${MONTHS[m - 1].slice(0, 3)}` : `${DAYS[dateToDay(ymd)]}, ${d} ${MONTHS[m - 1]} ${y}`;
 }
 const weekdaysOf = school => new Set((school.cards || []).map(c => Number(c.day)));
-export const isSchoolDay = (school, ymd) => weekdaysOf(school).has(dateToDay(ymd)) && !isDatedHoliday(school, ymd);
+export const isSchoolDay = (school, ymd) => weekdaysOf(school).has(dayOf(school, ymd)) && !isDatedHoliday(school, ymd);
 export function nextSchoolDay(school, ymd, step = 1) {
   for (let i = 0; i < 40; i++, ymd = addDays(ymd, step)) if (isSchoolDay(school, ymd)) return ymd;
   return null;

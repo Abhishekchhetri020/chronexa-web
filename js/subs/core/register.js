@@ -2,8 +2,8 @@
  * lessons ended with nobody. Every function takes a workspace and two dates
  * (YYYY-MM-DD) and reads each date's timetable through store.schoolOn, caching
  * the derived lookups per timetable so a month stays quick. */
-import { schoolOn } from "./store.js";
-import { addDays, dateToDay, isDatedHoliday } from "./kit.js";
+import { schoolOn, timetableOn } from "./store.js";
+import { addDays, dayOf, isDatedHoliday } from "./kit.js";
 import { cardPeriods } from "../../solver/card_patterns.js";
 
 const isYmd = (value) =>
@@ -68,16 +68,15 @@ function derivedOf(school) {
 /** The workspace's timetable for a date, through schoolOn, cached per entry. */
 function monthContext(ws, from, to) {
   const dates = eachDate(from, to);
-  const timetables = Array.isArray(ws?.timetables) ? ws.timetables : [];
   const schoolByEntry = new Map();
   const coverBySchool = new Map();
   const byDate = dates.map((date) => {
-    const entry = timetables.findLast((t) => t.from <= date) || timetables[0] || null;
+    const entry = timetableOn(ws, date);
     if (!entry) return { date, school: null, der: null, schoolDay: false };
     if (!schoolByEntry.has(entry)) schoolByEntry.set(entry, schoolOn(ws, date));
     const school = schoolByEntry.get(entry);
     const der = derivedOf(school);
-    const day = dateToDay(date);
+    const day = dayOf(school, date);
     const rows = der.cardsByDay.get(day) || [];
     const schoolDay = rows.length > 0 && !isDatedHoliday(school, date);
     return { date, school, der, schoolDay };
@@ -194,7 +193,7 @@ function absenceCore(ws, from, to) {
   for (const { date, school, der, schoolDay } of ctx.byDate) {
     if (!school || !schoolDay) continue;
     const cover = coverOf(ctx, school);
-    const day = dateToDay(date);
+    const day = dayOf(school, date);
     const subs = substitutionsOn(cover, date);
     for (const absence of absencesOn(cover, date)) {
       const tid = absence.teacherId;
@@ -325,7 +324,7 @@ export function openLessons(ws, from, to) {
   for (const { date, school, der, schoolDay } of ctx.byDate) {
     if (!school || !schoolDay) continue;
     const cover = coverOf(ctx, school);
-    const day = dateToDay(date);
+    const day = dayOf(school, date);
     const subs = substitutionsOn(cover, date);
     for (const absence of absencesOn(cover, date)) {
       const tid = absence.teacherId;
@@ -370,7 +369,7 @@ export function dayTotals(ws, from, to) {
     const row = { date, away: 0, lessons: 0, covered: 0, cancelled: 0, open: 0 };
     if (!school || !schoolDay) return { ...row, off: true };
     const cover = coverOf(ctx, school);
-    const day = dateToDay(date);
+    const day = dayOf(school, date);
     const subs = substitutionsOn(cover, date);
     const away = new Set();
     for (const absence of absencesOn(cover, date)) {

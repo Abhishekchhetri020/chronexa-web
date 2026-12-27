@@ -1,9 +1,7 @@
 import { effectiveDayRows, timetableCardId, teacherOffAt } from "./planner_model.js";
+import { dateToDay, dayOf } from "./date_rules.js";
 
-export function dateToDay(date) {
-  const parsed = new Date(`${date}T00:00:00Z`);
-  return (parsed.getUTCDay() + 6) % 7;
-}
+export { dateToDay, dayOf };
 
 export function isDatedHoliday(school, date) {
   return (school.holidays || []).some((h) =>
@@ -20,7 +18,7 @@ export function coverDates(school, start, end) {
   const dates = [];
   for (const day = from; day <= until; day.setUTCDate(day.getUTCDate() + 1)) {
     const date = day.toISOString().slice(0, 10);
-    if (weekdays.has(dateToDay(date)) && !isDatedHoliday(school, date)) dates.push(date);
+    if (weekdays.has(dayOf(school, date)) && !isDatedHoliday(school, date)) dates.push(date);
   }
   return dates;
 }

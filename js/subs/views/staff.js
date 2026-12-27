@@ -69,7 +69,7 @@ function holidays() {
 
 /* ── The timetable in use ── */
 function timetable() {
-  const list = ctx.ws.timetables, now = list.findLast(t => t.from <= todayYmd()) || list[0], s = now.school;
+  const list = ctx.ws.timetables, now = ctx.store.timetableOn(ctx.ws, todayYmd()) || list[0], s = now.school;
   const rows = [...list].reverse().map(t => `<li${t === now ? ' class="is-now"' : ""}><div><b>${t.from <= "2000-01-01" ? "First timetable" : `From ${longDate(t.from)}`}</b><small>${esc(t.fileName || "Brought from Chronexa")}, ${plural(t.school.teachers.length, "teacher")}, ${plural(t.school.classes.length, "class", "classes")}</small></div>${t === now ? '<span class="st-tag">In use today</span>' : ""}</li>`).join("");
   if (!incoming) return `<h2>Timetable</h2><p class="sb-mute">When the school timetable changes, bring the new file. Past days keep the old one, and everyone's record carries on.</p>
     <ul class="st-list">${rows}</ul><div class="st-row"><label class="sb-btn is-dark st-file">${icon("upload", 20)}Bring a changed timetable<input type="file" class="sb-sr" data-in="timetable" accept=".xml,.chronexa,.json"></label></div>${problem ? `<p class="st-bad" role="alert">${esc(problem)}</p>` : ""}`;

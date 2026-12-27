@@ -2,7 +2,7 @@
 import "../state.js";
 import { timetableCardId } from "./planner_model.js";
 import {
-  absentAt, coverDates, dateToDay, getPublication, isDatedHoliday, publicationContent,
+  absentAt, coverDates, dateToDay, dayOf, getPublication, isDatedHoliday, publicationContent,
   publicationIsCurrent, savePublication, saveResponse, shiftConflict,
 } from "./lifecycle_model.js";
 
@@ -94,6 +94,7 @@ import {
     const plan = emptyPlan(date);
     if (!s) return plan;
     const idx = s._idx || {};
+    plan.day = dayOf(s, date);
     const day = plan.day;
 
     const absenceRows = (s.absences || []).filter((a) => a.date === date);
@@ -716,7 +717,7 @@ import {
     const selectedDate = window.APP?.editor?.date;
     if (!selectedDate) return;
 
-    const day = dateToDay(selectedDate);
+    const day = dayOf(S, selectedDate);
     if (!Number.isInteger(day)) return;
 
     const substitutions = (S.substitutions || []).filter(s => s.date === selectedDate && s.day === day);

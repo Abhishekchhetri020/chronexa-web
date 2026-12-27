@@ -10,7 +10,7 @@ import "../../xml/parse_timetable_xml.js";
 import { todayYmd } from "./kit.js";
 import { compareTimetables } from "./timetable_update.js";
 
-export const COVER_KEYS = ["absences", "substitutions", "dutyPool", "actingCT", "substitutionPublications", "substitutionWeights", "holidays", "coverRules"];
+export const COVER_KEYS = ["absences", "substitutions", "dutyPool", "actingCT", "substitutionPublications", "substitutionWeights", "holidays", "coverRules", "dayRuns"];
 const DB = "chronexa-substitution", LAST = "chronexa.substitution.last";
 const FORMAT = "chronexa-substitution-1";
 const INBOX_STORE = "inbox", INBOX_KEY = "pending";
@@ -128,10 +128,34 @@ export function makeWorkspace(school, { name, fileName = "", from = "2000-01-01"
   return { id: `ws_${now.toString(36)}_${Math.random().toString(36).slice(2, 7)}`, name: name || school.schoolName || "My school", createdAt: now, updatedAt: now, revision: 0,
     timetables: [{ from, addedAt: now, fileName, school: bare }], cover, staff: {} };
 }
+/** The timetable entry in use on a date. An entry with `until` is left when the date passes it, and the earlier one returns. */
+export function timetableOn(ws, date) {
+  const list = Array.isArray(ws?.timetables) ? ws.timetables.slice().sort((a, b) => String(a?.from).localeCompare(String(b?.from))) : [];
+  if (!list.length) return null;
+  let found = null;
+  for (const entry of list) {
+    if (!entry || String(entry.from) > date) continue;
+    const until = entry.until;
+    if (validYmd(until) && until >= entry.from && date > until) continue;
+    found = entry;
+  }
+  return found || list[0];
+}
+/** Set (or, with no until, clear) the last date a timetable is used. Bad values throw a plain sentence. */
+export function setTimetableUntil(ws, from, until) {
+  const entry = (ws?.timetables || []).find((t) => t && t.from === from);
+  if (!entry) throw new Error("There is no timetable from that date.");
+  if (until == null || until === "") { delete entry.until; return entry; }
+  if (!validYmd(until)) throw new Error("Choose a valid last date.");
+  if (until < from) throw new Error("The last date is before the first.");
+  entry.until = until;
+  return entry;
+}
+
 /** The timetable in use on a date, with the cover records on it. One object per timetable, kept while the page is open. */
 const live = new WeakMap();
 export function schoolOn(ws, date) {
-  const entry = ws.timetables.findLast(t => t.from <= date) || ws.timetables[0];
+  const entry = timetableOn(ws, date);
   let school = live.get(entry);
   if (!school) {
     school = structuredClone(entry.school);

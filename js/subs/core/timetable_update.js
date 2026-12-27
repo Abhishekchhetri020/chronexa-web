@@ -12,7 +12,7 @@
  * matched teachers, classes and subjects in the new school to the ids the
  * workspace already uses, everywhere they occur, and inserts the timetable.
  */
-import { COVER_KEYS } from "./store.js";
+import { COVER_KEYS, timetableOn } from "./store.js";
 
 const TITLES = new Set(["mr", "mrs", "ms", "miss", "dr", "shri", "smt"]);
 
@@ -408,8 +408,7 @@ const cardIdOf = (card) =>
   card.cardId || card.id || `placed_${card.lessonId}_${card.day}_${card.period}`;
 
 function entryOn(timetables, date) {
-  const list = timetables || [];
-  return list.findLast((t) => t.from <= date) || list[list.length - 1] || list[0] || null;
+  return timetableOn({ timetables: timetables || [] }, date);
 }
 
 function oldName(ws, kind, id, date) {
