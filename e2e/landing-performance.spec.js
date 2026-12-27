@@ -37,6 +37,8 @@ test("offscreen demo sleeps and preserves a manually selected stage", async ({ p
   const mount = page.locator("#landing-demo-mount");
   await expect(mount.locator(".chrx-landing-demo__cell")).toHaveCount(25);
   await expect(mount.locator(".chrx-landing-demo__card")).toHaveCount(0);
+  await page.locator("#tt-tab-check").scrollIntoViewIfNeeded();
+  await page.locator("#tt-tab-check").click();
   await mount.scrollIntoViewIfNeeded();
   await expect(mount.locator(".chrx-landing-demo__card").first()).toBeVisible();
   const conflict = page.locator('[data-stage="conflict"]');

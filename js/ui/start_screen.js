@@ -34,9 +34,55 @@ window.StartScreen = (function () {
     wireOpenCard();
     wireSubstitutionDoor();
     wireSampleInfo();
+    wireShowcaseTabs();
     renderRecent();
     queueSubContinue();
     mountLandingDemo();
+  }
+
+  function wireShowcaseTabs() {
+    document.querySelectorAll("[data-showcase]").forEach((list) => {
+      if (list.dataset.tabsWired === "1") return;
+      list.dataset.tabsWired = "1";
+      const tabs = Array.from(list.querySelectorAll('[role="tab"]'));
+      if (!tabs.length) return;
+      const scope = list.closest(".cx-band") || document;
+      const key = list.dataset.showcase;
+      const note = scope.querySelector(`[data-showcase-note="${key}"]`);
+
+      const activate = (nextTab, focus) => {
+        tabs.forEach((tab) => {
+          const active = tab === nextTab;
+          tab.setAttribute("aria-selected", String(active));
+          tab.tabIndex = active ? 0 : -1;
+          const panel = document.getElementById(tab.getAttribute("aria-controls"));
+          if (panel) panel.hidden = !active;
+        });
+        if (note) {
+          const desc = nextTab.querySelector("small");
+          note.textContent = desc ? desc.textContent : "";
+          note.hidden = !note.textContent;
+        }
+        if (focus) nextTab.focus();
+      };
+
+      const initial = tabs.find((t) => t.getAttribute("aria-selected") === "true") || tabs[0];
+      activate(initial, false);
+
+      tabs.forEach((tab, idx) => {
+        tab.addEventListener("click", () => activate(tab, false));
+        tab.addEventListener("keydown", (e) => {
+          let targetIdx = -1;
+          if (e.key === "ArrowRight" || e.key === "ArrowDown") targetIdx = (idx + 1) % tabs.length;
+          else if (e.key === "ArrowLeft" || e.key === "ArrowUp") targetIdx = (idx - 1 + tabs.length) % tabs.length;
+          else if (e.key === "Home") targetIdx = 0;
+          else if (e.key === "End") targetIdx = tabs.length - 1;
+          if (targetIdx === -1) return;
+          e.preventDefault();
+          activate(tabs[targetIdx], true);
+        });
+      });
+    });
   }
 
   function wireThemeToggle() {
