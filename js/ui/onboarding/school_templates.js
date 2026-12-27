@@ -134,7 +134,7 @@ import "./data_library.js";
 
   /* ── UI: template picker modal (only shown if user clicks "Create new") ── */
   function pickerHtml() {
-    const tiles = CHOICES.map(c =>
+    const tiles = [...CHOICES].sort((a, b) => (b.id === "blank") - (a.id === "blank")).map(c =>
       `<button type="button" data-id="${c.id}" class="chrx-tpl-card${c.id === "blank" ? " chrx-tpl-card--full" : ""} chrx-lift chrx-press">
          <strong>${c.label}</strong>
          <small>${c.subtitle || ""}</small>
@@ -142,7 +142,7 @@ import "./data_library.js";
     ).join("");
     return `
       <h3 class="chrx-tpl-title">Pick a starting point</h3>
-      <p class="chrx-tpl-sub">We'll seed subjects, a bell schedule, 3 sample classes, and a lesson per class. You can change everything later.</p>
+      <p class="chrx-tpl-sub">Start empty, or let Chronexa fill in subjects, bell times and three sample classes for your kind of school. You can change everything later.</p>
       <div class="chrx-tpl-grid">${tiles}</div>`;
   }
 

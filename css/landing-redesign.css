@@ -873,9 +873,10 @@ html[data-theme="dark"] .cx-home .is-grey { background: #5a424c; }
 html body #step-1 .cx-home #lx-story {
   padding: 28px 0;
   margin: 0;
-  border: 0;
-  background: none;
-  box-shadow: none;
+  border: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
 }
 .cx-demo-steps {
   display: flex;
@@ -1231,4 +1232,49 @@ html body #step-1 .cx-home .chrx-start-status:empty { display: none; }
   .cx-sheet th, .cx-sheet td { font-size: 11.5px; padding: 5px 3px; }
   .cx-privacy__actions .cx-btn { width: 100%; }
   .cx-foot__note { flex-basis: 100%; order: 3; margin: 0; }
+}
+
+/* Doors: on a wide screen the actions share one line */
+@media (min-width: 1000px) {
+  .cx-door__actions { flex-flow: row wrap; align-items: center; }
+  .cx-door__note { flex: 1 0 100%; }
+}
+
+/* The starting-point picker, opened by New timetable, in the same look as the page */
+html body .chrx-tpl-modal {
+  --tp-sheet: #fff6f1; --tp-card: #ffffff; --tp-ink: #2a1a1f; --tp-mut: #5f4850; --tp-line: #ead2c6; --tp-head: #5b1230;
+  background: rgba(42, 16, 25, 0.5) !important;
+}
+html[data-theme="dark"] body .chrx-tpl-modal {
+  --tp-sheet: #1a1013; --tp-card: #2b1d24; --tp-ink: #fbeef1; --tp-mut: #cfb1bb; --tp-line: #4d353f; --tp-head: #fbeef1;
+}
+html body .chrx-tpl-modal .chrx-tpl-modal__panel {
+  background: var(--tp-sheet) !important;
+  color: var(--tp-ink) !important;
+  border-color: var(--tp-line) !important;
+}
+html body .chrx-tpl-modal .chrx-tpl-modal__panel :is(h3, p, button, strong, small) {
+  font-family: "Anek Latin", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+}
+html body .chrx-tpl-modal .chrx-tpl-title { font-size: 30px !important; font-weight: 800 !important; font-stretch: 78%; color: var(--tp-head) !important; }
+html body .chrx-tpl-modal .chrx-tpl-sub { margin: 6px 0 20px !important; font-size: 16px !important; color: var(--tp-mut) !important; }
+html body .chrx-tpl-modal .chrx-tpl-card {
+  min-height: 74px;
+  padding: 14px 16px !important;
+  border: 1.5px solid var(--tp-line) !important;
+  border-radius: 10px !important;
+  background: var(--tp-card) !important;
+  color: var(--tp-ink) !important;
+}
+html body .chrx-tpl-modal .chrx-tpl-card strong { font-size: 17px !important; font-weight: 700 !important; color: var(--tp-ink) !important; }
+html body .chrx-tpl-modal .chrx-tpl-card small { font-size: 14px !important; color: var(--tp-mut) !important; }
+html body .chrx-tpl-modal .chrx-tpl-card:hover,
+html body .chrx-tpl-modal .chrx-tpl-card:focus-visible { border-color: #ff6a3d !important; box-shadow: 0 0 0 3px rgba(255, 106, 61, 0.28) !important; }
+html body .chrx-tpl-modal .chrx-tpl-card--full { background: #5b1230 !important; border-color: #5b1230 !important; }
+html body .chrx-tpl-modal .chrx-tpl-card--full strong { color: #ffffff !important; }
+html body .chrx-tpl-modal .chrx-tpl-card--full small { color: #f3c2cf !important; }
+html body .chrx-tpl-modal .chrx-tpl-foot { border-top-color: var(--tp-line) !important; }
+html body .chrx-tpl-modal .chrx-tpl-cancel { min-height: 40px; padding: 0 18px !important; border-radius: 99px !important; border: 1.5px solid var(--tp-line) !important; background: var(--tp-card) !important; color: var(--tp-ink) !important; font-size: 15px !important; font-weight: 700 !important; }
+@media (min-width: 1000px) {
+  html body.chrx-landing-active #step-1 .chrx-landing.cx-home #chrx-hero-title { max-width: none !important; white-space: nowrap !important; }
 }
