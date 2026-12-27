@@ -1,4 +1,5 @@
 /* The five School data pages. Each returns { main, side, rail } as HTML. */
+import { guided, addFirst, pasteFrom, goTo, orphanLine } from "./guided.js";
 import { count, nameOf, subjectName, cellName, stepOf, readLesson } from "./model.js";
 import { esc, plural, joined, btn, more, strip, bars, week, teachers, subject, rules } from "./parts.js";
 import { roomMaxConcurrentLessons } from "../../solver/constraints.js";
@@ -33,9 +34,15 @@ const extraWork = (kind, entity, items = []) => more([...items, act("Time off", 
 const waiting = (m, list) => list.reduce((n, l) => n + Math.max(0, count(l) - (m.placed.get(l.id) || 0)), 0);
 const waitingSay = n => n ? `, ${plural(n, "period")} not placed yet` : "";
 
+/** A list with nothing in it: its title, its tools, and how to begin. */
+const emptyList = (title, tools, line, main, second, above = "") =>
+  ({ main: `<div class="pg-head"><h1 tabindex="-1">${title}</h1><div class="pg-row">${tools}</div></div>${above}${guided(line, main, second)}`, wide: true });
+
 // ── Teachers (Woven layout) ──
 export function teachersPage(m, view) {
   const all = m.S.teachers || [];
+  if (!all.length) return emptyList("Teachers", listTools("teachers"), "Add your teachers one by one, or paste the whole list from Excel.",
+    addFirst("Add teacher", "teachers"), pasteFrom("teachers"), orphanLine(m.S));
   const load = new Map(all.map(t => [t.id, m.load("teachers", t.id)]));
   const teaches = t => {
     const per = new Map();
@@ -47,7 +54,8 @@ export function teachersPage(m, view) {
     .map(t => [t, teaches(t)]).filter(([t, s]) => matches(view, nameOf(t), t.abbr, s))
     .sort(view.filter === "name" ? (a, b) => byName(a[0], b[0]) : (a, b) => load.get(b[0].id) - load.get(a[0].id) || byName(a[0], b[0]));
 
-  const chipItems = [["", "Busiest first"], ["name", "A to Z"], ["heavy", "Over 30", all.filter(heavy).length]];
+  const chipItems = [["", "Busiest first"], ["name", "A to Z"]];
+  if (all.some(heavy) || view.filter === "heavy") chipItems.push(["heavy", "Over 30", all.filter(heavy).length]);
   if (all.some(idle)) chipItems.push(["idle", "No lessons yet", all.filter(idle).length]);
 
   const main = `<div class="woven-tt-hd">
@@ -56,6 +64,7 @@ export function teachersPage(m, view) {
     <button type="button" class="pg-btn is-main woven-add-btn" data-go="act" data-act="new" data-kind="teachers">${wovenIcon("plus", 17)} Teacher</button>
     ${listTools("teachers", [act("Paste a list", "paste", "teachers")])}
   </div>
+  ${orphanLine(m.S)}
   <div class="pg-tools woven-tt-tools">${find(view, "Find a teacher")}</div>
   <div class="pg-table is-teachers woven-sk-list">
   ${rows.map(([t, s]) => {
@@ -120,7 +129,11 @@ export function classesPage(m, view) {
   const real = all.filter(c => m.lessonsOf("classes", c.id).length || !all.some(x => m.lessonsOf("classes", x.id).length));
   const rest = all.filter(c => !real.includes(c));
   const list = real.filter(c => matches(view, nameOf(c)));
-  const main = `${head("Classes", "Every class shows its own week. Rows are days, and a colour is a subject.", "classes", "Add class",
+  if (!all.length) return emptyList("Classes", listTools("classes"), "Add one class for every section, or paste the whole list from Excel.",
+    addFirst("Add class", "classes"), pasteFrom("classes"));
+  // The tab counts every name in the file; say why the cards are fewer.
+  const counted = rest.length ? ` ${plural(real.length, "class has", "classes have")} lessons and ${plural(rest.length, "name has", "names have")} none. Those are listed at the end.` : "";
+  const main = `${head("Classes", `Every class shows its own week. Rows are days, and a colour is a subject.${counted}`, "classes", "Add class",
     listTools("classes", [act("Rename groups", "rename-groups", "classes"), act("Rename divisions", "rename-divisions", "classes")]))}
   ${all.length > 12 ? `<div class="pg-tools">${find(view, "Find a class")}</div>` : ""}
   <div class="pg-cards">${list.map(c => `<button type="button" class="pg-card" data-go="pick" data-id="${esc(c.id)}"><span class="pg-card-h"><b>${esc(nameOf(c))}</b><span class="pg-mute">${m.filled("classes", c.id)} of ${m.capacity}</span></span><span class="pg-mini">${m.week("classes", c.id).map(r => bars(m, "classes", c.id, r)).join("")}</span></button>`).join("") || nothing(view, "No classes yet.")}</div>
@@ -138,6 +151,8 @@ export function classesPage(m, view) {
 // ── Classrooms ──
 export function classroomsPage(m, view) {
   const all = m.S.classrooms || [], total = m.nDays * m.nPeriods;
+  if (!all.length) return emptyList("Classrooms", listTools("classrooms"), "Rooms are optional. Add the ones that only one class can use at a time.",
+    addFirst("Add classroom", "classrooms"), pasteFrom("classrooms"));
   const used = new Map(all.map(r => [r.id, m.filled("classrooms", r.id)]));
   const list = all.filter(r => matches(view, nameOf(r), r.abbr)).sort((a, b) => used.get(b.id) - used.get(a.id) || byName(a, b));
   const { d, p } = view.slot, free = all.filter(r => !m.week("classrooms", r.id)[d]?.[p]?.length && m.closed(r, d, p) !== 2).sort(byName);
@@ -164,6 +179,8 @@ export function classroomsPage(m, view) {
 const BIG = 16;
 export function subjectsPage(m, view) {
   const all = m.S.subjects || [];
+  if (!all.length) return emptyList("Subjects", listTools("subjects"), "Add the subjects you teach, or paste the whole list from Excel.",
+    addFirst("Add subject", "subjects"), pasteFrom("subjects"));
   const classes = (m.S.classes || []).filter(c => m.lessonsOf("classes", c.id).length);
   const cols = classes.length ? classes : m.S.classes || [];
   const cells = new Map(all.map(s => {
@@ -228,7 +245,7 @@ export function lessonsPage(m, view) {
   people.sort((a, b) => has(b) - has(a));
   const rail = `<div class="pg-chips">${[["classes", "By class"], ["teachers", "By teacher"]].map(([k, t]) => `<button type="button" class="pg-chip" data-go="by" data-id="${k}" aria-pressed="${view.by === k}">${t}</button>`).join("")}</div>
   <nav class="pg-names ${view.by === "teachers" ? "is-one" : ""}" aria-label="${view.by === "teachers" ? "Teachers" : "Classes"}">${people.map(e => `<button type="button" data-go="lessons" data-scope="${view.by}" data-id="${esc(e.id)}"${e.id === id ? ' aria-current="true"' : ""} class="${has(e) ? "" : "pg-mute"}">${esc(nameOf(e))}</button>`).join("")}</nav>`;
-  if (!entity) return { rail, main: `<div class="pg-head"><div><h1 tabindex="-1">Lessons</h1><p class="pg-mute">Add a class first. Its lessons are written here.</p></div></div>` };
+  if (!entity) return emptyList("Lessons", "", "Every lesson belongs to a class, so add your classes first.", goTo("Add a class", "classes"), pasteFrom("classes"));
   const own = [...m.lessonsOf(scope, id)].sort((a, b) => count(b) - count(a) || natural.compare(subject(m, a), subject(m, b)));
   const load = scope === "classes" ? m.metrics.get(id).total : own.reduce((n, l) => n + count(l), 0);
   const cap = m.capacity, late = waiting(m, own);
@@ -289,7 +306,7 @@ export function lessonsPage(m, view) {
   // The example is made of this school's own names.
   const example = i => [subjectName(m.S.subjects?.[i] || { name: "Maths" }), nameOf(m.S.teachers?.[i] || { name: "Teacher" }), i ? 5 : 1].join(", ");
   const main = `<div class="pg-head"><div><h1 tabindex="-1">${esc(title)}</h1><p class="pg-mute">${plural(own.length, "lesson")} ${own.length === 1 ? fill.replace(/^fill|^make|^need/, w => w + "s") : fill}${late ? `. ${plural(late, "period")} not placed in the timetable yet` : ""}.</p></div>
-  <div class="pg-row">${own.length ? tools + btn(scope === "classes" ? "Copy to another class" : "Copy lessons", "act", { act: "copy", kind: "lessons", ids: "own" }) : ""}${scope === "classes" ? btn("Paste a list", "paste-lessons") : btn("Add lesson", "act", { act: "new", kind: "lessons" }, "is-main")}</div></div>
+  <div class="pg-row">${own.length ? tools + btn(scope === "classes" ? "Copy to another class" : "Copy lessons", "act", { act: scope === "classes" ? "copy-class" : "copy", kind: "lessons", ids: "own" }) : ""}${scope === "classes" ? btn("Paste a list", "paste-lessons") : btn("Add lesson", "act", { act: "new", kind: "lessons" }, "is-main")}</div></div>
   ${own.length ? `<div class="pg-stack" aria-hidden="true">${stackHtml}${scope === "classes" && load < cap ? `<span class="is-open" style="flex:${cap - load} 0 auto">${cap - load > 2 ? `${cap - load} free` : ""}</span>` : ""}</div>` : ""}
   ${scope === "classes" ? view.pasting ? `<form class="pg-add is-many" data-form="paste"><textarea data-in="paste" rows="6" aria-label="Lessons to add, one on each line" placeholder="${esc(example(0))}&#10;${esc(example(1))}">${esc(view.text)}</textarea><div class="pg-row">${btn("Cancel", "paste-lessons")}<button class="pg-btn is-main">Add lessons</button></div></form>`
     : `<form class="pg-add" data-form="add"><input data-in="add" value="${esc(view.text)}" aria-label="Add a lesson" placeholder="${esc(example(0))}" autocomplete="off"><button class="pg-btn is-main">Add lesson</button></form>` : ""}

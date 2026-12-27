@@ -474,7 +474,9 @@ import { schoolColours, setSchoolColours } from "./editor/card_tone.js";
         const ext = (name.match(/\.[a-z0-9]+$/i) || [""])[0];
         // window.StartScreen is imported above, so it is always defined here.
         const formats = window.StartScreen.INPUT_FORMATS;
-        status.innerHTML = `<span class="text-rose-700 font-semibold">${escapeHtml("Can't open " + (ext || "that file"))}.</span> <span class="text-slate-600">${escapeHtml(formats)} DIF and XLSX are export-only.</span>`;
+        status.innerHTML = `<span class="text-rose-700 font-semibold">${escapeHtml("Can't open " + (ext || "that file"))}.</span> <span class="text-slate-600">${escapeHtml(formats)} DIF and XLSX can only be saved, not opened.</span>`;
+        // The card with that line can be far down the page; the toast is in sight.
+        window._chrxNotify?.(`Can't open ${ext || "that file"}. ${formats}`, "error");
         input.value = "";
         return;
       }

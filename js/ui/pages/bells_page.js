@@ -33,6 +33,9 @@ function start(S) {
 /** The timetable changed: read it again, unless something here is unsaved. */
 export function forgetBells() { if (!dirty) draft = null; }
 export function resetBells() { draft = null; dirty = false; sel = null; }
+export const bellsUnsaved = () => dirty;
+// Changes here are kept while other pages are looked at, but not past a reload.
+addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
 
 const schedule = () => draft.schedules.find(s => s.id === sel.s) || draft.schedules[0];
 /** One day in order. Breaks belong to the usual day. */
@@ -127,7 +130,7 @@ function about(S) {
 export function bellsPage(m) {
   if (!draft) start(m.S);
   const usual = draft.schedules[0];
-  const main = `<div class="pg-head"><div><h1 tabindex="-1">The school day</h1><p class="pg-mute">Drawn to scale, so a short break looks short. Drag an edge to change a time.</p></div><div class="pg-row">${dirty ? `<button type="button" class="pg-link" data-go="discard">Forget these changes</button>` : ""}${btn("Add a schedule", "add-schedule")}${btn("Save", "save", {}, "is-main").replace(">", dirty ? ">" : " disabled>")}</div></div>
+  const main = `<div class="pg-head"><div><h1 tabindex="-1">The school day</h1><p class="pg-mute">Drawn to scale, so a short break looks short. Drag an edge to change a time.</p></div><div class="pg-row">${dirty ? `<span class="pg-unsaved">Not saved yet</span><button type="button" class="pg-link" data-go="discard">Forget these changes</button>` : ""}${btn("Add a schedule", "add-schedule")}${btn("Save", "save", {}, "is-main").replace(">", dirty ? ">" : " disabled>")}</div></div>
   <p class="pg-wrong" role="status">${esc(problem)}</p><div class="pg-schedules">${days(m.S)}</div>
   <section class="pg-weekdays"><h2>Which day uses which schedule</h2><div>${DAY_FULL.slice(0, draft.about.days).map((d, i) => {
     const has = draft.weekdays[i] || "";

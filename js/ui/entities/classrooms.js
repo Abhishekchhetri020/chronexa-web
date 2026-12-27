@@ -190,7 +190,7 @@ import "../components/time_off_matrix.js";
           allowedSubjectIds: draft.allowedSubjectIds.slice(),
           bellId:draft.bell || undefined, bell:draft.bell || undefined,
           customValues: Object.keys(draftCustomValues).length ? { ...draftCustomValues } : undefined };
-        if (all.some(x => x.name === nr.name)) { fName.focus(); return false; }
+        if (all.some(x => x.name === nr.name)) { D.fieldError(fName, "A classroom with this name is already on the list."); return false; }
         window.APP.mutate("Add classroom", (school) => {
           school.classrooms.push(nr);
           window.APP.audit.append({ entity:"classrooms", op:"add", after:{...nr} });
@@ -211,19 +211,21 @@ import "../components/time_off_matrix.js";
         // picker is the whole answer; the free-text label only appears for files
         // that still carry one without an entity (the importer's `building`).
         ((window.APP.school?.buildings) || []).length
-          ? { label:"Building", control:fBuildingId, helpText:"Which building this room is in — used for teacher travel time." }
-          : { label:"Building", control:fBuilding, helpText:"No building records yet — type a name here, or add buildings under Structure → Buildings." },
-        { label:"Allowed tags", control:fAllowedTags, helpText:"Only lessons carrying one of these activity tags may use this room." },
-        { label:"Capacity", control:fCap, helpText:"Maximum students the room can safely hold." },
-        { label:"Max concurrent lessons", control:fMaxConc, helpText:"How many lessons may share this room in one period (shared rooms). Blank keeps the one-lesson lock." },
+          ? { label:"Building", more:true, control:fBuildingId, helpText:"Which building this room is in — used for teacher travel time." }
+          : { label:"Building", more:true, control:fBuilding, helpText:"No building records yet — type a name here, or add buildings under Structure → Buildings." },
+        { label:"Allowed tags", more:true, control:fAllowedTags, helpText:"Only lessons carrying one of these activity tags may use this room." },
+        { label:"Capacity", more:true, control:fCap, helpText:"Maximum students the room can safely hold." },
+        { label:"Max concurrent lessons", more:true, control:fMaxConc, helpText:"How many lessons may share this room in one period (shared rooms). Blank keeps the one-lesson lock." },
         { label:"Color", control:fColor, helpText:"Used when the editor or printout is colored by classroom." },
-        { label:"Needs supervision", control:fSup, helpText:"Marks spaces that require an assigned supervisor while occupied." },
-        { label:"Shared room", control:fShared, helpText:"Allows compatible lessons to share the room instead of treating every overlap as a hard conflict." },
-        { label:"Bell schedule", control:fBell },
-        { label:"For subjects", control:fSubjects, helpText:"Restrict this room to selected subjects, such as Science for a laboratory." },
+        { label:"Needs supervision", more:true, control:fSup, helpText:"Marks spaces that require an assigned supervisor while occupied." },
+        { label:"Shared room", more:true, control:fShared, helpText:"Allows compatible lessons to share the room instead of treating every overlap as a hard conflict." },
+        { label:"Bell schedule", more:true, control:fBell },
+        { label:"For subjects", more:true, control:fSubjects, helpText:"Restrict this room to selected subjects, such as Science for a laboratory." },
 
         ...cfInputs,
       ],
+      addAnother: isNew ? () => openEdit(null) : null,
+      moreOpen: !!(draft.building || draft.buildingId || draft.allowedTags || draft.capacity || draft.maxConcurrentLessons || draft.needsSupervision || draft.isShared || draft.bell || draft.allowedSubjectIds?.length),
       onSave: save,
       siblingRows: isNew ? null : rows(),
       currentRowId: isNew ? null : r.id,

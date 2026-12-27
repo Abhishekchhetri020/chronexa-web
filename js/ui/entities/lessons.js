@@ -1258,6 +1258,12 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
           return;
         }
 
+        // The class page asks for classes, so it goes straight to them.
+        if (cmd === "copy-class" && allRows && allRows.length) {
+          openCopyToClassDialog(allRows);
+          return;
+        }
+
         // ── Change (bulk edit) ────────────────────────────────────────
         if (cmd === "change" && allRows && allRows.length) {
           openChangeDialog(allRows);
@@ -1484,6 +1490,9 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
   function openCopyToClassDialog(selectedRows) {
     const s = window.APP.school;
     const tempSet = new Set();
+    // A class already on a chosen lesson is not a place to copy it to.
+    const sources = new Set(selectedRows.flatMap(r => r._ref.classIds || []));
+    const targets = (s.classes || []).filter(c => !sources.has(c.id));
     const body = D.el("div", { style: "display:flex;gap:16px;min-width:560px" });
 
     const leftTitle = D.el("div", { style: "font-size:12px;font-weight:600;margin-bottom:6px;color:var(--chrx-fg-secondary,#515154)" }, "Available classes");
@@ -1494,7 +1503,8 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
     function render() {
       leftList.innerHTML = "";
       rightList.innerHTML = "";
-      for (const c of (s.classes || [])) {
+      if (!targets.length) leftList.appendChild(D.el("div", { style: "padding:10px;font-size:13px" }, "There is no other class to copy to."));
+      for (const c of targets) {
         const isSel = tempSet.has(c.id);
         const leftRow = D.el("div", {
           style: `display:flex;align-items:center;gap:8px;padding:4px 10px;cursor:pointer;font-size:13px;${isSel ? "background:color-mix(in srgb,var(--chrx-accent) 13%,transparent)" : ""}`,
@@ -1523,7 +1533,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
     leftCol.appendChild(leftList);
     const selActions = D.el("div", { style: "display:flex;gap:8px;margin-top:6px" });
     selActions.appendChild(D.el("button", { type: "button", style: "font-size:11px;padding:3px 8px;border:1px solid var(--chrx-line);border-radius:4px;background:var(--chrx-bg-elev,#fff);cursor:pointer",
-      onclick: () => { (s.classes || []).forEach(c => tempSet.add(c.id)); render(); }
+      onclick: () => { targets.forEach(c => tempSet.add(c.id)); render(); }
     }, "Select all"));
     selActions.appendChild(D.el("button", { type: "button", style: "font-size:11px;padding:3px 8px;border:1px solid var(--chrx-line);border-radius:4px;background:var(--chrx-bg-elev,#fff);cursor:pointer",
       onclick: () => { tempSet.clear(); render(); }
