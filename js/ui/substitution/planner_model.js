@@ -172,6 +172,7 @@ export function coverLoad(school, plan) {
   const date = plan && typeof plan.date === "string" ? plan.date : null;
   const range = date ? weekRange(date) : null;
   if (!range) return { day, week };
+  const inPlan = new Set(((plan && plan.slots) || []).flatMap((slot) => [`${slot.absentTeacherId}|${slot.cardId}`, `${slot.absentTeacherId}|${slot.movedFrom ?? slot.period}`]));
   const seen = new Set();
   const add = (teacherId, when, period) => {
     if (!teacherId || typeof when !== "string" || period == null) return;
@@ -187,8 +188,8 @@ export function coverLoad(school, plan) {
   for (const sub of (school && school.substitutions) || []) {
     if (!sub || !sub.substituteTeacherId) continue;
     if (!(sub.status == null || sub.status === STATUS.FILLED || sub.status === STATUS.SUPERVISED)) continue;
-    // The plan already holds this date, with any change made since it was saved.
-    if (sub.date === date && Array.isArray(plan.slots)) continue;
+    // The plan decides for the lessons it holds: a name taken off there is off.
+    if (sub.date === date && inPlan.has(`${sub.absentTeacherId}|${sub.cardId ?? sub.period}`)) continue;
     add(sub.substituteTeacherId, sub.date, sub.period);
   }
   for (const slot of (plan && plan.slots) || []) {
@@ -718,7 +719,7 @@ export function optimisePeriod(school, plan, period, opts = {}) {
   const groups = pendingGroups(plan, period);
   if (!groups.length) return [];
   const rankings = groups.map((members) =>
-    rankCandidatesForGroup(school, plan, members, opts)
+    members.some((s) => needsReschedule(school, s)) ? [] : rankCandidatesForGroup(school, plan, members, opts)
   );
   const names = [...new Set(rankings.flat().map((c) => c.teacherId))];
   if (!names.length) return groups.map((members) => ({ members, candidate: null }));

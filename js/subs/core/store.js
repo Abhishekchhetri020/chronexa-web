@@ -294,16 +294,28 @@ function freshWorkspaceId() {
   return `ws_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+/** Text of a File / Blob / string, with a FileReader fallback for old browsers. */
+async function readFileText(file) {
+  if (typeof file === "string") return file;
+  if (file && typeof file.text === "function") return file.text();
+  if (file && typeof FileReader !== "undefined") {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result ?? ""));
+      reader.onerror = () => reject(new Error("That backup could not be read."));
+      reader.readAsText(file);
+    });
+  }
+  throw new Error("Choose a Chronexa backup file.");
+}
+
 /**
  * restoreBackup(file) → workspace (not saved yet; call saveWorkspace + open).
  * Reads what backup(ws) wrote; throws a plain sentence when the file is wrong.
  * When the id already exists the copy gets a new id.
  */
 export async function restoreBackup(file) {
-  let text;
-  if (typeof file === "string") text = file;
-  else if (file && typeof file.text === "function") text = await file.text();
-  else throw new Error("Choose a Chronexa backup file.");
+  const text = await readFileText(file);
   let data;
   try { data = JSON.parse(text); } catch { throw new Error("That file is not a Chronexa backup. Choose the .json file saved from Staff and rules."); }
   assertSafeKeys(data);
