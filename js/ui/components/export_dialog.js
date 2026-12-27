@@ -18,15 +18,17 @@ import "../io/export_png.js";
   const APP = (global.APP = global.APP || {});
   const notify = global._chrxNotify || console.log;
 
+  // Name, extension and one-line note. The row shows the name in bold and the
+  // file type on the right in muted text.
   const FORMATS = [
-    { id: "excel", label: "Excel Workbook (.xlsx)", icon: "chart", desc: "Multi-sheet workbook with class, teacher and room schedules." },
-    { id: "available-teachers", label: "Available teachers (.xlsx)", icon: "chart", desc: "Daily cover sheet: teachers free in each period (not teaching, not on duty, not off)." },
-    { id: "csv",   label: "CSV Spreadsheet (.csv)", icon: "table", desc: "Structured timetable grid and detailed lesson records." },
-    { id: "ics",   label: "iCalendar (.ics)",        icon: "calendar", desc: "Subscribable calendar feed recurring weekly for an academic year." },
-    { id: "html",  label: "Standalone Web Page (.html)", icon: "globe", desc: "Standalone web page you can open offline or share with staff." },
-    { id: "xml",   label: "Classic XML (.xml)",      icon: "file", desc: "Timetable file you can re-open in Chronexa or classic timetable apps." },
-    { id: "png",   label: "PNG Image (.png)",         icon: "image", desc: "High-resolution timetable image ready to share." },
-    { id: "pdf",   label: "PDF / Print (.pdf)",      icon: "print", desc: "Opens your browser print dialog ready for A4 landscape." },
+    { id: "excel", label: "Excel workbook", ext: ".xlsx", icon: "chart", desc: "Multi-sheet workbook with class, teacher and room schedules." },
+    { id: "available-teachers", label: "Available teachers", ext: ".xlsx", icon: "chart", desc: "Daily cover sheet: teachers free in each period (not teaching, not on duty, not off)." },
+    { id: "csv",   label: "CSV spreadsheet", ext: ".csv", icon: "table", desc: "Structured timetable grid and detailed lesson records." },
+    { id: "ics",   label: "iCalendar", ext: ".ics",        icon: "calendar", desc: "Subscribable calendar feed recurring weekly for an academic year." },
+    { id: "html",  label: "Standalone web page", ext: ".html", icon: "globe", desc: "Standalone web page you can open offline or share with staff." },
+    { id: "xml",   label: "Classic XML", ext: ".xml",      icon: "file", desc: "Timetable file you can re-open in Chronexa or classic timetable apps." },
+    { id: "png",   label: "PNG image", ext: ".png",         icon: "image", desc: "High-resolution timetable image ready to share." },
+    { id: "pdf",   label: "PDF / print", ext: ".pdf",      icon: "print", desc: "Opens your browser print dialog ready for A4 landscape." },
   ];
 
   const SCOPES = [
@@ -77,41 +79,34 @@ import "../io/export_png.js";
     if (!school) return;
 
     // Header
-    const header = el("div", {
-      style: "padding:24px 28px 12px;display:flex;justify-content:space-between;align-items:center;",
-    },
+    const header = el("div", { class: "chrx-dlg__head" },
       el("div", null,
-        el("h3", { style: "margin:0;font-size:24px;font-weight:600;" }, "Excel, PDF or picture"),
-        el("div", { style: "color:var(--mute);font-size:15px;margin-top:4px;" },
+        el("h3", { class: "chrx-dlg__title" }, "Excel, PDF or picture"),
+        el("div", { class: "chrx-dlg__sub" },
           school.schoolName || "Chronexa Timetable")),
       el("button", {
         type: "button",
         "data-testid": "chrx-export-close",
-        style: "background:transparent;border:0;color:var(--mute);font-size:24px;cursor:pointer;line-height:1;width:40px;height:40px;margin-right:-10px;",
+        class: "chrx-dlg__x",
+        "aria-label": "Close",
         onclick: close,
       }, "×"));
     dialogBox.appendChild(header);
 
     // Body
-    const body = el("div", {
-      style: "padding:8px 28px 28px;display:flex;flex-direction:column;gap:26px;overflow-y:auto;",
-    });
+    const body = el("div", { class: "chrx-dlg__body" });
 
-    // ── 1. Format Selection ───────────────────────────────────────────
-    const formatSection = el("div", { style: "display:flex;flex-direction:column;gap:8px;" },
-      el("label", { style: "font-size:18px;font-weight:600;color:var(--ink);" },
-        "Which file"));
+    // ── 1. Format Selection: one calm row per file type ───────────────
+    const formatSection = el("div", { class: "chrx-dlg__sec" },
+      el("label", { class: "chrx-dlg__q" }, "Which file"));
 
-    const formatGrid = el("div", {
-      style: "display:grid;grid-template-columns:repeat(auto-fill, minmax(200px, 1fr));gap:8px;",
-    });
+    const formatList = el("div", { class: "chrx-dlg__rows" });
 
     for (const fmt of FORMATS) {
       const isSelected = state.format === fmt.id;
       const card = el("label", {
         "data-testid": `chrx-export-format-${fmt.id}`,
-        style: `display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1.5px solid ${isSelected ? "var(--chrx-accent,#0d4f54)" : "var(--chrx-line,#e2e8f0)"};`
-          + `border-radius:8px;color:var(--chrx-fg,#0f172a);background:${isSelected ? "var(--chrx-accent-bg,rgba(13,79,84,0.08))" : "var(--chrx-bg-tile,#ffffff)"};cursor:pointer;transition:all 0.15s ease;`,
+        class: "chrx-opt-row" + (isSelected ? " is-selected" : ""),
         onclick: (e) => {
           if (state.format !== fmt.id) {
             state.format = fmt.id;
@@ -124,37 +119,33 @@ import "../io/export_png.js";
           name: "chrx-export-format",
           value: fmt.id,
           checked: isSelected ? "checked" : null,
-          style: "margin-top:3px;",
           onchange: () => {
             state.format = fmt.id;
             renderContent(dialogBox);
           },
         }),
-        el("div", null,
-          el("div", { style: "display:flex;align-items:center;gap:6px;font-weight:600;font-size:15px;color:var(--ink);" },
-            window.ChrxIcons ? window.ChrxIcons.node(fmt.icon, 14) : null, fmt.label),
-          el("div", { style: "font-size:14px;color:var(--mute);margin-top:2px;line-height:1.4;" },
-            fmt.desc)));
-      formatGrid.appendChild(card);
+        el("span", { class: "chrx-opt-row__text" },
+          el("span", { class: "chrx-opt-row__name" },
+            window.ChrxIcons ? window.ChrxIcons.node(fmt.icon, 15) : null, fmt.label),
+          el("span", { class: "chrx-opt-row__note" }, fmt.desc)),
+        el("span", { class: "chrx-opt-row__ext" }, fmt.ext));
+      formatList.appendChild(card);
     }
-    formatSection.appendChild(formatGrid);
+    formatSection.appendChild(formatList);
     body.appendChild(formatSection);
 
     // ── 2. Scope Selection ─────────────────────────────────────────────
     const scopeAllowed = state.format !== "xml";
-    const scopeSection = el("div", { style: "display:flex;flex-direction:column;gap:8px;" },
-      el("label", { style: "font-size:18px;font-weight:600;color:var(--ink);" },
-        "Whose timetable"));
+    const scopeSection = el("div", { class: "chrx-dlg__sec" },
+      el("label", { class: "chrx-dlg__q" }, "Whose timetable"));
 
-    const scopeRow = el("div", { style: "display:flex;flex-wrap:wrap;gap:10px;" });
+    const scopeRow = el("div", { class: "chrx-dlg__pills" });
     for (const sc of SCOPES) {
       const isSelected = state.scope === sc.id;
       const isScopeDisabled = !scopeAllowed && sc.id !== "all";
       const scopeLabel = el("label", {
         "data-testid": `chrx-export-scope-${sc.id}`,
-        style: `display:flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid ${isSelected ? "var(--chrx-accent,#0d4f54)" : "var(--chrx-line,#cbd5e1)"};`
-          + `border-radius:6px;color:var(--chrx-fg,#0f172a);background:${isSelected ? "var(--chrx-accent-bg,rgba(13,79,84,0.08))" : "var(--chrx-bg-tile,#ffffff)"};cursor:${isScopeDisabled ? "not-allowed" : "pointer"};`
-          + `opacity:${isScopeDisabled ? "0.5" : "1"};font-size:15px;font-weight:500;`,
+        class: "chrx-pill-opt" + (isSelected ? " is-selected" : "") + (isScopeDisabled ? " is-off" : ""),
         onclick: (e) => {
           if (!isScopeDisabled && state.scope !== sc.id) {
             state.scope = sc.id;
@@ -188,11 +179,11 @@ import "../io/export_png.js";
       if (!state.entityId && entities.length) {
         state.entityId = entities[0].id;
       }
-      const pickerRow = el("div", { style: "margin-top:6px;display:flex;align-items:center;gap:8px;" },
-        el("span", { style: "font-size:13px;color:var(--chrx-fg-secondary,#475569);" }, `Choose ${state.scope}:`),
+      const pickerRow = el("div", { class: "chrx-dlg__picker" },
+        el("span", { class: "chrx-dlg__picklbl" }, `Choose ${state.scope}:`),
         el("select", {
           "data-testid": "chrx-export-entity-select",
-          style: "padding:6px 10px;border:1px solid var(--chrx-line,#cbd5e1);border-radius:6px;font-size:13px;background:var(--chrx-bg-input,#fff);color:var(--chrx-fg,#0f172a);min-width:180px;",
+          class: "chrx-dlg__select",
           onchange: (e) => {
             state.entityId = e.target.value;
           },
@@ -221,29 +212,23 @@ import "../io/export_png.js";
         : `Exporting filtered data for ${state.scope}.`;
     }
 
-    const infoBox = el("div", {
-      style: "padding:10px 14px;border-radius:8px;background:var(--chrx-bg-tile,#f8fafc);border:1px solid var(--chrx-line,#e2e8f0);font-size:12.5px;color:var(--chrx-fg-secondary,#475569);",
-    }, summaryText);
+    const infoBox = el("div", { class: "chrx-dlg__note" }, summaryText);
     body.appendChild(infoBox);
 
     dialogBox.appendChild(body);
 
     // Footer actions
-    const footer = el("div", {
-      style: "padding:14px 20px;border-top:1px solid var(--chrx-line,#e2e8f0);display:flex;justify-content:flex-end;gap:10px;background:var(--chrx-bg-tile,#fafafa);",
-    },
+    const footer = el("div", { class: "chrx-dlg__foot" },
       el("button", {
         type: "button",
         "data-testid": "chrx-export-cancel",
         class: "chrx-btn",
-        style: "padding:8px 16px;border-radius:6px;font-size:15px;font-weight:500;cursor:pointer;",
         onclick: close,
       }, "Cancel"),
       el("button", {
         type: "button",
         "data-testid": "chrx-export-submit",
         class: "chrx-btn chrx-btn--primary",
-        style: "padding:8px 20px;border:0;border-radius:6px;background:var(--chrx-accent,#0d4f54);color:#ffffff;font-size:13px;font-weight:600;cursor:pointer;",
         disabled: state.busy ? "disabled" : null,
         onclick: async () => {
           await runExport();
@@ -321,7 +306,6 @@ import "../io/export_png.js";
 
     scrim = el("div", {
       class: "chrx-export-modal-scrim",
-      style: "position:fixed;inset:0;background:rgba(15,23,42,0.5);backdrop-filter:blur(4px);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;",
       onclick: (e) => {
         if (e.target === scrim) close();
       },
@@ -330,7 +314,6 @@ import "../io/export_png.js";
     const dialogBox = el("div", {
       "data-testid": "chrx-export-dialog",
       class: "chrx-export-dialog",
-      style: "background:var(--chrx-bg-elev,#ffffff);border-radius:12px;box-shadow:0 25px 50px -12px rgba(0,0,0,0.25);width:min(680px, 96vw);overflow:hidden;display:flex;flex-direction:column;font-family:system-ui,-apple-system,sans-serif;",
     });
 
     scrim.appendChild(dialogBox);

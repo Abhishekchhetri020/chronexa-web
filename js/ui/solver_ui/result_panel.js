@@ -303,7 +303,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
         const cell = el("div", {
           class: "csu-result__gridCell",
           title: `${dayNames[d] || ("D" + (d + 1))} · P${p} · ${n} placements`,
-          style: intensity > 0 ? `background: rgba(0,100,224,${(0.10 + 0.60 * intensity).toFixed(2)});` : "",
+          style: intensity > 0 ? `--k:${(0.10 + 0.60 * intensity).toFixed(2)};` : "",
         }, n ? String(n) : "");
         row.appendChild(cell);
       }
@@ -397,9 +397,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
         const name = d.label || d.lessonId || ("lesson " + (d.lessonIdx + 1));
         const isImp = d.verdict === "IMPOSSIBLE";
         const badge = el("span", {
-          class: "csu-result__diagBadge",
-          style: "font-size:0.75em;font-weight:600;margin-right:6px;padding:1px 6px;border-radius:4px;" +
-            (isImp ? "background:#fde2e2;color:#b42318;" : "background:#fef3c7;color:#92400e;"),
+          class: "csu-result__diagBadge" + (isImp ? " csu-result__diagBadge--impossible" : " csu-result__diagBadge--contention"),
         }, isImp ? "FIX FILE" : "CONTENTION");
         const guidance = /relation_simultaneous/.test(d.reason) ? "Check both groups’ common teacher availability and weekly counts."
           : /teacher_unavailable|teacher_conflict/.test(d.reason) ? "Review this teacher’s time off and other classes."
@@ -615,9 +613,9 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
     ].filter(Boolean).join(" and ") || "problems to review";
     const overlay = document.createElement("div");
     overlay.id = "chrx-apply-confirm";
-    overlay.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;z-index:10001;font-family:var(--chrx-font-sans,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif);";
+    overlay.style.cssText = "position:fixed;inset:0;background:rgba(38, 19, 25,.55);display:flex;align-items:center;justify-content:center;z-index:10001;font-family:var(--chrx-font-sans,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif);";
     overlay.innerHTML = ''
-      + '<div role="alertdialog" aria-modal="true" style="background:var(--chrx-bg-panel,#fff);color:var(--chrx-fg,#1d1d1f);border-radius:14px;box-shadow:0 24px 64px rgba(15,23,42,.28);padding:24px 26px;max-width:460px;width:calc(100% - 32px);">'
+      + '<div role="alertdialog" aria-modal="true" style="background:var(--chrx-bg-panel,#fff);color:var(--chrx-fg,#1d1d1f);border-radius:14px;box-shadow:0 24px 64px rgba(38, 19, 25,.28);padding:24px 26px;max-width:460px;width:calc(100% - 32px);">'
       +   '<h2 style="font-size:17px;font-weight:700;color:var(--chrx-fg,#1d1d1f);margin:0 0 8px;">Replace your current timetable?</h2>'
       +   `<p style="font-size:13.5px;line-height:1.55;color:var(--chrx-fg-secondary,#515154);margin:0 0 10px;">The new timetable has ${says}. You can still undo after applying.</p>`
       +   (conflicts.length ? `<ul style="font-size:13px;line-height:1.5;color:var(--chrx-fg-secondary,#515154);margin:0 0 18px;padding-left:18px;max-height:30vh;overflow:auto;">${conflicts.map(g => `<li>${g.count} ${text(g.label + (g.where ? ": " + g.where : ""))}</li>`).join("")}</ul>` : "")
