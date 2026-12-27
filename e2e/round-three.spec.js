@@ -161,3 +161,25 @@ test.describe("holding a lesson on a phone", () => {
     await expect(page.locator("#chrx-curtain #pending-count")).toBeHidden();
   });
 });
+
+test("Back and Esc put away the Generate box and the assistant, and stay on the timetable", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => window.APP && window.Editor);
+  await page.locator("#cta-landing-demo").click();
+  await page.locator("#editor-root .chrx-vkarta").first().waitFor();
+  const tool = async (name) => {
+    await page.locator("#chrx-menu-button").click();
+    await page.locator("#chrx-palette").getByRole("button", { name, exact: true }).click();
+  };
+  await tool("Generate");
+  await expect(page.locator(".csu-prelaunch")).toBeVisible();
+  await page.goBack();
+  await expect(page.locator(".csu-prelaunch")).toBeHidden();
+  await tool("Assistant");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".chrx-copilot-drawer")).toHaveCount(0);
+  await tool("Assistant");
+  await page.goBack();
+  await expect(page.locator(".chrx-copilot-drawer")).toHaveCount(0);
+  await expect(page.locator("#editor-root .chrx-vkarta").first()).toBeVisible();
+});
