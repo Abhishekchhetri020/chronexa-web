@@ -3702,7 +3702,7 @@ window.Editor = (function () {
     setSize(grid, "--chrx-fit-row-h", fitted ? rowH.toFixed(2) + "px" : "");
     grid.toggleAttribute("data-fit-rows", fitted);
     const compactSplit = fitted && rowH < 24;
-    grid.toggleAttribute("data-compact-split", compactSplit);
+    grid.toggleAttribute("data-compact-split", !stacked && compactSplit);
     if (compactSplit) {
       grid.querySelectorAll(".chrx-slot--split2 .chrx-vkarta").forEach(cardEl => {
         const l1 = cardEl.querySelector(".chrx-vk-line1");
