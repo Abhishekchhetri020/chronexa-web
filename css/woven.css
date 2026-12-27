@@ -3409,6 +3409,9 @@ html body #chrx-shell.editing #chrx-curtain #chrx-card-panel {
   --cur-amber-ink: #ffe0a3;
   --cur-red-ink: #ffc4cc;
 }
+html[data-theme="dark"] body #chrx-shell.editing #chrx-curtain #chrx-card-panel {
+  background: #350b1d !important;
+}
 html body #chrx-shell.editing #chrx-curtain #chrx-card-panel .chrx-card-panel__eyebrow {
   margin-bottom: 2px !important;
 }
