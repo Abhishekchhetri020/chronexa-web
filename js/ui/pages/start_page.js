@@ -33,7 +33,7 @@ function glance(S) {
   if (!first) return "";
   const days = Math.min(7, S.daysPerWeek || 6), bySubj = new Map((S.subjects || []).map(s => [s.id, subjectFamily(s).c]));
   const week = Array.from({ length: days }, () => new Map());
-  for (const c of S.cards || []) { const l = lessons.get(c.lessonId); if (l?.classIds?.includes(first.id)) week[c.day]?.set(c.period, bySubj.get(l.subjectId) || "#6c6f93"); }
+  for (const c of S.cards || []) { const l = lessons.get(c.lessonId); if (l?.classIds?.includes(first.id)) week[c.day]?.set(c.period, bySubj.get(l.subjectId) || "#77706a"); }
   return `<span class="pg-glance" aria-hidden="true">${week.map(d => `<span>${[...d].sort((a, b) => a[0] - b[0]).map(([, c]) => `<i style="background:${c}"></i>`).join("")}</span>`).join("")}</span>`;
 }
 const when = ts => { const d = new Date(ts), today = new Date().toDateString() === d.toDateString(); return today ? `today, ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : d.toLocaleDateString([], { day: "numeric", month: "long" }); };
