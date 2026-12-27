@@ -22,6 +22,6 @@
 .tv-page { font-weight: 700; }
 @media (max-width: 767px) {
   .tv header { flex-wrap: wrap; gap: .4em 1em; padding: .6em 1em; } .tv header > div { flex-basis: 100%; } .tv-date { flex: 1; text-align: left; }
-  .tv-body { padding: 0 .6em; } .tv-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .tv-who { text-align: right; } .tv-subject { grid-row: 2; }
+  .tv-body { padding: 0 .6em; } .tv-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .tv-who, .tv-note { text-align: right; } .tv-subject { grid-row: 2; }
   .tv footer { font-size: .75em; padding: .2em 1em; }
 }

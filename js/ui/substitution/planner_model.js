@@ -41,8 +41,8 @@ export const POLICY = Object.freeze({
   classTeacherBonus: 25,
   continuityBonus: 20,          // covered this class the period before
   adjacentLessonBonus: 15,      // free on one side of the period, teaching the other
-  todayAssignmentPenalty: 5,    // per substitution already taken today
-  recentAssignmentPenalty: 2,   // per substitution in the last 7 days
+  todayAssignmentPenalty: 15,   // per substitution already taken today
+  recentAssignmentPenalty: 10,  // per substitution in the last 7 days
   preferredDailyMaximum: 2,     // beyond this the penalty escalates
   overDailyMaximumPenalty: 40,
   preferredConsecutiveMaximum: 3,
