@@ -50,6 +50,8 @@ html body #chrx-shell #woven-rail .woven-nav-item { color: var(--ink) !important
 [data-theme="dark"] .chrx-shell .desk-gen .chrx-slim-main[aria-current="page"] { box-shadow: 0 0 0 2.5px var(--ink) !important; }
 .desk-menus .chrx-slim-check[aria-current="page"] { background: var(--ind) !important; color: #fff !important; }
 body:is(.chrx-page-open, .chrx-lesson-grid-inline) :is(.desk-scope, .desk-quick) { display: none !important; }
+body.chrx-lesson-grid-inline .woven-brand { z-index: 75 !important; }
+body.chrx-lesson-grid-inline #chrx-curtain { display: none !important; }
 #woven-rail .woven-theme-btn { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border: 0; border-radius: 10px; background: transparent; color: var(--ink); cursor: pointer; }
 #woven-rail .woven-theme-btn:hover { background: var(--surface); }
 #chrx-shell :focus-visible { outline-color: var(--ind); } [data-theme="dark"] #chrx-shell :focus-visible { outline-color: var(--mar); }

@@ -250,9 +250,7 @@
 /* The Lesson grid is one of the views: the bar stays above it and in use. */
 body.chrx-lesson-grid-inline #chrx-shell.editing .chrx-topbar { z-index: 70; }
 body.chrx-lesson-grid-inline .chrx-slim-tabs button[aria-selected="true"] { background: none; box-shadow: none; }
-#chrx-shell.editing .chrx-matrix-root.is-inline .chrx-matrix-panel { border: 0; border-radius: 0; background: var(--sheet); font-family: var(--e3-font); }
-#chrx-shell.editing .chrx-matrix-root.is-inline :is(.chrx-matrix-corner, .chrx-matrix-subhead, .chrx-matrix-rowtotal) { background: var(--soft); color: var(--ink); }
-#chrx-shell.editing .chrx-matrix-root.is-inline :is(.chrx-matrix-hint, .chrx-matrix-summary) { background: none; border-bottom: 0; font-size: 13px; padding-bottom: 4px; }
+#chrx-shell.editing .chrx-matrix-root.is-inline .chrx-matrix-panel { border: 0; border-radius: 0; background: var(--sheet); font-family: var(--woven-font); }
 @media screen and (min-width: 1024px) {
   /* Subjects: a line for every class that has the subject in that period. */
   #chrx-shell.editing .chrx-grid[data-stacked] .chrx-row:not(.chrx-row-head) {
