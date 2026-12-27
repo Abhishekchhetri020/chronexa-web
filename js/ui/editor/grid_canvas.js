@@ -1995,6 +1995,13 @@ window.Editor = (function () {
     return !text || words(spoken).includes(words(text)) ? spoken : `${text}: ${spoken}`;
   }
 
+  /** Whenever a card's text changes, its spoken name must follow. */
+  function nameCard(card) {
+    card._chrxSpoken ||= card.getAttribute("aria-label") || "";
+    const text = Array.from(card.querySelectorAll(".chrx-vk-line1, .chrx-vk-line2"), l => l.textContent);
+    card.setAttribute("aria-label", nameWithText(card._chrxSpoken, text.filter(Boolean).join(" ")));
+  }
+
   /** What a card may say on its two lines, fullest first. */
   function cardLabels(S, lesson, card, topics = new Map()) {
     const persp = window.APP.editor.perspective || "class";
@@ -2092,8 +2099,7 @@ window.Editor = (function () {
         if (under.style.fontSize !== fit.underPx) under.style.fontSize = fit.underPx;
         card.toggleAttribute("data-two", Boolean(fit.under));
       }
-      card._chrxSpoken ||= card.getAttribute("aria-label") || "";
-      card.setAttribute("aria-label", nameWithText(card._chrxSpoken, [fit.text, under?.textContent].filter(Boolean).join(" ")));
+      nameCard(card);
     }
   }
 
@@ -3710,12 +3716,13 @@ window.Editor = (function () {
         if (!("origSplitText" in l1.dataset)) l1.dataset.origSplitText = l1.textContent;
         const orig = l1.dataset.origSplitText.trim();
         const short = orig.replace(/[^A-Za-z0-9]+/g, "").slice(0, 3);
-        if (short && l1.textContent !== short) l1.textContent = short;
+        if (short && l1.textContent !== short) { l1.textContent = short; nameCard(cardEl); }
       });
     } else {
       grid.querySelectorAll(".chrx-vk-line1[data-orig-split-text]").forEach(l1 => {
         l1.textContent = l1.dataset.origSplitText;
         delete l1.dataset.origSplitText;
+        nameCard(l1.parentElement);
       });
     }
     applyLabels?.();
