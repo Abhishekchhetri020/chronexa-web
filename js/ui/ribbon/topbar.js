@@ -424,6 +424,23 @@ import { goHome } from "../way_home.js";
       group(cmd("flask", "Test", "app:test", null, "Test the timetable before you generate"), genSlot,
         cmd("cloud", "Cloud", "app:generate-cloud", null, "Generate in cloud")),
       group(job("substitutions", "swap"), job("reports", "chart"), job("print", "print"), cmd("info", "Help", "app:help-center")));
+    // Going somewhere else puts away the setup window that is open; a search that is
+    // still running, or its result, has to be answered first.
+    jobs.addEventListener("click", e => {
+      const b = e.target.closest("button");
+      if (!b || b === saveMore || b.dataset.desk === "app:save") return;
+      const goal = genSlot.contains(b) ? "app:generate" : b.dataset.desk;
+      for (const bd of document.querySelectorAll("body > .csu-backdrop.is-open")) {
+        if (bd.querySelector(".csu-progress, .csu-result")) {
+          e.stopPropagation(); e.preventDefault();
+          window._chrxNotify?.("Finish with this search first.", "info");
+          bd.querySelector("button:not(:disabled)")?.focus();
+          return;
+        }
+        const same = bd.querySelector(".csu-prelaunch") ? /^app:generate/.test(goal || "") : goal === "app:test" && bd.querySelector(".csu-confirm");
+        if (!same) bd.click(); // a click beside the window is its Cancel
+      }
+    }, true);
     const activeOverlayKey = () => {
       if (document.getElementById("chrx-no-lessons-overlay")) return "app:generate";
       const openBackdrops = [...document.querySelectorAll("body > .csu-backdrop.is-open")];

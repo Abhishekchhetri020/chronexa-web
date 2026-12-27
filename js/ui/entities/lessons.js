@@ -938,8 +938,9 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       showPlacementEdit(placementEdit(undefined));
       const count = Math.max(1, parseInt(draft.periodsPerWeek, 10) || 1);
       const subj = (s.subjects || []).find(x => x.id === draft.subjectId);
-      const color = subj?.color || "#94a3b8";
-      const abbr = subj?.abbr || subj?.name?.substring(0, 4) || "—";
+      if (!subj) return;
+      const color = subj.color || "#94a3b8";
+      const abbr = subj.abbr || subj.name?.substring(0, 4) || "—";
       for (let i = 0; i < count; i++) {
         const card = D.el("div", {
           style: `display:inline-flex;align-items:center;justify-content:center;min-width:48px;height:28px;padding:0 8px;border-radius:5px;background:color-mix(in srgb,${color} 46%,white);border-left:3px solid ${color};color:#142538;font-size:12px;font-weight:600`

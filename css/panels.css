@@ -99,6 +99,7 @@
 .csu-result .csu-result__reasons { margin: 24px 0 14px !important; padding: 0 !important; border: 0 !important; font-size: 15px !important; } .csu-result .csu-result__reasons strong { font-size: 18px !important; font-weight: 600 !important; text-transform: none !important; color: var(--ink) !important; }
 .csu-result .csu-result__reasons li { padding: 9px 0 !important; border-bottom: 1px solid var(--rule); color: var(--ink) !important; } .csu-result .csu-result__reasons li::before { display: none; }
 .csu-result :is(.csu-result__details, .csu-result__diagBox) > summary { font-size: 15px !important; color: var(--brand) !important; }
+.csu-confirm > .csu-tests ~ .csu-dialog__actions { position: sticky; bottom: -40px; padding: 14px 0 !important; background: var(--sheet) !important; }
 .csu-result > .csu-dialog__actions { position: sticky; bottom: -40px; padding: 16px 0 !important; background: var(--sheet) !important; }
 .csu-result__gridCell { border-radius: 4px; }
 
