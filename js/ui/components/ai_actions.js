@@ -15,6 +15,11 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
   "use strict";
   const notify = (...a) => (window._chrxNotify || console.log)(...a);
 
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, c =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
   function autoFillEmptyCells() {
     const APP = window.APP;
     if (!APP || !APP.school) { notify("Open a timetable first.", "error"); return; }
@@ -131,7 +136,7 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
 
     // Render a simple suggestions panel
     const html = suggestions.map(s =>
-      `<li><strong>${s.subjectName}</strong> → Day ${s.day + 1}, Period ${s.period + 1}${s.softPenalty > 0 ? ` (${s.softPenalty} soft warnings)` : " ✓"}</li>`
+      `<li><strong>${esc(s.subjectName)}</strong> → Day ${s.day + 1}, Period ${s.period + 1}${s.softPenalty > 0 ? ` (${s.softPenalty} soft warnings)` : " ✓"}</li>`
     ).join("");
     const div = document.createElement("div");
     div.style.cssText = "padding:12px;max-width:480px;font-size:13px";
