@@ -1,0 +1,38 @@
+/* Pieces used by the board, the list and the side panel. */
+import { esc, fam, icon } from "../core/kit.js";
+import { isDone } from "./model.js";
+
+export const cap = t => String(t || "").replace(/^./, c => c.toUpperCase());
+
+/** One lesson as a block. `long` is the wide form for the phone list. */
+export function block(d, s, { open = false, long = false, lead = "" } = {}) {
+  const joined = s.mergedWithKey && d.slots.find(x => x.slotKey === s.mergedWithKey);
+  const done = isDone(s), extra = !s.absentTeacherId && s.status === "PENDING";
+  const state = s.status === "CANCELLED" ? "cancel" : s.status === "SHIFTED" ? "moved" : s.status === "RESCHEDULE" ? "later"
+    : done ? (s.status === "SUPERVISED" ? "watch" : "done") : extra ? "moved" : "open";
+  const taker = done ? d.name(s.substituteTeacherId) : "";
+  const who = state === "cancel" ? "Cancelled" : state === "moved" ? (s.movedFrom != null ? `Moved from period ${s.movedFrom}` : "As usual")
+    : state === "later" ? "Move it instead" : done ? taker : "Needs someone";
+  const notes = [
+    state === "watch" ? "Only watches" : "",
+    joined ? `Joined with ${joined.classSection}` : "",
+    done && s.movedFrom != null ? `From period ${s.movedFrom}` : "",
+    state === "open" && s.movedFrom != null ? `From period ${s.movedFrom}` : "",
+  ].filter(Boolean);
+  const label = `${s.classSection}, ${s.subject}, period ${s.period}. ${done ? `${taker} takes it` : who}${notes.length ? `. ${notes.join(". ")}` : ""}`;
+  return `<button type="button" class="dy-block is-${state}${long ? " is-long" : ""}${open ? " is-picked" : ""}" ${fam(d.school, s.subjectId)} data-act="slot" data-slot="${esc(s.slotKey)}" data-period="${s.period}" data-k="slot:${esc(s.slotKey)}" aria-label="${esc(label)}" aria-expanded="${open}">${lead}
+    <span class="dy-what"><b>${esc(d.brief(s.classIds || [s.classId]) || "No class")}</b><span>${esc(long ? s.subject : d.short(s.subjectId) || s.subject)}</span></span>
+    <span class="dy-who"${done ? ` data-drag="s:${esc(s.slotKey)}"` : ""}>${joined ? icon("join", 14) : s.movedFrom != null ? icon("move", 14) : ""}<span>${esc(who)}</span></span>
+    ${notes.length ? `<span class="dy-note">${esc(notes.join(", "))}</span>` : ""}</button>`;
+}
+
+const SAY = { lesson: "teaches", cover: "covers", duty: "duty in", off: "not available in", away: "away in", free: "free in", cancel: "cancelled in" };
+/** A whole day in one row: a cell per period. */
+export function strip(d, cellOf, now) {
+  const cells = d.periods.map(p => ({ p, ...cellOf(p) }));
+  const by = {};
+  for (const c of cells) (by[c.kind] ||= []).push(c.p);
+  const said = Object.entries(by).map(([k, ps]) => `${SAY[k]} ${ps.join(", ")}`).join("; ");
+  return `<span class="dy-strip" style="--n:${cells.length}"><span class="sb-sr">Periods: ${esc(said)}.</span>${cells.map(c =>
+    `<span aria-hidden="true" class="is-${c.kind}${c.p === now ? " is-now" : ""}" title="${esc(`Period ${c.p}: ${c.label || (c.kind === "free" ? "free" : c.kind)}`)}"><i>${c.p}</i><em>${esc(c.label)}</em></span>`).join("")}</span>`;
+}
