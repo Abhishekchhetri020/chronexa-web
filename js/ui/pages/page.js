@@ -79,7 +79,14 @@ export function open(next, detail = {}) {
   render(!again);
   if (!again || detail.selectId) root.querySelector("h1")?.focus({ preventScroll: true });
   if (detail.selectId) root.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "center" });
-  root.querySelector('.pg-tabs [aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const activeTab = root.querySelector('.pg-tabs [aria-current="page"]');
+  if (activeTab) {
+    const nav = activeTab.parentElement;
+    if (nav && nav.scrollWidth > nav.clientWidth) {
+      const targetRight = activeTab.offsetLeft + activeTab.offsetWidth + 44;
+      if (targetRight > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = targetRight - nav.clientWidth;
+    }
+  }
   fire("page:changed", { kind });
   return true;
 }
