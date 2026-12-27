@@ -3546,3 +3546,8 @@ html body #woven-dock .woven-dock-mini-acts :is(.woven-gh.is-sm, #chrx-held-tile
   font-size: 12px !important;
 }
 
+
+/* A phone holding a card shows "Move to tray" here; the count would be cut to "(0 unp". */
+@media (max-width: 599px) {
+  body.chrx-card-in-hand #chrx-curtain #pending-count { display: none; }
+}

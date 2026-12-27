@@ -149,3 +149,15 @@ test("one class at a time is counted as 1 class", async ({ page }) => {
   await page.locator("button:visible", { hasText: "One at a time" }).first().click();
   await expect(page.locator("#chrx-tray-stats .chrx-ob-stat").first()).toHaveText("1class");
 });
+
+test.describe("holding a lesson on a phone", () => {
+  test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+  test("the tray heading is not cut in half", async ({ page }) => {
+    await page.goto("/");
+    await page.waitForFunction(() => window.APP && window.Editor);
+    await page.locator("#cta-landing-demo").tap();
+    await page.locator("#editor-root .chrx-vkarta:visible").first().tap();
+    await expect(page.locator("#chrx-held-tile")).toBeVisible();
+    await expect(page.locator("#chrx-curtain #pending-count")).toBeHidden();
+  });
+});
