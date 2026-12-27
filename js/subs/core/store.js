@@ -108,6 +108,7 @@ export async function readTimetable(file) {
   else if (/\.(chronexa|json)$/i.test(name)) {
     let raw;
     try { raw = JSON.parse(await file.text()); } catch { throw new Error("That file is damaged or is not a Chronexa file."); }
+    if (raw?.format === FORMAT) throw new Error("That is a saved copy of Substitution. Choose Restore a saved copy to open it.");
     school = raw?.school || raw;
     if (!isSchool(school)) throw new Error("That file has no timetable in it.");
   } else throw new Error("Choose the timetable as an XML file from aSc or Untis, or a file saved from Chronexa.");

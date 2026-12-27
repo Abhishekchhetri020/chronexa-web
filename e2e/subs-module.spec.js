@@ -211,3 +211,16 @@ test("after one visit it opens without internet, and nothing is lost", async ({ 
   expect(await page.evaluate(id => window.Subs.plan().absent.includes(id), gone.id)).toBe(true);
   await context.close();
 });
+
+test("a file without a school name: the notice asks for it once", async ({ page }) => {
+  await page.goto("/substitution.html?demo");
+  await ready(page);
+  await page.evaluate(d => { window.Subs.ws.name = "My school"; window.Subs.setDate(d, "day"); }, MONDAY);
+  await away(page);
+  await page.getByRole("link", { name: "Notice" }).click();
+  await page.getByRole("button", { name: "Add the name" }).click();
+  await page.getByLabel("School name").fill("Hill View School");
+  await page.getByRole("button", { name: "Rename" }).click();
+  await page.getByRole("link", { name: "Notice" }).click();
+  await expect(page.locator(".nt-page")).toContainText("Hill View School");
+});

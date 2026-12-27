@@ -118,6 +118,7 @@ function frame() {
     const what = e.target.closest("[data-frame]")?.dataset.frame;
     if (what === "undo") ctx.undo();
     else if (what === "reload") location.reload();
+    else if (what === "name") { root.querySelector(".sb-toast").hidden = true; go("staff", { part: "copy" }); }
     else if (what === "redo") ctx.redo();
     else if (what === "schools") go("staff", { part: "timetable" });
     else if (what === "theme") {
@@ -146,6 +147,7 @@ function paint() {
   root.querySelector('[data-frame="redo"]').disabled = !window.APP.history?.canRedo;
   document.title = `${ws && name !== "start" ? `${NAV.find(n => n[0] === name)?.[1]} · ` : ""}Substitution · Chronexa`;
   active.render(host, ctx, params);
+  if (fresh && name === "notice" && ws.name === "My school") toast("The timetable file had no school name.", { action: ["name", "Add the name"] });
   if (fresh) { window.scrollTo(0, 0); host.querySelector("h1")?.focus?.({ preventScroll: true }); }
 }
 function toast(text, { undo = false, tone = "", action = undo ? ["undo", "Undo"] : null } = {}) {
@@ -154,7 +156,7 @@ function toast(text, { undo = false, tone = "", action = undo ? ["undo", "Undo"]
   el.className = `sb-toast ${tone ? `is-${tone}` : ""}`;
   el.innerHTML = `<span>${esc(text)}</span>${action ? `<button type="button" data-frame="${action[0]}">${action[1]}</button>` : ""}`;
   el.hidden = false;
-  if (action?.[0] !== "reload") toastTimer = setTimeout(() => { el.hidden = true; }, 6000);
+  if (!["reload", "name"].includes(action?.[0])) toastTimer = setTimeout(() => { el.hidden = true; }, 6000);
 }
 
 /* ── Opening and saving ── */
