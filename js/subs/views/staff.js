@@ -123,13 +123,27 @@ function wire(el) {
       a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
     } else if (what === "other") ctx.close();
   });
+  // A box saves as focus leaves it, and saving redraws the page. Wait until focus
+  // (or the press that moved it) has arrived, so it is not thrown away.
+  let pressed = false;
+  el.addEventListener("pointerdown", () => {
+    pressed = true;
+    const up = () => { pressed = false; removeEventListener("pointerup", up); removeEventListener("pointercancel", up); };
+    addEventListener("pointerup", up); addEventListener("pointercancel", up);
+  });
+  const settled = fn => pressed ? addEventListener("pointerup", () => setTimeout(fn), { once: true }) : setTimeout(fn);
   el.addEventListener("input", e => { if (e.target.dataset.in === "find") { find = e.target.value; filter(); } });
   el.addEventListener("change", async e => {
     const t = e.target, what = t.dataset.in;
     if (what === "limit") {
       const n = t.value.trim() === "" ? null : Math.max(0, Math.round(Number(t.value)));
-      setTeacher("Change a limit", t.dataset.id, { [t.dataset.key]: Number.isFinite(n) ? n : null });
-    } else if (what === "phone") savePhones(staff => { const v = digits(t.value); staff[t.dataset.id] = { ...staff[t.dataset.id], phone: v }; t.value = v; });
+      const id = t.dataset.id, change = { [t.dataset.key]: Number.isFinite(n) ? n : null };
+      settled(() => setTeacher("Change a limit", id, change));
+    } else if (what === "phone") {
+      const v = digits(t.value), id = t.dataset.id;
+      t.value = v;
+      settled(() => savePhones(staff => { staff[id] = { ...staff[id], phone: v }; }));
+    }
     else if (what === "timetable" && t.files[0]) {
       const file = t.files[0]; problem = "";
       try { const school = await ctx.store.readTimetable(file); incoming = { school, fileName: file.name, diff: compareTimetables(ctx.ws.timetables.at(-1).school, school) }; }

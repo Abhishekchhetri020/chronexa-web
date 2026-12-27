@@ -1,4 +1,5 @@
 /* Check: every clash, why it is one, and the change that puts it right. */
+import { guided, goTo, openFile } from "./guided.js";
 import { nameOf, cellName, DAY_FULL, setRoomLimit } from "./model.js";
 import { esc, plural, btn, teachers, subject, undo } from "./parts.js";
 import { findIssues } from "./issues.js";
@@ -75,6 +76,8 @@ function detail(m, issue, view) {
 
 const shut = view => view.shut ||= { wishes: true };
 export function checkPage(m, view, ctx) {
+  // With no lessons there is nothing to pass, and nothing to print.
+  if (!(m.S.lessons || []).length) return { main: `<div class="pg-head"><h1 tabindex="-1">Nothing to check yet</h1></div>${guided("There are no lessons yet, so there is nothing to check.", goTo("Add lessons", "lessons"), openFile())}`, wide: true };
   const title = view.scope?.label ? `Check ${esc(view.scope.label)}` : "Check";
   if (!issues || forSchool !== m.S) {
     clearTimeout(timer);

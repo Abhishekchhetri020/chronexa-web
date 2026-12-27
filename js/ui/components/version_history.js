@@ -77,9 +77,12 @@ export function isBackupWorthy(school) {
 }
 
 /**
- * Which ids must go? Newest-first greedy keep: always keep at least one
- * version, then keep while under BOTH the count cap and the byte cap.
- * @param {Array<{id:string,ts:number,bytes?:number}>} metas
+ * Which ids must go? Newest-first greedy keep. The count cap applies per
+ * school (historyKey); the byte cap protects the whole browser, over every
+ * school together. The 20 schools used last never lose their last remaining
+ * version, even when that puts the total over the byte cap. Versions saved before schools
+ * were kept apart carry no history key and count as one group.
+ * @param {Array<{id:string,ts:number,bytes?:number,historyKey?:string}>} metas
  * @param {{maxVersions?:number,maxBytes?:number}} [limits]
  * @returns {string[]} ids to delete (oldest first)
  */
@@ -88,13 +91,16 @@ export function planEvictions(metas, limits) {
   const sorted = (metas || []).slice().sort((a, b) =>
     (a.ts - b.ts) || String(a.id).localeCompare(String(b.id)));
   const drop = [];
-  let kept = 0;
+  const keptBySchool = new Map();
   let total = 0;
   for (let i = sorted.length - 1; i >= 0; i--) {
     const m = sorted[i];
+    const school = m && m.historyKey != null ? String(m.historyKey) : "";
+    const kept = keptBySchool.get(school) || 0;
     const bytes = Math.max(0, m && Number.isFinite(m.bytes) ? m.bytes : 0);
-    const fits = kept === 0 || (kept < lim.maxVersions && total + bytes <= lim.maxBytes);
-    if (fits) { kept += 1; total += bytes; }
+    const lastOne = kept === 0 && keptBySchool.size < 20;
+    const fits = lastOne || (kept < lim.maxVersions && total + bytes <= lim.maxBytes);
+    if (fits) { keptBySchool.set(school, kept + 1); total += bytes; }
     else drop.push(m.id);
   }
   return drop.reverse();
@@ -609,6 +615,10 @@ export function record(school, opts) {
 }
 
 export function list() { return activeStore.list(); }
+/** The open school's versions, newest first. */
+export async function listForSchool(school) {
+  return versionsFor(school, await list()).mine;
+}
 export function get(id) { return activeStore.get(id); }
 export function remove(id) { return activeStore.remove(id); }
 export function clear() { return activeStore.clear(); }
@@ -716,22 +726,25 @@ async function fillBadges(hosts, versions) {
   }
 }
 
-function renderList(body, versions) {
-  if (!versions.length) {
-    body.innerHTML = '<div class="chrx-vh-empty">'
-      + (available()
-        ? "No versions yet. Backups are taken automatically as you edit."
-        : "Automatic backups are unavailable in this browser. The localStorage autosave still holds your latest state.")
-      + "</div>";
-    return;
-  }
-  const rows = versions.map((v, i) => `
-    <div class="chrx-vh-row${i === 0 ? " is-newest" : ""}" data-vh-version data-vh-id="${esc(v.id)}"
+/** The open school's own versions, then every other one kept in this browser:
+ *  other schools, and this school opened again from its file. */
+function versionsFor(school, metas) {
+  const key = school ? historyKey(school) : null;
+  const all = metas || [];
+  return {
+    mine: key ? all.filter((v) => v.historyKey === key) : [],
+    others: all.filter((v) => !key || v.historyKey !== key),
+  };
+}
+
+function versionRowHtml(v, opts = {}) {
+  return `
+    <div class="chrx-vh-row${opts.newest ? " is-newest" : ""}" data-vh-version data-vh-id="${esc(v.id)}"
          data-vh-ts="${v.ts}" data-vh-label="${esc(v.label)}">
       <div class="chrx-vh-meta">
         <strong class="chrx-vh-label">${esc(v.label || "Version")}</strong>
-        <span class="chrx-vh-time">${esc(whenText(v.ts))}${i === 0 ? ", newest" : ""}. ${v.lessons | 0} lessons, ${v.cards | 0} periods placed</span>
-        <div class="chrx-vh-badges" aria-label="Changes since previous version">${i === versions.length - 1 ? "<span>The oldest one</span>" : ""}</div>
+        <span class="chrx-vh-time">${esc(whenText(v.ts))}${opts.newest ? ", newest" : ""}. ${v.lessons | 0} lessons, ${v.cards | 0} periods placed</span>
+        <div class="chrx-vh-badges" aria-label="Changes since previous version">${opts.badge ? `<span>${esc(opts.badge)}</span>` : ""}</div>
       </div>
       <div class="chrx-vh-actions">
         <button type="button" data-vh-act="preview" data-vh-id="${esc(v.id)}">Preview</button>
@@ -739,9 +752,36 @@ function renderList(body, versions) {
         <button type="button" data-vh-act="restore" data-vh-id="${esc(v.id)}">Go back to this</button>
         <button type="button" class="danger" data-vh-act="delete" data-vh-id="${esc(v.id)}" aria-label="Delete version">Delete</button>
       </div>
-    </div>`).join("");
-  body.innerHTML = rows;
-  if (versions.length > 1) void fillBadges(body.querySelectorAll(".chrx-vh-badges"), versions);
+    </div>`;
+}
+
+function renderList(body, versions, others) {
+  const extra = others || [];
+  if (!versions.length && !extra.length) {
+    body.innerHTML = '<div class="chrx-vh-empty">'
+      + (available()
+        ? "No versions yet. Backups are taken automatically as you edit."
+        : "Automatic backups are unavailable in this browser. The localStorage autosave still holds your latest state.")
+      + "</div>";
+    return;
+  }
+  const rows = versions.map((v, i) => versionRowHtml(v, {
+    newest: i === 0,
+    badge: i === versions.length - 1 ? "The oldest one" : "",
+  })).join("");
+  const runs = new Map(); // one run of versions for each time a school was opened
+  for (const v of extra) runs.set(v.historyKey, [...(runs.get(v.historyKey) || []), v]);
+  const older = extra.length
+    ? `<div class="chrx-vh-others"><h2>Other versions in this browser</h2>`
+      + `<p class="chrx-vh-note">From other schools, or from this school opened from a file.</p>`
+      + [...runs.values()].map((run) => `<div class="chrx-vh-run"><h3>${esc(run[0].schoolName || "School without a name")}</h3>`
+        + run.map((v) => versionRowHtml(v)).join("") + "</div>").join("") + "</div>"
+    : "";
+  body.innerHTML = `<div class="chrx-vh-list">${rows}</div>${older}`;
+  if (versions.length > 1) void fillBadges(body.querySelectorAll(".chrx-vh-list .chrx-vh-badges"), versions);
+  [...runs.values()].forEach((run, i) => {
+    if (run.length > 1) void fillBadges(body.querySelectorAll(".chrx-vh-run")[i].querySelectorAll(".chrx-vh-badges"), run);
+  });
 }
 
 export const whenText = ts => {
@@ -810,7 +850,10 @@ function gridTableHtml(title, grid, side, school) {
 }
 
 async function showDiff(body, rec) {
-  const versions = await list().catch(() => []);
+  const all = await list().catch(() => []);
+  const shown = versionsFor(window.APP && window.APP.school, all);
+  let versions = [...shown.mine, ...shown.others.filter((v) => v.schoolName === rec.schoolName)];
+  if (!versions.some((v) => v.id === rec.id)) versions = [rec, ...versions];
   const current = stripForBackup(window.APP.school) || {};
   const state = { fromId: rec.id, toId: "current", perspective: "class", entityId: "" };
 
@@ -971,7 +1014,8 @@ export async function mount({ id, act } = {}) {
     let versions = [];
     try { versions = await list(); }
     catch (e) { versions = []; }
-    renderList(body, versions);
+    const shown = versionsFor(window.APP && window.APP.school, versions);
+    renderList(body, shown.mine, shown.others);
   }
 
   body.addEventListener("click", async (e) => {
@@ -1033,7 +1077,7 @@ if (isBrowser) {
       const source = e && e.detail && e.detail.source;
       if (source !== "undo" && source !== "redo") return;
       clearTimeout(refreshTimer);
-      refreshTimer = setTimeout(syncWorkspace, 60);
+      refreshTimer = setTimeout(() => { if (!e.detail.repainted) syncWorkspace(); }, 60);
     });
   }
 }

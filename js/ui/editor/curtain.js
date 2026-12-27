@@ -50,7 +50,8 @@ window.Curtain = (function () {
   //                inside the tray's scroll viewport, so it stays a working
   //                drag SOURCE from the resting state (guarded by the
   //                pre-existing e2e/drag-card.spec.js).
-  const PEEK_EMPTY_PX = 118;
+  const PEEK_EMPTY_PX = 158;
+  const PEEK_TIGHT_PX = 118;
   const PEEK_WORK_PX = 168;
   const EXPANDED_MIN = 190;
   const EXPANDED_DEFAULT = 268;
@@ -66,6 +67,7 @@ window.Curtain = (function () {
   let traySlot = null;
 
   let state = "peek";
+  let tight = false; // raised by a pickup over a timetable that fills the window
   let expandedHeight = EXPANDED_DEFAULT;
   let count = 0;
   let countKnown = false;
@@ -99,7 +101,7 @@ window.Curtain = (function () {
   function heightFor(s) {
     if (s === "collapsed") return collapsedHeight();
     if (s === "peek") {
-      if (!countKnown || !count) return PEEK_EMPTY_PX;
+      if (!countKnown || !count) return tight ? PEEK_TIGHT_PX : PEEK_EMPTY_PX;
       // Phone grouping tabs occupy a second row above the stacks.
       return PEEK_WORK_PX + (window.innerWidth <= 767 ? 18 : 0);
     }
@@ -182,12 +184,17 @@ window.Curtain = (function () {
    * measured it a frame earlier is looking at where it no longer is. User 
    * gestures (drag, key, toggle, open) animate normally.
    */
+  let appliedPx = "", sliding = false; // the height last asked for, and whether it was animated
   function applyHeight(h, instant, user) {
     if (!root) return;
     const px = Math.round(h) + "px";
+    const settled = px === appliedPx && !sliding;
+    appliedPx = px;
+    sliding = !instant;
     // Changing the scroll room lays out the whole grid again, which dropped
     // frames on every step of a drag. Releasing applies the final height.
     if (!dragging) updateScrollRoom(h, user);
+    if (instant && settled) return;
     if (!instant) {
       root.style.setProperty("--chrx-curtain-h", px);
       return;
@@ -200,17 +207,29 @@ window.Curtain = (function () {
     root.classList.remove("no-anim");
   }
 
+  // Measuring the ceiling lays out the whole timetable. Only assistive tools
+  // read it, so it waits for the next frame and is asked once.
+  let maxFrame = 0;
+  function syncMaxHeight() {
+    if (maxFrame) return;
+    maxFrame = requestAnimationFrame(() => {
+      maxFrame = 0;
+      if (handle) handle.setAttribute("aria-valuemax", String(maxHeight()));
+    });
+  }
+
   /** Push the current state into the DOM (attributes, ARIA, visibility). */
   function reflect() {
     if (!root) return;
     const h = heightFor(state);
     root.dataset.state = state;
+    root.classList.toggle("is-tight", tight && !count);
     root.dataset.count = String(count);
     root.dataset.countNonzero = count > 0 ? "1" : "0";
 
     if (handle) {
       handle.setAttribute("aria-valuemin", String(collapsedHeight()));
-      handle.setAttribute("aria-valuemax", String(maxHeight()));
+      syncMaxHeight();
       handle.setAttribute("aria-valuenow", String(Math.round(h)));
       handle.setAttribute("aria-valuetext", h + " pixels — " + state);
     }
@@ -253,6 +272,7 @@ window.Curtain = (function () {
     }
     if (opts.pin) pinned = true;
     state = next;
+    if (next !== "peek" || opts.user) tight = false;
     if (next !== "collapsed") lastNonCollapsed = next;
     if (opts.user) manualDuringEmpty = count === 0;
     applyHeight(heightFor(state), opts.instant === true, opts.user === true);
@@ -293,7 +313,7 @@ window.Curtain = (function () {
     // that is about to grab one.
     if (state === "peek" && !dragging) {
       const want = heightFor("peek");
-      if (root && Math.round(root.getBoundingClientRect().height) !== want) applyHeight(want, true);
+      if (root) applyHeight(want, true);
     }
 
     reflect();
@@ -670,12 +690,23 @@ window.Curtain = (function () {
     };
   }
 
+  /** Whether the tray can rise without covering a period of the open class. */
+  function peekClearsGrid() {
+    const slots = document.querySelectorAll("#editor-root .chrx-vkarta");
+    let bottom = 0;
+    for (const el of slots) bottom = Math.max(bottom, el.getBoundingClientRect().bottom);
+    return bottom <= window.innerHeight - heightFor("peek");
+  }
+
   // ── document-level API events (the stable seam for other lanes) ──────────
   // The resting tray's own line says where a card can go, so a pickup never
-  // raises the tray over the last rows. One-class view keeps the legend.
+  // raises the tray over the last rows. One-class view keeps the legend, in a lower tray when the full one would cover a period.
   document.addEventListener("editor:pickup", () => {
     const overview = document.querySelector("#editor-root .chrx-overview-body");
-    if (!overview && !pinned && mounted && !dragging && count === 0 && state === "collapsed") setState("peek", { instant: true });
+    if (!overview && !pinned && mounted && !dragging && count === 0 && state === "collapsed") {
+      tight = !peekClearsGrid();
+      setState("peek", { instant: true });
+    }
   });
   document.addEventListener("curtain:open", (e) => open(e.detail || {}));
   document.addEventListener("curtain:close", () => close());

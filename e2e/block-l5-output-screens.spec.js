@@ -111,7 +111,7 @@ test.describe("Block L5/L6 — Output screens, local-date exports & strict subst
     // Discard asks first: "no" keeps the result open, "yes" closes it.
     for (const [answer, visible] of [["dismiss", true], ["accept", false]]) {
       page.once("dialog", (dialog) => {
-        expect(dialog.message()).toContain("Discard this generated timetable?");
+        expect(dialog.message()).toContain("Throw this timetable away?");
         return dialog[answer]();
       });
       await page.locator("#csu-result-reject").click();

@@ -563,7 +563,7 @@ body:has(#chrx-curtain) #chrx-autosave-pill { top: 108px; bottom: auto !importan
 #chrx-curtain .chrx-curtain__head { cursor:ns-resize;touch-action:none }
 #chrx-curtain::before {
   width:76px; height:5px; top:3px; opacity:.85;
-  background:var(--chrx-accent,#126967);
+  background:var(--chrx-accent,#5b1230);
 }
 #chrx-curtain-handle::before {
   content:"";position:absolute;left:50%;top:-4px;

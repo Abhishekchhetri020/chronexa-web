@@ -78,10 +78,12 @@ function messageFor(ctx, p) {
 }
 function messageAll(ctx, d) {
   const out = [`*Substitutions, ${longDate(ctx.date)}*`, ctx.ws.name];
-  let who = null;
-  for (const r of [...d.rows].sort((a, b) => byName(a.originalTeacher || "", b.originalTeacher || "") || a.period - b.period)) {
-    if (r.originalTeacher !== who) { who = r.originalTeacher; out.push("", `*In place of ${who || "nobody: lesson changes"}*`); }
-    out.push(`Period ${periodText(r)}, ${r.classSection}, ${r.subject}: ${r.said}`);
+  // Grouped as the sheet is: a cancelled or moved lesson is nobody's place being taken.
+  const groups = new Map();
+  for (const r of d.rows) { const id = r.originalTeacherId || ""; groups.set(id, [...groups.get(id) || [], r]); }
+  for (const [id, rows] of groups) {
+    out.push("", id ? `*In place of ${teacherName(ctx.school, id)}*` : "*Other lesson changes*");
+    for (const r of rows) out.push(`Period ${periodText(r)}, ${r.classSection}, ${r.subject}: ${r.said}`);
   }
   if (d.acting.length) out.push("", "*Class teacher for the day*", ...d.acting.map(a => `${a.className}: ${a.teacher}`));
   if (noteOf(ctx).trim()) out.push("", noteOf(ctx).trim());
@@ -166,7 +168,7 @@ export const noticeView = {
     root.innerHTML = !d.rows.length && !d.acting.length
       ? `<div class="sb-page nt-none"><h1 tabindex="-1">Nothing to announce</h1><p class="sb-mute">${longDate(ctx.date)}. Nobody is away and no lesson has changed.</p><button type="button" class="sb-btn is-main" data-do="day">Mark who is away</button></div>`
       : `<div class="sb-page nt-page"><div class="nt-head"><div><h1 tabindex="-1">Notice</h1><p class="sb-mute">${longDate(ctx.date)}</p></div>${d.open ? `<p class="nt-warn">${icon("alert", 20)}<span><b>${plural(d.open, "lesson")} still ${d.open === 1 ? "needs" : "need"} someone.</b> <button type="button" class="sb-link" data-do="day">Go back and choose</button></span></p>` : ""}</div>
-        <div class="nt-side">${side(ctx, d)}</div><div class="nt-desk">${paper(ctx, d, layoutOf(ctx))}</div></div>`;
+        <div class="nt-side">${side(ctx, d)}</div><div class="nt-desk" tabindex="0" role="region" aria-label="The sheet">${paper(ctx, d, layoutOf(ctx))}</div></div>`;
     if (key) { const el = root.querySelector(key); el?.focus({ preventScroll: true }); if (el && caret != null && "setSelectionRange" in el) el.setSelectionRange(caret, caret); window.scrollTo(0, scroll); }
   },
   leave() { const t = document.activeElement; if (t && ["note", "sign"].includes(t.dataset?.in)) commit(t); },

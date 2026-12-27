@@ -104,7 +104,7 @@ test.describe("Tactile Floating Card Carry & Unplaced Tray Drop", () => {
     let expected = await count();
     for (const [name, selector, fx, fy, drops] of [
       ["the details pane", ".chrx-curtain__inspector", 0.5, 0.5, false],
-      ["the badge", ".chrx-curtain__head", 0.96, 0.5, true],
+      ["the free part of the header", ".chrx-curtain__head", 0.7, 0.5, true],
       ["the handle, without dragging it", "#chrx-curtain-handle", 0.5, 0.5, true],
       ["the empty tray", ".chrx-curtain__tray", 0.6, 0.8, true],
     ]) {

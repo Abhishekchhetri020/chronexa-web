@@ -10,9 +10,10 @@ import "../../state.js";
   "use strict";
   const U = window.APP.printTemplateUtils;
   if (!U) return;
-  const { el, page, header, footer, emptyPage, DAYS, cardsAtFor, subjectLabel } = U;
+  const { el, page, header, footer, emptyPage, daysFor, cardsAtFor, subjectLabel } = U;
 
   function render(school /*, cards */) {
+    const DAYS = daysFor(school);
     if (!school || !school.teachers || !school.teachers.length) return [emptyPage("No teachers")];
     const periods = school.bell?.periods || [];
     const byTeacher = school._idx?.cardsByTeacher || {};

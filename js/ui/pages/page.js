@@ -40,6 +40,10 @@ const app = () => window.APP;
 /** The rows most recently clicked, for ⌘ and Shift. */
 let anchor = null;
 
+/* The timetable behind a page rests (content-visibility in pages.css): out of
+ * sight, reach and speech, and not redrawn. `inert` would restyle every cell. */
+const restsHidden = !!globalThis.CSS?.supports?.("content-visibility", "hidden");
+
 export const isOpen = () => !!kind;
 export const current = () => kind;
 
@@ -55,7 +59,7 @@ export function open(next, detail = {}) {
   else leave();
   if (JOBS[next]?.mount) root.remove(); else document.body.append(root);
   document.body.classList.add("chrx-page-open");
-  document.getElementById("chrx-main")?.setAttribute("inert", "");
+  if (!restsHidden) document.getElementById("chrx-main")?.setAttribute("inert", "");
   const again = kind === next;
   kind = next;
   if (RENDER[next] || JOBS[next].data) last = next;

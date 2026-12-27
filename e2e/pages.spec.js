@@ -86,7 +86,7 @@ test("details open alone, and Escape closes one thing at a time", async ({ page 
   await go(page, "teachers");
   await page.locator(".pg-tr", { hasText: "Ms. Aditi" }).click();
   await page.getByRole("button", { name: "Edit details" }).click();
-  await expect(page.getByRole("dialog", { name: /Edit teacher — Ms. Aditi/ })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: /Edit teacher: Ms. Aditi/ })).toBeVisible();
   await expect(page.locator(".chrx-ent-dialog")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: /Edit teacher/ })).toHaveCount(0);

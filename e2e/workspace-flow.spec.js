@@ -113,7 +113,7 @@ test("all solvers are offered together and manual policy stays selected",async({
   // The two solvers on this device stay one click away, and back again.
   for (const id of ["auto", "browser", "wasm", "cloud"]) {
     await page.locator("#csu-algorithm-" + id).check();
-    await expect(page.locator("#csu-run-location")).toContainText(id === "cloud" ? "online solver" : "on your device");
+    await expect(page.locator("#csu-run-location")).toContainText(id === "cloud" ? "our server" : "on this computer");
   }
 });
 

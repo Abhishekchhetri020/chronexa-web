@@ -22,7 +22,7 @@ test("J1: a stranger starting from an empty school reaches a printed timetable w
 
     // 2. Generate and Print say what is missing instead of opening empty.
     await page.getByRole("button", { name: "Generate", exact: true }).first().click();
-    await expect(page.locator("#chrx-no-lessons-overlay")).toContainText(/No lessons to schedule yet/i);
+    await expect(page.locator("#chrx-no-lessons-overlay")).toContainText(/No lessons yet/i);
     await page.locator("#chrx-no-lessons-overlay [data-close]").click();
     await expect(page.locator(".csu-prelaunch")).toBeHidden();
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:print-preview")));

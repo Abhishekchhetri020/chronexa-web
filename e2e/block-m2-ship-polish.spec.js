@@ -45,8 +45,8 @@ test.describe("Block M2 — Ship polish (items 2, 3, 4, 6)", () => {
 
     expect(outcome.timedOut).toBe(false);
     expect(outcome.error).toBeUndefined();
-    expect(outcome.fallbackMsg).toContain("temporarily unavailable");
-    expect(outcome.fallbackMsg).toContain("running on your device instead");
+    expect(outcome.fallbackMsg).toContain("unavailable right now");
+    expect(outcome.fallbackMsg).toContain("Running on this computer instead");
     expect(outcome.fallbackMsg).not.toMatch(/503|HTTP|Exception/i);
     expect(outcome.fallbackEventMsg).toBe(outcome.fallbackMsg);
     expect(outcome.placed).toBeGreaterThan(500);

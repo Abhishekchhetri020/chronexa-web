@@ -360,6 +360,22 @@ function remapDeep(value, maps) {
       value[key] = out;
       continue;
     }
+    // Maps keyed by a class id and then a subject id: the per-pair daily
+    // caps in school.subjectDailyLimit.
+    if (key === "subjectDailyLimit" && isObject(value[key])) {
+      const out = {};
+      for (const [classId, perSubject] of Object.entries(value[key])) {
+        const cid = maps.class.has(classId) ? maps.class.get(classId) : classId;
+        if (!isObject(perSubject)) { out[cid] = perSubject; continue; }
+        const caps = {};
+        for (const [subjectId, cap] of Object.entries(perSubject)) {
+          caps[maps.subject.has(subjectId) ? maps.subject.get(subjectId) : subjectId] = cap;
+        }
+        out[cid] = caps;
+      }
+      value[key] = out;
+      continue;
+    }
     remapDeep(value[key], maps);
   }
 }

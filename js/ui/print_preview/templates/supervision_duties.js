@@ -14,9 +14,10 @@ import "../../state.js";
  */
 
 function dayNames(school) {
-  return (school.days && school.days.length)
-    ? school.days.map((d) => d.short || d.name)
-    : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  if (school.days && school.days.length) return school.days.map((d) => d.short || d.name);
+  // A seven-day school keeps its Sunday; five and six day schools are unchanged.
+  const all = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  return all.slice(0, Number(school.daysPerWeek) >= 7 ? 7 : 6);
 }
 
 /**

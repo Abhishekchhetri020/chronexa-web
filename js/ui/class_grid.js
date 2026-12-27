@@ -60,7 +60,9 @@ window.ClassGrid = (function () {
     const cls = S.classes.find(c => c.id === classId);
     if (!cls) return "";
     // The parser stripped _teacherId off the canonical record; look up in _idx
-    const teacherId = (S._idx.classById[classId] || {})._teacherId;
+    const row = (S._idx.classById[classId] || {});
+    const teacherId = row._teacherId || row.teacherId || row.classTeacherId || row.teacherid || row.classteacher || row.classTeacher
+      || cls._teacherId || cls.teacherId || cls.classTeacherId || cls.teacherid || cls.classteacher || cls.classTeacher;
     if (!teacherId) return "";
     const t = S._idx.teacherById[teacherId];
     return t ? t.name : "";

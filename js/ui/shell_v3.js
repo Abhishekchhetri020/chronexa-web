@@ -332,6 +332,7 @@ import { WOVEN_LOGO_SVG, wovenIcon } from "./woven/palette.js";
 
   global.addEventListener("app:school-loaded", () => updateCrumbs());
   document.addEventListener("app:school-loaded", () => updateCrumbs());
+  document.addEventListener("app:school-changed", () => updateCrumbs());
   document.addEventListener("step:changed", (e) => {
     const step = e.detail && e.detail.step;
     setEditorWorkspace(step === 6);

@@ -101,7 +101,7 @@ import "../ribbon/topbar.js";
     wrap.setAttribute("role", "status");
     const label = document.createElement("span");
     label.className = "chrx-focus-banner__label";
-    label.textContent = "🔦 Focus: " + entityLabel(kind, entityId) + "  ·  click";
+    label.textContent = "Focus: " + entityLabel(kind, entityId) + "  ·  click";
     const x = document.createElement("button");
     x.type = "button";
     x.className = "chrx-focus-banner__close";

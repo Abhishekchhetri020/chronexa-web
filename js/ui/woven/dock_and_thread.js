@@ -29,6 +29,19 @@ let rafId = 0;
 let resizeObs = null;
 let gridObserver = null;
 let previewSlotEl = null;
+const adoptedControls = [];
+
+function restoreHeldControls() {
+  while (adoptedControls.length) {
+    const { node, parent, next, hadDockAct } = adoptedControls.pop();
+    if (!hadDockAct) delete node.dataset.dockAct;
+    if (!node.isConnected) continue;
+    if (parent && parent.isConnected && !parent.contains(node)) {
+      if (next && next.parentNode === parent) parent.insertBefore(node, next);
+      else parent.appendChild(node);
+    }
+  }
+}
 
 function getSchool() {
   return window.APP?.school || null;
@@ -321,6 +334,7 @@ function setDockVisible(visible) {
       else main.style.removeProperty("--chrx-tray-space");
     }
   }
+  if (!visible) restoreHeldControls();
   syncHeldTileIntoDock(visible);
 }
 
@@ -409,6 +423,7 @@ function renderThreadDock() {
     return `<div class="woven-dock-day"><b><span>${DAY_SHORT[d]}</span><em>${dayMap.size}</em></b><span class="woven-dock-bars" style="--p:${periods.length}">${bars}</span></div>`;
   }).join("");
 
+  restoreHeldControls();
   el.dataset.mode = "thread";
   el.innerHTML =
     `<div class="woven-dock-inner woven-dock-thread">` +
@@ -520,7 +535,9 @@ function renderCardDock() {
   const greenCount = slots.filter(s => s.status === "green").length;
   const yellowCount = slots.filter(s => s.status === "yellow").length;
 
+  const inHandNow = Boolean(document.body.classList.contains("chrx-card-in-hand") && window.innerWidth > 720);
   const el = ensureDock();
+  restoreHeldControls();
   el.dataset.mode = "card";
   el.innerHTML =
     `<div class="woven-dock-inner woven-dock-card">` +
@@ -529,7 +546,7 @@ function renderCardDock() {
         `<p>${esc([clsNames, tNames].filter(Boolean).join(", "))} · ${DAY_FULL[card.day] || ""} P${card.period}</p>` +
         `<div class="woven-dock-mini-acts">` +
           (tIds[0] ? `<button type="button" class="woven-gh is-sm" data-dock-act="thread">${wovenIcon("thread", 14)} Show thread</button>` : "") +
-          `<button type="button" class="woven-gh is-sm" data-dock-act="unplace">Take out</button>` +
+          `<button type="button" class="woven-gh is-sm" data-dock-act="unplace">Move to tray</button>` +
         `</div>` +
       `</div>` +
       `<div class="woven-where">` +
@@ -542,14 +559,36 @@ function renderCardDock() {
       `</div>` +
       `<div class="woven-dock-actions">` +
         `<button type="button" class="woven-gh is-sm" data-dock-act="tray" title="Open the unplaced lessons tray">Tray</button>` +
-        `<button type="button" class="woven-gh" data-dock-act="close" aria-label="Close dock">Close</button>` +
+        `<button type="button" class="woven-gh" data-dock-act="close" aria-label="Put back">Put back</button>` +
       `</div>` +
     `</div>`;
+
+  // When a card is picked up on desktop, move the single tray-head controls into
+  // the dock so there is only one "Move to tray" and one "Put back" on screen.
+  const adoptHeldControls = () => {
+    if (!el.isConnected || el.dataset.mode !== "card" || window.innerWidth <= 720) return;
+    const headTile = document.querySelector("#chrx-curtain #chrx-held-tile");
+    const miniActs = el.querySelector(".woven-dock-mini-acts");
+    const unplaceFallback = el.querySelector('[data-dock-act="unplace"]');
+    if (headTile && miniActs) {
+      if (!adoptedControls.some(a => a.node === headTile)) {
+        adoptedControls.push({ node: headTile, parent: headTile.parentNode, next: headTile.nextSibling, hadDockAct: "dockAct" in headTile.dataset });
+      }
+      if (unplaceFallback) unplaceFallback.replaceWith(headTile);
+      else miniActs.append(headTile);
+    }
+    // Keep the dock's own [data-dock-act="close"] ("Put back") button in place
+    // so it is never detached mid-click; CSS hides the duplicate #chrx-put-back
+    // in the tray head while body.woven-dock-open is active.
+  };
+  if (inHandNow) adoptHeldControls();
+  queueMicrotask(adoptHeldControls);
 
   const sayEl = el.querySelector("#woven-where-say");
   let defaultSay = sayEl.textContent;
   const applyDomSyncToDock = () => {
     if (!el.isConnected || el.dataset.mode !== "card") return;
+    adoptHeldControls();
     if (!syncSlotsFromDom()) return;
     const fCnt = slots.filter(s => s.kind === "free").length;
     const sCnt = slots.filter(s => s.kind === "swap").length;
@@ -661,7 +700,8 @@ function renderCardDock() {
       window.Curtain?.open?.();
     };
   }
-  el.querySelector('[data-dock-act="close"]').onclick = (ev) => {
+  const closeBtn = el.querySelector('[data-dock-act="close"]');
+  if (closeBtn) closeBtn.onclick = (ev) => {
     ev.stopPropagation();
     window.CardInHand?.cancel?.();
     closeDock();

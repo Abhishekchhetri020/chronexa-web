@@ -249,7 +249,7 @@ window.Editor = (function () {
   function refitWhenFontsArrive(rootEl) {
     if (fontsAsked || !document.fonts?.load) return;
     fontsAsked = true;
-    Promise.all(["600 12px 'IBM Plex Sans Condensed'", "500 10px 'IBM Plex Sans Condensed'", "600 13px 'IBM Plex Sans'"]
+    Promise.all(["600 12px 'Anek Latin'", "500 10px 'Anek Latin'", "600 13px 'Anek Latin'"]
       .map(f => document.fonts.load(f))).then(() => { _boxes.clear(); fitRowsToHeight(rootEl); autoFitSubjectCodes(rootEl); }, () => {});
   }
 
@@ -2060,31 +2060,48 @@ window.Editor = (function () {
         },
       };
     };
-    const targets = [];
+    const preferTeacher = Boolean(document.body?.classList?.contains("chrx-app") || document.getElementById("woven-rail") || rootEl.closest?.("#chrx-shell"));
+    const near = currentZoom() === "near";
+    // Rows of one kind are equally high. Asking a card for its height would make
+    // the browser lay out its row even when the row is out of sight.
+    const kinds = new Map();
+    const rowKind = card => {
+      const row = card.closest(".chrx-row");
+      if (!row) return "";
+      let k = kinds.get(row);
+      if (k === undefined) kinds.set(row, k = row.style.getPropertyValue("--stack") + (row.hasAttribute("data-tall") ? "t" : ""));
+      return k;
+    };
+    const targets = [], fresh = new Map();
     for (const el of lines) {
       const card = el.parentElement, slot = card?.parentElement;
       const lesson = card && S._idx.lessonById[card.dataset.lessonId];
       if (!lesson || !slot) continue;
       const split = slot.classList.contains("chrx-slot--split2") || slot.classList.contains("chrx-slot--split");
       const joint = card.hasAttribute("data-join");
-      const preferTeacher = Boolean(document.body?.classList?.contains("chrx-app") || document.getElementById("woven-rail") || rootEl.closest?.("#chrx-shell"));
-      const kind = [split && slot.children.length, joint, card.dataset.blockLen, slot.dataset.day === String(wideDay), Math.round(card.clientHeight), preferTeacher].join();
-      let box = samples.get(kind);
-      if (!box) {
-        const second = card.querySelector(".chrx-vk-line2");
-        const inline = el.style.fontSize, inline2 = second?.style.fontSize;
-        el.style.fontSize = "";
-        if (second) second.style.fontSize = "";
-        box = { avail: Math.max(10, el.clientWidth) - 1, height: card.clientHeight, one: sample(el, 11.5),
-          two: second && !split && !joint && currentZoom() !== "near" ? sample(second, 10.5) : null, split, joint, preferTeacher };
-        el.style.fontSize = inline;
-        if (second) second.style.fontSize = inline2;
-        samples.set(kind, box);
-      }
-      targets.push({ el, card, lesson, kind, box });
+      const kind = [split && slot.children.length, joint, card.dataset.blockLen, slot.dataset.day === String(wideDay), rowKind(card), preferTeacher].join();
+      if (!samples.has(kind) && !fresh.has(kind)) fresh.set(kind, { el, card, split, joint, second: card.querySelector(".chrx-vk-line2") });
+      targets.push({ el, card, lesson, kind });
+    }
+    // One example of each new kind, without what an earlier fit wrote inline:
+    // clear them all, measure them all, put them all back.
+    for (const f of fresh.values()) {
+      f.inline = f.el.style.fontSize;
+      f.inline2 = f.second?.style.fontSize;
+      if (f.inline) f.el.style.fontSize = "";
+      if (f.inline2) f.second.style.fontSize = "";
+    }
+    for (const [kind, { el, card, split, joint, second }] of fresh) {
+      samples.set(kind, { avail: Math.max(10, el.clientWidth) - 1, height: card.clientHeight, one: sample(el, 11.5),
+        two: second && !split && !joint && !near ? sample(second, 10.5) : null, split, joint, preferTeacher });
+    }
+    for (const f of fresh.values()) {
+      if (f.inline) f.el.style.fontSize = f.inline;
+      if (f.inline2) f.second.style.fontSize = f.inline2;
     }
     const done = new Map(), labels = new Map(), topics = new Map();
-    for (const { el, card, lesson, kind, box } of targets) {
+    for (const { el, card, lesson, kind } of targets) {
+      const box = samples.get(kind);
       if (!labels.has(lesson.id)) labels.set(lesson.id, cardLabels(S, lesson, card, topics));
       const [first, second] = labels.get(lesson.id);
       const id = kind + "|" + first.join("|") + "||" + second.join("|");
@@ -2210,11 +2227,15 @@ window.Editor = (function () {
     // than a cramped abbr ("Sports Meet" vs "Spo Me"), aSc-style but breaking
     // on word boundaries rather than mid-word.
     const subjFull = subject ? (subject.name || subject.abbr) : "?";
-    const teacherShort = (lesson?.teacherIds || [])
+    const _tNames = (lesson?.teacherIds || [])
       .map(tid => S._idx.teacherById[tid])
       .filter(Boolean)
       .map(t => t.abbr || t.name)
-      .join(", ");
+      .filter(Boolean);
+    const teacherShort = _tNames.join(", ");
+    const teacherFocus = _tNames.length > 2
+      ? `${_tNames[0]}, ${_tNames[1]} +${_tNames.length - 2}`
+      : teacherShort;
     // Dense cells need an even shorter teacher form. Every teacher in the demo
     // school carries abbr === name ("Mr. Zaid"), so the abbr path yields nothing
     // shorter — and in a ~35px cell the honorific is what eats the space while
@@ -2274,11 +2295,11 @@ window.Editor = (function () {
     let line1, line2;
     const zoom = currentZoom();
     if (persp === "teacher") { line1 = classShort || subjShort; line2 = subjShort; }
-    else if (persp === "subject") { line1 = classShort || teacherShort; line2 = teacherShort; }
+    else if (persp === "subject") { line1 = classShort || (inFocus ? teacherFocus : teacherShort); line2 = inFocus ? teacherFocus : teacherShort; }
     else if (persp === "room") { line1 = subjFull; line2 = classShort; }
     else if (persp === "student") {
       line1 = inFocus ? subjFull : (zoom === "far" ? subjCode : subjFull);
-      line2 = [teacherShort, roomShort].filter(Boolean).join(" · ");
+      line2 = [inFocus ? teacherFocus : teacherShort, roomShort].filter(Boolean).join(" · ");
     }
     // By-Class: a compact subject CODE is enough at the working zoom (the class
     // is the row and colour already encodes the subject) — aSc uses short codes
@@ -2289,7 +2310,7 @@ window.Editor = (function () {
     else {
       if (inFocus) {
         line1 = subjFull;
-        line2 = [teacherShort, roomShort].filter(Boolean).join(" · ");
+        line2 = [teacherFocus, roomShort].filter(Boolean).join(" · ");
       } else if (zoom === "near") {
         // Reading zoom: spend the extra row height on the fields you would
         // otherwise have to hover for. Still the code, not the full name — the
@@ -3918,6 +3939,39 @@ window.Editor = (function () {
    * but keeps card-dependent syncs (pending count, class panel, subject
    * code fitting) and never touches scroll — nothing is torn down.
    */
+  /** Repaint the lessons that differ from `before`; false when a full render is needed. */
+  function repaintCards(rootEl, before) {
+    const S = window.APP && window.APP.school;
+    if (!S || !Array.isArray(before) || !rootEl.querySelector(".chrx-vkarta")) return false;
+    const perspective = window.APP.editor?.perspective || "class";
+    // Views that are not one card per lesson, or show one date's changes.
+    if (perspective === "student" || perspective === "supervision" || window.APP.editor?.date) return false;
+    const was = new Map(before.map(c => [JSON.stringify(c), c]));
+    const now = new Map((S.cards || []).map(c => [JSON.stringify(c), c]));
+    const cells = new Map();
+    for (const [mine, other] of [[was, now], [now, was]]) {
+      for (const [k, card] of mine) {
+        if (other.has(k)) continue;
+        const lesson = S._idx.lessonById[card.lessonId];
+        if (!lesson) return false;
+        for (const rowKey of rowKeysForCard(lesson, perspective, card) || []) {
+          cells.set(rowKey + "|" + card.day, { rowKey, day: card.day });
+        }
+      }
+    }
+    // Many changes at once (Generate, clear all): one full render is quicker.
+    if (cells.size > 40) return false;
+    return !cells.size || patchCells(rootEl, [...cells.values()]);
+  }
+
+  /** What a render adds to the grid after the cards are in it. */
+  function dressCells(rootEl, S, perspective) {
+    highlightToday(rootEl, S);
+    window.CanvasGeometry?.paintHalos?.(rootEl);
+    syncSelectionUi(rootEl);
+    window.TimeOffMarks?.markTimeOff(rootEl, S, perspective);
+  }
+
   function patchCells(rootEl, cells) {
     const S = window.APP && window.APP.school;
     if (!S || !rootEl || !cells || !cells.length) return false;
@@ -3946,6 +4000,7 @@ window.Editor = (function () {
       updateClassPanel(S);
       autoFitSubjectCodes(rootEl, board);
       initRovingTabindex(rootEl);
+      dressCells(rootEl, S, perspective);
       return true;
     }
     const escSel = (window.CSS && typeof CSS.escape === "function")
@@ -3967,10 +4022,11 @@ window.Editor = (function () {
     updateClassPanel(S);
     for (const groupEl of changedGroups) autoFitSubjectCodes(rootEl, groupEl);
     initRovingTabindex(rootEl);
+    dressCells(rootEl, S, perspective);
     return true;
   }
 
-  return { render, refit: autoFitSubjectCodes, teamFill, cardSolid, cardHue, displayPeriods, setPerspective, patchCells, snapshotCards, cancelPendingCardClick };
+  return { render, refit: autoFitSubjectCodes, teamFill, cardSolid, cardHue, displayPeriods, setPerspective, patchCells, repaintCards, snapshotCards, cancelPendingCardClick };
 })();
 
 // [vite-esm] exports auto-generated by the 2026-07 Vite migration.

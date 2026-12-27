@@ -33,6 +33,11 @@ _global.parseTimetableXml = (function () {
 
   function attr(el, name) { return el.getAttribute(name) || ""; }
   function wholeNumber(value) { return /^\d+$/.test(value) ? Number(value) : undefined; }
+  /** A number as the file writes it: a decimal dot or a decimal comma (2.5 / 2,5). */
+  function numberOf(value) {
+    const t = String(value == null ? "" : value).trim().replace(",", ".");
+    return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(t) ? Number(t) : NaN;
+  }
   function pickLabel(el) {
     return (el.getAttribute("short") || el.getAttribute("name") || "").trim();
   }
@@ -55,6 +60,7 @@ _global.parseTimetableXml = (function () {
     if (t === "" || t === "*" || t === "i") return "*";
     if (t === "true" || t === "false") return t === "true";
     if (/^-?\d+$/.test(t)) return parseInt(t, 10);
+    if (/^-?\d+,\d+$/.test(t)) return Number(t.replace(",", "."));
     return t; // masks like "001000000", nested json, etc.
   }
 
@@ -274,12 +280,12 @@ _global.parseTimetableXml = (function () {
     const classrooms = [];
     const classroomById = Object.create(null);
     xml.querySelectorAll("classrooms > classroom").forEach(r => {
-      const cap = (r.getAttribute("capacity") || "").trim();
+      const cap = numberOf(r.getAttribute("capacity"));
       const obj = {
         id: attr(r, "id"),
         name: pickName(r),
         short: attr(r, "short") || undefined,
-        capacity: /^\d+$/.test(cap) ? Number(cap) : undefined,
+        capacity: Number.isFinite(cap) && cap >= 0 ? cap : undefined,
         buildingId: attr(r, "buildingid") || undefined,
         roomType: undefined,
       };
@@ -368,16 +374,17 @@ _global.parseTimetableXml = (function () {
       const teacherIds = namedTeachers.filter(id => teacherById[id]);
       if (teacherIds.length < namedTeachers.length) lost.lessonTeacher++;
       if (attr(l, "subjectid") && !subjectById[attr(l, "subjectid")]) lost.lessonSubject++;
-      if (attr(l, "periodsperweek") && !(parseFloat(attr(l, "periodsperweek")) >= 0 && parseFloat(attr(l, "periodsperweek")) <= 200)) lost.lessonCount++;
+      const requestedWeeks = numberOf(attr(l, "periodsperweek"));
+      if (attr(l, "periodsperweek") && !(requestedWeeks >= 0 && requestedWeeks <= 200)) lost.lessonCount++;
       const subjectId  = attr(l, "subjectid");
       const roomIds    = (attr(l, "classroomids") || "").split(",").filter(Boolean);
       const groupIds   = (attr(l, "groupids") || "").split(",").filter(Boolean)
         .filter(id => groupById[id]);
 
-      const periodsPerWeek = parseFloat(attr(l, "periodsperweek")) || 0;
+      const periodsPerWeek = requestedWeeks || 0;
       const patternAttribute = ["periodspercard", "durationperiods"].find(key => {
         const value = attr(l, key).trim();
-        return value && !/^\d+(?:\.0+)?$/.test(value);
+        return value && !/^\d+(?:[.,]0+)?$/.test(value);
       });
       let cardPatterns;
       if (patternAttribute) {
@@ -390,7 +397,7 @@ _global.parseTimetableXml = (function () {
         }
       }
       const fixedSpan = patternAttribute ? 1
-        : Number(attr(l, "periodspercard") || attr(l, "durationperiods")) || 1;
+        : numberOf(attr(l, "periodspercard") || attr(l, "durationperiods")) || 1;
       const obj = {
         id: attr(l, "id"),
         classIds: realClassIds,
@@ -458,7 +465,7 @@ _global.parseTimetableXml = (function () {
       const terms = attr(card, "terms") || undefined;
       const locked = ["1", "true"].includes(attr(card, "locked")) || undefined;
       const span = invalidPatterns.has(lessonId) ? 1
-        : Number(attr(card, "durationperiods") || attr(card, "periodspercard"));
+        : numberOf(attr(card, "durationperiods") || attr(card, "periodspercard"));
       for (let di = 0; di < days.length && di < dayNames.length; di++) {
         if (days[di] !== "1") continue;
         cards.push({ lessonId, day: di, period, classroomId, weeks, terms, locked, _xmlRow: sourceRow,

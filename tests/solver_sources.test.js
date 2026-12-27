@@ -53,7 +53,7 @@ it("cancels the backend job when the cloud watchdog expires", async () => {
   await vi.advanceTimersByTimeAsync(1000);
 
   expect(fetchMock).toHaveBeenCalledWith(`${cloudUrl}/solve/cancel/slow-job`, { method: "POST" });
-  expect(events.at(-1)).toMatchObject({ type: "error", message: expect.stringContaining("exceeded 64s") });
+  expect(events.at(-1)).toMatchObject({ type: "error", message: "The online search took too long and stopped.", cloudError: true });
 });
 
 // The cloud and CP-SAT runs start from a quick browser draft. Several seeds

@@ -1,7 +1,7 @@
 /* Help, settings, keys and earlier versions, side by side. */
 import { esc, plural, btn } from "./parts.js";
 import { TOPICS, findTopics } from "../components/help_topics.js";
-import { list, whenText as when } from "../components/version_history.js";
+import { listForSchool, whenText as when } from "../components/version_history.js";
 import { schoolColours } from "../editor/card_tone.js";
 
 const get = (k, or) => { try { return localStorage.getItem(k) ?? or; } catch { return or; } };
@@ -23,7 +23,7 @@ const KEYS = [["Search", "K"], ["Undo", "Z"], ["Redo", "⇧Z"], ["Save a copy", 
 
 let versions = null;
 export function forgetHelp() { versions = null; }
-async function findVersions(ctx) { versions = []; versions = await list().catch(() => []); if (ctx.is("help")) ctx.render(); }
+async function findVersions(ctx) { versions = []; versions = await listForSchool(window.APP && window.APP.school).catch(() => []); if (ctx.is("help")) ctx.render(); }
 function topics(view) {
   const found = view.find ? findTopics(view.find) : view.all ? TOPICS : TOPICS.filter(t => t.first || t.id === view.topic);
   return `<ul class="pg-help">${found.map(t => `<li id="help-${t.id}"${t.id === view.topic ? ' class="is-open"' : ""}><div><button type="button" class="pg-open" data-go="topic" data-id="${t.id}" aria-expanded="${t.id === view.topic}"><b>${esc(t.q)}</b></button>${t.go ? `<button type="button" class="pg-link" data-go="show" data-id="${t.id}" aria-label="Show me: ${esc(t.q)}">Show me</button>` : ""}</div>${t.id === view.topic ? `<p>${esc(t.a)}</p>` : ""}</li>`).join("")}</ul>
@@ -39,7 +39,7 @@ export function helpPage(m, view, ctx) {
   <section><h2>Keyboard shortcuts</h2><dl class="pg-keys">${KEYS.map(([n, k]) => `<div><dt>${n}</dt><dd><kbd>${key(k)}</kbd></dd></div>`).join("")}<div><dt>Go back, or close</dt><dd><kbd>Esc</kbd></dd></div><div><dt>Full screen</dt><dd><kbd>F</kbd></dd></div></dl></section></div>
   <div><section><h2>Settings</h2>${SETTINGS.map(seg).join("")}</section>
   <section><h2>Earlier versions</h2><p class="pg-mute">Saved by itself as you work. Going back can be undone.</p>
-  ${versions?.length ? `<ul class="pg-versions">${versions.slice(0, 5).map((v, i) => `<li><div><b>${when(v.ts)}</b><span class="pg-mute">${esc(v.label || "Change")}: ${plural(v.cards | 0, "period")} placed</span></div>${i ? `<div class="pg-row">${btn("Compare", "compare", { id: v.id })}${btn("Go back to this", "back-to", { id: v.id })}</div>` : `<span class="pg-mute">Newest</span>`}</li>`).join("")}</ul>${versions.length > 5 ? `<div class="pg-row">${btn(`See all ${versions.length}`, "versions")}</div>` : ""}` : `<p>None yet. The first one is saved after your first change.</p>`}</section>
+  ${versions?.length ? `<ul class="pg-versions">${versions.slice(0, 5).map((v, i) => `<li><div><b>${when(v.ts)}</b><span class="pg-mute">${esc(v.label || "Change")}: ${plural(v.cards | 0, "period")} placed</span></div>${i ? `<div class="pg-row">${btn("Compare", "compare", { id: v.id })}${btn("Go back to this", "back-to", { id: v.id })}</div>` : `<span class="pg-mute">Newest</span>`}</li>`).join("")}</ul>` : `<p>None yet. The first one is saved after your first change.</p>`}<div class="pg-row">${btn("All versions in this browser", "versions")}</div></section>
   <section><h2>About Chronexa</h2><p class="pg-mute">Version ${esc(window.APP_VER || "dev")}. Free to use. Your timetable stays in this browser.</p><div class="pg-row">${btn("Start page", "start")}</div></section></div></div>`;
   return { main };
 }

@@ -45,7 +45,7 @@ test("time map cell click keeps Clear/Options and header aligns", async ({ page 
   const list = page.locator('[data-entity="relations"]');
   await expect(list.getByRole("heading", { name: "Card relationships", exact: true })).toBeVisible({ timeout: 15_000 });
   await list.getByRole("row").filter({ hasText: "TM check" }).dblclick();
-  const dlg = page.getByRole("dialog", { name: "Edit relation — a_10" });
+  const dlg = page.getByRole("dialog", { name: "Edit relation: a_10" });
   await expect(dlg).toBeVisible({ timeout: 15_000 });
   await expect(dlg.getByText("Time map A")).toBeVisible();
   // Header alignment: first period header sits over the first day-row cell.

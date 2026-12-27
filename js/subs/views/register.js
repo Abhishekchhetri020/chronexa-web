@@ -21,7 +21,7 @@ function calendar(days) {
   for (let d = start; d <= range.to || dateToDay(d) !== 0; d = addDays(d, 1)) {
     if (dateToDay(d) === 6 && (by.get(d)?.off ?? true)) continue;
     const y = by.get(d), x = y?.off ? null : y, out = d < range.from || d > range.to;
-    cells.push(out ? "<span></span>" : x ? `<button type="button" data-do="day" data-id="${d}" class="${x.away ? "has" : ""}${x.open ? " is-open" : ""}" style="--w:${Math.round(18 + 82 * x.away / most)}%" aria-label="${esc(`${longDate(d)}: ${x.away ? `${x.away} away, ${plural(x.covered, "lesson")} covered${x.open ? `, ${x.open} with nobody` : ""}` : "everyone in"}`)}"><b>${Number(d.slice(8))}</b>${x.away ? `<i>${x.away}</i>` : ""}</button>` : `<span class="is-off"><b>${Number(d.slice(8))}</b></span>`);
+    cells.push(out ? "<span></span>" : x ? `<button type="button" data-do="day" data-id="${d}" class="${x.away ? "has" : ""}${x.open ? " is-open" : ""}" style="--w:${Math.round(18 + 82 * x.away / most)}%" aria-label="${esc(`${Number(d.slice(8))}${x.away ? ` ${x.away}` : ""}, ${longDate(d)}: ${x.away ? `${x.away} away, ${plural(x.covered, "lesson")} covered${x.open ? `, ${x.open} with nobody` : ""}` : "everyone in"}`)}"><b>${Number(d.slice(8))}</b>${x.away ? `<i>${x.away}</i>` : ""}</button>` : `<span class="is-off"><b>${Number(d.slice(8))}</b></span>`);
   }
   const sunday = days.some(d => !d.off && dateToDay(d.date) === 6);
   return `<div class="rg-cal" style="--n:${sunday ? 7 : 6}" role="group" aria-label="Days">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", ...(sunday ? ["Sun"] : [])].map(d => `<em aria-hidden="true">${d}</em>`).join("")}${cells.join("")}</div>`;

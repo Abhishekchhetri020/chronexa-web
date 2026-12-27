@@ -17,8 +17,7 @@
    0 · TOKENS  — cool neutral system palette (light + dark)
    ──────────────────────────────────────────────────────────────────────── */
 :root {
-  --e3-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
-    "Inter Tight", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --e3-font: var(--woven-font, "Anek Latin", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
   --e3-mono: ui-monospace, "SF Mono", Menlo, "JetBrains Mono", Consolas, monospace;
 
   --e3-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -70,12 +69,12 @@
   --chrx-line:         rgba(0, 0, 0, 0.09);
   --chrx-line-soft:    rgba(0, 0, 0, 0.055);
 
-  --chrx-accent:        #0b6e73;
-  --chrx-accent-hover:  #085a5e;
+  --chrx-accent:        #5b1230;
+  --chrx-accent-hover:  #74203f;
   --chrx-accent-on:     #ffffff;
-  --chrx-accent-soft:   rgba(11, 110, 115, 0.07);
-  --chrx-accent-bg:     rgba(11, 110, 115, 0.11);
-  --chrx-accent-bg-strong: rgba(11, 110, 115, 0.18);
+  --chrx-accent-soft:   rgba(91, 18, 48, 0.07);
+  --chrx-accent-bg:     rgba(91, 18, 48, 0.11);
+  --chrx-accent-bg-strong: rgba(91, 18, 48, 0.18);
   --teal:   var(--chrx-accent);  --teal-2: var(--chrx-accent-hover);  --teal-soft: var(--chrx-accent-soft);
 
   --chrx-green:        #17692b;  --chrx-green-bg: rgba(52, 199, 89, 0.14);  --chrx-green-border: rgba(52, 199, 89, 0.5);
@@ -132,12 +131,12 @@
   --chrx-line:         rgba(255, 255, 255, 0.11);
   --chrx-line-soft:    rgba(255, 255, 255, 0.07);
 
-  --chrx-accent:        #4fc3c9;
-  --chrx-accent-hover:  #66d0d5;
-  --chrx-accent-on:     #06282a;
-  --chrx-accent-soft:   rgba(79, 195, 201, 0.10);
-  --chrx-accent-bg:     rgba(79, 195, 201, 0.16);
-  --chrx-accent-bg-strong: rgba(79, 195, 201, 0.26);
+  --chrx-accent:        #e9c9d1;
+  --chrx-accent-hover:  #f2dbe1;
+  --chrx-accent-on:     #2a1018;
+  --chrx-accent-soft:   rgba(233, 201, 209, 0.10);
+  --chrx-accent-bg:     rgba(233, 201, 209, 0.16);
+  --chrx-accent-bg-strong: rgba(233, 201, 209, 0.26);
 
   --chrx-green: #30d158;  --chrx-green-bg: rgba(48, 209, 88, 0.16);  --chrx-green-border: rgba(48, 209, 88, 0.5);
   --chrx-red:   #ff453a;  --chrx-red-bg:   rgba(255, 69, 58, 0.16);  --chrx-red-border:   rgba(255, 69, 58, 0.5);
@@ -975,7 +974,7 @@ body.chrx-card-in-hand .chrx-shell .chrx-slot.empty:focus { outline: 2px solid v
 }
 .chrx-pending-ctx__item:hover:not(:disabled) { background: var(--chrx-bg-tile, #f2f2f4); }
 .chrx-pending-ctx__item:disabled { opacity: 0.45; cursor: default; }
-.chrx-pending-ctx__mark { width: 14px; text-align: center; font-weight: 700; color: var(--chrx-accent, #0b6e73); flex: 0 0 auto; }
+.chrx-pending-ctx__mark { width: 14px; text-align: center; font-weight: 700; color: var(--chrx-accent, #5b1230); flex: 0 0 auto; }
 
 /* ────────────────────────────────────────────────────────────────────────
    7 · INSPECTOR  — card detail / carry status / class summary
@@ -1153,7 +1152,8 @@ body.chrx-card-in-hand .chrx-shell .chrx-slot.empty:focus { outline: 2px solid v
    9 · TOASTS + BANNERS
    ──────────────────────────────────────────────────────────────────────── */
 .chrx-toast {
-  top: auto; bottom: 22px; left: 50%;
+  top: auto; bottom: 56px; left: 50%;
+  z-index: 10020;
   transform: translate(-50%, 24px);
   padding: 10px 16px 12px; border: 0; border-radius: 12px;
   background: var(--chrx-bg-modal); color: var(--chrx-fg);
@@ -1847,8 +1847,8 @@ html[data-skin="classic"] .chrx-shell .chrx-editor:not(.chrx-editor--focus) .chr
 :root[data-theme="dark"] .chrx-shell #editor-toggle-skin[aria-pressed="true"],
 :root[data-theme="dark"] .chrx-shell #editor-toggle-skin.is-active {
   background: var(--chrx-bg-tile, #2c2c2e) !important;
-  color: var(--chrx-accent, #4fc3c9) !important;
-  border-color: var(--chrx-accent, #4fc3c9) !important;
+  color: var(--chrx-accent, #e9c9d1) !important;
+  border-color: var(--chrx-accent, #e9c9d1) !important;
 }
 
 /* L4: Mobile toolbar overflow menu (<= 767px) — keeps topbar compact and tidy */
@@ -2327,8 +2327,8 @@ html[data-grid-overflows-tray] .chrx-shell .chrx-overview-body .chrx-row:not(.ch
 #chrx-curtain #chrx-held-tile {
   max-width: none;
   padding: 0 10px;
-  border: 1px solid var(--chrx-accent, #136c70);
-  background: var(--chrx-accent, #136c70);
+  border: 1px solid var(--chrx-accent, #5b1230);
+  background: var(--chrx-accent, #5b1230);
   color: white;
   cursor: pointer;
 }

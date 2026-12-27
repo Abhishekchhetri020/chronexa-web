@@ -115,7 +115,7 @@ test("context menu selection section bulk-locks and undo restores", async ({ pag
     `#editor-root .chrx-vkarta[data-lesson-id="${picked[0].lessonId}"][data-day="${picked[0].day}"][data-period="${picked[0].period}"]`
   ).first();
   await target.click({ button: "right" });
-  await page.getByRole("button", { name: /🔒 Lock 2 selected/i }).click();
+  await page.getByRole("button", { name: "Lock 2 selected", exact: true }).click();
   await expect.poll(() => page.evaluate(({ a, b }) => {
     const S = window.APP.school;
     const locked = (x) => (S.cards.find(c => c.lessonId === x.lessonId && c.day === x.day && c.period === x.period) || {}).locked === true;

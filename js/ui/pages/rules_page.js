@@ -1,4 +1,5 @@
 /* Rules: say one as a sentence, see what it allows, and read all the others. */
+import { guided, goTo, openFile } from "./guided.js";
 import { nameOf, subjectName, count, DAY_FULL } from "./model.js";
 import { esc, plural, joined, btn, more, undo } from "./parts.js";
 import { WHEN, allows, saveRule } from "../components/add_rule.js";
@@ -15,7 +16,7 @@ const word = (name, label, html) => `<span class="pg-word"><select data-in="rule
 function startRule(m) {
   const big = [...m.S.subjects || []].sort((a, b) => m.load("subjects", b.id) - m.load("subjects", a.id));
   const first = big.find(s => /math/i.test(nameOf(s))) || big[0];
-  return { who: first ? `subjects:${first.id}` : "class-teacher:*", when: "in", a: 1, b: Math.max(1, Math.ceil(m.nPeriods / 2)), strength: 1 };
+  return { who: first ? `subjects:${first.id}` : "class-teacher:*", when: first ? "in" : "first", a: 1, b: Math.max(1, Math.ceil(m.nPeriods / 2)), strength: 1 };
 }
 const parse = r => ({ kind: r.who.slice(0, r.who.indexOf(":")), id: r.who.slice(r.who.indexOf(":") + 1), when: r.when, a: Number(r.a), b: Number(r.b), strength: Number(r.strength) });
 const ownWords = { "class-teacher": [["first", "in period 1"]] };
@@ -118,19 +119,21 @@ export function rulesPage(m, view) {
   const { kind, id } = parse(r);
   if (kind !== "class-teacher" && !m.map[kind]?.has(id)) Object.assign(r, startRule(m));
   const { text, week, title } = effect(m, r), all = rows(m);
+  const tool = (label, data) => `<button type="button" data-go="${data.go}"${Object.entries(data).filter(([k]) => k !== "go").map(([k, v]) => ` data-${k}="${v}"`).join("")}>${label}</button>`;
+  const tools = more([tool("Test every rule between lessons", { go: "act", act: "test-all", kind: "relations" }), tool("Change many at once", { go: "act", act: "batch", kind: "relations" }), tool("Limits for the whole school", { go: "fire", id: "app:solver-params" })]);
+  if (!(S.lessons || []).length && !all.length && !(S.scoreRules || []).length) return { main: `<div class="pg-head"><h1 tabindex="-1">Rules</h1><div class="pg-row">${tools}</div></div>${guided("Rules say when lessons may happen, so add your lessons first.", goTo("Add lessons", "lessons"), openFile())}`, wide: true };
   const q = view.find.trim().toLowerCase();
   const found = all.filter(x => !q || `${x.word} ${x.text} ${x.group} ${x.state}`.toLowerCase().includes(q));
   const idle = Array.isArray(S.scoreRules) ? S.scoreRules : [];
   const groups = ["Teachers", "Classes", "Subjects", "Between lessons", "Rooms", "Whole school"].map(g => [g, found.filter(x => x.group === g)]).filter(g => g[1].length);
   const line = x => `<li><b>${x.word}</b><span class="pg-grow">${esc(x.text)}</span>${x.state ? `<span class="${x.bad ? "pg-bad" : "pg-mute"}">${esc(x.state)}</span>` : ""}${x.go && x.data.id !== undefined ? `<button type="button" class="pg-link" data-go="${x.go}"${Object.entries(x.data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join("")} aria-label="${esc(`Change: ${x.text}`)}">Change</button>` : ""}</li>`;
   const opened = view.opened ||= {};
-  const tool = (label, data) => `<button type="button" data-go="${data.go}"${Object.entries(data).filter(([k]) => k !== "go").map(([k, v]) => ` data-${k}="${v}"`).join("")}>${label}</button>`;
   const main = `<section class="pg-composer"><div><h1 tabindex="-1">Say the rule</h1><p class="pg-mute">Pick the words. The week beside it shows what the rule allows before you save it.</p>
   ${sentence(m, r)}<p class="pg-effect" aria-live="polite">${text}</p>${view.problem ? `<p class="pg-bad" role="alert">${esc(view.problem)}</p>` : ""}
   <p class="pg-mute pg-small">“Always” is never broken: a lesson stays unplaced instead. “If possible” is a wish.</p>
   <div class="pg-row">${btn("Save rule", "save-rule", {}, "is-main")}${btn("Another kind of rule", "act", { act: "new", kind: "relations" })}</div></div>
   <div class="pg-preview"><p><b>${title}</b></p>${week}<p class="pg-mute pg-small">Shaded periods are inside the rule. The others are outside it.</p></div></section>
-  <div class="pg-tools pg-rules-h"><h2>${all.length ? plural(all.length, "rule") : "No rules yet"}</h2><div class="pg-row">${undo()}${more([tool("Test every rule between lessons", { go: "act", act: "test-all", kind: "relations" }), tool("Change many at once", { go: "act", act: "batch", kind: "relations" }), tool("Limits for the whole school", { go: "fire", id: "app:solver-params" })])}<label class="pg-find"><span class="pg-sr">Find a rule</span><input type="search" data-in="find" value="${esc(view.find)}" placeholder="Find a rule" autocomplete="off"></label></div></div>
+  <div class="pg-tools pg-rules-h"><h2>${all.length ? plural(all.length, "rule") : "No rules yet"}</h2><div class="pg-row">${undo()}${tools}<label class="pg-find"><span class="pg-sr">Find a rule</span><input type="search" data-in="find" value="${esc(view.find)}" placeholder="Find a rule" autocomplete="off"></label></div></div>
   ${idle.length ? `<section class="pg-bar"><p class="pg-grow">${plural(idle.length, "old rule")} never had any effect: ${esc(idle.map(x => x.name || "Custom rule").join("; "))}. Say the ones you want again above.</p>${btn("Remove them", "drop-idle")}</section>` : ""}
   <div class="pg-rules">${groups.map(([g, list]) => { const some = opened[g] || q ? list : list.slice(0, FEW);
     return `<section><h3>${g}</h3><ul class="pg-rule-list">${some.map(line).join("")}</ul>${list.length > FEW && !q ? `<button type="button" class="pg-link" data-go="more-rules" data-id="${g}">${opened[g] ? "Show fewer" : `Show all ${list.length}`}</button>` : ""}</section>`; }).join("") || (all.length ? `<p class="pg-empty">Nothing matches “${esc(view.find)}”.</p>` : `<p class="pg-mute">Generate only avoids clashes until you say a rule.</p>`)}</div>`;

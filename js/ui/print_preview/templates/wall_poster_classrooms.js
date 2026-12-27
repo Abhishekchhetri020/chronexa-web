@@ -11,9 +11,10 @@ import "../../state.js";
   "use strict";
   const U = window.APP.printTemplateUtils;
   if (!U) return;
-  const { el, page, header, footer, emptyPage, DAYS } = U;
+  const { el, page, header, footer, emptyPage, daysFor } = U;
 
   function render(school /*, cards */) {
+    const DAYS = daysFor(school);
     if (!school || !school.classrooms || !school.classrooms.length) return [emptyPage("No classrooms")];
     const periods = school.bell?.periods || [];
     const byRoom  = school._idx?.cardsByRoom || {};

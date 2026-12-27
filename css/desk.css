@@ -46,6 +46,10 @@ html body #chrx-shell #woven-rail .woven-nav-item { color: var(--ink) !important
 .chrx-shell .desk-gen .chrx-slim-main.chrx-slim-main { flex: none; width: 96px !important; max-width: none; height: 62px !important; min-height: 62px !important; margin: 0 4px !important; border-radius: 14px !important; background: var(--mar) !important; color: var(--mar-ink) !important; font: 750 15px/1 var(--woven-font) !important; box-shadow: none !important; }
 .desk-gen .chrx-slim-main svg { width: 27px; height: 27px; stroke-width: 1.8; }
 .desk-gen .chrx-slim-main:hover { filter: brightness(1.06); }
+.chrx-shell .desk-gen .chrx-slim-main[aria-current="page"] { box-shadow: 0 0 0 2.5px var(--ind) !important; }
+[data-theme="dark"] .chrx-shell .desk-gen .chrx-slim-main[aria-current="page"] { box-shadow: 0 0 0 2.5px var(--ink) !important; }
+.desk-menus .chrx-slim-check[aria-current="page"] { background: var(--ind) !important; color: #fff !important; }
+body:is(.chrx-page-open, .chrx-lesson-grid-inline) :is(.desk-scope, .desk-quick) { display: none !important; }
 #woven-rail .woven-theme-btn { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border: 0; border-radius: 10px; background: transparent; color: var(--ink); cursor: pointer; }
 #woven-rail .woven-theme-btn:hover { background: var(--surface); }
 #chrx-shell :focus-visible { outline-color: var(--ind); } [data-theme="dark"] #chrx-shell :focus-visible { outline-color: var(--mar); }
@@ -106,6 +110,7 @@ html body #chrx-shell#chrx-shell { --swap: #13813f; --swap-on: #fff; }
 .chrx-shell.chrx-shell .chrx-focus-boardbar__overview { margin-left: auto; font: 650 14px/1 var(--woven-font); }
 #chrx-shell .chrx-focus-workspace { gap: 12px; background: none; }
 #chrx-shell .chrx-class-rail { border: 0; background: none; box-shadow: none; }
+#chrx-shell .chrx-class-rail__list { padding-bottom: 64px; }
 #chrx-shell .chrx-class-rail__item { border: 0; border-radius: 9px; font: 600 14px/1 var(--woven-font); color: var(--ink); }
 #chrx-shell .chrx-class-rail__item:hover { background: var(--surface-2); }
 #chrx-shell .chrx-class-rail__item.is-active { background: var(--ind); color: #fff; } #chrx-shell .chrx-class-rail__item.is-active .chrx-class-rail__count { color: #ffd0be; }
@@ -121,8 +126,16 @@ html body #chrx-shell#chrx-shell { --swap: #13813f; --swap-on: #fff; }
 [data-theme="dark"] #editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vkarta[data-fam][style*="--dl"]:not(.is-clash):not(.is-conflict) { background: var(--dl) !important; }
 #editor-root.chrx-editor--focus .chrx-focus-slot:not(.chrx-slot--split2, .chrx-slot--splitmany, .chrx-slot--split3, .chrx-slot--split4) .chrx-vkarta { inset: 0; }
 #editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vkarta { padding: 6px 10px 6px 12px !important; }
-#editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vk-line1 { font: 700 16px/1.15 var(--woven-font) !important; letter-spacing: 0; white-space: normal !important; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-#editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vk-line2 { font: 500 13.5px/1.25 var(--woven-font) !important; opacity: .85; text-overflow: ellipsis; }
+/* A two-line subject is never cut: it gives way in size, the teacher line stays whole. */
+#editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vkarta :is(.chrx-vk-line1, .chrx-vk-line2) { flex-shrink: 0; }
+#editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vk-line1 { font: 700 clamp(13.5px, 2.1vh, 16px)/1.08 var(--woven-font) !important; letter-spacing: 0; white-space: normal !important; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+#editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vk-line2 { display: block !important; max-width: 100% !important; overflow: hidden !important; white-space: nowrap !important; text-overflow: ellipsis !important; font: 500 13.5px/1.25 var(--woven-font) !important; opacity: .85; }
+/* Two groups in one period: each gets one line, name then teacher, instead of two lines cut in half. */
+@media (min-width: 901px) {
+  #editor-root.chrx-editor--focus .chrx-focus-slot:is(.chrx-slot--split2, .chrx-slot--splitmany, .chrx-slot--split3, .chrx-slot--split4) .chrx-vkarta { flex-direction: row !important; align-items: center !important; justify-content: flex-start !important; gap: 8px !important; padding: 0 8px 0 12px !important; }
+  #editor-root.chrx-editor--focus .chrx-focus-slot:is(.chrx-slot--split2, .chrx-slot--splitmany, .chrx-slot--split3, .chrx-slot--split4) .chrx-vk-line1 { flex: 0 1 auto !important; width: auto !important; font-size: 13px !important; line-height: 1.15 !important; white-space: nowrap !important; text-overflow: ellipsis; overflow: hidden !important; }
+  #editor-root.chrx-editor--focus .chrx-focus-slot:is(.chrx-slot--split2, .chrx-slot--splitmany, .chrx-slot--split3, .chrx-slot--split4) .chrx-vk-line2 { flex: 1 1 0 !important; min-width: 0; width: auto !important; margin: 0 !important; }
+}
 
 /* ── Front page fills the window ── */
 body.chrx-landing-active #chrx-shell > :is(.chrx-topbar, .woven-brand, #woven-rail) { display: none !important; }
@@ -160,3 +173,17 @@ body.chrx-landing-active #chrx-shell > #chrx-main { grid-area: 1 / 1; }
   html body.chrx-copilot-open #editor-root .chrx-grid[data-compact-split] .chrx-slot--split2 > .chrx-vkarta { padding: 0 !important; border-left-width: 1px !important; }
   html body.chrx-copilot-open #editor-root .chrx-grid[data-compact-split] .chrx-slot--split2 > .chrx-vkarta .chrx-vk-line1 { font-size: 7px !important; }
 }
+
+/* ── A lesson in hand: the tray says what it is, on the tray's own plum ── */
+#chrx-curtain .chrx-hand-chip { padding: 8px 12px; border: 0; border-radius: 10px; background: color-mix(in srgb, #fff 12%, transparent); font-family: var(--woven-font); }
+#chrx-curtain .chrx-hand-chip :is(.chrx-hand-chip__label, .chrx-hand-chip__name, .chrx-hand-chip__meta) { color: #fff !important; font-size: 13px; }
+#chrx-curtain .chrx-hand-chip__label { letter-spacing: 0; text-transform: none; font-weight: 500; }
+#chrx-curtain .chrx-curtain__head::after { color: #fff !important; background: color-mix(in srgb, #fff 14%, transparent) !important; border-color: color-mix(in srgb, #fff 55%, transparent) !important; font-size: 13px; }
+#chrx-curtain[data-unplace-hover="1"] .chrx-curtain__head::after { color: #2a0f18 !important; background: var(--act, #ff6a3d) !important; border-color: var(--act, #ff6a3d) !important; }
+#chrx-curtain .chrx-availability-legend, #chrx-curtain .chrx-availability-legend * { color: #fff !important; }
+#chrx-curtain .chrx-availability-legend { background: color-mix(in srgb, #fff 10%, transparent) !important; border: 0 !important; border-radius: 10px; }
+
+/* The lesson in hand reads light on the plum tray; a low tray keeps only its first line. */
+#chrx-shell #chrx-curtain .chrx-carry-panel :is(.chrx-carry-panel__title, dd) { color: #fff; }
+#chrx-shell #chrx-curtain .chrx-carry-panel :is(.chrx-carry-panel__eyebrow, dt) { color: #f3cbd6; }
+#chrx-shell #chrx-curtain.is-tight .chrx-carry-panel { display: none; }
