@@ -296,10 +296,18 @@ body > .chrx-ent-sheet-scrim {
   min-height: 40px !important;
 }
 :is(.csu-dialog, .csu-progress, .csu-result, .chrx-adv-panel, .chrx-export-dialog,
+    .chrx-ent-sheet, .chrx-ent-panel, .chrx-dialog, .chrx-bulk-panel) :is(.chrx-btn--primary, .chrx-ent-btn--primary):not(:disabled) {
+  background: var(--mar) !important;
+  border-color: var(--mar) !important;
+  color: var(--mar-ink) !important;
+  font-weight: 750 !important;
+}
+:is(.csu-dialog, .csu-progress, .csu-result, .chrx-adv-panel, .chrx-export-dialog,
     .chrx-ent-sheet, .chrx-ent-panel, .chrx-dialog, .chrx-bulk-panel) :is(.chrx-btn--primary, .chrx-ent-btn--primary):hover:not(:disabled) {
-  background: var(--ind2) !important;
-  border-color: var(--ind2) !important;
-  color: var(--wd-on-ind) !important;
+  background: var(--mar) !important;
+  border-color: var(--mar) !important;
+  color: var(--mar-ink) !important;
+  filter: brightness(1.06);
 }
 :is(.csu-dialog, .chrx-adv-panel, .chrx-export-dialog, .chrx-ent-sheet, .chrx-dialog) :is(.chrx-btn, .chrx-ent-btn, .chrx-adv-btn):focus-visible {
   outline: 2.5px solid var(--ind) !important;
@@ -328,7 +336,42 @@ body > .chrx-ent-sheet-scrim {
   color: var(--wd-mad-ink) !important;
 }
 
-/* Inputs: 44px tall, 10px corners, 1.5px line, indigo focus ring */
+/* Compact proportional fields inside desktop sheets so boxes hug their text */
+@media (min-width: 721px) {
+  .chrx-ent-sheet :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]), select) {
+    min-height: 36px !important;
+    height: 36px;
+    padding: 0 12px !important;
+    font-size: 14px !important;
+  }
+  .chrx-ent-sheet select { padding-right: 32px !important; }
+  .chrx-ent-sheet select[aria-label^="Group for "] {
+    width: auto !important;
+    min-height: 30px !important;
+    height: 30px !important;
+    padding: 0 28px 0 10px !important;
+    font-size: 13px !important;
+  }
+  .chrx-ent-sheet .chrx-lesson-cols .chrx-ent-field {
+    grid-template-columns: 144px minmax(0, 1fr);
+    align-items: center;
+  }
+  .chrx-ent-sheet .chrx-lesson-cols .chrx-ent-field__lbl { padding-top: 0; }
+}
+.chrx-ent-sheet :is(.chrx-lesson-cols input[type="search"]) {
+  min-height: 36px !important;
+  height: 36px;
+}
+.chrx-ent-sheet :is(.chrx-ent-form__foot .chrx-btn) {
+  padding-inline: 20px !important;
+}
+.chrx-ent-sheet .chrx-ent-form__foot .chrx-btn--primary {
+  font-weight: 750 !important;
+}
+.chrx-ent-sheet .chrx-form-section label {
+  font-size: 14px;
+  line-height: 1.35;
+}
 :is(.csu-dialog, .csu-progress, .csu-result, .chrx-adv-panel, .chrx-export-dialog,
     .chrx-ent-sheet, .chrx-ent-panel, .chrx-ent-dialog, .chrx-dialog, .chrx-bulk-panel)
   :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]), select, textarea) {
