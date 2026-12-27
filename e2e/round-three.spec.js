@@ -50,3 +50,10 @@ test("a day left starting late is refilled from the top around busy teachers", a
   const { p, got } = periods;
   expect(got).toEqual(["a" + p[1], "b" + p[0], "c" + p[0]]);
 });
+
+test("a new message replaces the one before it and never blocks a button", async ({ page }) => {
+  await blankSchool(page);
+  await page.evaluate(() => { window._chrxNotify("Timetable applied."); window._chrxNotify("Saved."); });
+  await expect(page.locator(".chrx-toast")).toHaveText("Saved.");
+  await expect(page.locator(".chrx-toast")).toHaveCSS("pointer-events", "none");
+});
