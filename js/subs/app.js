@@ -198,7 +198,7 @@ document.addEventListener("keydown", e => {
       if (!got) paint();
       else {
         // This school is here already and its timetable has changed: ask from which day to use it.
-        ctx.incoming = got.incoming ? { school: got.incoming, fileName: "the timetable from Chronexa" } : null;
+        ctx.incoming = got.incoming ? { school: got.incoming.school, fileName: got.incoming.fileName || "the timetable from Chronexa" } : null;
         await open(got.workspace);
         if (ctx.incoming) go("staff", { part: "timetable" });
       }
