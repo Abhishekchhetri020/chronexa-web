@@ -3,17 +3,17 @@
  * by the user always wins over the family default. */
 
 export const WOVEN_FAMILIES = {
-  en: { c: "#d81e4f", l: "#f9d5df", t: "#ffffff", dl: "#4a1b38" },
+  en: { c: "#c3122f", l: "#f9d5df", t: "#ffffff", dl: "#4a1b38" },
   hi: { c: "#c2410c", l: "#fbdcc8", t: "#ffffff", dl: "#4d271c" },
   ma: { c: "#f2a900", l: "#fcebbd", t: "#2a1c00", dl: "#463818" },
   sc: { c: "#12805c", l: "#c9e8dc", t: "#ffffff", dl: "#163b3b" },
   ss: { c: "#7a4b2a", l: "#e8d9cd", t: "#ffffff", dl: "#3a292d" },
   ev: { c: "#5a9e1b", l: "#dcedc6", t: "#0f2200", dl: "#253e25" },
-  it: { c: "#1c6fd1", l: "#cfe1f8", t: "#ffffff", dl: "#1d3462" },
+  it: { c: "#5d7290", l: "#dde4ec", t: "#ffffff", dl: "#2f3946" },
   la: { c: "#7b2fbe", l: "#e5d4f5", t: "#ffffff", dl: "#36215c" },
-  gk: { c: "#087485", l: "#c6e8ed", t: "#ffffff", dl: "#143b52" },
+  gk: { c: "#a8566b", l: "#f5dfe5", t: "#ffffff", dl: "#4a2a34" },
   ar: { c: "#c2188f", l: "#f7d0ea", t: "#ffffff", dl: "#451b4b" },
-  li: { c: "#6c6f93", l: "#dfe0ec", t: "#ffffff", dl: "#2c2e5a" },
+  li: { c: "#77706a", l: "#e9e5e0", t: "#ffffff", dl: "#3b3734" },
 };
 
 const HANDED_OUT = new Set((
@@ -38,7 +38,7 @@ function relativeLuminance(hex) {
 }
 
 function contrastInk(hex) {
-  return relativeLuminance(hex) > 0.36 ? "#17173f" : "#ffffff";
+  return relativeLuminance(hex) > 0.36 ? "#2a1a1f" : "#ffffff";
 }
 
 export function familyKeyForName(name) {
@@ -65,7 +65,7 @@ export function subjectFamily(subject) {
       key: "custom",
       c: hex,
       l: `color-mix(in srgb, ${hex} 24%, #ffffff)`,
-      dl: `color-mix(in srgb, ${hex} 34%, #15163a)`,
+      dl: `color-mix(in srgb, ${hex} 34%, #261920)`,
       t: contrastInk(hex),
       custom: true,
     };
@@ -185,4 +185,4 @@ export function wovenIcon(name, size = 20) {
 }
 
 export const WOVEN_LOGO_SVG =
-  `<svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><g stroke-width="6" fill="none" stroke-linecap="round"><path d="M12 5v30M28 5v30" stroke="#ffb400"/><path d="M5 12h30" stroke="#fff"/><path d="M5 28h30" stroke="#ff5c86"/><path d="M12 8v9M28 24v9" stroke="#ffb400"/></g></svg>`;
+  `<svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><g stroke-width="6" fill="none" stroke-linecap="round"><path d="M12 5v30M28 5v30" stroke="#ff6a3d"/><path d="M5 12h30" stroke="#fff"/><path d="M5 28h30" stroke="#ff5c86"/><path d="M12 8v9M28 24v9" stroke="#ff6a3d"/></g></svg>`;
