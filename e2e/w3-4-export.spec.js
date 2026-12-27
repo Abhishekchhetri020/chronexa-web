@@ -53,6 +53,7 @@ test.describe("Lane W3-4: Export dialog, PNG, one-click PDF and scoped exports",
 
     // 2. Reachable from the Print page
     await page.locator('[data-job="print"]').click();
+    await page.getByRole("button", { name: "Save or share" }).click();
     await page.getByRole("button", { name: "Choose what to save" }).click();
     await expect(page.locator(DIALOG)).toBeVisible();
     await page.click(BTN_CANCEL);

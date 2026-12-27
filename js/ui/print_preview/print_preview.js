@@ -8,6 +8,8 @@ import { prepare as prepareSheets, companionIds, sheetPlan, groupIntoSheets, cel
 import { attach as attachContextMenu } from "./preview_context_menu.js";
 import { checkPage, printableArea } from "./fit_check.js";
 import { supportsSupervisionSection } from "./supervision_section.js";
+import { sheetStyle } from "./sheet_style.js";
+import { sheetPicker, makeStrip, pageName } from "./page_strip.js";
 
 /* Print preview — swaps the ribbon into preview mode, renders one of 5
  * starter report templates onto A4 pages, prints via window.print().
@@ -84,6 +86,10 @@ import { supportsSupervisionSection } from "./supervision_section.js";
   function buildPanels() {
     const wrap = el("div", { class: "chrx-preview-controls" });
     const choices = el("div", { class: "chrx-pp-choices" });
+    const head = el("div", { class: "chrx-pp-head" },
+      el("button", { type: "button", class: "chrx-pp-back", onclick: () => window.ChrxPages.close() }, "Timetable"),
+      el("h1", { tabindex: "-1" }, "Print"));
+    const foot = el("div", { class: "chrx-pp-foot" });
     let choosing = false;
     const chips = (label, list) => el("div", { class: "chrx-pp-group", role: "group", "aria-label": label }, el("h2", null, label), el("div", { class: "pg-row" }, ...list));
     const chip = (label, on, onclick) => el("button", { type: "button", class: "chrx-pp-chip", "aria-pressed": String(!!on), onclick }, label);
@@ -135,23 +141,38 @@ import { supportsSupervisionSection } from "./supervision_section.js";
         .map(([k, label]) => chip(label, elementOn(k), () => change(r => { const e = r.elementStyles.find(x => x.key === k); e.enabled = !e.enabled; })));
       const size = PS.pageSize || "A4", way = PS.orientation === "portrait" ? "portrait" : "landscape";
       const duties = supportsSupervisionSection(report || APP.PrintPresets?.get(currentTemplate)) && !custom && s.classroomsupervisions?.length;
+      // Colour and Notice board are coloured unless the user says otherwise; the
+      // two quiet styles keep the report's own Colours switch.
+      const style = sheetStyle(), painted = style === "colour" || style === "notice";
+      const colourOn = painted ? PS.sheetColours !== false : report ? report.colors?.cardOn : APP.printColorOn;
+      const toggleColour = () => {
+        if (!painted) return change(r => { APP.printColorOn = r.colors.cardOn = !r.colors.cardOn; });
+        (APP.printSettings ??= {}).sheetColours = !colourOn;
+        window.PrintSettingsDialog?.store?.();
+        change(r => { if (colourOn) APP.printColorOn = r.colors.cardOn = false; });
+      };
+      const at = choices.scrollTop;
+      const show = custom ? "" : chips("Show", [...inBox,
+        chip("Times", PS.showBellTimes !== false, () => setting(p => { p.showBellTimes = p.showBellTimes === false; })),
+        chip("Colours", colourOn, toggleColour),
+        duties ? chip("Supervision duties", report?.printsubstduty, () => change(r => { r.printsubstduty = !r.printsubstduty; })) : null].filter(Boolean));
+      if (show) { show.classList.add("chrx-pp-switches"); show.setAttribute("aria-label", "Show in each box"); }
+      const paper = chips("Paper", [...PAPER.map(([p, o, label]) => chip(label, size === p && way === o, () => { setting(x => { x.pageSize = p; x.orientation = o; if (APP.activePrintReport) APP.activePrintReport.pageSetup.orientation = o; }); })),
+        PAPER.some(([p, o]) => p === size && o === way) ? null : chip(`${size} ${way === "portrait" ? "tall" : "wide"}`, true, () => window.PrintSettingsDialog.open("sizes"))].filter(Boolean));
+      paper.classList.add("chrx-pp-paper");
       choices.replaceChildren(
-        el("button", { type: "button", class: "chrx-pp-back", onclick: () => window.ChrxPages.close() }, "Timetable"),
-        el("h1", { tabindex: "-1" }, "Print"),
-        chips("For", FOR.map(([id, label]) => chip(label, id === currentTemplate, () => choose(id)))),
+        chips("What", FOR.map(([id, label]) => chip(label, id === currentTemplate, () => choose(id)))),
         el("label", { class: "chrx-pp-other" }, el("span", null, mine ? "Or another report" : "Report"), sel),
+        sheetPicker(style, id => { setting(p => { p.sheetStyle = id; }); choices.querySelector(`.chrx-pp-mini[data-style="${id}"]`)?.focus({ preventScroll: true }); }),
         which || "",
-        custom ? "" : chips("Show in each box", [...inBox,
-          chip("Times", PS.showBellTimes !== false, () => setting(p => { p.showBellTimes = p.showBellTimes === false; })),
-          chip("Colours", report ? report.colors?.cardOn : APP.printColorOn, () => change(r => { APP.printColorOn = r.colors.cardOn = !r.colors.cardOn; })),
-          duties ? chip("Supervision duties", report?.printsubstduty, () => change(r => { r.printsubstduty = !r.printsubstduty; })) : null].filter(Boolean)),
-        chips("Paper", [...PAPER.map(([p, o, label]) => chip(label, size === p && way === o, () => { setting(x => { x.pageSize = p; x.orientation = o; if (APP.activePrintReport) APP.activePrintReport.pageSetup.orientation = o; }); })),
-          PAPER.some(([p, o]) => p === size && o === way) ? null : chip(`${size} ${way === "portrait" ? "tall" : "wide"}`, true, () => window.PrintSettingsDialog.open("sizes"))].filter(Boolean)),
-        el("div", { class: "pg-row" }, button("Print", printAllPages, "is-main", { "data-print": "" }), button("Save as PDF", () => { notify("Choose “Save as PDF” in the window that opens."); printAllPages(); })),
+        show,
+        paper,
         moreChoices);
+      choices.scrollTop = at;
+      foot.replaceChildren(button("Print", printAllPages, "is-main", { "data-print": "" }), button("Save as PDF", () => { notify("Choose “Save as PDF” in the window that opens."); printAllPages(); }));
       countPages();
     }
-    const countPages = () => { const b = choices.querySelector("[data-print]"); if (b) b.textContent = pages.length > 1 ? `Print ${pages.length} pages` : "Print"; };
+    const countPages = () => { const b = foot.querySelector("[data-print]"); if (b) b.textContent = pages.length > 1 ? `Print ${pages.length} pages` : "Print"; };
 
     const withReport = open => () => { if (ensureActiveReport()) open(APP.activePrintReport, () => render(currentTemplate)); };
     const tool = (label, hint, onclick) => el("button", { type: "button", class: "chrx-print-command", onclick }, el("b", null, label), el("span", null, hint));
@@ -174,17 +195,18 @@ import { supportsSupervisionSection } from "./supervision_section.js";
       box.addEventListener("blur", () => done(true));
       indicator.replaceWith(box); box.focus();
     } }, "Page 1 of 1");
+    const shareButton = el("button", { type: "button", class: "pg-btn chrx-pp-open-share", "aria-expanded": "false", "aria-controls": "chrx-pp-share", onclick: () => toggleShare() }, "Save or share");
     const paperBar = el("div", { class: "chrx-pp-bar" },
-      el("div", null, indicator, el("span", { class: "chrx-pp-fit", role: "status" })),
+      el("div", { class: "chrx-pp-where" }, el("b", { class: "chrx-pp-name" }), el("div", null, indicator, el("span", { class: "chrx-pp-fit", role: "status" }))),
       el("div", { class: "pg-row" }, el("div", { class: "chrx-pp-zooms", role: "group", "aria-label": "Zoom" },
         el("button", { type: "button", "aria-label": "Zoom out", onclick: () => setZoom(zoom - .1) }, "−"),
         el("button", { type: "button", class: "chrx-pp-zoom", title: "Fit the page to the screen", onclick: fitToWidth }, "100%"),
         el("button", { type: "button", "aria-label": "Zoom in", onclick: () => setZoom(zoom + .1) }, "+")),
-        button("Previous", () => stepPage(-1)), button("Next", () => stepPage(1))));
+        button("Previous", () => stepPage(-1)), button("Next", () => stepPage(1)), shareButton));
 
     const fire = (name, detail) => () => window.dispatchEvent(new CustomEvent(name, { detail: detail || {} }));
     const file = (label, ext, onclick) => el("li", null, el("button", { type: "button", onclick }, el("b", null, label), el("span", null, ext)));
-    const share = el("aside", { class: "chrx-pp-share", "aria-label": "Save or share" }, el("h2", null, "Save or share"), el("ul", null,
+    const share = el("aside", { class: "chrx-pp-share", id: "chrx-pp-share", "aria-label": "Save or share" }, el("h2", null, "Save or share"), el("ul", null,
       file("Excel workbook", ".xlsx", fire("app:export-excel", { kind: "timetable" })),
       file("Free teachers list", ".xlsx", fire("app:export-excel", { kind: "available" })),
       file("Table for other apps", ".csv", fire("app:export-csv")),
@@ -194,7 +216,9 @@ import { supportsSupervisionSection } from "./supervision_section.js";
       el("p", null, "Only one class or teacher? ", el("button", { type: "button", class: "pg-link", onclick: fire("app:export-dialog") }, "Choose what to save"), "."),
       el("h2", null, "Web page for staff"), el("p", null, "Makes one file that opens in any browser. Staff can look at every timetable but not change it."),
       el("div", null, button("Make the file", fire("app:publish-timetable"))));
-    wrap.append(choices, paperBar, share);
+    const strip = makeStrip(goToPage);
+    wrap.append(head, paperBar, share, strip.node, choices, foot);
+    wrap._strip = strip;
     wrap._draw = drawChoices;
     wrap._count = countPages;
     return wrap;
@@ -203,6 +227,27 @@ import { supportsSupervisionSection } from "./supervision_section.js";
   const perSheet = () => sheetMode()?.perSheet || 1;
   const pageCount = () => Math.ceil(pages.length / perSheet());
   const pageNow = () => Math.floor(pageIdx / perSheet());
+
+  /** Open or close the "Save or share" panel (it is always open on wide screens). */
+  function toggleShare(open) {
+    const shell = overlay?.querySelector(".chrx-preview-shell");
+    if (!shell) return false;
+    const was = shell.classList.contains("is-share");
+    const now = shell.classList.toggle("is-share", open ?? !was);
+    shell.querySelector(".chrx-pp-open-share")?.setAttribute("aria-expanded", String(now));
+    return was;
+  }
+
+  /** The page's name by the sheet, and its tile in the strip. */
+  function markPage() {
+    const name = overlay?.querySelector(".chrx-pp-name");
+    if (name) name.textContent = sheetMode() ? "" : pageName(pages[pageIdx]);
+    overlay?.querySelector(".chrx-preview-controls")?._strip?.mark(pageIdx);
+  }
+
+  function goToPage(i) {
+    stepPage(Math.floor(i / perSheet()) - pageNow());
+  }
 
   function toggleTuningDrawer() {
     const drawer = document.getElementById("chrx-preview-tuning");
@@ -307,6 +352,8 @@ import { supportsSupervisionSection } from "./supervision_section.js";
       window.CellStyleDialog.open({ mode: "single-card", report: APP.activePrintReport, cards: td._cards, onSave: () => render(currentTemplate) });
     });
     shell.append(panels, docShell);
+    shell.classList.remove("is-share");
+    shell.onpointerdown = e => { if (!e.target.closest(".chrx-pp-share, .chrx-pp-open-share")) toggleShare(false); };
     autoZoom = true;
     render(currentTemplate);
     document.addEventListener("keydown", onKey);
@@ -327,7 +374,7 @@ import { supportsSupervisionSection } from "./supervision_section.js";
         (!printKey && e.target.closest?.("input,select,textarea"))) return;
     if (e.key === "+" || e.key === "-") { e.preventDefault(); setZoom(zoom + (e.key === "+" ? .1 : -.1)); return; }
     if (!overlay || !overlay.classList.contains("is-open")) return;
-    if (e.key === "Escape")     { e.preventDefault(); closePreview(); }
+    if (e.key === "Escape")     { e.preventDefault(); if (toggleShare(false)) overlay.querySelector(".chrx-pp-open-share")?.focus(); else closePreview(); }
     if (e.key === "ArrowLeft")  { e.preventDefault(); stepPage(-1); }
     if (e.key === "ArrowRight") { e.preventDefault(); stepPage(1); }
     if ((e.metaKey || e.ctrlKey) && (e.key === "p" || e.key === "P")) {
@@ -662,6 +709,7 @@ import { supportsSupervisionSection } from "./supervision_section.js";
       const last = Math.min(pages.length, first + group.length - 1);
       ind.textContent = `Sheet ${sheetIndex + 1} of ${groups.length}, pages ${first} to ${last}`;
     }
+    markPage();
   }
 
   function showPage(i) {
@@ -672,6 +720,7 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     docShell.appendChild(pages[i]);
     const ind = overlay.querySelector(".chrx-pp-indicator");
     if (ind) ind.textContent = `Page ${i + 1} of ${pages.length}`;
+    markPage();
     // Now the page is in the live DOM with real geometry — run the measure-
     // and-fit pass so cell text shrinks to fit instead of ballooning rows.
     try { autofitMountedPage(pages[i]); } catch (e) { /* never break preview */ }
@@ -679,7 +728,10 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     // Measure and fit at paper size first. Screen zoom must run last because
     // the printable-area check sets its own page scale.
     if (autoZoom) {
-      zoom = Math.min(Number(pages[i].style.zoom) || 1, widthScale(pages[i]));
+      // As large as the space allows, but never larger than a page that was
+      // shrunk to fit the paper.
+      const shrunk = Number(pages[i].style.zoom) || 1;
+      zoom = Math.min(shrunk < 1 ? shrunk : 1.5, wholeScale(pages[i]));
     }
     applyZoom();
   }
@@ -700,10 +752,16 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     applyZoom();
   }
 
-  function widthScale(page) {
+  /** The zoom at which the whole sheet is in view (the width only, on a phone). */
+  function wholeScale(page) {
     const style = getComputedStyle(docShell);
-    const available = docShell.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    return page.offsetWidth && available > 0 ? Math.floor(100 * available / page.offsetWidth) / 100 : 1;
+    const room = (size, a, b) => size - parseFloat(style[a]) - parseFloat(style[b]);
+    const wide = room(docShell.clientWidth, "paddingLeft", "paddingRight");
+    if (!page.offsetWidth || !(wide > 0)) return 1;
+    let scale = wide / page.offsetWidth;
+    const tall = room(docShell.clientHeight, "paddingTop", "paddingBottom");
+    if (window.innerWidth >= 1024 && tall > 0 && page.offsetHeight) scale = Math.min(scale, tall / page.offsetHeight);
+    return Math.floor(100 * scale) / 100;
   }
 
   function fitToWidth() {
@@ -773,7 +831,10 @@ import { supportsSupervisionSection } from "./supervision_section.js";
       for (const item of shrinking) scale(item, (item.lo + item.hi) / 2);
       for (const item of shrinking) item[overflowing(item) ? "hi" : "lo"] = (item.lo + item.hi) / 2;
     }
-    for (const item of shrinking) scale(item, item.lo);
+    // A styled sheet keeps a little slack: the screen's zoom rounds letter
+    // widths, and a line that only just fitted would wrap and be cut.
+    const slack = pageEl.classList.contains("pp-sheet") ? 0.96 : 1;
+    for (const item of shrinking) scale(item, item.lo *= slack);
     keepWordsWhole(candidates);
     moveLongListsToNotes(pageEl, grid, shrinking);
   }
@@ -808,7 +869,10 @@ import { supportsSupervisionSection } from "./supervision_section.js";
   const READABLE_PX = 8.6; // 6.5pt
   function moveLongListsToNotes(pageEl, grid, items) {
     const long = items.map(item => ({ item, list: item.texts.find(t => t.dataset.chrxEl === "teacher") }))
-      .filter(({ list }) => list && list.textContent.split(" / ").length > 3 && parseFloat(list.style.fontSize) < READABLE_PX);
+      .filter(({ list }) => list && list.textContent.split(" / ").length > 3 &&
+        // A styled sheet is meant to be read on a wall, so it asks for more.
+        parseFloat(list.style.fontSize || (pageEl.classList.contains("pp-sheet") ? getComputedStyle(list).fontSize : "")) <
+          (pageEl.classList.contains("pp-sheet") ? 10 : READABLE_PX));
     if (!long.length) return;
     const notes = el("div", { class: "chrx-print-notes", style: "margin-top:6px;font-size:9.5px;line-height:1.3;text-align:left" });
     const numbers = new Map();
@@ -838,7 +902,9 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     }
     for (const { item, list } of long) {
       list.textContent = item.note;
-      item.texts.forEach((t, i) => { t.style.fontSize = Math.max(READABLE_PX, item.bases[i] * item.lo).toFixed(2) + "px"; });
+      // With the names gone, a styled sheet can give the subject its size back.
+      const roomy = pageEl.classList.contains("pp-sheet") && item.cell.clientWidth > 150 && item.cell.clientWidth > 1.8 * item.cell.clientHeight ? Math.max(item.lo, 0.85) : item.lo;
+      item.texts.forEach((t, i) => { t.style.fontSize = Math.max(READABLE_PX, item.bases[i] * (t === list ? item.lo : roomy)).toFixed(2) + "px"; });
     }
   }
 
@@ -887,6 +953,8 @@ import { supportsSupervisionSection } from "./supervision_section.js";
       const kept = out.filter((p) => !(p && p.dataset && p.dataset.chrxEmpty === "1"));
       if (kept.length) out = kept;
     }
+    // Reports the engine does not dress still carry the style's name, for CSS.
+    for (const p of out) if (p?.dataset && !p.dataset.sheet) p.dataset.sheet = sheetStyle();
     return out;
   }
 
@@ -912,6 +980,7 @@ import { supportsSupervisionSection } from "./supervision_section.js";
     pages = pagesFor(template);
     overlay?.querySelector(".chrx-preview-controls")?._draw();
     if (!pages.length) pages = [el("div", { class: "chrx-preview-page" }, el("h2", null, "No data"))];
+    overlay?.querySelector(".chrx-preview-controls")?._strip.draw(pages);
     showPage(0);
   }
 
