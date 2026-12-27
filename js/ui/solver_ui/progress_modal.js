@@ -58,6 +58,18 @@ import { createLiveWeek } from "./live_week.js";
     return m + ":" + String(r).padStart(2, "0");
   }
 
+  // One honest figure for lessons placed: the words stay small, the two numbers
+  // are the big figure. Its text is unchanged ("312 of 946 placed").
+  function setHero(lead, placed, total, tail) {
+    if (!refs || !refs.placedHero) return;
+    const h = refs.placedHero;
+    if (placed == null || total == null) { h.textContent = lead; return; }
+    h.textContent = "";
+    if (lead) h.appendChild(el("span", { class: "csu-hero__lead" }, lead + " "));
+    h.appendChild(el("strong", { class: "csu-hero__num" }, fmtInt(placed) + " of " + fmtInt(total)));
+    if (tail) h.appendChild(el("span", { class: "csu-hero__lead" }, tail));
+  }
+
   /** Build the SVG progress ring (96×96). Returns { svg, circle, pctText }. */
   function buildRing() {
     const size = 96, stroke = 6, radius = (size - stroke) / 2;
@@ -72,7 +84,7 @@ import { createLiveWeek } from "./live_week.js";
     const bg = svg("circle", {
       cx: String(size / 2), cy: String(size / 2), r: String(radius),
       fill: "none",
-      stroke: "var(--chrx-line-soft, rgba(0,0,0,0.06))",
+      stroke: "var(--chrx-line-soft, #ffe9df)",
       "stroke-width": String(stroke)
     });
 
@@ -80,7 +92,7 @@ import { createLiveWeek } from "./live_week.js";
       class: "csu-ring__circle",
       cx: String(size / 2), cy: String(size / 2), r: String(radius),
       fill: "none",
-      stroke: "var(--chrx-accent, #007AFF)",
+      stroke: "var(--csu-acc, #ff6a3d)",
       "stroke-width": String(stroke),
       "stroke-linecap": "round",
       "stroke-dasharray": String(circ),
@@ -93,7 +105,7 @@ import { createLiveWeek } from "./live_week.js";
       x: String(size / 2), y: String(size / 2),
       "text-anchor": "middle",
       "dominant-baseline": "central",
-      fill: "var(--chrx-fg, #111)"
+      fill: "var(--chrx-fg, #2a1a1f)"
     });
     pct.textContent = "0%";
 
@@ -398,9 +410,8 @@ import { createLiveWeek } from "./live_week.js";
     // "Keep what you have so far" is only meaningful once something exists.
     refs.acceptBtn.disabled = true;
     refs.acceptBtn.textContent = "Use what we have so far";
-    refs.placedHero.textContent = state.totalLessons > 0
-      ? `0 of ${state.totalLessons.toLocaleString()} placed`
-      : "Starting…";
+    if (state.totalLessons > 0) setHero(null, 0, state.totalLessons, " placed");
+    else refs.placedHero.textContent = "Starting…";
     refs.tSpeed.textContent = "—";
     refs.tIter.textContent = "—";
     refs.tHard.textContent = "—";
@@ -483,7 +494,7 @@ import { createLiveWeek } from "./live_week.js";
         const left = Math.max(0, state.totalLessons - state.bestPlaced);
         refs.tHard.textContent = fmtInt(left);
         if (refs.placedHero) {
-          refs.placedHero.textContent = `Finishing up… (${fmtInt(state.bestPlaced)} of ${fmtInt(state.totalLessons)} placed)`;
+          setHero("Finishing up… (", state.bestPlaced, state.totalLessons, " placed)");
         }
         updateRing(state.bestPlaced, state.totalLessons);
         refs.bar1Fill.style.width = ((state.bestPlaced / state.totalLessons) * 100).toFixed(1) + "%";
@@ -526,11 +537,11 @@ import { createLiveWeek } from "./live_week.js";
         refs.tSoft.textContent = formatBalanceWord(ev.softScore, placedClamped);
         if (refs.placedHero) {
           if (state.phase === "applying") {
-            refs.placedHero.textContent = `Finishing up… (${fmtInt(placedClamped)} of ${fmtInt(state.totalLessons)} placed)`;
+            setHero("Finishing up… (", placedClamped, state.totalLessons, " placed)");
           } else if (state.phase === "polishing" || left === 0) {
-            refs.placedHero.textContent = `Improving the timetable… (${fmtInt(placedClamped)} of ${fmtInt(state.totalLessons)} placed)`;
+            setHero("Improving the timetable… (", placedClamped, state.totalLessons, " placed)");
           } else {
-            refs.placedHero.textContent = `Placing lessons… ${fmtInt(placedClamped)} of ${fmtInt(state.totalLessons)}`;
+            setHero("Placing lessons…", placedClamped, state.totalLessons, "");
           }
         }
         if (refs.acceptBtn && placedClamped > 0) refs.acceptBtn.disabled = false;
@@ -570,7 +581,7 @@ import { createLiveWeek } from "./live_week.js";
         const finalLeft = Math.max(0, state.totalLessons - finalPlaced);
         refs.tHard.textContent = fmtInt(finalLeft);
         if (refs.placedHero) {
-          refs.placedHero.textContent = `Finishing up… (${fmtInt(finalPlaced)} of ${fmtInt(state.totalLessons)} placed)`;
+          setHero("Finishing up… (", finalPlaced, state.totalLessons, " placed)");
         }
       }
       // Bar fills to 100% before we transition.

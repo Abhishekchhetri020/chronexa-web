@@ -82,9 +82,9 @@ import "../entities/dialog_shell.js";
 
   function row(label, control, hint) {
     const wrap = document.createElement("div");
-    wrap.style.cssText = "display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0";
+    wrap.className = "chrx-param__row";
     const lab = document.createElement("label");
-    lab.style.cssText = "min-width:200px;font-size:12px;color:var(--chrx-fg-secondary,#475569)";
+    lab.className = "chrx-param__lbl";
     lab.textContent = label;
     const field=control.matches("select,input") ? control : control.querySelector("input");
     if(field) {
@@ -95,7 +95,7 @@ import "../entities/dialog_shell.js";
     wrap.appendChild(control);
     if (hint) {
       const h = document.createElement("span");
-      h.style.cssText = "font-size:12px;color:#526578";
+      h.className = "chrx-param__hint";
       h.textContent = hint;
       wrap.appendChild(h);
     }
@@ -109,7 +109,7 @@ import "../entities/dialog_shell.js";
       i.type = "number";
       i.min = String(min); i.max = String(max); i.step = String(step || 1);
       i.value = draft[key];
-      i.style.cssText = "width:90px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px";
+      i.className = "chrx-param__num";
       i.oninput = e => draft[key] = parseFloat(e.target.value) || 0;
       return i;
     }
@@ -118,9 +118,9 @@ import "../entities/dialog_shell.js";
       i.type = "range";
       i.min = String(min); i.max = String(max); i.step = "1";
       i.value = draft[key];
-      i.style.cssText = "flex:1";
+      i.className = "chrx-param__range";
       const out = document.createElement("output");
-      out.style.cssText = "min-width:32px;text-align:right;font-variant-numeric:tabular-nums;font-size:12px;color:var(--chrx-fg-secondary,#475569)";
+      out.className = "chrx-param__out";
       out.textContent = String(draft[key]);
       i.oninput = e => {
         const v = parseInt(e.target.value, 10) || 0;
@@ -128,7 +128,7 @@ import "../entities/dialog_shell.js";
         out.textContent = String(v);
       };
       const wrap = document.createElement("div");
-      wrap.style.cssText = "display:flex;flex:1;align-items:center;gap:8px";
+      wrap.className = "chrx-param__slider";
       wrap.appendChild(i);
       wrap.appendChild(out);
       return wrap;
@@ -142,7 +142,7 @@ import "../entities/dialog_shell.js";
     }
     function pick(key, options) {
       const s = document.createElement("select");
-      s.style.cssText = "padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px";
+      s.className = "chrx-param__select";
       s.onchange = e => draft[key] = e.target.value;
       for (const o of options) {
         const opt = document.createElement("option");
@@ -153,6 +153,7 @@ import "../entities/dialog_shell.js";
       return s;
     }
     const body = document.createElement("div");
+    body.className = "chrx-param";
     body.appendChild(row("Time limit (seconds)", num("timeLimitSec", 5, 600, 5), "Per Generate run"));
     body.appendChild(row("Conditions", pick("conditions", ["draft", "relax", "strict"]),
       "Strict rejects any hard conflict"));
@@ -162,7 +163,7 @@ import "../entities/dialog_shell.js";
     const defaultEdits=new Map();
     if(APP.school) {
       const section=document.createElement("fieldset");
-      section.style.cssText="border:1px solid #cbd5e1;border-radius:8px;padding:8px 12px;margin-block:12px";
+      section.className="chrx-param__group";
       section.innerHTML=`<legend>School defaults · this timetable</legend>
         <p class="chrx-ent-help">In periods, for every teacher, class or subject without its own limit. Hard defaults are never broken by Generate; soft ones are targets. Gaps count empty periods between lessons each day. Leave blank to remove a school target. Search may still prefer shorter runs.</p>`;
       for(const [key,label,min,hint] of [
@@ -180,7 +181,7 @@ import "../entities/dialog_shell.js";
         input.type="number";
         input.min=String(min);
         input.placeholder="Unset";
-        input.style.width="90px";
+        input.className="chrx-param__num";
         const value=APP.school.globals?.constraints?.[key];
         if(value!=null && value!=="" && value!=="*" && value!=="i" && Number(value)>=min) input.value=value;
         input.oninput=()=>defaultEdits.set(key,input);
@@ -189,7 +190,7 @@ import "../entities/dialog_shell.js";
       body.append(section);
     }
     const wHead = document.createElement("h3");
-    wHead.style.cssText = "margin:14px 0 6px;font-size:12px;text-transform:uppercase;color:var(--chrx-fg-secondary,#334155);letter-spacing:.04em";
+    wHead.className = "chrx-param__head";
     wHead.textContent = "Soft-constraint weights";
     body.appendChild(wHead);
     const explanation=document.createElement("p");
@@ -205,7 +206,7 @@ import "../entities/dialog_shell.js";
     body.appendChild(row("Last-period overflow", slider("lastPeriodOverflowWeight", 0, 100)));
 
     const lHead = document.createElement("h3");
-    lHead.style.cssText = "margin:14px 0 6px;font-size:12px;text-transform:uppercase;color:var(--chrx-fg-secondary,#334155);letter-spacing:.04em";
+    lHead.className = "chrx-param__head";
     lHead.textContent = "Late Acceptance Hill-Climbing (Timefold port)";
     body.appendChild(lHead);
     body.appendChild(row("Enable LAHC in LAS phase", bool("useLAHC")));
@@ -213,7 +214,7 @@ import "../entities/dialog_shell.js";
       "Bigger = more tolerance for uphill moves"));
 
     const fHead = document.createElement("h3");
-    fHead.style.cssText = "margin:14px 0 6px;font-size:12px;text-transform:uppercase;color:var(--chrx-fg-secondary,#334155);letter-spacing:.04em";
+    fHead.className = "chrx-param__head";
     fHead.textContent = "FET-style limits (Tier-A)";
     body.appendChild(fHead);
     body.appendChild(row("Min resting periods between days", num("minRestingPeriods", 0, 20, 1),
@@ -224,7 +225,7 @@ import "../entities/dialog_shell.js";
       "-1 = unlimited"));
 
     const cHead = document.createElement("h3");
-    cHead.style.cssText = "margin:14px 0 6px;font-size:12px;text-transform:uppercase;color:var(--chrx-fg-secondary,#334155);letter-spacing:.04em";
+    cHead.className = "chrx-param__head";
     cHead.textContent = "Tier-C — Alternative acceptance rules";
     body.appendChild(cHead);
     body.appendChild(row("Enable Great Deluge", bool("useGreatDeluge"),
@@ -258,7 +259,7 @@ import "../entities/dialog_shell.js";
       open({defaults:true});
     };
     const actions = document.createElement("div");
-    actions.style.cssText = "display:flex;justify-content:flex-end;gap:8px;margin-top:14px;border-top:1px solid #e2e8f0;padding-top:10px";
+    actions.className = "chrx-dlg__foot chrx-param__foot";
     actions.appendChild(reset);
     actions.appendChild(closeBtn);
     actions.appendChild(saveBtn);

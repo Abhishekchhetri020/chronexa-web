@@ -299,24 +299,37 @@ import { ChrxIcons } from "../components/icons.js";
     const page = () => window.ChrxPages?.current();
     const isData = () => /^(teachers|classes|subjects|classrooms|lessons|bells)$/.test(page());
     const JOBS = [
-      ["timetable", "Week", "week", () => window.ChrxPages.close()],
+      ["timetable", "Timetable", "week", () => window.ChrxPages.close()],
       ["data", "School", "people", () => { if (!isData()) window.ChrxPages.openLast(); }],
       ["rules", "Rules", "rules", () => dispatch("app:list-constraints")],
       ["substitutions", "Cover", "swap", () => dispatch("app:substitutions")],
       ["reports", "Reports", "chart", () => dispatch("app:statistics")],
       ["print", "Print", "print", () => dispatch("app:print-preview")],
     ];
+    // The toolbar: every everyday tool has a picture, a name and one click.
     const jobs = el("nav", { class: "chrx-jobs woven-nav", "aria-label": "Main" });
-    for (const [id, label, iconName, go] of JOBS) {
-      const b = el("button", { type: "button", class: "woven-nav-item", "data-job": id,
-        onclick: () => { closeAllMenus(); go(); } });
-      b.innerHTML = wovenIcon(iconName, 23) + `<span>${label}</span>`;
-      jobs.appendChild(b);
-    }
+    const face = (icon, label) => ChrxIcons.commandSvg(icon) + `<span>${label}</span>`;
+    const job = (id, icon) => { const [, label, , go] = JOBS.find(j => j[0] === id);
+      const b = el("button", { type: "button", class: "woven-nav-item", "data-job": id, onclick: () => { closeAllMenus(); go(); } });
+      b.innerHTML = face(icon, label); return b; };
+    const cmd = (icon, label, event, kind, title) => {
+      const b = el("button", { type: "button", class: "woven-nav-item desk-cmd", title: title || label, "data-open-entity": kind || null, "data-desk": event,
+        onclick: e => { e.stopPropagation(); closeAllMenus(); dispatch(event, kind ? { kind } : {}); } });
+      b.innerHTML = face(icon, label); return b; };
+    const group = (...items) => el("div", { class: "desk-group" }, ...items);
+    const save = cmd("save", "Save", "app:save"); save.setAttribute("aria-label", "Save project");
+    const genSlot = el("span", { class: "desk-gen" });
+    jobs.append(group(save, job("timetable", "lesson")),
+      group(job("data", "school"), cmd("subject", "Subjects", "app:open-entity", "subjects"), cmd("class", "Classes", "app:open-entity", "classes"),
+        cmd("room", "Rooms", "app:open-entity", "classrooms"), cmd("teacher", "Teachers", "app:open-entity", "teachers"),
+        cmd("lesson", "Lessons", "app:open-entity", "lessons"), cmd("users", "Students", "app:open-entity", "students", "Students and seminars"), job("rules", "link")),
+      group(cmd("flask", "Test", "app:test", null, "Test the timetable before you generate"), genSlot,
+        cmd("cloud", "Cloud", "app:generate-cloud", null, "Generate in cloud")),
+      group(job("substitutions", "swap"), job("reports", "chart"), job("print", "print"), cmd("info", "Help", "app:help-center")));
     const markJob = () => {
       const now = !page() ? "timetable" : JOBS.some(j => j[0] === page()) ? page() : isData() ? "data" : "";
       clash.toggleAttribute("data-here", page() === "check");
-      for (const b of jobs.children) b.dataset.job === now ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
+      for (const b of jobs.querySelectorAll("button")) b.dataset.job === now ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
     };
     markJob();
     window.addEventListener("page:changed", markJob);
@@ -336,7 +349,7 @@ import { ChrxIcons } from "../components/icons.js";
     const genBtn = el("button", { type: "button", class: "chrx-slim chrx-slim-main chrx-btn--primary woven-btn woven-btn--mar",
       title: "Generate the timetable", "data-entbar-action": "app:generate",
       onclick: () => dispatch("app:generate") });
-    genBtn.innerHTML = wovenIcon("go", 17) + "<span>Generate</span>";
+    genBtn.innerHTML = ChrxIcons.commandSvg("bolt") + "<span>Generate</span>";
 
     const railHost = document.getElementById("woven-rail");
     if (railHost) {
@@ -346,11 +359,32 @@ import { ChrxIcons } from "../components/icons.js";
     }
 
     const weekTools = el("div", { class: "woven-week-bar", id: "woven-week-bar" },
-      menuButton, tabs, matrix, el("span", { class: "chrx-slim-view", role: "menubar" }),
-      el("span", { class: "chrx-slim-gap" }),
+      tabs, matrix);
+    const viewSlot = el("span", { class: "chrx-slim-view", role: "menubar" });
+    // Whole school or one row at a time: the same switch the board itself has.
+    const scope = el("div", { class: "desk-scope", role: "group", "aria-label": "How much to show" });
+    for (const [mode, label] of [["overview", "Whole school"], ["focus", "One at a time"]]) scope.append(el("button", { type: "button", "data-scope": mode, onclick: () => {
+      closeAllMenus();
+      const there = document.querySelector(`#editor-root [data-focus-nav="${mode}"]`);
+      if (there) there.click();
+    } }, label));
+    const markScope = () => { for (const b of scope.children) b.setAttribute("aria-pressed", String((APP.editor?.viewMode || "overview") === b.dataset.scope)); };
+    document.addEventListener("editor:view-mode", markScope); markScope();
+    const quick = el("div", { class: "desk-quick", role: "group", "aria-label": "Quick timetable tools" });
+    for (const [label, title, run] of [
+      ["Assign rooms", "Preview room assignments without moving lessons", () => APP.ai?.assignClassroomsBulk?.()],
+      ["Lock all", "Lock all placed lessons as fixed", () => APP.ai?.lockAllPlacedCells?.()],
+      ["Unlock all", "Unlock all fixed lessons", () => APP.ai?.unlockAllPlacedCells?.()],
+      ["Improve", "Improve current schedule quality", () => dispatch("app:improve")],
+    ]) quick.append(el("button", { type: "button", title, onclick: e => { e.stopPropagation(); closeAllMenus(); run(); } }, label));
+    const menus = el("div", { class: "desk-menus" }, menuButton, viewSlot,
       act("Check", "Check the timetable for clashes and broken rules", "app:verify", "chrx-slim-check"));
 
-    bar.append(el("b", { class: "chrx-slim-brand" }, "Chronexa"), weekTools, histSlot, cleanPill, clash, genBtn);
+    bar.append(el("b", { class: "chrx-slim-brand" }, "Chronexa"), weekTools, histSlot, menus, scope, quick, cleanPill, clash);
+    // Generate stands in the toolbar on a computer and on the bar on a phone.
+    const wide = matchMedia("(min-width: 721px)");
+    const placeGen = () => (wide.matches && railHost ? genSlot : bar).append(genBtn);
+    wide.addEventListener("change", placeGen); placeGen();
     // The bar stays in reach beside a panel. Using it closes the panel first,
     // the same way Escape does, so unsaved changes are still asked about.
     const PANELS = ".chrx-ent-standalone, .chrx-ent-dialog, body > .chrx-ent-sheet-scrim, .chrx-adv-root, .chrx-export-modal-scrim, .chrx-bulk-root, .chrx-tpl-modal, .chrx-dlg-scrim.is-open";
