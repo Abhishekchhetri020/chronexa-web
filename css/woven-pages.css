@@ -3091,7 +3091,7 @@ html body #chrx-palette .pg-acts button:hover {
   html body .pg[data-page="check"] .pg-rail {
     border-right: 0 !important;
     border-bottom: 1px solid var(--line) !important;
-    padding: 64px 16px 16px !important;
+    padding: 78px 16px 16px !important;
   }
   html body .pg[data-page="check"] .pg-main {
     padding: 16px 16px 32px !important;
@@ -3099,7 +3099,7 @@ html body #chrx-palette .pg-acts button:hover {
   html body .pg[data-page="lessons"] .pg-rail {
     border-right: 0 !important;
     border-bottom: 1px solid var(--line) !important;
-    padding: 112px 16px 14px !important;
+    padding: 130px 16px 14px !important;
   }
   html body .pg[data-page="substitutions"] .pg-main,
   html body .pg[data-page="reports"] .pg-main,

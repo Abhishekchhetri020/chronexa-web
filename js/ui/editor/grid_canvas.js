@@ -1099,7 +1099,7 @@ window.Editor = (function () {
         </div>
         ${entityBarHtml()}
         <div class="chrx-ob-stats" id="chrx-ob-stats" aria-live="polite"></div>
-        <button type="button" data-focus-nav="focus">Focus board</button>
+        <button type="button" data-focus-nav="focus">One at a time</button>
       </div>
       ${selectionBarHtml()}
       ${dayTabsHtml}

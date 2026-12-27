@@ -3,10 +3,11 @@ import { esc, plural, btn } from "./parts.js";
 import { TOPICS, findTopics } from "../components/help_topics.js";
 import { listForSchool, whenText as when } from "../components/version_history.js";
 import { schoolColours } from "../editor/card_tone.js";
+import { keyText } from "../core/keys.js";
 
 const get = (k, or) => { try { return localStorage.getItem(k) ?? or; } catch { return or; } };
 const put = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private window */ } };
-const mac = /Mac|iPhone|iPad/.test(navigator.platform), key = k => mac ? `⌘${k}` : `Ctrl ${k}`;
+const key = k => keyText(`⌘${k}`);
 const START_ON = "chronexa.editor.startOn";
 
 const SETTINGS = [

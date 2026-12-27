@@ -254,9 +254,11 @@ body.chrx-landing-active #chrx-shell > #chrx-main { grid-area: 1 / 1; }
   #chrx-topbar-editor-slot #editor-tools-more { min-width: 44px !important; }
   #chrx-topbar-editor-slot #editor-quick-tools.is-tools-expanded { top: 152px !important; }
 
-  /* Room for top bars (48 + 48 = 96) and bottom nav + collapsed tray (62 + 48 + 16 = 126) */
+  /* Room for the top bars (48 + 48) and the closed tray (48 + 4); the bottom tabs have their own row.
+     The timetable scrolls in what is left, so the last period can always be reached. */
   #chrx-shell.editing #editor-root { margin-top: 96px !important; }
-  #chrx-shell.editing > #chrx-main { padding-bottom: 126px !important; }
+  #chrx-shell.editing > #chrx-main { padding-bottom: 52px !important; }
+  #chrx-shell.editing > #chrx-main > main { overflow: auto !important; overscroll-behavior: contain; }
   .chrx-shell.chrx-shell .chrx-focus-boardbar :is(.chrx-focus-boardbar__nav, .chrx-focus-boardbar__picker select, .chrx-focus-boardbar__overview) {
     min-height: 44px !important; font-size: 14px !important;
   }
@@ -264,6 +266,12 @@ body.chrx-landing-active #chrx-shell > #chrx-main { grid-area: 1 / 1; }
   .chrx-shell.chrx-shell .chrx-focus-board .chrx-focus-slot { min-height: 0 !important; height: auto !important; }
   #editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vkarta { height: auto !important; min-height: 0 !important; inset: 0 !important; }
   .chrx-shell.chrx-shell .chrx-editor--focus { padding-bottom: 16px !important; }
+
+  /* The whole school on a phone: its name, its size and the way back to one class. */
+  #chrx-shell.editing .chrx-overview-bar.chrx-overview-bar { display: flex !important; flex-wrap: nowrap; align-items: center; gap: 10px; margin: 0 0 10px; padding: 10px 4px 0 !important; border: 0 !important; border-radius: 0; background: transparent !important; box-shadow: none !important; }
+  .chrx-overview-bar .chrx-entbar, .chrx-overview-bar .chrx-ob-stats { display: none !important; }
+  #chrx-shell .chrx-overview-bar .chrx-ob-lockup .chrx-ob-title { font: 700 17px/1.2 var(--woven-font); color: var(--ink); }
+  #chrx-shell .chrx-overview-bar.chrx-overview-bar button[data-focus-nav="focus"] { margin-left: auto; min-height: 44px; padding: 0 16px; border-radius: 12px; background: var(--surface-2) !important; color: var(--ink) !important; border: 0; font: 650 13.5px/1 var(--woven-font); }
 
   /* Tray on phone: drop duplicate 5 mini icons, size + and ^ to 44x44, sit above bottom nav */
   #chrx-curtain { bottom: 62px !important; min-height: 48px !important; }
@@ -289,7 +297,7 @@ body.chrx-landing-active #chrx-shell > #chrx-main { grid-area: 1 / 1; }
   }
   #woven-rail .woven-nav-item svg { width: 22px; height: 22px; }
 }
-@media (max-width: 379px) { #chrx-shell .chrx-topbar .woven-school-head { visibility: hidden; } #chrx-shell .chrx-topbar .woven-school-name { width: 0; } }
+@media (max-width: 379px) { #chrx-shell .chrx-topbar .woven-school-head { visibility: hidden; min-width: 0 !important; } #chrx-shell .chrx-topbar .woven-school-name { width: 0; } }
 }
 @media print { #woven-rail, .woven-brand { display: none !important; } }
 @media screen {

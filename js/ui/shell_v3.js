@@ -5,6 +5,7 @@ import { ChrxIcons } from "./components/icons.js";
 import { goHome } from "./way_home.js";
 import { schoolColours } from "./editor/card_tone.js";
 import { WOVEN_LOGO_SVG, wovenIcon } from "./woven/palette.js";
+import { keyText } from "./core/keys.js";
 
 /* Studio v3 shell — wraps the existing app DOM in the 3-column layout
  * (sidebar nav + topbar with wordmark + ⌘K palette + main + right rail
@@ -108,7 +109,7 @@ import { WOVEN_LOGO_SVG, wovenIcon } from "./woven/palette.js";
     searchIc.innerHTML = wovenIcon("find", 18);
     search.appendChild(searchIc);
     search.appendChild(el("span", { class: "woven-find-txt" }, "Find or do anything"));
-    search.appendChild(el("span", { class: "chrx-kbd-search__kbd" }, "⌘K"));
+    search.appendChild(el("span", { class: "chrx-kbd-search__kbd" }, keyText("⌘K")));
 
     const fsBtn = el("button", { class: "chrx-shell-toggle", "data-toggle": "fs",
       title: "Full screen  F (Esc to leave)", "aria-label": "Full screen",

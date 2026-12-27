@@ -3,6 +3,7 @@ import { wovenIcon } from "../woven/palette.js";
 import "../state.js";
 import { ChrxIcons } from "../components/icons.js";
 import { goHome } from "../way_home.js";
+import { keyText } from "../core/keys.js";
 
 /* Persistent action bar + shared ChrxMenu helper.
  * Builds menubar shell + topbar into the ribbon host. Menu files register themselves.
@@ -69,7 +70,7 @@ import { goHome } from "../way_home.js";
           icon || (key.trim() ? ChrxIcons.node("dot", 12) : null)));
       }
       item.appendChild(el("span", { class: "chrx-menu-item__label" }, e.label));
-      if (e.hint) item.appendChild(el("span", { class: "chrx-menu-item__hint" }, e.hint));
+      if (e.hint) item.appendChild(el("span", { class: "chrx-menu-item__hint" }, keyText(e.hint)));
       if (e.sub) {
         item.setAttribute("aria-haspopup", "menu");
         item.setAttribute("aria-expanded", "false");

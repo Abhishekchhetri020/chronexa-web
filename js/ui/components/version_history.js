@@ -24,6 +24,7 @@ import { cardPeriods } from "../../solver/card_patterns.js";
  * No new dependencies; IndexedDB is the platform API.
  */
 import "../state.js";
+import { keyText } from "../core/keys.js";
 
 export const MAX_VERSIONS = 20;
 export const MAX_TOTAL_BYTES = 50 * 1024 * 1024;
@@ -978,14 +979,14 @@ async function showRestore(rec) {
   const ok = await openAppConfirm({
     title: "Restore this version?",
     message: 'Restore "' + (rec.label || "version") + '" from ' + when
-      + ". Your current timetable will be replaced, and you can press ⌘Z (Undo) to go back.",
+      + ". Your current timetable will be replaced, and you can press " + keyText("⌘Z") + " (Undo) to go back.",
     confirmLabel: "Restore version",
   });
   if (!ok) return false;
   const applied = applyRestore(rec.payload, "Restore backup · " + (rec.label || "version"));
   closePanel();
   notify(applied
-    ? "Restored the version from " + when + " — press ⌘Z to undo."
+    ? "Restored the version from " + when + " — press " + keyText("⌘Z") + " to undo."
     : "Restore failed.", applied ? "info" : "error");
   return applied;
 }
