@@ -903,7 +903,9 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
       if (source === "undo" || source === "redo") {
         try {
           const editorRoot = document.querySelector(".chrx-editor");
-          if (editorRoot && global.Editor && global.Editor.render) global.Editor.render(editorRoot);
+          // Only lessons moved: repaint those, and tell the others it is done.
+          if (editorRoot && global.Editor?.repaintCards?.(editorRoot, e.detail.cardsBefore)) e.detail.repainted = true;
+          else if (editorRoot && global.Editor && global.Editor.render) global.Editor.render(editorRoot);
           const pendRoot = document.querySelector(".chrx-pending-strip");
           if (pendRoot && global.PendingStrip && global.PendingStrip.render) global.PendingStrip.render(pendRoot);
           if (global.EditorActivator && global.EditorActivator.updatePendingCount) global.EditorActivator.updatePendingCount();

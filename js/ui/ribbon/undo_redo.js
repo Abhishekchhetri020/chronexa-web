@@ -53,7 +53,7 @@ import "./topbar.js";
   function flashGrid() {
     const g = document.querySelector(".chrx-grid-scroll");
     if (!g) return;
-    g.classList.remove("chrx-grid-flash"); void g.offsetWidth;  // restart anim
+    g.classList.remove("chrx-grid-flash"); void getComputedStyle(g).animationName;  // restart anim, without a layout
     g.classList.add("chrx-grid-flash");
     setTimeout(() => g.classList.remove("chrx-grid-flash"), 480);
   }

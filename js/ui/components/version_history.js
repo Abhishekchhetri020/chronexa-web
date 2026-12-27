@@ -852,7 +852,7 @@ function gridTableHtml(title, grid, side, school) {
 async function showDiff(body, rec) {
   const all = await list().catch(() => []);
   const shown = versionsFor(window.APP && window.APP.school, all);
-  let versions = [...shown.mine, ...shown.legacy];
+  let versions = [...shown.mine, ...shown.others.filter((v) => v.schoolName === rec.schoolName)];
   if (!versions.some((v) => v.id === rec.id)) versions = [rec, ...versions];
   const current = stripForBackup(window.APP.school) || {};
   const state = { fromId: rec.id, toId: "current", perspective: "class", entityId: "" };
@@ -1077,7 +1077,7 @@ if (isBrowser) {
       const source = e && e.detail && e.detail.source;
       if (source !== "undo" && source !== "redo") return;
       clearTimeout(refreshTimer);
-      refreshTimer = setTimeout(syncWorkspace, 60);
+      refreshTimer = setTimeout(() => { if (!e.detail.repainted) syncWorkspace(); }, 60);
     });
   }
 }

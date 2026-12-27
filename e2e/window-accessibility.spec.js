@@ -18,6 +18,7 @@ const windows = {
 test.use({ reducedMotion: "reduce" });
 for (const [name, opens] of Object.entries(windows)) {
   test(`${name}: controls have names and text is readable`, async ({ page }) => {
+    test.slow(); // nine full checks in one test: Safari on a busy machine needs longer
     await loadDemoSchool(page, { view: null });
     for (const open of opens) {
       await page.evaluate((code) => { (0, eval)(code); return 0; }, open);

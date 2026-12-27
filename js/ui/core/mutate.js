@@ -288,10 +288,18 @@
     }
   }
 
-  function dispatchChanged(label, source) {
+  /** The cards as they were, when a step changes nothing else: the timetable
+   *  can then repaint just those lessons. */
+  function cardsBefore(entry) {
+    if (entry.replay || !Array.isArray(APP.school.cards)) return null;
+    if (!entry.patches.every((patch) => patch.path[0] === "cards")) return null;
+    return APP.school.cards.map((card) => ({ ...card }));
+  }
+
+  function dispatchChanged(label, source, cards = null) {
     if (typeof document === "undefined" || typeof document.dispatchEvent !== "function") return;
     document.dispatchEvent(new CustomEvent("app:school-changed", {
-      detail: { label, source },
+      detail: cards ? { label, source, cardsBefore: cards } : { label, source },
     }));
   }
 
@@ -390,12 +398,13 @@
   function undo() {
     const entry = state.undo.pop();
     if (!entry || !APP.school) return false;
+    const cards = cardsBefore(entry);
     try {
       if (entry.replay && typeof entry.replay.undo === "function") entry.replay.undo();
       else applyPatches(APP.school, entry.patches, "old");
       state.redo.push(entry);
       refreshDerivedIndex();
-      dispatchChanged(entry.label, "undo");
+      dispatchChanged(entry.label, "undo", cards);
       return true;
     } catch (error) {
       state.undo.push(entry);
@@ -406,12 +415,13 @@
   function redo() {
     const entry = state.redo.pop();
     if (!entry || !APP.school) return false;
+    const cards = cardsBefore(entry);
     try {
       if (entry.replay && typeof entry.replay.redo === "function") entry.replay.redo();
       else applyPatches(APP.school, entry.patches, "new");
       state.undo.push(entry);
       refreshDerivedIndex();
-      dispatchChanged(entry.label, "redo");
+      dispatchChanged(entry.label, "redo", cards);
       return true;
     } catch (error) {
       state.redo.push(entry);

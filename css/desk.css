@@ -183,8 +183,6 @@ body.chrx-landing-active #chrx-shell > #chrx-main { grid-area: 1 / 1; }
 #chrx-curtain .chrx-availability-legend, #chrx-curtain .chrx-availability-legend * { color: #fff !important; }
 #chrx-curtain .chrx-availability-legend { background: color-mix(in srgb, #fff 10%, transparent) !important; border: 0 !important; border-radius: 10px; }
 
-/* While a lesson is in hand, the whole tray header takes it back. */
-body.chrx-card-in-hand #chrx-curtain #editor-unplaced-count { pointer-events: none; }
 /* The lesson in hand reads light on the plum tray; a low tray keeps only its first line. */
 #chrx-shell #chrx-curtain .chrx-carry-panel :is(.chrx-carry-panel__title, dd) { color: #fff; }
 #chrx-shell #chrx-curtain .chrx-carry-panel :is(.chrx-carry-panel__eyebrow, dt) { color: #f3cbd6; }
