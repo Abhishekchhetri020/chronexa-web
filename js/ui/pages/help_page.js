@@ -1,7 +1,7 @@
 /* Help, settings, keys and earlier versions, side by side. */
 import { esc, plural, btn } from "./parts.js";
 import { TOPICS, findTopics } from "../components/help_topics.js";
-import { list, whenText as when } from "../components/version_history.js";
+import { listForSchool, whenText as when } from "../components/version_history.js";
 import { schoolColours } from "../editor/card_tone.js";
 
 const get = (k, or) => { try { return localStorage.getItem(k) ?? or; } catch { return or; } };
@@ -23,7 +23,7 @@ const KEYS = [["Search", "K"], ["Undo", "Z"], ["Redo", "⇧Z"], ["Save a copy", 
 
 let versions = null;
 export function forgetHelp() { versions = null; }
-async function findVersions(ctx) { versions = []; versions = await list().catch(() => []); if (ctx.is("help")) ctx.render(); }
+async function findVersions(ctx) { versions = []; versions = await listForSchool(window.APP && window.APP.school).catch(() => []); if (ctx.is("help")) ctx.render(); }
 function topics(view) {
   const found = view.find ? findTopics(view.find) : view.all ? TOPICS : TOPICS.filter(t => t.first || t.id === view.topic);
   return `<ul class="pg-help">${found.map(t => `<li id="help-${t.id}"${t.id === view.topic ? ' class="is-open"' : ""}><div><button type="button" class="pg-open" data-go="topic" data-id="${t.id}" aria-expanded="${t.id === view.topic}"><b>${esc(t.q)}</b></button>${t.go ? `<button type="button" class="pg-link" data-go="show" data-id="${t.id}" aria-label="Show me: ${esc(t.q)}">Show me</button>` : ""}</div>${t.id === view.topic ? `<p>${esc(t.a)}</p>` : ""}</li>`).join("")}</ul>

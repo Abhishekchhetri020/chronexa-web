@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  configure, createMemoryAdapter, VersionHistory, mount, planEvictions, currentStore,
+  configure, createMemoryAdapter, VersionHistory, mount, planEvictions, currentStore, listForSchool,
 } from "../js/ui/components/version_history.js";
 
 function makeSchool(name) {
@@ -107,5 +107,16 @@ describe("two schools in one browser: version history is not shared", () => {
   it("currentStore keeps the configured limits", () => {
     configure(createMemoryAdapter(), { maxVersions: 7, maxBytes: 99 });
     expect(currentStore().limits).toMatchObject({ maxVersions: 7, maxBytes: 99 });
+  });
+});
+
+describe("listForSchool", () => {
+  it("returns the open school's versions and keyless older backups, never another school's", async () => {
+    configure(createMemoryAdapter());
+    const a = makeSchool("School A"), b = makeSchool("School B");
+    await VersionHistory.record(a, { ts: 1, label: "A edit" });
+    await VersionHistory.record(b, { ts: 2, label: "B edit" });
+    const rows = await listForSchool(a);
+    expect(rows.map((v) => v.label)).toEqual(["A edit"]);
   });
 });

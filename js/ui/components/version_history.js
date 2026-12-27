@@ -614,6 +614,11 @@ export function record(school, opts) {
 }
 
 export function list() { return activeStore.list(); }
+/** The open school's versions (plus keyless older backups), newest first. */
+export async function listForSchool(school) {
+  const { mine, legacy } = versionsFor(school, await list());
+  return [...mine, ...legacy];
+}
 export function get(id) { return activeStore.get(id); }
 export function remove(id) { return activeStore.remove(id); }
 export function clear() { return activeStore.clear(); }
