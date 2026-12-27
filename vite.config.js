@@ -93,8 +93,9 @@ function chronexaSwAndCopy() {
       // Vite hashes <link rel="manifest"> into assets/, which breaks the
       // manifest's relative icon paths (assets/assets/icon-192.png → 404). The
       // verbatim root copy above is the real one, so point the page at it.
-      const page = path.join(root, outDir, "index.html");
-      if (fs.existsSync(page)) {
+      for (const name of ["index.html", "substitution.html"]) {
+        const page = path.join(root, outDir, name);
+        if (!fs.existsSync(page)) continue;
         const html = fs.readFileSync(page, "utf8");
         fs.writeFileSync(page, html.replace(/<link rel="manifest" href="[^"]*manifest[^"]*\.json">/, '<link rel="manifest" href="./manifest.json">'));
       }
@@ -219,7 +220,8 @@ function landingPaint() {
     apply: "build",
     transformIndexHtml: {
       order: "pre",
-      handler(html) {
+      handler(html, { filename }) {
+        if (!filename.endsWith("/index.html")) return html;
         const hero = fs.readFileSync("css/landing-redesign.css", "utf8")
           .split("/* End first viewport */")[0]
           .replace("../src/fonts/", "./src/fonts/");
@@ -236,7 +238,8 @@ function editorPriority() {
     apply: "build",
     transformIndexHtml: {
       order: "post",
-      handler(html) {
+      handler(html, { filename }) {
+        if (!filename.endsWith("/index.html")) return html;
         // Leave CSS in its original cascade order. Only the editor sheets
         // are nonblocking; keep their priority above the editor modules.
         return html.replaceAll(
@@ -261,6 +264,8 @@ export default defineConfig({
     sourcemap: true,
     target: "baseline-widely-available",
     rolldownOptions: {
+      // Two pages: the timetable app, and Substitution as a module of its own.
+      input: { index: "index.html", substitution: "substitution.html" },
       output: {
         codeSplitting: {
           groups: [

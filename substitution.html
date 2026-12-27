@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Substitution · Chronexa</title>
+<meta name="description" content="Plan daily teacher substitutions from any timetable file. Mark who is away, get a free teacher for every period, print and share the notice. Free, private, in your browser.">
+<link rel="canonical" href="https://abhishekchhetri020.github.io/chronexa-web/substitution.html">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/svg+xml" href="assets/icon.svg">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<meta name="theme-color" content="#5b1230">
+<script>
+  try { const t = localStorage.getItem("chronexa.theme"); if (t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.dataset.theme = "dark"; } catch {}
+</script>
+</head>
+<body>
+<div id="subs" class="subs"></div>
+<noscript>Substitution needs JavaScript to read your timetable.</noscript>
+<script type="module" src="js/subs/app.js"></script>
+</body>
+</html>
