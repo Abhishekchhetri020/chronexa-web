@@ -204,7 +204,7 @@ const ENTITY_COLLECTIONS = [
   { key: "teachers", label: "teachers" },
   { key: "subjects", label: "subjects" },
   { key: "classrooms", label: "classrooms" },
-  { key: "relations", label: "relations", byContent: true },
+  { key: "relations", label: "rules between lessons", byContent: true },
   { key: "groups", label: "groups" },
   { key: "classroomsupervisions", label: "supervisions" },
 ];

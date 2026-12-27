@@ -64,7 +64,7 @@ test("seminar conditions hide time maps and persist the per-student limit", asyn
   await loadDemoSchool(page);
   await page.evaluate(() => window.EntityRelations.open());
   await page.locator('[data-entity="relations"]').getByRole("button", { name: /^New\b/ }).click();
-  const form = page.getByRole("dialog", { name: "New relation" });
+  const form = page.getByRole("dialog", { name: "New rule" });
   const condition = form.getByLabel("Condition", { exact: true });
   await condition.selectOption("a_65");
   await expect(form).toContainText("Teachers");

@@ -1536,7 +1536,7 @@ window.Editor = (function () {
   const ENTITY_BAR = [
     ["school", "school", "School"], ["subjects", "subject", "Subjects"], ["classes", "class", "Classes"],
     ["classrooms", "room", "Rooms"], ["teachers", "teacher", "Teachers"], ["lessons", "lesson", "Lessons"],
-    ["relations", "link", "Relations"],
+    ["relations", "link", "Rules"],
   ];
   // aSc's Main ribbon keeps its timetable actions next to the specification
   // buttons (Test and Generate already sit in the top bar).

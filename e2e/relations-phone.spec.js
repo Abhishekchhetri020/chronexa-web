@@ -50,7 +50,7 @@ test("relations list is readable at 390px and Test still opens", async ({ page }
   const testButton = page.locator('[data-entity="relations"] [data-act="test"]').first();
   await expect(testButton).toBeEnabled();
   await testButton.click();
-  const testSheet = page.getByRole("dialog", { name: "Test selected relationships" });
+  const testSheet = page.getByRole("dialog", { name: "Test the chosen rules" });
   await expect(testSheet).toBeVisible();
   await testSheet.getByRole("button", { name: /^(Done|Cancel test)$/ }).click();
   await expect(testSheet).toBeHidden();

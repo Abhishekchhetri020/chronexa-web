@@ -99,7 +99,7 @@ test("changing the condition retains metadata and sets per-class scope", async (
     window.EntityRelations.open();
   },fixture());
   await page.locator('[data-entity="relations"]').getByRole("button",{name:/^New\b/}).click();
-  const form = page.getByRole("dialog",{name:"New relation"});
+  const form = page.getByRole("dialog",{name:"New rule"});
   await form.getByLabel("Condition",{exact:true}).selectOption("n_12");
   await expect(form.getByRole("checkbox",{name:/Parallel within/})).toBeChecked();
   await expect(form.getByText("Importance",{exact:true})).toBeVisible();

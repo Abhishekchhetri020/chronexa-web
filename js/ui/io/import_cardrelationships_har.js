@@ -114,7 +114,7 @@ import "../ribbon/topbar.js";
 
     const mapped = rows.map(mapRowToRelation);
     let added = 0;
-    APP.mutate("Import card relationships", (school) => {
+    APP.mutate("Import rules between lessons", (school) => {
       school.relations = school.relations || [];
       // Skip rows with duplicate IDs (already present)
       const ids = new Set(school.relations.map(r => r.id));

@@ -25,7 +25,7 @@ export function listFamilies(school, typeLabels = {}) {
     byTyp.set(r.typ, (byTyp.get(r.typ) || 0) + 1);
   }
   for (const [typ, n] of [...byTyp].sort()) {
-    out.push({ id: "rel:" + typ, group: "Card relationships", label: typeLabels[typ] || typ, count: n });
+    out.push({ id: "rel:" + typ, group: "Rules between lessons", label: typeLabels[typ] || typ, count: n });
   }
   const tl = (school.teachers || []).filter((t) =>
     TEACHER_LIMIT_FIELDS.some((f) => hasValue(t[f])) || TEACHER_LIMIT_KEYS.some((k) => hasValue(t.constraints && t.constraints[k]))).length;

@@ -1,4 +1,4 @@
-// The Card relationships dialog is the only way a school can create an
+// The Rules between lessons dialog is the only way a school can create an
 // advanced (aSc a_*) condition. These assertions pin the contract the solver
 // relies on: the type is in the catalogue, it declares param1, and its default
 // is inside the range the input renders — so a row the dialog can save is

@@ -63,7 +63,7 @@ import { EntityDialog } from "../entities/dialog_shell.js";
           () => leave(() => global.SolverUI.SpecCheck && global.SolverUI.SpecCheck.open()), { id: "csu-test-spec" }),
         choice("Analyze by generation", "Builds trial timetables to see which lessons are hardest to place. Up to 30 seconds.",
           () => leave(() => openAnalysis(false))),
-        choice("Extended tests", "Switches relations off in groups to find ones that may block each other. Up to 60 seconds; a failed search is a hint, not proof.",
+        choice("Extended tests", "Switches rules off in groups to find ones that may block each other. Up to 60 seconds; a failed search is a hint, not proof.",
           () => leave(() => openAnalysis(true)))),
       el("div", { class: "csu-dialog__actions" },
         el("button", { type: "button", class: "chrx-btn", onclick: cancel }, "Cancel")),
@@ -209,7 +209,7 @@ import { EntityDialog } from "../entities/dialog_shell.js";
 
 export function openRelationTest(school, rows, { individually }) {
   const { el, openSheet, closeSheet } = EntityDialog;
-  const status = el("p", { role:"status" }, rows.length ? "Testing card relationships…" : "There are no relationships to test.");
+  const status = el("p", { role:"status" }, rows.length ? "Testing rules between lessons…" : "There are no ruleships to test.");
   const results = el("div", { class:"chrx-relation-test__results" });
   const close = el("button", { type:"button", class:"chrx-btn chrx-btn--primary", onclick:closeSheet },
     rows.length ? "Cancel test" : "Done");
@@ -218,7 +218,7 @@ export function openRelationTest(school, rows, { individually }) {
     status, results, el("div", { class:"chrx-ent-form__foot" }, close));
   let worker;
   const stop = () => { worker?.terminate(); worker = null; };
-  openSheet(content, { title: individually ? "Test relations one by one" : "Test selected relationships", onClose:stop });
+  openSheet(content, { title: individually ? "Test rules one by one" : "Test the chosen rules", onClose:stop });
   close.focus();
   if (!rows.length) return;
 
@@ -261,7 +261,7 @@ export function openRelationTest(school, rows, { individually }) {
       : "Affected lessons";
     const head = el("div", null,
       el("strong", null, label),
-      row ? evidenceBtn("Open relation", () => window.EntityRelations?.open?.({ focusRelationId: row.id })) : null);
+      row ? evidenceBtn("Open this rule", () => window.EntityRelations?.open?.({ focusRelationId: row.id })) : null);
     list.appendChild(el("li", null, head, el("p", null, issue.reason),
       issue.lessonIds.length ? el("details", { open:issue.lessonIds.length <= 6 ? "" : null },
         el("summary", null, `${issue.lessonIds.length} affected lesson${issue.lessonIds.length === 1 ? "" : "s"}`),

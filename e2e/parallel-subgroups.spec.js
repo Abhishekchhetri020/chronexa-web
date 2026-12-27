@@ -129,7 +129,7 @@ test("F-F/E: the import lists a near miss and the relation picker saves the sele
   const dialog = page.locator('[data-entity="relations"]');
   await expect(dialog.getByRole("row").filter({ has: page.locator(".chrx-rel-typ-badge[title=\"Type n_18\"]") })).toHaveCount(6);
   await dialog.getByRole("button", { name: /^New\b/ }).click();
-  const form = page.getByRole("dialog", { name: "New relation" });
+  const form = page.getByRole("dialog", { name: "New rule" });
   // Single-screen two-column sheet: Condition picker + scope all visible at once.
   await form.getByLabel("Search conditions").fill("parallel");
   await form.getByLabel("Condition", { exact: true }).selectOption("n_18");
@@ -158,7 +158,7 @@ test("F-F/E: the import lists a near miss and the relation picker saves the sele
   });
   await dialog.getByRole("row").filter({ hasText: "IX B" }).click();
   await dialog.getByRole("button", { name: "Edit", exact: true }).click();
-  const edit = page.getByRole("dialog", { name: "Edit relation: n_18" });
+  const edit = page.getByRole("dialog", { name: "Edit rule: n_18" });
   await edit.getByLabel("Disabled").check();
   await edit.getByRole("button", { name: "Save" }).click();
   await expect(edit).toBeHidden();

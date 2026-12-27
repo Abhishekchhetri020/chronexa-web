@@ -132,7 +132,7 @@ import { rowMatcher, removeUnlockedCards, clearClassrooms } from "./grid_actions
     // Show every relation that touches this row entity.
     const S = window.APP && window.APP.school;
     if (!S || !Array.isArray(S.relations) || !S.relations.length) {
-      notify("No card relations defined yet — open Specification → Relations to add some.");
+      notify("No rules between lessons yet. Open Rules to add some.");
       return;
     }
     const field = perspective === "class" ? "classids"

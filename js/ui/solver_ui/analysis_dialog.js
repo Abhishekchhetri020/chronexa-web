@@ -13,7 +13,7 @@ function action(label, run) {
 function relationLine(school, index) {
   const row = window.EntityRelations.summaryRow(school.relations[index], index);
   return el("li", null, [row.label, row.subjects, row.classes, row.parameters, row.note].filter(Boolean).join(" · "),
-    " ", action("Open relation", () => window.EntityRelations.open({ focusRelationId: row.id })));
+    " ", action("Open this rule", () => window.EntityRelations.open({ focusRelationId: row.id })));
 }
 
 export function renderGenerationReport(root, school, data) {

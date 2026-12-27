@@ -53,7 +53,7 @@ import { keyText } from "../core/keys.js";
     { kind: "classrooms", label: "Classrooms", icon: "room",    globalName: "EntityClassrooms" },
     { kind: "teachers",   label: "Teachers",   icon: "teacher", globalName: "EntityTeachers" },
     { kind: "lessons",    label: "Lessons",    icon: "lesson",  globalName: "EntityLessons" },
-    { kind: "relations",  label: "Relations",  icon: "link",    globalName: "EntityRelations" },
+    { kind: "relations",  label: "Rules",  icon: "link",    globalName: "EntityRelations" },
   ];
 
   function switchEntity(kind) {

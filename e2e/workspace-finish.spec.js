@@ -50,7 +50,7 @@ test("a split can be added, sized, cancelled, saved and undone; linked groups ar
 test("the relation editor draws the rule and follows the chosen scope", async ({ page }) => {
   await page.evaluate(() => EntityRelations.open());
   await page.locator('.chrx-ent-btn[data-act="new"]').click();
-  const form = page.getByRole("dialog", { name: "New relation" });
+  const form = page.getByRole("dialog", { name: "New rule" });
   await expect(form.locator(".chrx-rel-example")).toHaveCount(2);
   await form.getByLabel("Condition", { exact: true }).selectOption("n_6");
   await expect(form.locator(".chrx-rel-explained")).toContainText("B starts right after A");

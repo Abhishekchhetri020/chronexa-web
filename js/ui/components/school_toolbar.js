@@ -18,7 +18,7 @@ import "../state.js";
     { icon: "teacher", label: "Teachers",    kind: "teachers" },
     { icon: "lesson",  label: "Lessons",     kind: "lessons" },
     { icon: "users",   label: "Students /\nSeminars", kind: "students" },
-    { icon: "link",    label: "Relations",   kind: "relations" },
+    { icon: "link",    label: "Rules",   kind: "relations" },
   ];
 
   const UTILITY_BUTTONS = [

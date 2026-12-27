@@ -27,7 +27,7 @@ test("generation ranks unplaced lessons and identifies blockers without moving c
   await expect(report).toContainText("5/5");
   await expect(report).toContainText("Teachers");
   await expect(report).toContainText("Classes");
-  await expect(report.getByText("Open relation")).toHaveCount(2);
+  await expect(report.getByText("Open this rule")).toHaveCount(2);
   expect(await page.evaluate(() => window.APP.school.cards)).toEqual([]);
   await report.getByText("Show card").click();
   await expect(page.getByRole("dialog", { name: "Edit lesson" })).toBeVisible();
@@ -41,8 +41,8 @@ test("extended tests isolate a cross-half conflict and open the exact rule", asy
   await expect(report).toContainText("Subject must be first");
   await expect(report).toContainText("Subject must be last");
   await expect(report).not.toContainText("Unrelated");
-  await report.getByRole("listitem").filter({ hasText: "Conflict 2" }).getByText("Open relation").click();
-  await expect(page.getByRole("dialog", { name: "Edit relation" })).toBeVisible();
+  await report.getByRole("listitem").filter({ hasText: "Conflict 2" }).getByText("Open this rule").click();
+  await expect(page.getByRole("dialog", { name: "Edit rule" })).toBeVisible();
   await expect(page.getByPlaceholder("Optional note")).toHaveValue("Conflict 2");
 });
 

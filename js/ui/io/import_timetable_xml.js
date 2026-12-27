@@ -45,7 +45,7 @@ export function showTimetableImportSummary(school, status) {
       return el("li", null, `${className} · Division ${division} · ${labels.join(" / ")}`);
     });
     openSheet(el("div", null, el("p", null, summary),
-      el("p", null, "These possible sets differ by one slot. Review them in Card relationships before adding a relation."),
+      el("p", null, "These possible sets differ by one slot. Review them in Rules between lessons before adding a rule."),
       el("ul", null, ...nearMisses)), { title: "Parallel subgroups import summary" });
   } else if (report.created) {
     window._chrxNotify?.(summary);

@@ -80,7 +80,7 @@ import { revealEntity } from "../editor/reveal_entity.js";
   }
 
   function addLog(r) {
-    const lbl = r.status === "relaxed" ? "passes only without card relationships"
+    const lbl = r.status === "relaxed" ? "passes only without rules between lessons"
       : r.status === "failed" ? `${r.unplaced} of ${r.placed + r.unplaced} cards cannot be placed`
       : r.status === "skipped" ? "skipped" : "ok";
     refs.log.appendChild(el("li", { class: "is-" + r.status },
@@ -147,7 +147,7 @@ import { revealEntity } from "../editor/reveal_entity.js";
   function answer(action, r) {
     refs.ask.hidden = true;
     if (action === "show") { worker.postMessage({ type: "answer", action: "end" }); focusObject(r); hide(); return; }
-    refs.now.textContent = action === "relax" ? `Testing ${r.name} without card relationships…` : `Testing ${r.name} again…`;
+    refs.now.textContent = action === "relax" ? `Testing ${r.name} without rules between lessons…` : `Testing ${r.name} again…`;
     worker.postMessage({ type: "answer", action });
   }
 
