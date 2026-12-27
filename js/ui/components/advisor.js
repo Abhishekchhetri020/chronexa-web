@@ -463,8 +463,8 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
     if (teacherlessActivityLessons.length > 0) {
       const sampleNames = [...new Set(teacherlessActivityLessons.map(l => displayName(subjectById[l.subjectId], "Activity")))].slice(0, 3).join(", ");
       const text = teacherlessActivityLessons.length === 1
-        ? `1 activity lesson (${describeLesson(teacherlessActivityLessons[0], school)}) has no teacher. If that is right, mark it so`
-        : `${teacherlessActivityLessons.length} activity lessons (${sampleNames}) have no teacher. If that is right, mark them so`;
+        ? `1 activity lesson (${describeLesson(teacherlessActivityLessons[0], school)}) has no teacher. If that is right, mark it so.`
+        : `${teacherlessActivityLessons.length} activity lessons (${sampleNames}) have no teacher. If that is right, mark them so.`;
       modelFindings.push({
         id: "teacherless-activity-group",
         section: "model",
@@ -1252,7 +1252,7 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
 .chrx-adv-btn{border:1.5px solid var(--line);padding:8px 14px;border-radius:999px;font-family:var(--woven-font);font-size:14px;font-weight:600;cursor:pointer;line-height:1.2;flex-shrink:0;background:var(--surface);color:var(--ink)}
 .chrx-adv-btn:hover{background:var(--surface-2)}
 .chrx-adv-btn--subtle{background:var(--surface);color:var(--ink);border-color:var(--line);font-weight:600}
-.chrx-adv-btn--ghost{background:transparent;color:var(--ind);border-color:transparent;font-weight:600}
+.chrx-adv-btn--ghost{background:transparent;color:var(--ink);border-color:transparent;font-weight:600}
 .chrx-adv-btn--ghost:hover{background:var(--surface-2);color:var(--ink)}
 .chrx-adv-btn--primary{background:var(--mar);color:var(--mar-ink);border-color:var(--mar);font-weight:700}
 .chrx-adv-btn--primary:hover{filter:brightness(1.05)}

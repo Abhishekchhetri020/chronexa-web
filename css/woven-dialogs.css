@@ -1393,7 +1393,7 @@ body > .chrx-ent-sheet-scrim {
 }
 .chrx-opt-row.is-selected .chrx-opt-row__note,
 .chrx-opt-row.is-selected .chrx-opt-row__ext { color: var(--wd-panel-mut); }
-.chrx-opt-row.is-selected input[type="radio"] { accent-color: #ff6a3d; } /* the row is plum: a plum dot disappears */
+.chrx-opt-row.is-selected input[type="radio"] { accent-color: #ff6a3d !important; } /* the row is plum: a plum dot disappears */
 
 .chrx-pill-opt {
   display: inline-flex;

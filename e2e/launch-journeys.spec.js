@@ -66,7 +66,7 @@ function schoolData(page) {
 }
 
 test("blank school through verification, print and file recovery", async ({ page }, info) => {
-  await start(page, /Blank —/);
+  await start(page, /Blank:/);
   for (const [kind, names] of Object.entries({
     subjects: ["Math", "Music", "Art"], teachers: ["Alice", "Bob", "Carol"], classes: ["Oak", "Elm"],
   })) {
