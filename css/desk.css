@@ -471,3 +471,10 @@ html body #chrx-shell.editing #chrx-curtain .chrx-pending-why-link {
   .woven-week-bar .chrx-slim-matrix:active { transform: rotate(180deg) !important; }
   #chrx-curtain .chrx-vk-pending:hover { transform: none !important; }
 }
+
+/* "Install Chronexa", offered once in the corner. */
+#chrx-pwa-banner { position: fixed; right: 16px; bottom: 72px; z-index: 9999; width: min(330px, calc(100vw - 32px)); padding: 16px 18px; border-radius: 16px; background: var(--sheet); color: var(--ink); box-shadow: 0 18px 50px rgba(60, 14, 34, .24); font: 400 13.5px/1.45 var(--woven-font); }
+#chrx-pwa-banner b { font-size: 16px; } #chrx-pwa-banner p { margin: 4px 0 12px; }
+#chrx-pwa-banner div { display: flex; gap: 8px; }
+#chrx-pwa-banner button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--surface-2); color: var(--ink); font: 650 13.5px/1 var(--woven-font); cursor: pointer; }
+#chrx-pwa-banner #chrx-pwa-install { background: var(--mar); color: var(--mar-ink); }

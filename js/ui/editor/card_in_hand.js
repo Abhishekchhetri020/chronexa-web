@@ -791,8 +791,9 @@ import { subjectFamily } from "../woven/palette.js";
   }
 
   function setUnplaceZoneState(ready, hover) {
-    const targets = document.querySelectorAll("#chrx-curtain, #pending-strip-root");
+    const targets = [document.getElementById("chrx-curtain"), document.getElementById("pending-strip-root")];
     for (const t of targets) {
+      if (!t) continue;
       if (ready) t.setAttribute("data-unplace-ready", "1");
       else t.removeAttribute("data-unplace-ready");
       if (ready && hover) t.setAttribute("data-unplace-hover", "1");
