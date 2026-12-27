@@ -72,7 +72,7 @@ test("room-row deletion removes only cards in the clicked room and remains undoa
   await card.click({ button: "right" });
   await page.getByRole("button", { name: "Clear this row" }).click();
 
-  expect(confirmation).toContain(`room "${before.roomName}"`);
+  expect(confirmation).toContain(`every lesson of ${before.roomName} off`);
   const after = await page.evaluate(({ roomId, subjectId }) => {
     const inRoom = APP.school.cards.filter(c => {
       const l = APP.school._idx.lessonById[c.lessonId];
