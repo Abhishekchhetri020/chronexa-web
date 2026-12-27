@@ -19,13 +19,13 @@ html body #chrx-shell .chrx-topbar #woven-tb-hist-slot .woven-tb-hist { font-siz
 .chrx-topbar .chrx-kbd-search * { color: var(--mut) !important; }
 .chrx-topbar .chrx-kbd-search__kbd { background: var(--surface) !important; }
 .desk-menus, .desk-scope, .desk-quick { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
-.desk-menus { order: 4; } .desk-scope { order: 5; background: var(--surface-2); border-radius: 10px; padding: 3px; margin: 0 4px; } .desk-quick { order: 6; }
+.desk-menus { order: 4; margin-left: 4px; } .desk-scope { order: 5; background: var(--surface-2); border-radius: 10px; padding: 3px; margin: 0 4px; } .desk-quick { order: 6; }
 .desk-menus > button, .desk-menus .chrx-menubar__item, .desk-quick button, .desk-scope button {
   height: 32px; padding: 0 10px; border: 0; border-radius: 9px; background: transparent; color: var(--ink); font: 600 13px/1 var(--woven-font); white-space: nowrap; cursor: pointer; }
 .desk-menus > button:hover, .desk-menus .chrx-menubar__item:hover, .desk-quick button:hover, .desk-menus [aria-expanded="true"] { background: var(--surface-2); }
 .desk-scope button { height: 28px; border-radius: 8px; color: var(--mut); }
 .desk-scope button[aria-pressed="true"] { background: var(--ind); color: #fff; }
-.chrx-topbar #chrx-clash, .chrx-topbar #woven-clean-pill { order: 9; height: 32px !important; min-height: 32px !important; margin-left: auto; padding: 0 13px !important; border-radius: 16px !important; font-size: 13.5px !important; box-shadow: none !important; }
+.chrx-topbar.chrx-topbar.chrx-topbar :is(#chrx-clash, #woven-clean-pill) { order: 9 !important; height: 32px !important; min-height: 32px !important; margin-left: auto; padding: 0 13px !important; border-radius: 16px !important; font-size: 13.5px !important; box-shadow: none !important; }
 .chrx-topbar #chrx-clash { background: #ffe1e1 !important; color: #a50f24 !important; } .chrx-topbar #chrx-clash * { color: inherit !important; }
 .chrx-topbar #woven-clean-pill { background: #e3f3e6; color: #1d5b32; }
 [data-theme="dark"] .chrx-topbar #chrx-clash { background: #5c1a26 !important; color: #ffd9dc !important; } [data-theme="dark"] .chrx-topbar #woven-clean-pill { background: #1f3a28; color: #c5ecd0; }
@@ -68,6 +68,42 @@ html body #chrx-shell #woven-rail .woven-nav-item { color: var(--ink) !important
 html body #chrx-shell.editing #editor-root .chrx-grid .chrx-h-day { background: var(--ind) !important; color: #fff !important; border-radius: 8px 8px 0 0; padding: 4px 9px 3px !important; font-size: 15px !important; }
 html body #editor-root .chrx-grid .chrx-h-day .woven-day-count { color: #f3cfdc; }
 
+/* What a held lesson can do: green can go, coral sends the other lesson to the tray. */
+html body #chrx-shell#chrx-shell { --swap: #13813f; --swap-on: #fff; }
+[data-theme="dark"] html body #chrx-shell#chrx-shell { --swap: #5fd68c; --swap-on: #06270f; }
+#editor-root .chrx-overview-body .chrx-slot[data-target="tray"] .chrx-vkarta { outline-color: var(--mar) !important; }
+.woven-where-key { display: inline-flex; gap: 14px; margin-left: 18px; font: 500 12.5px/1 var(--woven-font); color: #f0cbd8; }
+.woven-where-key i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; background: #22c55e; vertical-align: -1px; }
+.woven-where-key i.is-tray { background: var(--mar); }
+
+/* ── One at a time ── */
+#chrx-shell.editing .chrx-editor--focus { padding: 10px 14px 0 12px; background: var(--sheet) !important; border: 0 !important; box-shadow: none !important; }
+.chrx-shell.chrx-shell .chrx-focus-boardbar { margin: 0 0 10px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.chrx-shell.chrx-shell .chrx-focus-boardbar :is(p, .chrx-entbar) { display: none; }
+.chrx-shell.chrx-shell .chrx-focus-boardbar__picker > span { font: 600 14px/1 var(--woven-font); color: var(--mut); }
+.chrx-shell.chrx-shell .chrx-focus-boardbar__picker select { height: 36px; border: 0; border-radius: 10px; background-color: var(--surface-2); color: var(--ink); font: 750 17px/1 var(--woven-font); }
+.chrx-shell.chrx-shell .chrx-focus-boardbar__nav { height: 36px !important; width: 36px !important; border-radius: 10px; background: var(--surface-2); color: var(--ind); }
+[data-theme="dark"] .chrx-shell.chrx-shell .chrx-focus-boardbar__nav { color: var(--ink); }
+.chrx-shell.chrx-shell .chrx-focus-boardbar__overview { margin-left: auto; font: 650 14px/1 var(--woven-font); }
+#chrx-shell .chrx-focus-workspace { gap: 12px; background: none; }
+#chrx-shell .chrx-class-rail { border: 0; background: none; box-shadow: none; }
+#chrx-shell .chrx-class-rail__item { border: 0; border-radius: 9px; font: 600 14px/1 var(--woven-font); color: var(--ink); }
+#chrx-shell .chrx-class-rail__item:hover { background: var(--surface-2); }
+#chrx-shell .chrx-class-rail__item.is-active { background: var(--ind); color: #fff; } #chrx-shell .chrx-class-rail__item.is-active .chrx-class-rail__count { color: #ffd0be; }
+.chrx-shell.chrx-shell .chrx-focus-board { border: 0; border-radius: 0; background: none; box-shadow: none; gap: 4px; }
+.chrx-shell.chrx-shell :is(.chrx-focus-corner, .chrx-focus-day, .chrx-focus-period, .chrx-focus-slot) { background: none; border: 0; box-shadow: none; outline: 0; font-family: var(--woven-font); }
+.chrx-shell.chrx-shell .chrx-focus-corner { color: transparent; }
+.chrx-shell.chrx-shell .chrx-focus-day { min-height: 34px; border-radius: 9px 9px 0 0; background: var(--ind); color: #fff; font: 700 16px/1 var(--woven-font); }
+.chrx-shell.chrx-shell .chrx-focus-day.is-today { background: var(--ind3); }
+.chrx-shell.chrx-shell .chrx-focus-period strong { font: 750 18px/1 var(--woven-font); color: var(--ink); }
+.chrx-shell.chrx-shell .chrx-focus-period span { font: 500 12px/1.2 var(--woven-font); color: var(--mut); }
+.chrx-shell.chrx-shell .chrx-focus-slot.empty { border-radius: 9px; background: color-mix(in srgb, var(--surface-2) 45%, transparent); }
+#editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vkarta[data-fam]:not(.is-clash):not(.is-conflict) { background: var(--l) !important; color: var(--ink) !important; border: 0 !important; border-left: 5px solid var(--c) !important; border-radius: 9px !important; }
+[data-theme="dark"] #editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vkarta[data-fam][style*="--dl"]:not(.is-clash):not(.is-conflict) { background: var(--dl) !important; }
+#editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vkarta { inset: 0; padding: 6px 10px 6px 12px !important; }
+#editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vk-line1 { font: 700 16px/1.15 var(--woven-font) !important; letter-spacing: 0; white-space: normal !important; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+#editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vk-line2 { font: 500 13.5px/1.25 var(--woven-font) !important; opacity: .85; text-overflow: ellipsis; }
+
 /* ── Front page fills the window ── */
 body.chrx-landing-active #chrx-shell > :is(.chrx-topbar, .woven-brand, #woven-rail) { display: none !important; }
 body.chrx-landing-active #chrx-shell { --ft: 0px; grid-template: minmax(0, 1fr) / minmax(0, 1fr) !important; }
@@ -79,6 +115,8 @@ body.chrx-landing-active #chrx-shell > #chrx-main { grid-area: 1 / 1; }
   #chrx-shell > .chrx-topbar { height: 56px !important; min-height: 56px !important; padding: 0 10px !important; }
   .chrx-topbar .chrx-slim-main.chrx-slim-main { background: var(--mar) !important; color: var(--mar-ink) !important; order: 10; } .chrx-topbar .chrx-slim-main svg { width: 18px; height: 18px; }
   .woven-school-head { flex: 1 1 0; margin: 0; } .woven-school-name { font-size: 16px; }
+  #chrx-shell > .chrx-topbar { gap: 4px; } #chrx-shell .chrx-topbar .chrx-slim-main.chrx-slim-main { flex: none; padding: 0 12px !important; gap: 5px; font-size: 14px !important; margin: 0 !important; }
+  #editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vkarta { height: auto !important; min-height: 0 !important; inset: 0 0 4px 0 !important; } .chrx-topbar :is(.woven-saved) { display: none; }
   .desk-menus, .desk-quick, .desk-scope, #woven-rail .desk-cmd, .desk-gen { display: none; }
   #woven-rail.woven-rail { grid-row: 4; height: 60px; padding: 0 4px; border-block: 1px solid var(--ribbon-line) 0; }
   .desk-group { padding: 0; } .desk-group + .desk-group { border: 0; }

@@ -203,6 +203,7 @@
 body > .chrx-ent-sheet-scrim {
   inset: var(--ft) 0 0 0 !important;
 }
+.chrx-export-modal-scrim { z-index: 1200 !important; }
 
 /* A thin indigo scrim behind drawers, never green-grey */
 :is(.csu-backdrop.is-open, .chrx-adv-root, .chrx-export-modal-scrim, .chrx-ent-sheet-scrim) {
@@ -494,7 +495,7 @@ body > .chrx-ent-sheet-scrim {
 /* Question 1 · which solver: one row per option */
 .csu-backdrop > .csu-prelaunch #csu-algo-section .csu-radio-row {
   display: grid !important;
-  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   gap: 8px !important;
   border: 0 !important;
   overflow: visible !important;
@@ -504,8 +505,8 @@ body > .chrx-ent-sheet-scrim {
   grid-template-columns: 20px minmax(0, 1fr) !important;
   column-gap: 14px !important;
   align-items: center !important;
-  padding: 16px 18px 16px 22px !important;
-  min-height: 66px !important;
+  padding: 10px 14px 10px 18px !important;
+  min-height: 56px !important;
 }
 .csu-backdrop > .csu-prelaunch #csu-algo-section .csu-radio input[type="radio"] { grid-row: 1 / span 3; }
 .csu-backdrop > .csu-prelaunch #csu-algo-section .csu-radio :is(.csu-radio__title, .csu-radio__tag, .csu-radio__hint) {
@@ -1318,7 +1319,7 @@ body > .chrx-ent-sheet-scrim {
 }
 .chrx-param__group legend { padding: 0 8px; font: 700 14px/1.3 var(--woven-font); color: var(--ink); }
 .chrx-param__head { margin: 24px 0 4px; font: 750 17px/1.2 var(--woven-font); color: var(--ink); }
-.chrx-param__foot { margin: 20px -28px 0 !important; padding: 16px 28px !important; }
+.chrx-param__foot { margin: 20px -28px 0 !important; padding: 16px 28px !important; background: var(--surface) !important; border-top: 1px solid var(--line); z-index: 3; }
 .chrx-ent-sheet .chrx-ent-help { color: var(--mut); font-size: 13.5px; line-height: 1.45; }
 
 /* ── 8 · Entity lists (Teachers, Classes, Subjects, Lessons, Relations) ─── */
@@ -1686,3 +1687,13 @@ body > .chrx-ent-sheet-scrim {
 }
 
 } /* @media screen */
+
+/* ── Finishing ── */
+.chrx-export-dialog .chrx-dlg__head { justify-content: space-between !important; }
+.chrx-ent-sheet__body .chrx-dlg__foot.chrx-param__foot { bottom: 0 !important; margin-bottom: 0 !important; }
+.chrx-ent-sheet__body:has(.chrx-param__foot) { padding-bottom: 0 !important; }
+:is(.chrx-ent-dialog, .chrx-ent-standalone) button > .chrx-kbd { margin-left: 8px; background: transparent !important; border: 0 !important; color: inherit !important; opacity: .7; }
+@media (max-width: 720px) {
+  .csu-backdrop > .csu-prelaunch #csu-algo-section .csu-radio-row { grid-template-columns: minmax(0, 1fr) !important; }
+  :is(.chrx-ent-dialog, .chrx-ent-standalone) button > .chrx-kbd { display: none; }
+}
