@@ -218,7 +218,7 @@ function reveal() {
   const r = target.getBoundingClientRect(), sheet = el("panel").getBoundingClientRect();
   const under = sheet.width > innerWidth * .9;
   const bottom = under ? sheet.top : innerHeight;
-  if (r.top < 120 || r.bottom > bottom - 8) scrollBy({ top: r.top - (under ? 80 : 160), behavior: "instant" });
+  if (r.top < 120 || r.bottom > bottom - 8) scrollBy({ top: r.top - (!under ? 160 : phone.matches ? 80 : 128), behavior: "instant" });
 }
 function close() {
   const o = state.open;

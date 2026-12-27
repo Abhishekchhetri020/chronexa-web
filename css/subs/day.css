@@ -220,7 +220,7 @@ button.dy-cand:hover .dy-do, button.dy-cand:focus-visible .dy-do { background: v
   .dy-name { padding-top: 6px; }
 }
 /* Narrow: the panel becomes a sheet from the bottom. */
-@media (max-width: 1099px) {
+@media (max-width: 1199px) {
   .dy-panel { position: fixed; inset: auto 0 0; width: auto; height: auto; max-height: 60dvh; border-left: 0; border-radius: 20px 20px 0 0; box-shadow: 0 -12px 40px rgba(42,10,24,.24); z-index: 45; animation-name: dy-up; }
   .dy.has-panel .dy-main { padding-bottom: 62dvh; }
   .dy-corner { width: 128px; } .dy-freerow { margin-left: 0; } .dy-free .dy-h { float: none; width: auto; padding: 0; margin: 14px 0 8px; }
@@ -285,12 +285,11 @@ button.dy-cand:hover .dy-do, button.dy-cand:focus-visible .dy-do { background: v
 }
 @media print { .dy-panel, .dy-ghost { visibility: hidden; } }
 .dy .sb-btn.is-bad { color: var(--dy-bad); }
-@media (min-width: 1100px) and (max-width: 1380px) {
+@media (min-width: 1200px) and (max-width: 1380px) {
   .dy.has-panel .dy-head { gap: 8px 10px; }
   .dy.has-panel .dy-title h1 { font-size: 26px; }
   .dy.has-panel .dy-week button { min-width: 50px; padding-left: 4px; padding-right: 4px; }
   .dy.has-panel .dy-jump .sb-btn { padding: 0 12px; }
 }
-@media (min-width: 1100px) and (max-width: 1199px) { .dy.has-panel .dy-week button { min-width: 44px; padding-left: 2px; padding-right: 2px; } .dy.has-panel .dy-title h1 { font-size: 24px; } }
 [data-theme="dark"] .dy-strip > .is-cover[aria-hidden] { background: var(--ind3); border-color: var(--ind3); }
 [data-theme="dark"] .dy :is(.dy-week button, .dy-toggle button, .dy-freerow button)[aria-pressed="true"], [data-theme="dark"] .dy .dy-freerow button[aria-expanded="true"] { background: var(--ind3); border-color: var(--ind3); }

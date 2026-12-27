@@ -5,7 +5,7 @@ test.describe("Studio polish and timetable assistant (Gemini)", () => {
     await page.setViewportSize({ width: 1450, height: 659 });
     await page.goto("/", { waitUntil: "domcontentloaded" });
 
-    const demoBtn = page.locator("#btn-demo, [data-action='demo'], button:has-text('Explore demo'), button:has-text('demo')").first();
+    const demoBtn = page.locator("#cta-landing-demo");
     await demoBtn.waitFor({ state: "visible", timeout: 15000 });
     await demoBtn.click();
     await page.locator("#editor-root .chrx-slot").first().waitFor({ state: "visible", timeout: 20000 });

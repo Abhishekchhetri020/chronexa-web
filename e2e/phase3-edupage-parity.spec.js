@@ -6,7 +6,7 @@ test.describe("Phase 3 EduPage Feature Parity (Gemini)", () => {
     await page.goto("/", { waitUntil: "domcontentloaded" });
 
     // Load the demo school into the editor
-    const demoBtn = page.locator("#btn-demo, [data-action='demo'], button:has-text('Explore demo'), button:has-text('demo')").first();
+    const demoBtn = page.locator("#cta-landing-demo");
     await demoBtn.waitFor({ state: "visible", timeout: 15000 });
     await demoBtn.click();
     await page.locator("#editor-root .chrx-slot").first().waitFor({ state: "visible", timeout: 20000 });
