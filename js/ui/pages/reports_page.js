@@ -1,4 +1,5 @@
 /* Reports: how the work is shared, in pictures first and in one table after. */
+import { guided, goTo, openFile } from "./guided.js";
 import { nameOf, DAY_FULL } from "./model.js";
 import { esc, plural, joined, btn } from "./parts.js";
 import { teacherDominantFamily } from "../woven/palette.js";
@@ -65,7 +66,7 @@ function table(f, view) {
 }
 
 export function reportsPage(m, view) {
-  if (!m.map.teachers.size) return { main: `<div class="pg-head"><h1 tabindex="-1">Reports</h1></div><p class="pg-empty">Add teachers and lessons first. This page then shows how the work is shared.</p>` };
+  if (!m.map.teachers.size) return { main: `<div class="pg-head"><h1 tabindex="-1">Reports</h1></div>${guided("Reports show how the work is shared once teachers have lessons.", goTo("Add teachers", "teachers"), openFile())}`, wide: true };
   const f = view.f = facts(m, view), top = f.busy.filter(t => t.teaching > f.heavy);
   const wait = f.busy.filter(t => t.windows).sort((a, b) => b.windows - a.windows).slice(0, 7);
   const most = Math.max(1, ...f.free.flat()), least = Math.min(...f.free.flat());
@@ -83,7 +84,7 @@ export function reportsPage(m, view) {
   </section>
   <div class="pg-thirds"><section><h2>Who waits between lessons</h2><p class="pg-mute">Free periods between two lessons on the same day, in a week.</p>${wait.length ? `<ul class="pg-waits">${wait.map(t => `<li><button type="button" class="pg-name pg-cut" data-go="who" data-id="${esc(t.id)}">${esc(t.name)}</button><i><i style="width:${Math.round(100 * t.windows / wait[0].windows)}%"></i></i><b>${t.windows}</b></li>`).join("")}</ul>` : "<p>Nobody waits.</p>"}</section>
   <section><h2>Teachers free in each period</h2><p class="pg-mute">${f.hard ? `Hardest time to find a substitute: ${DAY_FULL[f.hard.d]}, period ${f.hard.p + 1}.` : ""}</p><div class="pg-scroll"><table class="pg-heat"><thead><tr><td></td>${f.free[0].map((_, p) => `<th scope="col">${p + 1}</th>`).join("")}</tr></thead><tbody>${f.free.map((row, d) => `<tr><th scope="row">${m.days[d]}</th>${row.map((n, p) => { const ratio = (n - least) / Math.max(1, most - least); return `<td class="${f.hard?.d === d && f.hard.p === p ? "is-hard " : ""}${ratio > 0.62 ? "is-deep" : ""}" style="--a:${(10 + 46 * ratio).toFixed(0)}%">${n}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div></section>
-  <section><h2>Full days with no free period</h2>${f.full.length ? `<p class="pg-mute">${f.full.reduce((n, t) => n + t.days.length, 0)} times this week, a teacher has all ${m.nPeriods} periods.</p><ul class="pg-list is-plain">${f.full.map(t => `<li><button type="button" class="pg-name" data-go="who" data-id="${esc(t.id)}">${esc(t.name)}</button><span class="pg-mute">${t.days.map(d => m.days[d]).join(", ")}</span></li>`).join("")}</ul>` : `<p class="pg-mute">Nobody has all ${m.nPeriods} periods on one day.</p>`}</section></div>` : `<p class="pg-empty">No lessons are on the timetable yet.</p>`}
+  <section><h2>Full days with no free period</h2>${f.full.length ? `<p class="pg-mute">${f.full.reduce((n, t) => n + t.days.length, 0)} times this week, a teacher has all ${m.nPeriods} periods.</p><ul class="pg-list is-plain">${f.full.map(t => `<li><button type="button" class="pg-name" data-go="who" data-id="${esc(t.id)}">${esc(t.name)}</button><span class="pg-mute">${t.days.map(d => m.days[d]).join(", ")}</span></li>`).join("")}</ul>` : `<p class="pg-mute">Nobody has all ${m.nPeriods} periods on one day.</p>`}</section></div>` : guided("No lessons are on the timetable yet.", goTo("Add lessons", "lessons"), openFile())}
   <section class="pg-all"><h2>Every number</h2>${table(f, view)}</section>`;
   return { main };
 }

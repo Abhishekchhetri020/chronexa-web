@@ -1,5 +1,7 @@
 /* Start: bring what you have, or build it step by step and see what is left. */
 import { rows as ruleRows } from "./rules_page.js";
+import { bellsUnsaved } from "./bells_page.js";
+import { readSchedules } from "../entities/bell_schedules.js";
 import { nameOf } from "./model.js";
 import { esc, plural, btn } from "./parts.js";
 import { attachHistory, historyKey, get, list, record } from "../components/version_history.js";
@@ -16,16 +18,24 @@ export function forgetStart() { recent = null; }
 
 async function findRecent(ctx) {
   recent = [];
+  // One line for each timetable: a renamed one keeps its key, so the newest name wins.
   const seen = new Set(), found = [];
   for (const v of await list().catch(() => [])) {
     const name = v.schoolName || "Untitled";
-    if (seen.has(name) || found.length === 4) continue;
-    seen.add(name);
+    const key = v.historyKey || name;
+    if (seen.has(key) || found.length === 4) continue;
+    seen.add(key);
     const full = await get(v.id).catch(() => null);
     if (full?.payload) found.push({ source: "snapshot", schoolName: name, ts: v.ts, historyKey: v.historyKey, payload: full.payload });
   }
   recent = found.length ? found : window.StartScreen.collectRecent().slice(0, 4).map(e => ({ ...e, ts: e.timeMs }));
   if (ctx.is("start")) ctx.render();
+}
+/** Breaks the school has named, or the longer gaps in its usual day. */
+export function breakCount(S) {
+  const day = S.bell?.periods ? readSchedules(S, () => "usual").schedules[0].periods : [];
+  const gaps = day.filter((p, i) => i && p.start != null && day[i - 1].end != null && p.start - day[i - 1].end >= 10).length;
+  return Math.max(gaps, (S.breaks || []).length);
 }
 /** One class's week as coloured blocks, enough to know the file again. */
 function glance(S) {
@@ -40,11 +50,11 @@ const when = ts => { const d = new Date(ts), today = new Date().toDateString() =
 
 export function startPage(m, view, ctx) {
   const S = m.S, need = [...m.map.classes.values()].filter(c => !m.lessonsOf("classes", c.id).length);
-  const periods = S.bell?.periods?.length || S.periodsPerDay || 0, breaks = (S.breaks || []).length, n = k => (S[k] || []).length;
+  const periods = S.bell?.periods?.length || S.periodsPerDay || 0, breaks = breakCount(S), n = k => (S[k] || []).length;
   const rules = ruleRows(m).length;
   const ready = n("lessons") && !need.length, placed = (S.cards || []).some(c => c.day != null && c.period);
   const steps = [
-    ["School day", !!periods, periods ? `${plural(periods, "period")}, ${plural(breaks, "break")}, ${plural(S.daysPerWeek || 6, "day")}` : "Periods, breaks and days", "bells", "Set up school day", "Set up school day"],
+    ["School day", !!periods, periods ? `${plural(periods, "period")}, ${plural(breaks, "break")}, ${plural(S.daysPerWeek || 6, "day")}${bellsUnsaved() ? ". Not saved yet" : ""}` : "Periods, breaks and days", "bells", "Set up school day", "Set up school day"],
     ["Subjects", n("subjects"), n("subjects") ? `${plural(n("subjects"), "subject")} added` : "Maths, English, Science and the rest", "subjects", null, "Add subjects", "subjects"],
     ["Classes", n("classes"), n("classes") ? `${plural(n("classes"), "class", "classes")} added` : "One for every section", "classes", null, "Add classes", "classes"],
     ["Teachers", n("teachers"), n("teachers") ? `${plural(n("teachers"), "teacher")} added` : "Everyone who takes lessons", "teachers", null, "Add teachers", "teachers"],
