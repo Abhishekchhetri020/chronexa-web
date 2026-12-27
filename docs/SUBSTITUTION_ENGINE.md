@@ -347,3 +347,70 @@ both rows (and their slots after the reload).
   `status: "SHIFTED"`; after `persistPlan` and `buildPlan` both are back and
   `school.cards` is unchanged.
 - **Screen:** "Use this" on each idea; the plan saves as one Undo step.
+
+---
+
+## F5 Times a teacher cannot be asked, and standing duty times
+
+Saved with the staff rules (`school.coverRules`, a cover record):
+- `coverRules.teachers[teacherId].cannotAsk = [{ day, period }]`
+- `coverRules.duty = [{ day, period, teacherIds }]`
+
+`day` is 0 Monday to 6 Sunday, `period` is a teaching period (up to the
+school's periods per day). Bad records are ignored; other cover rules are kept.
+
+### `cannotAskAt(school, teacherId, day, period)`
+- **Call:** `cannotAskAt(school, "t2", 0, 1)` — used by the ranking engine.
+- **Result:** `true` when that teacher cannot be asked at that weekday and
+  period.
+- **Example:** after `recordCannotAsk(school, { teacherId: "t2", day: 0, period: 1 })`,
+  `cannotAskAt(school, "t2", 0, 1)` → `true`, `cannotAskAt(school, "t2", 0, 2)` → `false`.
+- **Screen:** Staff and rules → Who can be asked: a small weekday-by-period
+  grid (or list) per teacher "Cannot be asked".
+
+### `standingDutyAt(school, day, period)`
+- **Call:** `standingDutyAt(school, 0, 2)` — used by the ranking engine.
+- **Result:** teacher ids on standing duty at that weekday and period, in the
+  order saved.
+- **Example:** `standingDutyAt(school, 0, 2)` → `["t4"]`.
+- **Screen:** Staff and rules → Who can be asked: standing duty times (weekday,
+  period, teachers).
+
+### `listCannotAsk(school, teacherId?)`, `recordCannotAsk(school, { teacherId, day, period })`, `removeCannotAsk(school, { teacherId, day, period })`
+- **Call:** inside `ctx.edit("Times a teacher cannot be asked", s => ...)`.
+- **Result:** list → valid `[{ teacherId, day, period }]` sorted by day and
+  period; record → the record (the same time twice stays once) and throws a
+  plain sentence for a bad teacher, weekday or period; remove → how many were
+  removed.
+- **Example:** `recordCannotAsk(school, { teacherId: "t2", day: 0, period: 1 })`
+  → `{ teacherId: "t2", day: 0, period: 1 }`.
+- **Screen:** the cannot-ask grid; remove a time with one click.
+
+### `listStandingDuty(school)`, `recordStandingDuty(school, { day, period, teacherIds })`, `removeStandingDuty(school, { day, period })`
+- **Call:** inside `ctx.edit("Standing duty times", s => ...)`.
+- **Result:** list → valid `[{ day, period, teacherIds }]` sorted by day and
+  period (records with the same day and period merged); record → sets that
+  time's teachers (empty `teacherIds` clears the time), throws a plain
+  sentence for a bad weekday or period; remove → how many records were
+  removed.
+- **Example:** `recordStandingDuty(school, { day: 0, period: 2, teacherIds: ["t4"] })`
+  → `{ day: 0, period: 2, teacherIds: ["t4"] }`.
+- **Screen:** the standing duty list in Staff and rules and on the day screen's
+  "On duty" part for the periods that have a standing duty.
+
+### How the ranking uses them
+- `rankCandidates` / `rankCandidatesForGroup` / `buildSmartPlan`:
+  - A teacher marked cannot-ask at that weekday and period is **never chosen
+    automatically** (`forAuto: true` skips them; the same is true for a group
+    and for the whole-day fill).
+  - By hand (`rankCandidates` without `forAuto`) they still appear, with
+    `cannotAsk: true`, warning `"cannot be asked at this time"` and the
+    penalty in their breakdown, so the chooser can show the reason.
+  - A teacher on standing duty at that weekday and period gets the "on duty"
+    bonus, `isOnDuty: true` and `"on duty"` in `why`, so duty teachers are
+    chosen first at those times.
+- **Example:** Monday P1 with t2 unable to be asked: `byId(rankCandidates(...))`
+  has t2 with `cannotAsk: true`; `{ forAuto: true }` has no t2;
+  `buildSmartPlan` leaves Monday P1 open and fills Monday P2.
+- **Screen:** the chooser lists cannot-ask teachers last with the warning; the
+  auto-fill count excludes them.

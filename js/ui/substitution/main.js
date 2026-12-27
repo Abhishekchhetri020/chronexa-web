@@ -11,6 +11,10 @@ import {
 } from "../../subs/core/day_edits.js";
 import { chainOptions } from "../../subs/core/chain.js";
 import { moveIdeas } from "../../subs/core/moves.js";
+import {
+  cannotAskAt, standingDutyAt, listCannotAsk, recordCannotAsk, removeCannotAsk,
+  listStandingDuty, recordStandingDuty, removeStandingDuty,
+} from "../../subs/core/staff_rules.js";
 import { effectiveDayRows } from "./planner_model.js";
 
 /**
@@ -1377,6 +1381,8 @@ import { effectiveDayRows } from "./planner_model.js";
     changeLesson, takeBackLessonChange, addExtraLesson, takeBackExtraLesson,
     lessonChangeProblem, extraLessonProblem, chainOptions, applyChain, undoChain,
     moveIdeas, applyMove,
+    cannotAskAt, standingDutyAt, listCannotAsk, recordCannotAsk, removeCannotAsk,
+    listStandingDuty, recordStandingDuty, removeStandingDuty,
     recordRoomOut, removeRoomOut, listRoomOut, roomCandidates,
     planSmartFill, applySmartFill, undoSmartFill,
     shiftConflict, lessonOptions, generateCoverRange, publishDay, respondToDay, isDatedHoliday,
