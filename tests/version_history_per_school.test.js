@@ -14,7 +14,7 @@ function makeSchool(name) {
 }
 
 describe("two schools in one browser: version history is not shared", () => {
-  it("the Earlier versions page lists only the open school's backups", async () => {
+  it("the Earlier versions page lists the open school's backups first, others apart", async () => {
     configure(createMemoryAdapter());
     window.APP.school = window.APP.school || {};
     const a = makeSchool("School A");
@@ -25,10 +25,14 @@ describe("two schools in one browser: version history is not shared", () => {
     window.APP.school = a;
 
     const root = await mount();
-    const rows = [...root.querySelectorAll("[data-vh-version]")];
+    const rows = [...root.querySelectorAll(".chrx-vh-list [data-vh-version]")];
+    const others = root.querySelector(".chrx-vh-others").textContent;
     root.remove();
     expect(rows.map((r) => r.textContent)).toHaveLength(1);
     expect(rows[0].textContent).toContain("A edit");
+    // The same school opened again from its file must still find its versions.
+    expect(others).toContain("School B");
+    expect(others).toContain("B edit");
   });
 
   it("recording versions of one school does not evict another school's versions", async () => {
@@ -101,7 +105,7 @@ describe("two schools in one browser: version history is not shared", () => {
     expect(rows.map((r) => r.textContent).join(" | ")).toContain("A edit");
     expect(rows.map((r) => r.textContent).join(" | ")).toContain("Before schools were kept apart");
     expect(rows).toHaveLength(2);
-    expect(text).toContain("Older backups");
+    expect(text).toContain("Other versions in this browser");
   });
 
   it("currentStore keeps the configured limits", () => {
@@ -111,7 +115,7 @@ describe("two schools in one browser: version history is not shared", () => {
 });
 
 describe("listForSchool", () => {
-  it("returns the open school's versions and keyless older backups, never another school's", async () => {
+  it("returns the open school's versions, never another school's", async () => {
     configure(createMemoryAdapter());
     const a = makeSchool("School A"), b = makeSchool("School B");
     await VersionHistory.record(a, { ts: 1, label: "A edit" });

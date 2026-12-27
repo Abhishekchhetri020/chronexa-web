@@ -578,8 +578,10 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
       if (global.EditorActivator && global.EditorActivator.updatePendingCount) global.EditorActivator.updatePendingCount();
       if (global.Editor && global.Editor.updateUnplacedCount) global.Editor.updateUnplacedCount();
     } catch (e) { console.warn("[result_panel] post-apply re-render failed", e); }
+    // Listeners may open a page, which puts this panel aside and clears `state`.
+    const { onApply } = state;
     try { window.dispatchEvent(new CustomEvent("app:solve-applied")); } catch {}
-    if (state.onApply) try { state.onApply(newCards); } catch (e) { console.error(e); }
+    if (onApply) try { onApply(newCards); } catch (e) { console.error(e); }
     close();
     if (typeof global._chrxNotify === "function") {
       try { global._chrxNotify("Timetable applied. Undo brings your previous timetable back.", "success"); } catch (_) {}

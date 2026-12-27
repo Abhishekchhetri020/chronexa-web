@@ -158,7 +158,7 @@ test("F-F/E: the import lists a near miss and the relation picker saves the sele
   });
   await dialog.getByRole("row").filter({ hasText: "IX B" }).click();
   await dialog.getByRole("button", { name: "Edit", exact: true }).click();
-  const edit = page.getByRole("dialog", { name: "Edit relation — n_18" });
+  const edit = page.getByRole("dialog", { name: "Edit relation: n_18" });
   await edit.getByLabel("Disabled").check();
   await edit.getByRole("button", { name: "Save" }).click();
   await expect(edit).toBeHidden();

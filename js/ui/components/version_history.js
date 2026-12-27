@@ -79,8 +79,8 @@ export function isBackupWorthy(school) {
 /**
  * Which ids must go? Newest-first greedy keep. The count cap applies per
  * school (historyKey); the byte cap protects the whole browser, over every
- * school together. A school never loses its last remaining version, even
- * when that puts the total over the byte cap. Versions saved before schools
+ * school together. The 20 schools used last never lose their last remaining
+ * version, even when that puts the total over the byte cap. Versions saved before schools
  * were kept apart carry no history key and count as one group.
  * @param {Array<{id:string,ts:number,bytes?:number,historyKey?:string}>} metas
  * @param {{maxVersions?:number,maxBytes?:number}} [limits]
@@ -98,7 +98,8 @@ export function planEvictions(metas, limits) {
     const school = m && m.historyKey != null ? String(m.historyKey) : "";
     const kept = keptBySchool.get(school) || 0;
     const bytes = Math.max(0, m && Number.isFinite(m.bytes) ? m.bytes : 0);
-    const fits = kept === 0 || (kept < lim.maxVersions && total + bytes <= lim.maxBytes);
+    const lastOne = kept === 0 && keptBySchool.size < 20;
+    const fits = lastOne || (kept < lim.maxVersions && total + bytes <= lim.maxBytes);
     if (fits) { keptBySchool.set(school, kept + 1); total += bytes; }
     else drop.push(m.id);
   }
@@ -614,10 +615,9 @@ export function record(school, opts) {
 }
 
 export function list() { return activeStore.list(); }
-/** The open school's versions (plus keyless older backups), newest first. */
+/** The open school's versions, newest first. */
 export async function listForSchool(school) {
-  const { mine, legacy } = versionsFor(school, await list());
-  return [...mine, ...legacy];
+  return versionsFor(school, await list()).mine;
 }
 export function get(id) { return activeStore.get(id); }
 export function remove(id) { return activeStore.remove(id); }
@@ -726,14 +726,14 @@ async function fillBadges(hosts, versions) {
   }
 }
 
-/** The open school's own versions, plus older backups saved before schools
- *  were kept apart (they carry no history key). */
+/** The open school's own versions, then every other one kept in this browser:
+ *  other schools, and this school opened again from its file. */
 function versionsFor(school, metas) {
   const key = school ? historyKey(school) : null;
   const all = metas || [];
   return {
     mine: key ? all.filter((v) => v.historyKey === key) : [],
-    legacy: all.filter((v) => !v.historyKey),
+    others: all.filter((v) => !key || v.historyKey !== key),
   };
 }
 
@@ -755,8 +755,8 @@ function versionRowHtml(v, opts = {}) {
     </div>`;
 }
 
-function renderList(body, versions, legacy) {
-  const extra = legacy || [];
+function renderList(body, versions, others) {
+  const extra = others || [];
   if (!versions.length && !extra.length) {
     body.innerHTML = '<div class="chrx-vh-empty">'
       + (available()
@@ -769,14 +769,19 @@ function renderList(body, versions, legacy) {
     newest: i === 0,
     badge: i === versions.length - 1 ? "The oldest one" : "",
   })).join("");
+  const runs = new Map(); // one run of versions for each time a school was opened
+  for (const v of extra) runs.set(v.historyKey, [...(runs.get(v.historyKey) || []), v]);
   const older = extra.length
-    ? `<div class="chrx-vh-legacy"><h2 class="chrx-vh-legacy-h">Older backups</h2>`
-      + `<p class="chrx-vh-note">Saved before backups were kept apart by school. They stay listed here so nothing is lost.</p>`
-      + extra.map((v) => versionRowHtml(v, { badge: "Older backup" })).join("")
-      + `</div>`
+    ? `<div class="chrx-vh-others"><h2>Other versions in this browser</h2>`
+      + `<p class="chrx-vh-note">From other schools, or from this school opened from a file.</p>`
+      + [...runs.values()].map((run) => `<div class="chrx-vh-run"><h3>${esc(run[0].schoolName || "School without a name")}</h3>`
+        + run.map((v) => versionRowHtml(v)).join("") + "</div>").join("") + "</div>"
     : "";
   body.innerHTML = `<div class="chrx-vh-list">${rows}</div>${older}`;
   if (versions.length > 1) void fillBadges(body.querySelectorAll(".chrx-vh-list .chrx-vh-badges"), versions);
+  [...runs.values()].forEach((run, i) => {
+    if (run.length > 1) void fillBadges(body.querySelectorAll(".chrx-vh-run")[i].querySelectorAll(".chrx-vh-badges"), run);
+  });
 }
 
 export const whenText = ts => {
@@ -1010,7 +1015,7 @@ export async function mount({ id, act } = {}) {
     try { versions = await list(); }
     catch (e) { versions = []; }
     const shown = versionsFor(window.APP && window.APP.school, versions);
-    renderList(body, shown.mine, shown.legacy);
+    renderList(body, shown.mine, shown.others);
   }
 
   body.addEventListener("click", async (e) => {

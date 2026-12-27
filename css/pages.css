@@ -465,6 +465,7 @@ a.pg-btn { text-decoration: none; }
 @keyframes pg-point { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand, #5b1230) 70%, transparent); } to { box-shadow: 0 0 0 14px transparent; } }
 @media (prefers-reduced-motion: reduce) { .pg-pointed { animation: none; outline: 3px solid var(--brand); outline-offset: 3px; } }
 .pg .chrx-vh-body { max-width: 1184px; }
+.chrx-vh-others { margin-top: 32px; } .chrx-vh-others h2 { font-size: 20px; } .chrx-vh-run h3 { margin: 20px 0 0; font-size: 16px; }
 .chrx-vh-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
 .chrx-vh-label, .chrx-vh-time, .chrx-vh-stat { display: block; } .chrx-vh-time, .chrx-vh-stat, .chrx-vh-note, .chrx-vh-empty { color: var(--mute) !important; font-size: 14px; }
 .chrx-vh-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .chrx-vh-badges span { padding: 1px 8px; border-radius: 6px; background: var(--soft); font-size: 13px; }
