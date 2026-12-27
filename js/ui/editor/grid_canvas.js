@@ -17,7 +17,7 @@ import { subjectTone, schoolColours } from "./card_tone.js";
 import { subjectFamily, wovenIcon, wovenShortSubject } from "../woven/palette.js";
 import { subjectLabels, classLabels, personLabels } from "./card_labels.js";
 import { whileUnchanged } from "./unchanged.js";
-import { realClassCount } from "../../util/class_rows.js";
+import { isDutyClass } from "../../util/class_rows.js";
 
 /**
  * Editor.render(rootEl) — writable timetable grid.
@@ -1036,6 +1036,10 @@ window.Editor = (function () {
     return `<button type="button" class="chrx-all-subjects" title="${open ? "Hide subjects that have no lessons" : "Also show subjects that have no lessons"}">${open ? "Hide empty" : `Show all ${total}`}</button>`;
   }
 
+  /** How many rows to say are shown: floor duty rows are not classes. */
+  const countRows = (rows, perspective) =>
+    (perspective === "class" && rows.filter(r => !isDutyClass(r.label)).length) || rows.length;
+
   function rowsFor(S, perspective) {
     const rows = baseRowsFor(S,perspective);
     const ids = resolveDisplayRowIds(S, displayFor(S), perspective);
@@ -1097,7 +1101,7 @@ window.Editor = (function () {
     // grid a full row of height. The live unplaced count syncs into the
     // header's #editor-unplaced-count span instead (see render()).
     const persp = window.APP.editor.perspective || "class";
-    const rowCount = persp === "class" ? realClassCount(S) : rows.length;
+    const rowCount = countRows(rows, persp);
     return `
       <div class="chrx-overview-bar">
         <div class="chrx-ob-lockup">
@@ -1348,7 +1352,7 @@ window.Editor = (function () {
         stat(sup.unassigned, "unassigned", sup.unassigned > 0)
       ];
     } else {
-      const shown = perspective === "class" ? realClassCount(S) : rows.length;
+      const shown = countRows(rows, perspective);
       els = [
         stat(shown, shown === 1 && PERSPECTIVE_PLURAL[perspective] ? perspective : PERSPECTIVE_PLURAL[perspective] || "rows"),
         stat(days, "days"),

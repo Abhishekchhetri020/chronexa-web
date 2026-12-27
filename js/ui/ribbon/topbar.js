@@ -406,7 +406,7 @@ import { keyText } from "../core/keys.js";
         e.stopPropagation();
         const isDark = document.documentElement.getAttribute("data-theme") === "dark";
         openCustomMenu([
-          { icon: "save", label: "Save", hint: "⌘S", run: () => dispatch("app:save"), disabled: !APP.school },
+          { icon: "save", label: "Save", run: () => dispatch("app:save"), disabled: !APP.school },
           { icon: "save", label: "Save a copy with a new name", run: () => dispatch("app:save-as"), disabled: !APP.school },
           { icon: "export", label: "Download project", run: () => dispatch("app:download-project"), disabled: !APP.school },
           { icon: "clock", label: "Earlier versions", run: () => dispatch("app:open-version-history"), disabled: !APP.school },
