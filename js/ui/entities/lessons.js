@@ -262,7 +262,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       style: "display:flex;flex-direction:column;gap:6px"
     });
     const fTeachList = D.el("div", {
-      style: "max-height:150px;overflow-y:auto;border:1px solid var(--chrx-line);border-radius:6px;background:var(--chrx-bg-elev,#fff);padding:4px 0"
+      style: "position:relative;contain:paint;max-height:150px;overflow-y:auto;border:1px solid var(--chrx-line);border-radius:6px;background:var(--chrx-bg-elev,#fff);padding:4px 0"
     });
     const orderedTeachers = [...(s.teachers || [])].sort((a,b) => (a.name || a.id).localeCompare(b.name || b.id, undefined, {numeric:true}));
     const matchesTeacher = (t,q) => [t.name,t.abbr,t.short].join(" ").toLowerCase().includes(q.trim().toLowerCase());
@@ -286,7 +286,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
         });
         row.onmouseenter = () => { if (!teacherSet.has(t.id)) row.style.background = "var(--chrx-bg-tile)"; };
         row.onmouseleave = () => { row.style.background = teacherSet.has(t.id) ? "color-mix(in srgb,var(--chrx-accent) 13%,transparent)" : ""; };
-        const cb = D.el("input", { type: "checkbox", style: "accent-color:#16a34a" });
+        const cb = D.el("input", { type: "checkbox", style: "accent-color:var(--ok,#156a36)" });
         cb.checked = isSel;
         cb.addEventListener("change", () => {
           if (cb.checked) teacherSet.add(t.id); else teacherSet.delete(t.id);
@@ -306,7 +306,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
         }, count + (count === 1 ? " lesson" : " lessons"));
         // Green tick
         const tick = D.el("span", {
-          style: `color:#16a34a;font-size:14px;margin-left:2px;${isSel ? "" : "visibility:hidden"}`
+          style: `color:var(--ok,#156a36);font-size:14px;margin-left:2px;${isSel ? "" : "visibility:hidden"}`
         }, "✓");
         row.appendChild(cb);
         row.appendChild(dot);
@@ -335,10 +335,10 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
 
       // Left pane: all teachers
       const leftTitle = D.el("div", { style: "font-size:12px;font-weight:600;margin-bottom:6px;color:var(--chrx-fg-secondary,#515154)" }, "Available teachers");
-      const leftList = D.el("div", { style: "flex:1;max-height:320px;overflow-y:auto;border:1px solid var(--chrx-line);border-radius:6px;background:var(--chrx-bg-elev,#fff);padding:4px 0" });
+      const leftList = D.el("div", { style: "position:relative;contain:paint;flex:1;max-height:320px;overflow-y:auto;border:1px solid var(--chrx-line);border-radius:6px;background:var(--chrx-bg-elev,#fff);padding:4px 0" });
       // Right pane: selected
       const rightTitle = D.el("div", { style: "font-size:12px;font-weight:600;margin-bottom:6px;color:var(--chrx-fg-secondary,#515154)" }, "Selected teachers");
-      const rightList = D.el("div", { style: "flex:1;max-height:320px;overflow-y:auto;border:1px solid var(--chrx-line);border-radius:6px;background:var(--chrx-bg-elev,#fff);padding:4px 0" });
+      const rightList = D.el("div", { style: "position:relative;contain:paint;flex:1;max-height:320px;overflow-y:auto;border:1px solid var(--chrx-line);border-radius:6px;background:var(--chrx-bg-elev,#fff);padding:4px 0" });
 
       const query = D.el("input", {type:"search",placeholder:"Search teachers", "aria-label":"Search teachers",oninput:renderTransfer});
       function renderTransfer() {
@@ -353,7 +353,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
             onclick: () => { if (isSel) tempSet.delete(t.id); else tempSet.add(t.id); renderTransfer(); }
           });
           const dot = D.el("span", { style: `display:inline-block;width:10px;height:10px;border-radius:50%;background:${t.color || "#94a3b8"}` });
-          const tick = D.el("span", { style: `color:#16a34a;font-size:13px;width:16px;${isSel ? "" : "visibility:hidden"}` }, "✓");
+          const tick = D.el("span", { style: `color:var(--ok,#156a36);font-size:13px;width:16px;${isSel ? "" : "visibility:hidden"}` }, "✓");
           leftRow.appendChild(tick);
           leftRow.appendChild(dot);
           leftRow.appendChild(D.el("span", null, (t.abbr || "") + "  "));
@@ -447,7 +447,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       style: "display:flex;flex-direction:column;gap:6px"
     });
     const fClassList = D.el("div", {
-      style: "max-height:150px;overflow-y:auto;border:1px solid var(--chrx-line);border-radius:6px;background:var(--chrx-bg-elev,#fff);padding:4px 0"
+      style: "position:relative;contain:paint;max-height:150px;overflow-y:auto;border:1px solid var(--chrx-line);border-radius:6px;background:var(--chrx-bg-elev,#fff);padding:4px 0"
     });
 
     function getDivisionsForClass(classId) {
@@ -481,7 +481,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
         row.onmouseenter = () => { if (!classSet.has(c.id)) row.style.background = "var(--chrx-bg-tile)"; };
         row.onmouseleave = () => { row.style.background = classSet.has(c.id) ? "color-mix(in srgb,var(--chrx-accent) 13%,transparent)" : ""; };
 
-        const cb = D.el("input", { type: "checkbox", "aria-label": D.formatOptionLabel(c), style: "accent-color:#16a34a;cursor:pointer" });
+        const cb = D.el("input", { type: "checkbox", "aria-label": D.formatOptionLabel(c), style: "accent-color:var(--ok,#156a36);cursor:pointer" });
         cb.checked = isSel;
         cb.addEventListener("change", () => {
           if (cb.checked) classSet.add(c.id); else { classSet.delete(c.id); delete draft.classGroupMap[c.id]; }
@@ -496,7 +496,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
           D.formatOptionLabel(c));
 
         const tick = D.el("span", {
-          style: `color:#16a34a;font-size:14px;${isSel ? "" : "visibility:hidden"}`
+          style: `color:var(--ok,#156a36);font-size:14px;${isSel ? "" : "visibility:hidden"}`
         }, "✓");
 
         row.appendChild(cb);
@@ -598,7 +598,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
         }
         // "more..." link
         const more = D.el("a", {
-          href: "#", style: "font-size:12px;color:var(--chrx-accent,#0d4f54);cursor:pointer",
+          href: "#", style: "font-size:12px;color:var(--chrx-accent,#5b1230);cursor:pointer",
           onclick: (e) => { e.preventDefault(); slots.push({ classId: "", groupId: null }); renderSlots(); }
         }, "more...");
         body.appendChild(more);
@@ -1405,9 +1405,9 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
     const body = D.el("div", { style: "display:flex;gap:16px;min-width:560px" });
 
     const leftTitle = D.el("div", { style: "font-size:12px;font-weight:600;margin-bottom:6px;color:var(--chrx-fg-secondary,#515154)" }, "Available teachers");
-    const leftList = D.el("div", { style: "flex:1;max-height:340px;overflow-y:auto;border:1px solid var(--chrx-line);border-radius:6px;background:var(--chrx-bg-elev,#fff);padding:4px 0" });
+    const leftList = D.el("div", { style: "position:relative;contain:paint;flex:1;max-height:340px;overflow-y:auto;border:1px solid var(--chrx-line);border-radius:6px;background:var(--chrx-bg-elev,#fff);padding:4px 0" });
     const rightTitle = D.el("div", { style: "font-size:12px;font-weight:600;margin-bottom:6px;color:var(--chrx-fg-secondary,#515154)" }, "Copy to these teachers");
-    const rightList = D.el("div", { style: "flex:1;max-height:340px;overflow-y:auto;border:1px solid var(--chrx-line);border-radius:6px;background:var(--chrx-bg-elev,#fff);padding:4px 0" });
+    const rightList = D.el("div", { style: "position:relative;contain:paint;flex:1;max-height:340px;overflow-y:auto;border:1px solid var(--chrx-line);border-radius:6px;background:var(--chrx-bg-elev,#fff);padding:4px 0" });
 
     function render() {
       leftList.innerHTML = "";
@@ -1418,7 +1418,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
           style: `display:flex;align-items:center;gap:8px;padding:4px 10px;cursor:pointer;font-size:13px;${isSel ? "background:color-mix(in srgb,var(--chrx-accent) 13%,transparent)" : ""}`,
           onclick: () => { if (isSel) tempSet.delete(t.id); else tempSet.add(t.id); render(); }
         });
-        const tick = D.el("span", { style: `color:#16a34a;font-size:13px;width:16px;${isSel ? "" : "visibility:hidden"}` }, "✓");
+        const tick = D.el("span", { style: `color:var(--ok,#156a36);font-size:13px;width:16px;${isSel ? "" : "visibility:hidden"}` }, "✓");
         leftRow.appendChild(tick);
         leftRow.appendChild(D.el("span", { style: "min-width:60px;font-size:12px;color:var(--chrx-fg-secondary,#515154)" }, t.abbr || ""));
         leftRow.appendChild(D.el("span", null, t.name));
@@ -1487,9 +1487,9 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
     const body = D.el("div", { style: "display:flex;gap:16px;min-width:560px" });
 
     const leftTitle = D.el("div", { style: "font-size:12px;font-weight:600;margin-bottom:6px;color:var(--chrx-fg-secondary,#515154)" }, "Available classes");
-    const leftList = D.el("div", { style: "flex:1;max-height:340px;overflow-y:auto;border:1px solid var(--chrx-line);border-radius:6px;background:var(--chrx-bg-elev,#fff);padding:4px 0" });
+    const leftList = D.el("div", { style: "position:relative;contain:paint;flex:1;max-height:340px;overflow-y:auto;border:1px solid var(--chrx-line);border-radius:6px;background:var(--chrx-bg-elev,#fff);padding:4px 0" });
     const rightTitle = D.el("div", { style: "font-size:12px;font-weight:600;margin-bottom:6px;color:var(--chrx-fg-secondary,#515154)" }, "Copy to these classes");
-    const rightList = D.el("div", { style: "flex:1;max-height:340px;overflow-y:auto;border:1px solid var(--chrx-line);border-radius:6px;background:var(--chrx-bg-elev,#fff);padding:4px 0" });
+    const rightList = D.el("div", { style: "position:relative;contain:paint;flex:1;max-height:340px;overflow-y:auto;border:1px solid var(--chrx-line);border-radius:6px;background:var(--chrx-bg-elev,#fff);padding:4px 0" });
 
     function render() {
       leftList.innerHTML = "";
@@ -1500,7 +1500,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
           style: `display:flex;align-items:center;gap:8px;padding:4px 10px;cursor:pointer;font-size:13px;${isSel ? "background:color-mix(in srgb,var(--chrx-accent) 13%,transparent)" : ""}`,
           onclick: () => { if (isSel) tempSet.delete(c.id); else tempSet.add(c.id); render(); }
         });
-        const tick = D.el("span", { style: `color:#16a34a;font-size:13px;width:16px;${isSel ? "" : "visibility:hidden"}` }, "✓");
+        const tick = D.el("span", { style: `color:var(--ok,#156a36);font-size:13px;width:16px;${isSel ? "" : "visibility:hidden"}` }, "✓");
         leftRow.appendChild(tick);
         leftRow.appendChild(D.el("span", { style: "min-width:60px;font-size:12px;color:var(--chrx-fg-secondary,#515154)" }, c.short || c.abbr || ""));
         leftRow.appendChild(D.el("span", null, c.name));
@@ -1572,8 +1572,8 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
     const count = selectedRows.length;
 
     const body = D.el("div", { style: "min-width:380px" });
-    body.appendChild(D.el("div", { style: "margin-bottom:12px;font-size:13px;color:var(--chrx-accent,#0d4f54)" },
-      `ℹ Change — selected: ${count} Lesson${count > 1 ? "s" : ""}`));
+    body.appendChild(D.el("div", { style: "margin-bottom:12px;font-size:13px;color:var(--chrx-accent,#5b1230)" },
+      `Change: ${count} lesson${count > 1 ? "s" : ""} selected`));
 
     const fields = [
       { id: "classrooms", label: "Available classrooms" },

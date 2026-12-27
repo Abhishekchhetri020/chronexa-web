@@ -1505,7 +1505,9 @@ body > .chrx-ent-sheet-scrim {
 /* Edit / time off / constraints sheets inside the list */
 .chrx-ent-sheet { box-shadow: none !important; }
 .chrx-ent-sheet__head { padding: 24px 28px 14px !important; border-bottom: 0 !important; }
-.chrx-ent-sheet__body { padding: 0 28px 28px !important; }
+.chrx-ent-sheet__body { padding: 0 28px 28px !important; scroll-padding-bottom: 88px !important; }
+.chrx-ent-sheet__body:has(.chrx-ent-form__foot) { padding-bottom: 0 !important; }
+.chrx-ent-picker__list { position: relative !important; contain: paint !important; }
 .chrx-ent-sheet__navbtn {
   width: 36px !important;
   height: 36px !important;
@@ -1515,6 +1517,9 @@ body > .chrx-ent-sheet-scrim {
   color: var(--ink) !important;
 }
 .chrx-ent-form__foot {
+  position: sticky !important;
+  bottom: 0 !important;
+  z-index: 6 !important;
   gap: 10px !important;
   margin: 16px -28px 0 !important;
   padding: 16px 28px !important;
@@ -1668,6 +1673,7 @@ body > .chrx-ent-sheet-scrim {
   }
   .chrx-adv-root { padding: 0 !important; }
   .chrx-ent-sheet__body { padding: 0 16px 20px !important; }
+  .chrx-ent-sheet__body:has(.chrx-ent-form__foot) { padding-bottom: 0 !important; }
   .chrx-ent-sheet__head { padding: 20px 16px 12px !important; }
   .chrx-ent-sheet__body .chrx-dlg__foot,
   .chrx-ent-form__foot { margin-inline: -16px !important; padding-inline: 16px !important; }

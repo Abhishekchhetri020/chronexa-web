@@ -552,7 +552,7 @@ import { PERIODS, relationExample } from "./relation_examples.js";
   function importancePicker(cur, onChange) {
     const sel = D.el("select");
     IMPORTANCE_LEVELS.forEach(v => {
-      const opt = D.el("option", { value:v }, v);
+      const opt = D.el("option", { value:v }, v.charAt(0).toUpperCase() + v.slice(1));
       if (v === cur) opt.selected = true;
       sel.appendChild(opt);
     });
@@ -1215,7 +1215,7 @@ import { PERIODS, relationExample } from "./relation_examples.js";
     // uncluttered.
     const details = D.el("details", { style: "margin-top:10px" });
     const summary = D.el("summary",
-      { style: "cursor:pointer;font-size:11px;color:#475569;text-transform:uppercase;letter-spacing:.04em;font-weight:600" },
+      { style: "cursor:pointer;font-size:12px;color:var(--mut,#745f67);font-weight:600" },
       "Advanced (positions · filter)");
     details.appendChild(summary);
     function textF(key, placeholder) {
@@ -1330,7 +1330,7 @@ import { PERIODS, relationExample } from "./relation_examples.js";
     }
 
     D.buildEditSheet({
-      title: `Edit relation — ${typInfo.code}`,
+      title: `Edit relation: ${typInfo.code}`,
       fields: [
         { label: null, control: typBadge },
         { label: null, control: colsWrap },
