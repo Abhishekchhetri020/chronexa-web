@@ -199,14 +199,14 @@ export function slotLabel(school, slot) {
 }
 
 const ENTITY_COLLECTIONS = [
-  { key: "classes", label: "classes" },
-  { key: "lessons", label: "lessons" },
-  { key: "teachers", label: "teachers" },
-  { key: "subjects", label: "subjects" },
-  { key: "classrooms", label: "classrooms" },
-  { key: "relations", label: "rules between lessons", byContent: true },
-  { key: "groups", label: "groups" },
-  { key: "classroomsupervisions", label: "supervisions" },
+  { key: "classes", one: "class", label: "classes" },
+  { key: "lessons", one: "lesson", label: "lessons" },
+  { key: "teachers", one: "teacher", label: "teachers" },
+  { key: "subjects", one: "subject", label: "subjects" },
+  { key: "classrooms", one: "classroom", label: "classrooms" },
+  { key: "relations", one: "rule between lessons", label: "rules between lessons", byContent: true },
+  { key: "groups", one: "group", label: "groups" },
+  { key: "classroomsupervisions", one: "supervision", label: "supervisions" },
 ];
 
 function stableStringify(v) {
@@ -270,20 +270,21 @@ export function diffEntities(before, after) {
   return out;
 }
 
-/** One-line itemised summary, e.g. "+4 classes, +172 lessons, 38 cards moved, 2 relations changed". */
+/** One-line itemised summary, e.g. "+4 classes, +172 lessons, 38 lessons moved, 2 rules between lessons changed". */
 export function entitySummary(before, after, cardDiff) {
   const ed = diffEntities(before, after);
   const parts = [];
+  const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   for (const coll of ENTITY_COLLECTIONS) {
     const e = ed[coll.key];
-    if (e.added.length) parts.push(`+${e.added.length} ${e.label}`);
-    if (e.removed.length) parts.push(`-${e.removed.length} ${e.label}`);
-    if (e.changed.length) parts.push(`${e.changed.length} ${e.label} changed`);
+    if (e.added.length) parts.push(`+${count(e.added.length, coll.one, e.label)}`);
+    if (e.removed.length) parts.push(`-${count(e.removed.length, coll.one, e.label)}`);
+    if (e.changed.length) parts.push(`${count(e.changed.length, coll.one, e.label)} changed`);
   }
   const c = (cardDiff && cardDiff.counts) || {};
-  if (c.moved) parts.push(`${c.moved} cards moved`);
-  if (c.added) parts.push(`${c.added} cards placed`);
-  if (c.removed) parts.push(`${c.removed} cards removed`);
+  if (c.moved) parts.push(`${count(c.moved, "lesson", "lessons")} moved`);
+  if (c.added) parts.push(`${count(c.added, "lesson", "lessons")} placed`);
+  if (c.removed) parts.push(`${count(c.removed, "lesson", "lessons")} removed`);
   return parts.length ? parts.join(", ") : "No changes";
 }
 
@@ -705,9 +706,9 @@ function showBadges(host, before, after) {
       counts.map(e => `${e[key].length} ${e.label}`).join(", "));
   }
   const { moved, added, removed } = diffSchools(before, after).counts;
-  if (moved) badge(`${moved} cards moved`, "is-changed");
-  if (added) badge(`+${added} cards placed`, "is-added");
-  if (removed) badge(`-${removed} cards removed`, "is-removed");
+  if (moved) badge(`${moved} ${moved === 1 ? "lesson" : "lessons"} moved`, "is-changed");
+  if (added) badge(`+${added} ${added === 1 ? "lesson" : "lessons"} placed`, "is-added");
+  if (removed) badge(`-${removed} ${removed === 1 ? "lesson" : "lessons"} removed`, "is-removed");
   if (!host.childElementCount) badge("No changes", "");
 }
 
