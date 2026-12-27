@@ -84,7 +84,7 @@ test("the teacher timetable is coloured by teacher until the user picks a colour
   expect(rowColours).toHaveLength(1);
 });
 
-test("the bar opens the lesson grid inline under the view tabs, with the cell inspector on the right", async ({ page }) => {
+test("the bar opens the lesson grid inline beside the view tabs, with the cell inspector on the right", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await loadDemoSchool(page, { view: null });
   await page.getByRole("button", { name: "Lesson grid", exact: true }).click();
@@ -93,7 +93,7 @@ test("the bar opens the lesson grid inline under the view tabs, with the cell in
   // The bar stays usable; the grid sits where the timetable was.
   const tabs = await page.locator(".chrx-slim-tabs").boundingBox();
   const box = await root.boundingBox();
-  expect(box.y).toBeGreaterThanOrEqual(tabs.y + tabs.height - 1);
+  expect(box.x).toBeGreaterThanOrEqual(tabs.x + tabs.width - 1);
   await page.locator(".chrx-matrix-cell input").first().click();
   const table = await page.locator(".chrx-matrix-table").boundingBox();
   const insp = await page.locator(".chrx-matrix-inspector").boundingBox();
