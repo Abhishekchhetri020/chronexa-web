@@ -1,4 +1,5 @@
 /* The side panel: one lesson, one away teacher, or who is free in a period. */
+import { tidyName } from "../../ui/editor/card_labels.js";
 import { esc, icon, fam, plural, REASONS, addDays, teacher } from "../core/kit.js";
 import { isDone, isOpen } from "./model.js";
 import { strip, cap } from "./parts.js";
@@ -94,7 +95,7 @@ export function lessonPanel(d, state, slot, match) {
   const keep = d.keepWhy(slot);
   const persists = !extra && (done || cancelled || slot.status === "RESCHEDULE" || slot.movedFrom != null || joined) || slot.movedFrom != null || cancelled;
   const act = (id, label, on) => `<button type="button" class="sb-btn" data-act="${id}" data-k="act:${id}"${on === undefined ? "" : ` aria-expanded="${on}"`}>${label}</button>`;
-  return `${head(`${esc(d.brief(slot.classIds || [slot.classId]) || "No class")} <span>${esc(slot.subject)}</span>`,
+  return `${head(`${esc(d.brief(slot.classIds || [slot.classId]) || "No class")} <span>${esc(tidyName(slot.subject))}</span>`,
     `<p>Period ${slot.period}${d.time(slot.classId, slot.period) ? `, ${esc(d.time(slot.classId, slot.period))}` : ""}${room ? `, ${esc(room)}` : ""}</p>
      ${(slot.classIds || []).length > 3 ? `<p>${esc(slot.classSection)}</p>` : ""}
      <p class="dy-away">${extra ? `${esc(slot.absentTeacher)} teaches it` : `${esc(d.name(slot.absentTeacherId))} is away`}</p>`, ` ${fam(d.school, slot.subjectId)}`)}

@@ -79,6 +79,7 @@
 
 /* ── Page ── */
 *, *::before, *::after { box-sizing: border-box; }
+[data-theme="dark"] { color-scheme: dark; }
 html { background: var(--sheet); -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--sheet); color: var(--ink); font: 500 15px/1.45 var(--woven-font); }
 button, input, select, textarea { font: inherit; color: inherit; }

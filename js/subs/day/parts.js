@@ -1,4 +1,5 @@
 /* Pieces used by the board, the list and the side panel. */
+import { tidyName } from "../../ui/editor/card_labels.js";
 import { esc, fam, icon } from "../core/kit.js";
 import { isDone } from "./model.js";
 
@@ -21,7 +22,7 @@ export function block(d, s, { open = false, long = false, lead = "" } = {}) {
   ].filter(Boolean);
   const label = `${s.classSection}, ${s.subject}, period ${s.period}. ${done ? `${taker} takes it` : who}${notes.length ? `. ${notes.join(". ")}` : ""}`;
   return `<button type="button" class="dy-block is-${state}${long ? " is-long" : ""}${open ? " is-picked" : ""}" ${fam(d.school, s.subjectId)} data-act="slot" data-slot="${esc(s.slotKey)}" data-period="${s.period}" data-k="slot:${esc(s.slotKey)}" aria-label="${esc(label)}" aria-expanded="${open}">${lead}
-    <span class="dy-what"><b>${esc(d.brief(s.classIds || [s.classId]) || "No class")}</b><span>${esc(long ? s.subject : d.short(s.subjectId) || s.subject)}</span></span>
+    <span class="dy-what"><b>${esc(d.brief(s.classIds || [s.classId]) || "No class")}</b><span>${esc(long ? tidyName(s.subject) : d.short(s.subjectId) || s.subject)}</span></span>
     <span class="dy-who"${done ? ` data-drag="s:${esc(s.slotKey)}"` : ""}>${joined ? icon("join", 14) : s.movedFrom != null ? icon("move", 14) : ""}<span>${esc(who)}</span></span>
     ${notes.length ? `<span class="dy-note">${esc(notes.join(", "))}</span>` : ""}</button>`;
 }

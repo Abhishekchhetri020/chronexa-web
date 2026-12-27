@@ -23,6 +23,7 @@ const noteOf = ctx => rules(ctx).notes?.[ctx.date] || "";
 /** What the day says, once, for the paper, the messages and the copies. */
 function read(ctx) {
   const plan = ctx.plan(), s = ctx.school;
+  plan.assignments = window.Substitution.projectAssignments(s, plan);
   const slots = new Map(plan.slots.map(x => [x.slotKey, x]));
   const rows = plan.assignments.map(r => {
     const slot = slots.get(r.slotKey);

@@ -57,7 +57,7 @@
 .dy-table thead th { position: sticky; top: 60px; z-index: 12; padding: 7px 4px; background: var(--surface-2); text-align: left; font-weight: 600; line-height: 1.2; }
 .dy-table thead th:first-child { border-radius: 12px 0 0 12px; } .dy-table thead th:last-child { border-radius: 0 12px 12px 0; }
 .dy-table thead b { display: block; font: 800 19px/1.1 var(--woven-font); font-stretch: 80%; padding-left: 5px; }
-.dy-table thead small { display: block; padding-left: 5px; font-size: 11.5px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-stretch: 85%; }
+.dy-table thead small { display: block; padding-left: 5px; font-size: 12.5px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-stretch: 85%; }
 .dy-corner { width: 168px; } .dy-table thead th.dy-corner { padding-left: 14px; vertical-align: middle; }
 .dy-table tbody th, .dy-table tbody td { padding: 4px 2px; border-bottom: 1px solid var(--line); vertical-align: top; height: 76px; }
 .dy-table tbody th { text-align: left; font-weight: 500; padding-right: 6px; }
@@ -78,7 +78,7 @@ button.dy-name { cursor: pointer; } button.dy-name:hover, button.dy-name[aria-ex
 .dy-what { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 5px; width: 100%; font-size: 12.5px; box-shadow: inset 3px 0 0 var(--c); padding-left: 7px; }
 .dy-what b { font: 800 15px/1.15 var(--woven-font); font-stretch: 82%; }
 .dy-what span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-.dy-who { display: flex; align-items: flex-start; gap: 4px; margin-top: auto; padding-top: 2px; font-weight: 700; font-size: 13px; min-width: 0; width: 100%; }
+.dy-who { font: 700 15.5px/1.15 var(--woven-font); font-stretch: 88%; display: flex; align-items: flex-start; gap: 4px; margin-top: auto; padding-top: 2px;   min-width: 0; width: 100%; }
 .dy-who svg { flex: none; margin-top: 1px; }
 .dy-who > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-stretch: 85%; }
 .dy-who[data-drag] { cursor: grab; }
@@ -102,7 +102,7 @@ button.dy-name { cursor: pointer; } button.dy-name:hover, button.dy-name[aria-ex
 .dy-freerow { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 4px; margin-left: 168px; }
 .dy-free .dy-h { float: left; width: 168px; margin: 0; padding: 14px 0 0 14px; }
 .dy-free { margin-top: 10px; }
-.dy-freerow button { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; column-gap: 5px; min-height: 52px; padding: 4px 2px; border: 0; border-radius: 10px; background: var(--free); color: var(--ink); cursor: pointer; }
+.dy-freerow button { display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; justify-content: center; column-gap: 5px; min-height: 52px; padding: 4px 2px; border: 0; border-radius: 10px; background: var(--free); color: var(--ink); cursor: pointer; }
 .dy-freerow button:hover { background: var(--surface-2); }
 .dy-freerow small { display: none; width: 100%; font-size: 12px; }
 .dy-freerow b { font: 800 22px/1 var(--woven-font); font-stretch: 80%; }
@@ -148,8 +148,8 @@ button.dy-name { cursor: pointer; } button.dy-name:hover, button.dy-name[aria-ex
 .dy-classday, .dy-day { display: flex; flex-direction: column; gap: 6px; }
 .dy-strip { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 2px; width: 100%; }
 .dy-strip > span[aria-hidden] { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 34px; min-width: 0; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); line-height: 1.1; }
-.dy-strip i { font-style: normal; font-size: 10.5px; color: var(--mut); }
-.dy-strip em { display: block; width: 100%; text-align: center; font-style: normal; font-weight: 700; font-size: 11px; font-stretch: 75%; overflow: hidden; white-space: nowrap; }
+.dy-strip i { font-style: normal; font-size: 12px; color: var(--mut); }
+.dy-strip em { display: block; width: 100%; text-align: center; font-style: normal; font-weight: 700; font-size: 12px; font-stretch: 75%; overflow: hidden; white-space: nowrap; }
 .dy-strip > .is-lesson[aria-hidden] { background: var(--free); border-color: var(--free); }
 .dy-strip > .is-lesson i { color: var(--free-ink); }
 .dy-strip > .is-cover[aria-hidden] { background: var(--ind); border-color: var(--ind); color: #fff; }
@@ -215,7 +215,7 @@ button.dy-cand:hover .dy-do, button.dy-cand:focus-visible .dy-do { background: v
   .dy-corner { width: 128px; } .dy-freerow { margin-left: 0; } .dy-free .dy-h { float: none; width: auto; padding: 0; margin: 14px 0 8px; }
   .dy-freerow span { display: none; } .dy-freerow small { display: block; text-align: center; }
   .dy-table thead small { white-space: normal; }
-  .dy-what { padding-left: 5px; } .dy-who { font-size: 12px; } .dy-block { padding-left: 4px; padding-right: 4px; }
+  .dy-what { padding-left: 5px; } .dy-who { font-size: 13.5px; } .dy-block { padding-left: 4px; padding-right: 4px; }
   .dy-note { display: none; }
   .dy-calmgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }

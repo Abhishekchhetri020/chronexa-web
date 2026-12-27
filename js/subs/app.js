@@ -45,7 +45,7 @@ const ctx = {
   get date() { return date; },
   store,
   /** The day's plan, read fresh from the saved records. */
-  plan(on = date) { const plan = Sub().buildPlan(ctx.school, on); return plan; },
+  plan(on = date) { return Sub().buildPlan(ctx.school, on, { skipProjection: true }); },
   setDate(next, view) { useDate(next); go(view || shown, { date }); },
   /** Every change to a day: fn edits the plan, then it is saved as one undo step. */
   change(label, fn) {
@@ -57,6 +57,7 @@ const ctx = {
   /** Every change that is not a day's plan (rules, holidays): fn edits the school. */
   edit(label, fn) { window.APP.mutate(label, fn); },
   away(ids, { type = "Sick", periods = "all", reason = "", fill = true } = {}) {
+    // Marking away and filling are one step for the person, so one Undo.
     window.APP.mutate("Mark away", s => {
       s.absences = s.absences || [];
       for (const teacherId of ids) {
@@ -64,8 +65,8 @@ const ctx = {
         if (row) Object.assign(row, { type, periods, reason });
         else s.absences.push({ id: `abs_${date}_${teacherId}`, date, teacherId, type, periods, reason });
       }
+      if (fill) ctx.fill();
     });
-    if (fill) ctx.fill();
   },
   back(id) { Sub().removeAbsence(ctx.school, { date, teacherId: id }); },
   /** Give every open lesson the best safe teacher. Names chosen by hand stay. */
