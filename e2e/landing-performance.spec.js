@@ -13,8 +13,12 @@ test("landing paints and accepts a school before editor assets arrive", async ({
   try {
     await page.goto("/", { waitUntil: "commit" });
     await expect(page.locator(".lx-hero")).toHaveCSS("display", "grid");
+    await expect(page.locator("#cta-build-new")).toBeInViewport();
     await expect(page.locator("#start-open-card")).toBeInViewport();
-    await expect(page.locator("#dk-hero-board .dk-cell")).toHaveCount(42);
+    await expect(page.locator("#sub-upload-btn")).toBeInViewport();
+    await expect(page.locator("#sub-demo-link")).toBeInViewport();
+    await expect(page.locator("#door-timetable .cx-wk")).toHaveCount(30);
+    await expect(page.locator("#door-substitution .cx-mp-row")).toHaveCount(3);
     expect(await page.evaluate(() => !!window.__CHRX_READY__)).toBe(false);
     const chooser = page.waitForEvent("filechooser");
     await page.locator("#start-open-card").click();

@@ -1,40 +1,48 @@
-@keyframes lx-rise {
-  from { opacity: .84; translate: 0 7px; }
-  to   { opacity: 1; translate: 0 0; }
+/* Subtle first-paint motion for both doors. Runs cleanly off-thread using
+ * transform and opacity only; completely disabled under prefers-reduced-motion. */
+
+@keyframes cx-wk-fall {
+  from { opacity: 0.25; transform: translateY(-10px) scale(0.95); }
+  to { opacity: 1; transform: none; }
 }
-@keyframes lx-sheen { to { background-position: 100% 0; } }
-@keyframes lx-twinkle { 0%,100% { opacity: .15; } 50% { opacity: .95; } }
-@keyframes lx-meteor {
-  0% { opacity: 0; transform: rotate(-28deg) translateX(0); }
-  3% { opacity: .95; }
-  12%,100% { opacity: 0; transform: rotate(-28deg) translateX(-24vw); }
+
+@keyframes cx-strike-draw {
+  0%, 14% { transform: scaleX(0); }
+  40%, 100% { transform: scaleX(1); }
 }
-@keyframes lx-cue { 0% { opacity: 0; translate: 0 0; } 30% { opacity: 1; } 80%, 100% { opacity: 0; translate: 0 14px; } }
+
+@keyframes cx-cover-in {
+  0%, 28% { opacity: 0.15; transform: translateX(10px); }
+  58%, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes cx-badge-pop {
+  0%, 52% { opacity: 0.2; }
+  75%, 100% { opacity: 1; }
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .lx-word { animation: lx-rise .38s var(--ease) backwards; animation-delay: calc(var(--d, 0) * 28ms); }
-
-  .lx-logo i:nth-child(2) { animation: lx-sheen 4s ease-in-out infinite alternate; }
-  .in-view .lx-field i { animation: lx-twinkle 5s ease-in-out infinite; }
-  .in-view .lx-field::before, .in-view .lx-field::after {
-    content: ""; position: absolute; top: 13%; left: 85%; height: 1px; width: 110px;
-    background: linear-gradient(90deg, white, transparent); opacity: 0;
-    animation: lx-meteor 12s 1.5s ease-in infinite;
+  .cx-wk {
+    animation: cx-wk-fall 360ms cubic-bezier(.22, .8, .2, 1) backwards;
+    animation-delay: calc(var(--i, 0) * 32ms);
   }
-  .in-view .lx-field::after { left: 23%; top: 22%; animation-delay: 7s; }
-  .in-view .lx-cue i { animation: lx-cue 2s ease-in-out infinite; }
-
-  .lx-library.in-view::after { animation: lx-lamp 5s ease-in-out infinite alternate; }
-  @supports (animation-timeline: view()) {
-    .lx-campus { animation: lx-drift linear both; animation-timeline: view(); animation-range: exit 0% exit 100%; }
-    .lx-window { animation: lx-arrive linear both; animation-timeline: view(); animation-range: entry 0% entry 85%; }
-    .lx-library img { animation: lx-focus linear both; animation-timeline: view(); animation-range: entry 0% cover 65%; }
+  .cx-mp-strike::after {
+    animation: cx-strike-draw 900ms cubic-bezier(.22, .8, .2, 1) both;
   }
+  .cx-mp-cover--1 { animation: cx-cover-in 900ms 120ms cubic-bezier(.22, .8, .2, 1) backwards; }
+  .cx-mp-cover--2 { animation: cx-cover-in 900ms 300ms cubic-bezier(.22, .8, .2, 1) backwards; }
+  .cx-mp-cover--3 { animation: cx-cover-in 900ms 480ms cubic-bezier(.22, .8, .2, 1) backwards; }
+  .cx-mp-badge { animation: cx-badge-pop 1200ms ease both; }
 }
-@keyframes lx-lamp { from { opacity:.15; } to { opacity:1; } }
-@keyframes lx-focus { from { transform:scale(1.09); } to { transform:scale(1); } }
-@keyframes lx-drift { to { transform: translateY(9%); } }
-@keyframes lx-arrive { from { opacity:.78; transform: translateY(24px); } }
+
 @media (prefers-reduced-motion: reduce) {
-  .lx-cue { display:none; }
-  .lx-steps button::after, .chrx-landing .lx-btn { transition:none; }
+  .cx-wk,
+  .cx-mp-strike::after,
+  .cx-mp-cover,
+  .cx-mp-badge,
+  .cx-home .cx-btn,
+  .cx-door {
+    animation: none;
+    transition: none;
+  }
 }

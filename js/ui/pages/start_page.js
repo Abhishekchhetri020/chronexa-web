@@ -44,22 +44,36 @@ export function startPage(m, view, ctx) {
   const rules = ruleRows(m).length;
   const ready = n("lessons") && !need.length, placed = (S.cards || []).some(c => c.day != null && c.period);
   const steps = [
-    ["School day", !!periods, periods ? `${plural(periods, "period")}, ${plural(breaks, "break")}, ${plural(S.daysPerWeek || 6, "day")}` : "Periods, breaks and days", "bells"],
-    ["Subjects", n("subjects"), n("subjects") ? `${plural(n("subjects"), "subject")} added` : "Maths, English, Science and the rest", "subjects"],
-    ["Classes", n("classes"), n("classes") ? `${plural(n("classes"), "class", "classes")} added` : "One for every section", "classes"],
-    ["Teachers", n("teachers"), n("teachers") ? `${plural(n("teachers"), "teacher")} added` : "Everyone who takes lessons", "teachers"],
-    ["Lessons", ready, ready ? `${plural(n("lessons"), "lesson")} for ${plural(n("classes"), "class", "classes")}` : `Who teaches what, and how often. ${need.length && need.length < n("classes") ? `${plural(need.length, "class", "classes")} still ${need.length === 1 ? "needs" : "need"} lessons: ${esc(need.slice(0, 3).map(nameOf).join(", "))}${need.length > 3 ? " and more" : ""}.` : ""}`, "lessons", n("lessons") ? "Continue" : "Add lessons"],
-    ["Rules", rules, rules ? `${plural(rules, "rule")} so far` : "Optional. Times off, rooms and lessons that go together.", "rules", "Add rules"],
-    ["Generate", placed, placed ? "There is a timetable already. Generate again to look for a better one." : ready ? "Everything is there. Let Chronexa place the lessons." : n("lessons") ? "You can try it now. It places the lessons you have." : "Ready when there are lessons.", "generate", "Generate"],
+    ["School day", !!periods, periods ? `${plural(periods, "period")}, ${plural(breaks, "break")}, ${plural(S.daysPerWeek || 6, "day")}` : "Periods, breaks and days", "bells", "Set up school day", "Set up school day"],
+    ["Subjects", n("subjects"), n("subjects") ? `${plural(n("subjects"), "subject")} added` : "Maths, English, Science and the rest", "subjects", null, "Add subjects", "subjects"],
+    ["Classes", n("classes"), n("classes") ? `${plural(n("classes"), "class", "classes")} added` : "One for every section", "classes", null, "Add classes", "classes"],
+    ["Teachers", n("teachers"), n("teachers") ? `${plural(n("teachers"), "teacher")} added` : "Everyone who takes lessons", "teachers", null, "Add teachers", "teachers"],
+    ["Lessons", ready, ready ? `${plural(n("lessons"), "lesson")} for ${plural(n("classes"), "class", "classes")}` : `Who teaches what, and how often. ${need.length && need.length < n("classes") ? `${plural(need.length, "class", "classes")} still ${need.length === 1 ? "needs" : "need"} lessons: ${esc(need.slice(0, 3).map(nameOf).join(", "))}${need.length > 3 ? " and more" : ""}.` : ""}`, "lessons", n("lessons") ? "Continue" : "Add lessons", n("lessons") ? "Continue lessons" : "Add lessons"],
+    ["Rules", rules, rules ? `${plural(rules, "rule")} so far` : "Optional. Times off, rooms and lessons that go together.", "rules", "Add rules", "Add rules"],
+    ["Generate", placed, placed ? "There is a timetable already. Generate again to look for a better one." : ready ? "Everything is there. Let Chronexa place the lessons." : n("lessons") ? "You can try it now. It places the lessons you have." : "Ready when there are lessons.", "generate", "Generate", "Generate timetable"],
   ];
   const done = steps.filter(s => s[1]).length;
+  const required = steps.filter(s => s[3] !== "rules");
+  const reqDone = required.filter(s => s[1]).length;
+  const nextStep = required.find(s => !s[1]) || steps[6];
+  const nextPaste = nextStep[6] ? btn("Paste a list instead", "pasteNext", { kind: nextStep[6] }, "pg-next-paste") : "";
+  const nextTitle = placed ? "Your timetable is built" : `Next step: ${nextStep[0]}`;
+  const nextText = placed ? "Open the timetable to move lessons by hand, or generate again for another layout." : (nextStep[2] || "Continue setting up your school.");
+  const nextActions = placed
+    ? `${btn("Open timetable", "close", {}, "is-main")}${btn("Generate again", "step", { id: "generate" })}`
+    : `${btn(nextStep[5], "step", { id: nextStep[3] }, "is-main")}${nextPaste}`;
   if (!recent) findRecent(ctx);
-  const main = `<div class="pg-narrow"><div class="pg-head"><div><h1 tabindex="-1">Start a timetable</h1><p class="pg-mute">Bring what you already have. You can change everything later.</p></div></div>
-  <div class="pg-ways"><section class="is-main" data-drop><h2>Open a file</h2><p>Drop a timetable file here: aSc or Untis exports, or a file saved from Chronexa. Teachers, classes, lessons and rules come in together.</p>${btn("Choose a file", "file", {}, "is-main")}</section>
+  const main = `<div class="pg-narrow"><div class="pg-head"><div><h1 tabindex="-1">Start a timetable</h1><p class="pg-mute">${reqDone} of ${required.length} core steps ready${S.schoolName ? ` in ${esc(S.schoolName)}` : ""}. You can change everything later.</p></div></div>
+  <section class="pg-next" aria-label="Next step"><div class="pg-next-copy"><div class="pg-next-meta">${placed ? "All 6 steps complete" : `Step ${required.indexOf(nextStep) + 1} of ${required.length}`}</div><h2>${esc(nextTitle)}</h2><p>${nextText}</p></div><div class="pg-next-actions">${nextActions}</div></section>
+  <div class="pg-dayline-h pg-steps-h"><h2>Steps to your timetable</h2><p class="pg-mute">${done} of ${steps.length} ticked. Rules are optional; do steps in any order.</p></div>
+  <ol class="pg-steps">${steps.map(([name, ok, text, go, open]) => {
+    const isNext = !placed && nextStep[3] === go;
+    return `<li class="${ok ? "is-done" : ""}${isNext ? " is-next" : ""}"><button type="button" data-go="step" data-id="${go}"><span class="pg-tickmark">${ok ? TICK : ""}</span><b>${name}${go === "rules" ? ' <span class="pg-opt">(optional)</span>' : ""}</b><span class="pg-mute">${text}</span><span class="pg-link">${isNext ? "Next" : ok && go !== "generate" ? "Change" : open || "Add"}<span class="pg-sr"> ${ok ? "" : "(not done)"}</span></span></button></li>`;
+  }).join("")}</ol>
+  <div class="pg-ways-h"><h2>Bring what you already have</h2></div>
+  <div class="pg-ways"><section class="is-main" data-drop><h2>Open a file</h2><p>Drop an aSc or Untis XML file, or a file saved from Chronexa. Teachers, classes, lessons and rules come in together.</p>${btn("Choose a file", "file")}</section>
   <section><h2>Paste from Excel</h2><p>Copy a list from a sheet and paste it.</p><div class="pg-row">${[["teachers", "Teachers"], ["classes", "Classes"], ["subjects", "Subjects"], ["classrooms", "Rooms"]].map(([k, t]) => btn(t, "paste", { kind: k })).join("")}</div></section>
   <section><h2>Try the sample</h2><p>A full school of 26 classes to practise on.</p>${btn("Open sample", "sample")}</section></div>
-  <div class="pg-dayline-h pg-steps-h"><h2>Or build it step by step</h2><p class="pg-mute">${done} of ${steps.length} ready${S.schoolName ? ` in ${esc(S.schoolName)}` : ""}. Do them in any order.</p></div>
-  <ol class="pg-steps">${steps.map(([name, ok, text, go, open]) => `<li class="${ok ? "is-done" : ""}"><button type="button" data-go="step" data-id="${go}"><span class="pg-tickmark">${ok ? TICK : ""}</span><b>${name}</b><span class="pg-mute">${text}</span><span class="pg-link">${ok && go !== "generate" ? "Change" : open || "Add"}<span class="pg-sr"> ${ok ? "" : "(not done)"}</span></span></button></li>`).join("")}</ol>
   <section class="pg-new"><h2>Begin a new school</h2><p class="pg-mute">This puts the timetable you have open away. You find it again under Recent.</p><div class="pg-row">${window.SchoolTemplates.CHOICES.map(c => btn(c.id === "blank" ? "Empty school" : c.label, "new", { id: c.id }).replace("<button", `<button title="${esc(c.subtitle || "")}"`)).join("")}</div></section>
   ${recent?.length ? `<h2>Recent</h2><div class="pg-recent">${recent.map((r, i) => `<button type="button" data-go="recent" data-id="${i}"><b>${esc(r.schoolName)}</b><span class="pg-mute">${plural((r.payload.classes || []).length, "class", "classes")}, ${plural((r.payload.cards || []).length, "period")} placed, ${when(r.ts)}</span>${glance(r.payload)}</button>`).join("")}</div>` : ""}</div>`;
   return { main };
@@ -72,6 +86,8 @@ async function putAway() {
 }
 export const startGo = {
   file: () => document.getElementById("xml-file").click(),
+  close: (d, view, ctx) => ctx.close(),
+  pasteNext: d => window.BulkAddWizard.open(d.kind, app().school),
   sample: async (d, view, ctx) => { await putAway(); ctx.fire("app:open-demo"); },
   step: (d, view, ctx) => d.id === "generate" ? ctx.fire("app:generate") : window.ChrxPages.open(d.id),
   new: async (d, view, ctx) => {
