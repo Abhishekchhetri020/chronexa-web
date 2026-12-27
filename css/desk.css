@@ -127,7 +127,7 @@ html body #chrx-shell#chrx-shell { --swap: #13813f; --swap-on: #fff; }
 #editor-root.chrx-editor--focus .chrx-focus-slot:not(.chrx-slot--split2, .chrx-slot--splitmany, .chrx-slot--split3, .chrx-slot--split4) .chrx-vkarta { inset: 0; }
 #editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vkarta { padding: 6px 10px 6px 12px !important; }
 #editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vk-line1 { font: 700 16px/1.15 var(--woven-font) !important; letter-spacing: 0; white-space: normal !important; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-#editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vk-line2 { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 500 13.5px/1.25 var(--woven-font) !important; opacity: .85; }
+#editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vk-line2 { display: block !important; max-width: 100% !important; overflow: hidden !important; white-space: nowrap !important; text-overflow: ellipsis !important; font: 500 13.5px/1.25 var(--woven-font) !important; opacity: .85; }
 
 /* ── Front page fills the window ── */
 body.chrx-landing-active #chrx-shell > :is(.chrx-topbar, .woven-brand, #woven-rail) { display: none !important; }

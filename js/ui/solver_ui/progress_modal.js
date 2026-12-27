@@ -458,6 +458,7 @@ import { createLiveWeek } from "./live_week.js";
     refs.localBtn.hidden = true;
     refs.localBtn.style.display = "none";
     refs.sub.style.color = "";
+    refs.sub.classList.remove("is-error");
     refs.acceptBtn.hidden = false;
     refs.acceptBtn.style.display = state.mode === "test" ? "none" : "";
     // "Keep what you have so far" is only meaningful once something exists.
@@ -653,6 +654,7 @@ import { createLiveWeek } from "./live_week.js";
       const isCloudErr = !!ev.cloudError || state.source?.mode === "cloud";
       refs.title.textContent = isCloudErr ? "Online search stopped" : "Search stopped";
       refs.sub.textContent = safeMsg;
+      refs.sub.classList.add("is-error");
       refs.sub.style.color = "#ffd9dc";
       refs.pauseBtn.hidden = true;
       refs.pauseBtn.style.display = "none";

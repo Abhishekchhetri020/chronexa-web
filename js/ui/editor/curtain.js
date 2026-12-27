@@ -50,7 +50,7 @@ window.Curtain = (function () {
   //                inside the tray's scroll viewport, so it stays a working
   //                drag SOURCE from the resting state (guarded by the
   //                pre-existing e2e/drag-card.spec.js).
-  const PEEK_EMPTY_PX = 118;
+  const PEEK_EMPTY_PX = 158;
   const PEEK_WORK_PX = 168;
   const EXPANDED_MIN = 190;
   const EXPANDED_DEFAULT = 268;

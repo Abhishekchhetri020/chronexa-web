@@ -2601,9 +2601,11 @@ html body #chrx-curtain .chrx-curtain__head * {
 html body #chrx-curtain #chrx-carry-say b {
   color: #ffb59c !important;
 }
+html body #chrx-shell #chrx-curtain #editor-unplaced-count,
 html body #chrx-curtain #editor-unplaced-count,
 html body #chrx-curtain #editor-unplaced-count.is-pending,
 html body #chrx-curtain #editor-unplaced-count.is-conflict {
+  background: transparent !important;
   color: #ffb59c !important;
 }
 html body #chrx-curtain #chrx-curtain-toggle,
@@ -3388,13 +3390,16 @@ html body #chrx-shell.editing #chrx-curtain .chrx-curtain__body #pending-strip-r
   border-left-color: rgba(255, 255, 255, 0.2) !important;
   color: #fbe8ed !important;
 }
+html body #chrx-shell.editing #chrx-curtain .chrx-curtain__inspector {
+  overflow-y: auto !important;
+}
 html body #chrx-shell.editing #chrx-curtain #chrx-card-panel {
   background: var(--ind) !important;
   color: #fbe8ed !important;
   border: 0 !important;
   border-left: 4px solid var(--mar) !important;
   border-radius: 10px !important;
-  padding: 10px 12px !important;
+  padding: 8px 12px !important;
   box-shadow: none !important;
   --cur-ink: #fbe8ed;
   --cur-ink-strong: #ffffff;
@@ -3403,6 +3408,53 @@ html body #chrx-shell.editing #chrx-curtain #chrx-card-panel {
   --cur-green-ink: #b9f5cc;
   --cur-amber-ink: #ffe0a3;
   --cur-red-ink: #ffc4cc;
+}
+html body #chrx-shell.editing #chrx-curtain #chrx-card-panel .chrx-card-panel__eyebrow {
+  margin-bottom: 2px !important;
+}
+html body #chrx-shell.editing #chrx-curtain #chrx-card-panel .chrx-card-panel__title {
+  margin: 0 0 4px !important;
+}
+html body #chrx-shell.editing #chrx-curtain #chrx-card-panel .chrx-card-panel__rows {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  gap: 0 10px !important;
+  margin: 0 0 4px !important;
+}
+html body #chrx-shell.editing #chrx-curtain #chrx-card-panel .chrx-card-panel__row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  min-height: 18px !important;
+  padding: 1px 0 !important;
+  border-top: 0 !important;
+  min-width: 0 !important;
+}
+html body #chrx-shell.editing #chrx-curtain #chrx-card-panel .chrx-card-panel__row dd {
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+  min-width: 0 !important;
+}
+html body #chrx-shell.editing #chrx-curtain #chrx-card-panel .chrx-card-panel__row dt {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+}
+html body #chrx-shell.editing #chrx-curtain #chrx-card-panel .chrx-card-panel__foot {
+  font-size: 12px !important;
+  margin-top: 3px !important;
+}
+html body #chrx-shell.editing #chrx-curtain #chrx-card-panel .chrx-card-panel__row dd {
+  font-size: 12.5px !important;
+}
+@media (min-width: 901px) {
+  html body #chrx-shell.editing #chrx-curtain .chrx-curtain__body {
+    grid-template-columns: 330px minmax(0, 1fr) !important;
+  }
 }
 html body #chrx-shell.editing #chrx-curtain #chrx-card-panel :is(.chrx-card-panel__eyebrow, .chrx-card-panel__row dt, .chrx-card-panel__row .chrx-ic, .chrx-card-panel__foot) {
   color: #f0cdd7 !important;
@@ -3475,7 +3527,17 @@ html body #woven-dock #chrx-put-back:hover {
   background: var(--ind3);
 }
 html body.woven-dock-open #chrx-curtain .chrx-curtain__head #chrx-held-tile,
-html body.woven-dock-open #chrx-curtain .chrx-curtain__head #chrx-put-back {
+html body.woven-dock-open #chrx-curtain .chrx-curtain__head #chrx-put-back,
+html body.woven-dock-open #chrx-curtain[data-unplace-ready="1"] .chrx-curtain__head::after {
   display: none !important;
+  content: none !important;
+}
+html body #woven-dock .woven-dock-mini-acts {
+  gap: 6px !important;
+  flex-wrap: nowrap !important;
+}
+html body #woven-dock .woven-dock-mini-acts :is(.woven-gh.is-sm, #chrx-held-tile) {
+  padding: 0 9px !important;
+  font-size: 12px !important;
 }
 
