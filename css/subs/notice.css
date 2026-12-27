@@ -52,3 +52,4 @@
   .nt-paper { max-width: none; min-height: 0; padding: 0; box-shadow: none; } .nt-cols { columns: 2; } .nt-paper.is-staff :is(th, td):nth-child(2) { display: table-cell; }
 }
 .nt-will { max-width: 52ch; }
+@media (max-width: 767px) { .nt-people .sb-btn, .nt-people .sb-input { min-height: 44px; } }
