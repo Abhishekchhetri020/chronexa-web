@@ -21,7 +21,7 @@ export function block(d, s, { open = false, long = false, lead = "" } = {}) {
     state === "open" && s.movedFrom != null ? `From period ${s.movedFrom}` : "",
   ].filter(Boolean);
   const label = `${s.classSection}, ${s.subject}, period ${s.period}. ${done ? `${taker} takes it` : who}${notes.length ? `. ${notes.join(". ")}` : ""}`;
-  return `<button type="button" class="dy-block is-${state}${long ? " is-long" : ""}${open ? " is-picked" : ""}" ${fam(d.school, s.subjectId)} data-act="slot" data-slot="${esc(s.slotKey)}" data-period="${s.period}" data-k="slot:${esc(s.slotKey)}" aria-label="${esc(label)}" aria-expanded="${open}">${lead}
+  return `<button type="button" class="dy-block is-${state}${long ? " is-long" : ""}${open ? " is-picked" : ""}" ${fam(d.school, s.subjectId)} data-act="slot" data-slot="${esc(s.slotKey)}" data-period="${s.period}" data-k="slot:${esc(s.slotKey)}" aria-label="${esc(label)}" title="${esc(label)}" aria-expanded="${open}">${lead}
     <span class="dy-what"><b>${esc(d.brief(s.classIds || [s.classId]) || "No class")}</b><span>${esc(long ? tidyName(s.subject) : d.short(s.subjectId) || s.subject)}</span></span>
     <span class="dy-who"${done ? ` data-drag="s:${esc(s.slotKey)}"` : ""}>${joined ? icon("join", 14) : s.movedFrom != null ? icon("move", 14) : ""}<span>${esc(who)}</span></span>
     ${notes.length ? `<span class="dy-note">${esc(notes.join(", "))}</span>` : ""}</button>`;
@@ -34,6 +34,8 @@ export function strip(d, cellOf, now) {
   const by = {};
   for (const c of cells) (by[c.kind] ||= []).push(c.p);
   const said = Object.entries(by).map(([k, ps]) => `${SAY[k]} ${ps.join(", ")}`).join("; ");
-  return `<span class="dy-strip" style="--n:${cells.length}"><span class="sb-sr">Periods: ${esc(said)}.</span>${cells.map(c =>
-    `<span aria-hidden="true" class="is-${c.kind}${c.p === now ? " is-now" : ""}" title="${esc(`Period ${c.p}: ${c.label || (c.kind === "free" ? "free" : c.kind)}`)}"><i>${c.p}</i><em>${esc(c.label)}</em></span>`).join("")}</span>`;
+  // Cells carry short forms; the full subject names are still read out and shown on hover.
+  const full = cells.filter(c => c.full).map(c => `Period ${c.p} is ${c.full}`).join(". ");
+  return `<span class="dy-strip" style="--n:${cells.length}"><span class="sb-sr">Periods: ${esc(said)}.${full ? ` ${esc(full)}.` : ""}</span>${cells.map(c =>
+    `<span aria-hidden="true" class="is-${c.kind}${c.p === now ? " is-now" : ""}" title="${esc(`Period ${c.p}: ${c.full || c.label || (c.kind === "free" ? "free" : c.kind)}`)}"><i>${c.p}</i><em>${esc(c.label)}</em></span>`).join("")}</span>`;
 }

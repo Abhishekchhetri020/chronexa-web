@@ -16,6 +16,17 @@ export function readDay(ctx) {
   d.absentAt = (id, p) => absentAt(plan, id, p);
   d.name = id => teacherName(school, id);
   d.short = id => subject(school, id)?.abbr || subject(school, id)?.short || subject(school, id)?.name || "";
+  /** A subject in seven letters or fewer, for one small cell: initials, or the first five. */
+  const tiny = id => {
+    const s = d.short(id);
+    if (s.length <= 7) return s;
+    const words = s.split(/[\s/&()-]+/).filter(Boolean);
+    return words.length > 1 ? words.map(w => w.length <= 2 ? w : w[0]).join("").toUpperCase().slice(0, 6) : `${s.slice(0, 5)}.`;
+  };
+  const named = (kind, ids) => {
+    const all = [...new Set(ids)], short = [...new Set(all.map(tiny))], joined = short.join("/");
+    return { kind, label: joined.length <= 7 ? joined : `${short[0]} +${short.length - 1}`, full: [...new Set(all.map(id => subject(school, id)?.name || d.short(id)))].join(", ") };
+  };
   d.classes = ids => ids.map(id => className(school, id)).filter(Boolean).join(", ");
   /** A combined lesson names many classes: two of them and how many more. */
   d.brief = (ids, keep = 2) => ids.length > keep + 1 ? `${d.classes(ids.slice(0, keep))} +${ids.length - keep}` : d.classes(ids);
@@ -59,12 +70,12 @@ export function readDay(ctx) {
     const here = rows.filter(r => r.card.day === plan.day && r.classIds.includes(classId));
     const slots = d.slots.filter(s => (s.classIds || [s.classId]).includes(classId));
     const gone = slots.filter(s => s.period === p && s.status === "CANCELLED");
-    if (gone.length) return { kind: "cancel", label: d.short(gone[0].subjectId) };
+    if (gone.length) return named("cancel", [gone[0].subjectId]);
     const movedIn = slots.find(s => s.period === p && s.movedFrom != null);
-    if (movedIn) return { kind: "lesson", label: d.short(movedIn.subjectId) };
+    if (movedIn) return named("lesson", [movedIn.subjectId]);
     const movedOut = new Set(slots.filter(s => s.movedFrom != null).map(s => s.cardId));
     const own = here.filter(r => r.card.period === p && !movedOut.has(r.card.cardId || r.card.id || `placed_${r.card.lessonId}_${r.card.day}_${r.card.period}`));
-    return own.length ? { kind: "lesson", label: [...new Set(own.map(r => d.short(r.subjectId)))].join("/") } : { kind: "free", label: "" };
+    return own.length ? named("lesson", own.map(r => r.subjectId)) : { kind: "free", label: "" };
   };
   const recent = P.recentLoad(school, date);
   d.load = id => {

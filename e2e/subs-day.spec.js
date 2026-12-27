@@ -340,6 +340,32 @@ test.describe("on a phone", () => {
     await expect(panel(page)).toBeHidden();
   });
 
+  test("the first lesson is near the top, the covering teacher is the biggest thing, and no text is tiny", async ({ page }) => {
+    await open(page);
+    await away(page, 4);
+    await page.locator(".sb-toast").evaluate(e => e.remove());
+    const first = board(page).locator(".dy-block").first();
+    expect((await first.boundingBox()).y).toBeLessThan(430);
+    const sizes = await first.evaluate(b => Object.fromEntries([".dy-who", ".dy-what b", ".dy-for"].map(s => [s, parseFloat(getComputedStyle(b.querySelector(s)).fontSize)])));
+    expect(sizes[".dy-who"]).toBeGreaterThanOrEqual(17);
+    expect(sizes[".dy-who"]).toBeGreaterThanOrEqual(sizes[".dy-what b"]);
+    expect(sizes[".dy-who"]).toBeGreaterThan(sizes[".dy-for"]);
+    const tiny = () => page.evaluate(() => {
+      const out = [], walk = document.createTreeWalker(document.querySelector(".dy"), NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) {
+        const el = walk.currentNode.parentElement;
+        if (!walk.currentNode.textContent.trim() || el.closest(".sb-sr, option, [hidden]") || !el.getClientRects().length) continue;
+        const size = parseFloat(getComputedStyle(el).fontSize);
+        if (size < 12) out.push(`${size}px ${el.className} ${walk.currentNode.textContent.trim()}`);
+      }
+      return out;
+    });
+    expect(await tiny()).toEqual([]);
+    await first.tap();
+    await expect(panel(page)).toBeVisible();
+    expect(await tiny()).toEqual([]);
+  });
+
   test("hold a free teacher and drag onto a lesson by touch", async ({ page }) => {
     await open(page);
     await away(page);

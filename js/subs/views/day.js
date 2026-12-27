@@ -9,6 +9,9 @@ import { dragging } from "../day/drag.js";
 
 const phone = matchMedia("(max-width: 767px)");
 const Sub = () => window.Substitution;
+const LIST = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M9.5 6.5H20M9.5 12H20M9.5 17.5H20M4.5 6.5h.1M4.5 12h.1M4.5 17.5h.1"/></svg>';
+/** The whole date heading opens the calendar. */
+const openCalendar = input => { try { input.showPicker(); } catch { /* typing still works */ } };
 let ctx = null, d = null, root = null, stopDrag = null, found = [], index = 0;
 const fresh = () => ({ date: "", open: null, ask: "", q: "", all: false, why: "", part: "", until: "", picker: false, ticked: new Set(), pickwhy: "Sick", trip: "", tripwhy: "", listBy: state?.listBy || "period" });
 let state = null;
@@ -41,12 +44,13 @@ function headHtml() {
   for (const a of S.absences || []) count.set(a.date, (count.get(a.date) || 0) + 1);
   const prev = nextSchoolDay(S, addDays(date, -1), -1), next = nextSchoolDay(S, addDays(date, 1));
   const step = (to, ic, label) => `<button type="button" class="dy-step" data-act="date" data-id="${to || ""}" data-k="${ic}" aria-label="${label}" title="${label}"${to ? "" : " disabled"}>${icon(ic, 20)}</button>`;
-  return `<div class="dy-title">${step(prev, "left", "Previous school day")}<h1 tabindex="-1">${esc(longDate(date).replace(/ \d{4}$/, ""))}</h1>${step(next, "right", "Next school day")}</div>
+  const today = todayYmd(), title = longDate(date).replace(/ \d{4}$/, ""), name = DAYS[dateToDay(date)];
+  return `<div class="dy-title${date === today ? "" : " has-today"}">${step(prev, "left", "Previous school day")}<div class="dy-date"><input class="dy-pick" type="date" data-in="date" data-k="date" value="${date}" aria-label="Any date" title="Choose a date"><h1 tabindex="-1">${name.slice(0, 3)}<span class="dy-rest">${name.slice(3)}</span>${esc(title.slice(name.length))}</h1></div>${step(next, "right", "Next school day")}</div>
     <div class="dy-week" role="group" aria-label="This week">${Array.from({ length: span }, (_, i) => addDays(monday, i)).map(day => {
       const n = count.get(day) || 0, off = !isSchoolDay(S, day), name = DAYS[dateToDay(day)];
-      return `<button type="button" data-act="date" data-id="${day}" data-k="day:${dateToDay(day)}" aria-pressed="${day === date}"${off ? ' class="is-off"' : ""} aria-label="${esc(`${longDate(day)}${off ? ", no lessons" : n ? `, ${n} away` : ", nobody away"}`)}"><span aria-hidden="true">${name.slice(0, 3)} <b>${Number(day.slice(8))}</b></span><small aria-hidden="true">${off ? "off" : n ? `${n} away` : "&nbsp;"}</small></button>`;
+      return `<button type="button" data-act="date" data-id="${day}" data-k="day:${dateToDay(day)}" aria-pressed="${day === date}"${off ? ' class="is-off"' : ""} aria-label="${esc(`${longDate(day)}${off ? ", no lessons" : n ? `, ${n} away` : ", nobody away"}`)}"><span aria-hidden="true">${name.slice(0, 3)} <b>${Number(day.slice(8))}</b></span><small aria-hidden="true">${off ? "off" : n ? `${n} away` : ""}</small></button>`;
     }).join("")}</div>
-    <div class="dy-jump"><input class="sb-input" type="date" data-in="date" data-k="date" value="${date}" aria-label="Any date"><button type="button" class="sb-btn" data-act="date" data-id="${todayYmd()}" data-k="today">Today</button></div>`;
+    <div class="dy-jump${date === today ? " is-today" : ""}"><button type="button" class="sb-btn" data-act="date" data-id="${today}" data-k="today">Today</button></div>`;
 }
 
 function lastRows() {
@@ -87,14 +91,17 @@ function paint() {
   const who = root.querySelector("#dy-who");
   who.placeholder = d.away.length ? "Add another: type a name" : "Who is away? Type a name";
   const { rows } = lastRows();
-  put("tools", `<button type="button" class="sb-btn" data-act="picker" data-k="picker" aria-expanded="${state.picker}">Pick from the list</button>
-    ${rows.length ? `<button type="button" class="sb-link" data-act="copy" data-k="copy">Same teachers as the last school day (${rows.length})</button>` : ""}`);
+  const copy = rows.length ? `<button type="button" class="sb-link" data-act="copy" data-k="copy">Same teachers as the last school day (${rows.length})</button>` : "";
+  // On a phone, once someone is marked, this moves under the board: the first lesson comes first.
+  const below = phone.matches && d.away.length > 0;
+  put("tools", `<button type="button" class="sb-btn dy-listbtn" data-act="picker" data-k="picker" aria-expanded="${state.picker}" title="Pick from the list">${LIST}<span>Pick from the list</span></button>
+    ${below ? "" : copy}`);
   put("picker", state.picker ? picker(d, state) : "");
   const any = d.away.length || d.slots.length;
   put("sum", any ? board.summary(d) : "");
   put("board", !any ? board.calm(d, state) : phone.matches ? board.list(d, state) : board.table(d, state));
   put("free", any ? board.freeRow(d, state) : "");
-  put("extras", extras(d, state));
+  put("extras", (below && copy ? `<p class="dy-again">${copy}</p>` : "") + extras(d, state));
   el("panel").hidden = !html;
   root.classList.toggle("has-panel", !!html);
   put("panel", html);
@@ -393,6 +400,7 @@ function onInput(e) {
 }
 
 function onKey(e) {
+  if (e.key === "Enter" && e.target.matches?.(".dy-pick")) { e.preventDefault(); openCalendar(e.target); return; }
   if (e.target.dataset?.in === "who") {
     if ((e.key === "ArrowDown" || e.key === "ArrowUp") && found.length) {
       e.preventDefault();
@@ -447,6 +455,7 @@ function build() {
     </div>
     <aside class="dy-panel" data-region="panel" role="dialog" aria-labelledby="dy-panel-title" hidden></aside>`;
   root.addEventListener("click", e => {
+    if (e.target.matches(".dy-pick")) return openCalendar(e.target);
     const option = e.target.closest('#dy-list [role="option"][data-id]');
     if (option) return add(option.dataset.id);
     const button = e.target.closest("[data-act]");
