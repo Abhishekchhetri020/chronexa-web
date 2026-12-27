@@ -11,6 +11,7 @@ import {
 } from "../../subs/core/day_edits.js";
 import { chainOptions } from "../../subs/core/chain.js";
 import { moveIdeas } from "../../subs/core/moves.js";
+import { listClassWork, classWorkFor, setClassWork } from "../../subs/core/classwork.js";
 import {
   cannotAskAt, standingDutyAt, listCannotAsk, recordCannotAsk, removeCannotAsk,
   listStandingDuty, recordStandingDuty, removeStandingDuty,
@@ -210,6 +211,7 @@ import { effectiveDayRows } from "./planner_model.js";
       }
     }
     for (const extra of extraLessonsOn(s, date)) plan.slots.push(extraSlot(s, extra, plan.day));
+    for (const slot of plan.slots || []) slot.classWork = slot.cardId ? classWorkFor(s, date, slot.cardId) : "";
     sortSlots(plan);
 
     for (const row of (s.actingCT || []).filter((r) => r.date === date)) {
@@ -275,6 +277,7 @@ import { effectiveDayRows } from "./planner_model.js";
       changeText: "",
       extra: false,
       extraId: null,
+      classWork: "",
       chain: !!saved?.chain,
       chainFrom: saved?.chainFrom || null,
       chainTeacherId: saved?.chainTeacherId || null,
@@ -357,6 +360,7 @@ import { effectiveDayRows } from "./planner_model.js";
       changed: null,
       original: null,
       changeText: "",
+      classWork: "",
     };
   }
 
@@ -367,7 +371,11 @@ import { effectiveDayRows } from "./planner_model.js";
   function lessonOptions(school, plan) {
     return dayLessonRows(school, plan)
       .filter((row) => !plan.slots.some((slot) => slot.cardId === timetableCardId(row.card)))
-      .map((row) => makeSlot(school, row, null, { status: "PENDING", lessonAction: true }))
+      .map((row) => {
+        const slot = makeSlot(school, row, null, { status: "PENDING", lessonAction: true });
+        slot.classWork = classWorkFor(school, plan.date, slot.cardId);
+        return slot;
+      })
       .sort((a, b) => a.period - b.period || a.classSection.localeCompare(b.classSection));
   }
 
@@ -416,6 +424,7 @@ import { effectiveDayRows } from "./planner_model.js";
           original: slot.original || null,
         } : {}),
         ...(slot.chain ? { chain: true, chainFrom: slot.chainFrom || null, chainTo: slot.chainTo || null } : {}),
+        classWork: slot.classWork || "",
       };
     });
   }
@@ -1383,6 +1392,7 @@ import { effectiveDayRows } from "./planner_model.js";
     moveIdeas, applyMove,
     cannotAskAt, standingDutyAt, listCannotAsk, recordCannotAsk, removeCannotAsk,
     listStandingDuty, recordStandingDuty, removeStandingDuty,
+    listClassWork, classWorkFor, setClassWork,
     recordRoomOut, removeRoomOut, listRoomOut, roomCandidates,
     planSmartFill, applySmartFill, undoSmartFill,
     shiftConflict, lessonOptions, generateCoverRange, publishDay, respondToDay, isDatedHoliday,

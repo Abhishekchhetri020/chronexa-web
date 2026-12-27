@@ -105,6 +105,7 @@ export function publicationContent(school, plan) {
     original: row.originalTeacher,
     action: describeAssignment(row),
     assigneeId: row.chosen?.teacherId || null,
+    classWork: row.classWork || "",
   }));
   const acting = Object.entries(plan.actingCT || {}).map(([classId, id]) => ({
     className: names.classById?.[classId]?.name || classId,
@@ -146,4 +147,42 @@ export function saveResponse(published, teacherId, response) {
       !["confirmed", "declined", "pending"].includes(response)) return false;
   published.responses = { ...published.responses, [teacherId]: response };
   return true;
+}
+
+/**
+ * messageData(school, plan) → what each teacher should be told:
+ *   [{ teacherId, teacher, rows: [{ period, movedFrom, classSection, subject,
+ *      originalTeacher, action, classWork, own }] }]
+ * One entry per teacher who takes a lesson or whose own lesson moved; sorted
+ * by teacher name. The class work text is in every row.
+ */
+export function messageData(school, plan) {
+  const names = school._idx || {};
+  const teacherName = (id) => names.teacherById?.[id]?.name || id;
+  const absent = new Set(plan.absent || []);
+  const people = new Map();
+  const of = (id) => {
+    if (!people.has(id)) people.set(id, { teacherId: id, teacher: teacherName(id), rows: [] });
+    return people.get(id);
+  };
+  for (const row of plan.assignments || []) {
+    if (row.chosen) {
+      of(row.chosen.teacherId).rows.push({
+        period: row.period, movedFrom: row.movedFrom ?? null, classSection: row.classSection,
+        subject: row.subject, originalTeacher: row.originalTeacher,
+        action: describeAssignment(row), classWork: row.classWork || "", own: false,
+      });
+    }
+    if (row.movedFrom != null && !row.cancelled) {
+      for (const id of row.teacherIds || []) {
+        if (!id || absent.has(id) || id === row.chosen?.teacherId) continue;
+        of(id).rows.push({
+          period: row.period, movedFrom: row.movedFrom ?? null, classSection: row.classSection,
+          subject: row.subject, originalTeacher: row.originalTeacher,
+          action: describeAssignment(row), classWork: row.classWork || "", own: true,
+        });
+      }
+    }
+  }
+  return [...people.values()].sort((a, b) => String(a.teacher).localeCompare(String(b.teacher)));
 }

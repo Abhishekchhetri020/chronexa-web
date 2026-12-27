@@ -512,3 +512,52 @@ quick (the register cache is shared).
 - **Screen:** Register → Patterns: each teacher's covers, free periods, expected
   share and difference (over/under), with never teachers marked and left out
   of the share.
+
+---
+
+## F9 Work for the class
+
+One text per lesson and date, saved with the plan:
+`school.classWork = [{ date, cardId, text }]` (a cover record; bad records are
+ignored).
+
+### `setClassWork(school, { date, cardId, text })`
+- **Call:** inside `ctx.edit("Work for the class", s => setClassWork(s, { date,
+  cardId, text }))`; a day screen can also save it together with the plan.
+  `cardId` is the lesson's card id, or the extra lesson's `"extra::<id>"`.
+- **Result:** the record `{ date, cardId, text }` (text trimmed), or `null`
+  when the text is empty (the work is removed). Throws a plain sentence for a
+  bad date or a missing lesson id.
+- **Example:** `setClassWork(school, { date: "2026-09-07", cardId: "card1",
+  text: "Do exercises 5 to 10" })` → `{ date: "2026-09-07", cardId: "card1",
+  text: "Do exercises 5 to 10" }`.
+- **Screen:** a "Work for the class" text box on each lesson of the day; a
+  text per lesson and date, saved with the plan (one Undo step).
+
+### `classWorkFor(school, date, cardId)` and `listClassWork(school, date?)`
+- **Call:** `classWorkFor(school, date, cardId)` for one lesson;
+  `listClassWork(school)` or `listClassWork(school, date)` for all valid work.
+- **Result:** `classWorkFor` → the text or `""`; `listClassWork` →
+  `[{ date, cardId, text }]`, oldest date first.
+- **Example:** `classWorkFor(school, "2026-09-07", "card1")` → `"Do exercises 5
+  to 10"`.
+- **Screen:** the lesson's saved text; a list of work per day if needed.
+
+### Where the text appears
+- **Plan slots:** `buildPlan(school, date)` sets `slot.classWork` on every slot
+  of that lesson and date (also on room-change, change, extra and chain slots).
+- **Plan rows:** `projectAssignments(school, plan)` rows carry
+  `classWork: "Do exercises 5 to 10"` (or `""`).
+- **Notice data:** `publicationContent(school, plan).rows[i].classWork` carries
+  the same text.
+- **Messages data:** `messageData(school, plan)` (in
+  `js/ui/substitution/lifecycle_model.js`) →
+  `[{ teacherId, teacher, rows: [{ period, movedFrom, classSection, subject,
+  originalTeacher, action, classWork, own }] }]`, one entry per teacher who is
+  asked or whose own lesson moved, sorted by teacher name, with `classWork` in
+  every row.
+- **Example:** with Asha Rao away, Bala Iyer covering P1 VI A Maths and the
+  work `"Do exercises 5 to 10"`: the plan row, the notice row and Bala's
+  message row all have that text.
+- **Screen:** show the work under the lesson on the day board, on the notice
+  sheet and in each teacher's message (WhatsApp/copy).
