@@ -127,7 +127,7 @@ export function parseClassTeacherGrid(raw) {
 
 /** Canonical class teacher ID across internal and XML-imported aliases. */
 export function classTeacherIdOf(cls) {
-  return cls ? (cls._teacherId || cls.teacherId || cls.classTeacherId || cls.teacherid || cls.classteacher || "") : "";
+  return cls ? (cls._teacherId || cls.teacherId || cls.classTeacherId || cls.teacherid || cls.classteacher || cls.classTeacher || cls.homeTeacherId || "") : "";
 }
 
 /** Effective bell profile for a class (class override if present, else school default). */
