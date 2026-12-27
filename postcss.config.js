@@ -1,5 +1,6 @@
 import tailwindcss from "tailwindcss";
 import autoprefixer from "autoprefixer";
+import indexableSelectors from "./css-index.postcss.js";
 
 /**
  * The Astryx stylesheet has a few rules like ":where(.x:has(:focus-visible) *)"
@@ -15,5 +16,5 @@ const withoutPageWideRules = {
 };
 
 export default {
-  plugins: [withoutPageWideRules, tailwindcss, autoprefixer],
+  plugins: [withoutPageWideRules, tailwindcss, autoprefixer, indexableSelectors],
 };
