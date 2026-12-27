@@ -2355,8 +2355,7 @@ html[data-grid-overflows-tray] .chrx-shell .chrx-overview-body .chrx-row:not(.ch
 }
 
 @keyframes e3-tray-unplaced-flash {
-  0%   { opacity: 0.86; transform: translateY(2px); }
-  100% { opacity: 1; transform: translateY(0); }
+  from { box-shadow: inset 0 3px 0 var(--chrx-accent); }
 }
 .chrx-curtain--unplaced-flash {
   animation: e3-tray-unplaced-flash 190ms var(--chrx-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1));

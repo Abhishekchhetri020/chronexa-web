@@ -478,3 +478,8 @@ html body #chrx-shell.editing #chrx-curtain .chrx-pending-why-link {
 #chrx-pwa-banner div { display: flex; gap: 8px; }
 #chrx-pwa-banner button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--surface-2); color: var(--ink); font: 650 13.5px/1 var(--woven-font); cursor: pointer; }
 #chrx-pwa-banner #chrx-pwa-install { background: var(--mar); color: var(--mar-ink); }
+
+/* The room a raised tray takes. Handed down only to the parts that use it: as an
+   ordinary inherited value it restyled every lesson each time the tray moved. */
+@property --chrx-tray-space { syntax: "<length>"; inherits: false; initial-value: 0px; }
+#chrx-main > main, #step-6, #editor-root, #chrx-main::after, .chrx-overview-body, .chrx-focus-workspace, .chrx-class-rail, .chrx-grid-scroll, .chrx-class-rail__list { --chrx-tray-space: inherit; }
