@@ -1,6 +1,6 @@
 /* Notice: choices on the left, the paper on the right. The paper is always
  * black on white, in the dark theme too, and is the only thing that prints. */
-.nt-page { display: grid; grid-template-columns: minmax(340px, 430px) minmax(0, 1fr); gap: 26px 40px; align-items: start; max-width: 1400px; }
+.nt-page { display: grid; grid-template-columns: minmax(340px, 430px) minmax(0, 1fr); gap: 26px 40px; align-items: start; }
 .nt-head { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: end; gap: 20px; flex-wrap: wrap; }
 .nt-warn { display: flex; align-items: center; gap: 10px; color: var(--bad); }
 .nt-warn span { color: var(--ink); }

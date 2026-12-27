@@ -17,7 +17,7 @@ export function candidates(d, slot) {
 export function reason(d, c, slot) {
   const said = { "on duty": "on duty today", "co-teaches this class": "already in this class", "covered previous period": "had this class last period", "class teacher": "their class teacher" };
   const many = (slot.classIds || []).length > 2;
-  const why = (c.why || []).filter(w => w !== "adjacent lesson").map(w => said[w] || (many && w === `teaches ${slot.classSection}` ? "teaches these classes" : w));
+  const why = (c.why || []).filter(w => w !== "adjacent lesson").map(w => said[w] || (w === `teaches ${slot.subject}` ? `teaches ${tidyName(slot.subject)}` : null) || (many && w === `teaches ${slot.classSection}` ? "teaches these classes" : w));
   if (!why.length) return (c.why || []).length ? "Free next to a lesson" : "Free this period";
   return cap(why.slice(0, 3).join(", "));
 }

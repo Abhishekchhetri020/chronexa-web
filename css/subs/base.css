@@ -28,6 +28,9 @@
   --free-ink: #745f67;
   --bad: #c3122f;
   --woven-font: "Anek Latin", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  /* One left edge and one width for the bar and every screen. */
+  --sb-max: 1440px;
+  --sb-gutter: 24px;
 
 }
 
@@ -90,7 +93,7 @@ h1:focus-visible, main:focus-visible { outline: 0; }
 .sb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .subs { min-height: 100dvh; display: flex; flex-direction: column; }
-.sb-bar { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 0 20px; background: #5b1230; color: #fff; position: sticky; top: 0; z-index: 30; }
+.sb-bar { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 0 max(var(--sb-gutter), calc((100% - var(--sb-max)) / 2 + var(--sb-gutter))); background: #5b1230; color: #fff; position: sticky; top: 0; z-index: 30; }
 .sb-brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font: 700 23px/1 var(--woven-font); font-stretch: 82%; white-space: nowrap; }
 .sb-school { border: 0; background: rgba(255,255,255,.12); color: #fff; border-radius: 99px; padding: 7px 14px; font-weight: 600; max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .sb-school:hover { background: rgba(255,255,255,.2); }
@@ -106,7 +109,7 @@ h1:focus-visible, main:focus-visible { outline: 0; }
 .sb-tool { width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 10px; background: none; color: #fff; cursor: pointer; }
 .sb-tool:hover:not(:disabled) { background: rgba(255,255,255,.14); } .sb-tool:disabled { opacity: .35; cursor: default; }
 .sb-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.sb-page { width: 100%; max-width: 1320px; margin: 0 auto; padding: 28px 28px 64px; }
+.sb-page { width: 100%; max-width: var(--sb-max); margin: 0 auto; padding: 28px var(--sb-gutter) 64px; }
 
 /* ── Shared parts ── */
 .sb-h1, .sb-page h1 { font: 800 38px/1.02 var(--woven-font); font-stretch: 78%; letter-spacing: -.01em; }
@@ -124,13 +127,15 @@ select.sb-input { padding-right: 8px; } textarea.sb-input { padding: 10px 14px; 
 .sb-toast button { border: 0; background: none; color: #ffb59c; font-weight: 700; cursor: pointer; padding: 4px; } .sb-toast.is-bad { background: #a50f24; }
 
 @media (max-width: 1080px) { .sb-school { display: none; } .sb-saved { display: none; } .sb-nav a { padding: 0 13px; } }
+@media (min-width: 768px) and (max-width: 940px) { .sb-bar { gap: 8px; } .sb-nav a { padding: 0 9px; } .sb-nav a svg { display: none; } .sb-tools { margin-left: 0; } }
 @media (max-width: 767px) {
-  .sb-bar { min-height: 54px; padding: 0 12px; gap: 8px; }
+  :root { --sb-gutter: 16px; }
+  .sb-bar { min-height: 54px; gap: 8px; }
   .sb-brand { font-size: 21px; } .sb-tools { margin-left: auto; } .sb-tool { width: 44px; height: 44px; }
   .sb-nav { position: fixed; inset: auto 0 0; z-index: 35; margin: 0; gap: 0; background: var(--surface); border-top: 1px solid var(--line); padding: 6px 6px max(6px, env(safe-area-inset-bottom)); }
   .sb-nav a, .sb-nav a:hover { flex: 1; flex-direction: column; gap: 3px; height: 54px; padding: 6px 2px; justify-content: center; border-radius: 12px; color: var(--mut); background: none; font-size: 12.5px; }
   .sb-nav a[aria-current] { background: var(--ind); color: #fff; }
-  .sb-page { padding: 20px 16px 108px; } .sb-page h1, .sb-h1 { font-size: 31px; }
+  .sb-page { padding: 20px var(--sb-gutter) 108px; } .sb-page h1, .sb-h1 { font-size: 31px; }
   .sb-btn, .sb-input { min-height: 44px; } .sb-toast { bottom: 86px; width: calc(100vw - 32px); justify-content: space-between; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
