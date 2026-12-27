@@ -414,3 +414,48 @@ school's periods per day). Bad records are ignored; other cover rules are kept.
   `buildSmartPlan` leaves Monday P1 open and fills Monday P2.
 - **Screen:** the chooser lists cannot-ask teachers last with the warning; the
   auto-fill count excludes them.
+
+---
+
+## F7 Fill the day as one assignment
+
+`buildSmartPlan(school, plan)` (also `fillDay`) fills every open slot as ONE
+assignment for the whole day instead of one period after another:
+1. as many lessons covered as possible (a merged pair counts as two lessons),
+2. then the best total points,
+3. then fair share: a bounded pass (at most 4 rounds, 200 moves) moves an
+   equal-score cover from a more loaded teacher to a less loaded one.
+
+It never goes over a teacher's day or week limit (a cover at a period already
+counted today for that teacher, such as a saved substitution, does not add to
+the count), never picks `never`, cannot-ask, absent, unavailable, busy, early
+years or a teacher below `minimumScore`, and leaves names chosen by hand alone.
+`buildSmartPlanOneByOne` is the old one-period-after-another fill, kept as the
+floor: when the whole-day fill leaves a lesson open, the better of the two
+results is returned, so the fill never covers fewer lessons and, at the same
+coverage, never takes fewer points.
+
+The same input always gives the same result (edges and rooms are walked in a
+fixed order; the flow is a deterministic min-cost max-flow).
+
+- **Call:** `buildSmartPlan(school, plan)` — used by `planSmartFill` / `ctx.fill`.
+- **Result:** `{ plan, assignments, gaps, actingAssignments }`, the same shape as
+  before. `plan` is a new object; the input plan is untouched.
+- **Example:** a Monday with two open Maths lessons and four free teachers:
+  `buildSmartPlan(school, plan).plan.slots` has both filled, with the highest
+  total points, inside limits; a merged pair is filled with the same teacher.
+- **Screen:** "Fill the day" just calls it and saves the plan (one Undo step);
+  the "Fill the rest" button does the same.
+- **Proof (tests/subs_fill_day.test.js):** 300 seeded random schools: never
+  fewer lessons covered, and at equal coverage never fewer points; the same
+  input gives the same result; 30 absent teachers in a 100 teacher school
+  well under 150 ms (about 70 ms in the check).
+
+Files: `js/ui/substitution/min_cost_flow.js` holds the small deterministic
+min-cost max-flow.
+
+### `buildSmartPlanOneByOne(school, plan)`
+- **Call:** only in tests and as the fill's floor.
+- **Result:** the old result shape, one period after another.
+- **Example:** same inputs as above; its result is compared with the whole-day
+  fill.
