@@ -57,3 +57,29 @@ test("a new message replaces the one before it and never blocks a button", async
   await expect(page.locator(".chrx-toast")).toHaveText("Saved.");
   await expect(page.locator(".chrx-toast")).toHaveCSS("pointer-events", "none");
 });
+
+test("in dark, a lesson in a subject's own colour stays readable", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("chronexa.theme", "dark"));
+  await blankSchool(page);
+  await page.evaluate(() => {
+    const s = window.APP.school, period = s.bell.periods.find((p) => p.isTeaching !== false).index;
+    window.APP.io.importJson(JSON.stringify({ ...s, _idx: undefined,
+      subjects: [{ id: "s1", name: "Robotics", short: "Rob", color: "#3ca2dd" }],
+      teachers: [{ id: "t1", name: "Asha Rao", short: "AR" }],
+      classes: [{ id: "c1", name: "VI A", short: "VI A" }],
+      lessons: [{ id: "l1", subjectId: "s1", teacherIds: ["t1"], classIds: ["c1"], periodsPerWeek: 1 }],
+      cards: [{ lessonId: "l1", day: 0, period }] }));
+  });
+  const card = page.locator("#editor-root .chrx-vkarta").first();
+  await card.waitFor();
+  const [ink, paper] = await card.evaluate((el) => {
+    const light = (css) => {
+      const c = document.createElement("canvas").getContext("2d");
+      c.fillStyle = css; c.fillRect(0, 0, 1, 1);
+      const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
+      return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    };
+    return [light(getComputedStyle(el.querySelector(".chrx-vk-line1")).color), light(getComputedStyle(el).backgroundColor)];
+  });
+  expect(ink - paper).toBeGreaterThan(0.4);
+});

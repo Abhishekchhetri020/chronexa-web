@@ -78,7 +78,7 @@ function slotRow(m, view, plan, slot, ranked) {
   const tools = slot.status === "CANCELLED" ? "" : more([filled && act(slot.status === "SUPERVISED" ? "Teaches the lesson" : "Only watches the class", "watch"), act("Move to another period", "move"),
     slot.status !== "SHIFTED" && act(slot.mergedWithKey ? "Separate the two classes" : "Join with another class", slot.mergedWithKey ? "split" : "join"), act("Cancel the lesson", "cancel"), filled && act("Take this name off", "clear")]);
   const fam = subjectFamily(subject);
-  const famStyle = fam.custom ? ` style="--c:${fam.c};--l:${fam.l};--t:${fam.t}"` : "";
+  const famStyle = fam.custom ? ` style="--c:${fam.c};--l:${fam.l};--dl:${fam.dl};--t:${fam.t}"` : "";
   return `<li class="pg-sub ${isOpen(slot) ? "is-open" : ""}"><span class="pg-sub-p"><b>${slot.period}</b><small>${clock ? clockText(clock[0]) : ""}</small></span>
   <span class="pg-cell is-left" data-fam="${fam.key}"${famStyle}><b>${esc(slot.classSection || "No class")}</b><span>${esc(cellName(S, subject))}</span></span>
   <span class="pg-sub-who">${what}</span>${picker}${tools}${view.doing?.id === slot.slotKey ? doing(m, view, plan, slot) : ""}</li>`;

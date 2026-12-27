@@ -197,7 +197,7 @@ export function subjectsPage(m, view) {
   const row = s => {
     const staff = new Set(m.lessonsOf("subjects", s.id).flatMap(l => l.teacherIds || [])).size;
     const fam = subjectFamily(s);
-    const customStyle = fam.custom ? ` style="--c:${fam.c};--l:${fam.l};--t:${fam.t}"` : "";
+    const customStyle = fam.custom ? ` style="--c:${fam.c};--l:${fam.l};--dl:${fam.dl};--t:${fam.t}"` : "";
     return `<tr data-fam="${fam.key}"${customStyle}><th scope="row"><button type="button" data-go="pick" data-id="${esc(s.id)}"><i class="wv-subj-dot" aria-hidden="true"></i>${esc(subjectName(s))}</button></th><td class="pg-num">${total.get(s.id)}</td><td class="pg-num pg-mute">${staff || "None"}</td>${cols.map(c => {
       const n = load(s, c), on = cell?.s === s.id && cell.c === c.id;
       const level = n >= 3 ? "high" : n ? "low" : "";
