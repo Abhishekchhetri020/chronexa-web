@@ -97,3 +97,15 @@ test("a cut-off project file says so in plain words, and a good file opens after
   await open("good.xml", '<?xml version="1.0"?><timetable><teachers><teacher id="t1" name="Asha Rao"/></teachers></timetable>');
   await page.waitForFunction(() => window.APP.school?.teachers.length === 1);
 });
+
+test("opening a file from inside the editor lands on its timetable, not an old info page", async ({ page }) => {
+  await blankSchool(page);
+  const chooser = page.waitForEvent("filechooser");
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:open-file")));
+  await (await chooser).setFiles({ name: "good.xml", mimeType: "text/xml",
+    buffer: Buffer.from('<?xml version="1.0"?><timetable><teachers><teacher id="t1" name="Asha Rao"/></teachers></timetable>') });
+  await page.waitForFunction(() => window.APP.school?.teachers.length === 1);
+  await expect(page.locator("#editor-root")).toBeVisible();
+  await expect(page.locator("#step-2")).toBeHidden();
+  await expect(page.locator("#chrx-tray-stats > *")).toHaveCount(0);
+});
