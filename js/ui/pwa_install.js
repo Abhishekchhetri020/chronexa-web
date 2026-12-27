@@ -163,27 +163,18 @@ import "./state.js";
       } catch (_) {}
       window.location.reload();
     }
-    let resolveSwDecision = null;
-    let swDecisionSettled = false;
-    function settleSwDecision(val) {
-      if (swDecisionSettled) return;
-      swDecisionSettled = true;
-      if (resolveSwDecision) resolveSwDecision(val);
+    // A first visit has no worker yet. Once it is in charge, one reload gives
+    // Generate its stronger solver. That reload must never cost the visitor
+    // anything: clicks are not held back for it, and it only happens in the
+    // first moments if nothing was touched, or later while the page is hidden.
+    const firstVisit = !navigator.serviceWorker.controller;
+    let touched = false;
+    if (firstVisit) {
+      for (const ev of ["pointerdown", "keydown", "wheel", "touchstart"]) {
+        window.addEventListener(ev, () => { touched = true; }, { once: true, passive: true, capture: true });
+      }
     }
-    // On a fresh visit where no SW controls the page yet, hold __CHRX_READY__
-    // briefly until either controllerchange triggers the one-time COI reload
-    // (preserving any queued early CTA click across the reload) or we know no
-    // reload will happen.
-    const needsInitialSwDecision = !navigator.serviceWorker.controller;
-    if (needsInitialSwDecision) {
-      window.__CHRX_SW_DECISION__ = new Promise((resolve) => {
-        resolveSwDecision = resolve;
-      });
-      setTimeout(() => settleSwDecision("timeout"), 1500);
-    } else {
-      window.__CHRX_SW_DECISION__ = Promise.resolve("controlled");
-      swDecisionSettled = true;
-    }
+    window.__CHRX_SW_DECISION__ = Promise.resolve(firstVisit ? "first-visit" : "controlled");
 
     let refreshing = false;
     // Show a non-destructive "New version — Reload" banner instead of silently
@@ -229,22 +220,26 @@ import "./state.js";
         // page; the banner (shown on updatefound) lets the user reload when
         // ready.
         console.info("[chronexa] new SW active — reload deferred (work open); banner offered");
-        settleSwDecision("deferred");
+        return;
+      }
+      if (firstVisit && (touched || performance.now() > 2500)) {
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden && !hasOpenWork()) window.location.reload();
+        });
         return;
       }
       refreshing = true;
       window.__CHRX_SW_RELOADING__ = true;
-      console.info("[chronexa] new SW active — reloading in 300ms…");
+      console.info("[chronexa] new SW active — reloading…");
       setTimeout(() => {
         if (hasOpenWork()) {
           refreshing = false;
           window.__CHRX_SW_RELOADING__ = false;
-          settleSwDecision("deferred-in-timer");
           console.info("[chronexa] new SW active — reload cancelled inside timer (work opened)");
           return;
         }
         reloadPreservingClick();
-      }, 300);
+      }, firstVisit ? 0 : 300);
     });
 
     // Cross-origin isolation: the COI service worker injects COOP/COEP, but the
@@ -304,7 +299,7 @@ import "./state.js";
           });
         });
       })
-      .catch((e) => { console.warn("[chronexa] SW registration failed:", e); settleSwDecision("error"); });
+      .catch((e) => { console.warn("[chronexa] SW registration failed:", e); });
   }
 
   // Capture install prompt before the browser shows its native one

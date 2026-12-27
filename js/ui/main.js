@@ -346,7 +346,7 @@ import { schoolColours, setSchoolColours } from "./editor/card_tone.js";
     // reserved for the overlaying curtain — subtract it so rows are sized
     // against the height that is genuinely visible.
     let avail = 0;
-    if (root) {
+    if (root?.querySelector(".chrx-focus-board")) { // the overview has no use for it
       const pad = parseFloat(getComputedStyle(root).paddingBottom) || 0;
       avail = Math.max(0, root.clientHeight - pad);
       // The board bar sits inside the scroller above the board, so the rows

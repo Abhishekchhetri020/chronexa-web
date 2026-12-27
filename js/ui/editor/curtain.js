@@ -196,15 +196,22 @@ window.Curtain = (function () {
     if (!dragging) updateScrollRoom(h, user);
     if (instant && settled) return;
     if (!instant) {
+      if (stillFrame) { void root.offsetHeight; allowMotion(); }
       root.style.setProperty("--chrx-curtain-h", px);
       return;
     }
     root.classList.add("no-anim");
     root.style.setProperty("--chrx-curtain-h", px);
-    // Flush layout with the transition disabled so the new height commits
-    // without animating, then re-enable transitions from the new value.
-    void root.offsetHeight;
-    root.classList.remove("no-anim");
+    // Transitions come back once a frame has been drawn at the new height.
+    // Flushing it here instead would lay out the whole timetable at once.
+    cancelAnimationFrame(stillFrame);
+    stillFrame = requestAnimationFrame(() => { stillFrame = requestAnimationFrame(allowMotion); });
+  }
+  let stillFrame = 0;
+  function allowMotion() {
+    cancelAnimationFrame(stillFrame);
+    stillFrame = 0;
+    root?.classList.remove("no-anim");
   }
 
   // Measuring the ceiling lays out the whole timetable. Only assistive tools

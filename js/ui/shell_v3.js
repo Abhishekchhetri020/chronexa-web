@@ -337,7 +337,7 @@ import { WOVEN_LOGO_SVG, wovenIcon } from "./woven/palette.js";
     const step = e.detail && e.detail.step;
     setEditorWorkspace(step === 6);
     if (step === 6) updateCrumbs();
-  });
+  }, true); // before the editor draws: these classes size the whole timetable
   const markSaved = () => statusSaved("Saved · " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
   global.addEventListener("entity:changed", markSaved);
   document.addEventListener("editor:place", markSaved);

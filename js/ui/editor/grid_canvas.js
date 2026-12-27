@@ -175,7 +175,10 @@ window.Editor = (function () {
     // Known from last time: rows out of sight then never get styled at all.
     if (window.APP.editor.viewMode !== "focus") {
       const fit = _fits.get(fitKey(rows.length));
-      if (fit) document.documentElement.toggleAttribute("data-grid-overflows-tray", fit.overflows);
+      if (fit) {
+        document.documentElement.toggleAttribute("data-grid-overflows-tray", fit.overflows);
+        setSize(rootEl, "--grid-room", fit.room);
+      }
     }
     rootEl.innerHTML = window.APP.editor.viewMode === "focus" && focusRow
       ? focusHtml(S, allRows, focusRow, periods, cardLookup)
@@ -249,8 +252,9 @@ window.Editor = (function () {
   function refitWhenFontsArrive(rootEl) {
     if (fontsAsked || !document.fonts?.load) return;
     fontsAsked = true;
-    Promise.all(["600 12px 'Anek Latin'", "500 10px 'Anek Latin'", "600 13px 'Anek Latin'"]
-      .map(f => document.fonts.load(f))).then(() => { _boxes.clear(); fitRowsToHeight(rootEl); autoFitSubjectCodes(rootEl); }, () => {});
+    const faces = ["600 12px 'Anek Latin'", "500 10px 'Anek Latin'", "600 13px 'Anek Latin'"];
+    if (faces.every(f => document.fonts.check(f))) return; // the names were measured in it
+    Promise.all(faces.map(f => document.fonts.load(f))).then(() => { _boxes.clear(); fitRowsToHeight(rootEl); autoFitSubjectCodes(rootEl); }, () => {});
   }
 
   /* Hook for dated substitution overrides (Lane W2-4). */
@@ -3717,7 +3721,8 @@ window.Editor = (function () {
     // The fit is what 100% means; picture zoom scales it. A larger density,
     // or a phone's touch-sized rows, is a size the user needs: those may grow
     // to fill the window but never shrink, and scroll instead.
-    const current = rows[0].getBoundingClientRect().height;
+    // Not needed when rows may shrink: the fit then decides alone.
+    const current = mayShrink ? 0 : rows[0].getBoundingClientRect().height;
     const scaled = fit * (window.APP.editor.gridZoom || 1);
     const rowH = mayShrink ? Math.max(FIT_ROW_MIN, scaled) : Math.max(current, scaled);
     // Virtualise large grids independently of the tray position.
@@ -3748,7 +3753,7 @@ window.Editor = (function () {
     }
     applyLabels?.();
     _fits.set(fitKey(rows.length), { row: fitted ? rowH.toFixed(2) + "px" : "", label: grid.style.getPropertyValue("--chrx-rowlabel-w"),
-      wrap: grid.hasAttribute("data-label-wrap"), overflows, tall: tallLinePx, stacked, dense: denseRows, compact: !stacked && compactSplit });
+      wrap: grid.hasAttribute("data-label-wrap"), overflows, room: rootEl.style.getPropertyValue("--grid-room"), tall: tallLinePx, stacked, dense: denseRows, compact: !stacked && compactSplit });
     try { localStorage.setItem(FITS_KEY, JSON.stringify({ ver: window.APP_VER, fits: [..._fits].slice(-24) })); } catch (_e) {}
   }
 
