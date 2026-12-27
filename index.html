@@ -3,34 +3,24 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="preload" as="font" type="font/woff2" href="./src/fonts/dm-sans.woff2" crossorigin>
-<title>Chronexa — Free School Timetable Maker &amp; Editor</title>
-<meta name="description" content="Free, local-first school timetable maker. Generate clash-free schedules, manage daily substitutions, print clean reports, and export to Excel, PDF, or aSc XML — privately in your browser.">
+<link rel="preload" as="font" type="font/woff2" href="./src/fonts/anek-latin-variable.woff2" crossorigin>
+<title>Chronexa: School Timetable and Daily Substitution</title>
+<meta name="description" content="Two free, browser-only tools for schools: build and edit your weekly timetable, or cover absent teachers each morning from any aSc or Untis XML file. No account, no upload.">
 <link rel="canonical" href="https://abhishekchhetri020.github.io/chronexa-web/">
 
 <!-- Open Graph & Twitter -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Chronexa">
-<meta property="og:title" content="Chronexa — Free School Timetable Maker &amp; Editor">
-<meta property="og:description" content="Build clash-free school timetables, plan daily substitutions, and print clean reports — privately in your browser with no upload or account.">
+<meta property="og:title" content="Chronexa: School Timetable and Daily Substitution">
+<meta property="og:description" content="Build and edit your weekly school timetable, or cover absent teachers each morning from any aSc or Untis XML file. Free and private in your browser.">
 <meta property="og:url" content="https://abhishekchhetri020.github.io/chronexa-web/">
 <meta property="og:image" content="https://abhishekchhetri020.github.io/chronexa-web/assets/icon-512.png">
 <meta property="og:image:width" content="512">
 <meta property="og:image:height" content="512">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="Chronexa — Free School Timetable Maker &amp; Editor">
-<meta name="twitter:description" content="Build clash-free school timetables, plan daily substitutions, and print clean reports — privately in your browser.">
+<meta name="twitter:title" content="Chronexa: School Timetable and Daily Substitution">
+<meta name="twitter:description" content="Build and edit your weekly school timetable, or cover absent teachers each morning from any aSc or Untis XML file. Free and private in your browser.">
 <meta name="twitter:image" content="https://abhishekchhetri020.github.io/chronexa-web/assets/icon-512.png">
-
-<!-- Fonts: preconnect, then load without blocking first paint (display=swap
-     shows system fonts until they arrive). Kept as three requests on purpose:
-     one malformed family 400s a combined URL (see css/design-v3.css). -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,800&amp;display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&amp;display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&amp;display=swap" media="print" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,800&amp;display=swap"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&amp;display=swap"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&amp;display=swap"></noscript>
 
 <!-- PWA: installable + offline-capable. Solver runs on the user's CPU via Web Workers. -->
 <link rel="manifest" href="manifest.json">
@@ -48,7 +38,7 @@
      as one hashed stylesheet. The old CDN <script> and per-file <link>
      tags are gone. -->
 <style>
-  body.chrx-landing-active { background: #190b10; margin: 0; }
+  body.chrx-landing-active { background: #fff6f1; margin: 0; }
   body.chrx-landing-active > main { max-width: none; padding: 0; }
   body.chrx-landing-active > footer, body.chrx-landing-active .hidden { display: none; }
   /* L0: Never flash the legacy header or step-tab nav before shell_v3 mounts */
@@ -275,231 +265,331 @@
 <!-- ─────────────────────── MAIN ─────────────────────── -->
 <main class="flex-1 max-w-7xl mx-auto w-full px-3 sm:px-6 py-4 sm:py-6">
 
-  <!-- STEP 1 — Start (build new OR upload existing) -->
+  <!-- STEP 1: Two-product landing (Timetable and Substitution) -->
   <section id="step-1" class="step-panel">
-    <div class="chrx-landing">
-      <header class="lx-nav">
-        <div class="lx-wrap lx-nav__in">
-          <a class="chrx-lattice-brand" href="#step-1" aria-label="Chronexa home">
-            <svg class="dk-logo" width="32" height="32" viewBox="0 0 40 40" aria-hidden="true"><g stroke-width="6" fill="none" stroke-linecap="round"><path d="M12 5v30M28 5v30" stroke="#ff6a3d"/><path d="M5 12h30" stroke="#fff"/><path d="M5 28h30" stroke="#ff5c86"/><path d="M12 8v9M28 24v9" stroke="#ff6a3d"/></g></svg>
+    <div class="chrx-landing cx-home">
+      <header class="cx-bar">
+        <div class="cx-wrap cx-bar__in">
+          <a class="chrx-lattice-brand cx-brand" href="#step-1" aria-label="Chronexa home">
+            <svg class="cx-logo" width="28" height="28" viewBox="0 0 40 40" aria-hidden="true"><g stroke-width="6" fill="none" stroke-linecap="round"><path d="M12 5v30M28 5v30" stroke="#ff6a3d"/><path d="M5 12h30" stroke="currentColor"/><path d="M5 28h30" stroke="#c3122f"/><path d="M12 8v9M28 24v9" stroke="#ff6a3d"/></g></svg>
             <span>Chronexa</span>
           </a>
-          <nav aria-label="Landing navigation">
-            <a href="#lx-story">How it works</a>
-            <a href="#lx-features">What it does</a>
-            <a class="lx-nav__docs" href="https://github.com/Abhishekchhetri020/chronexa-web/blob/main/README.md" target="_blank" rel="noopener">Docs</a>
+          <nav class="cx-nav" aria-label="Landing navigation">
+            <a href="#cx-how">How it works</a>
+            <a href="#cx-print">Print sheets</a>
+            <a href="#cx-privacy">Privacy</a>
+            <a href="#cx-faq">Questions</a>
           </nav>
-          <button id="cta-nav-demo" type="button" data-closing-demo class="lx-btn lx-btn--ghost lx-btn--sm">Try demo</button>
+          <div class="cx-bar__actions">
+            <button id="cta-nav-demo" type="button" data-closing-demo class="cx-bar-demo">Try the sample</button>
+            <button id="cx-theme-toggle" type="button" class="cx-theme-btn" aria-label="Switch light or dark theme" title="Light or dark theme">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
+            </button>
+          </div>
         </div>
       </header>
 
-      <section class="chrx-lattice-hero lx-hero" aria-labelledby="chrx-hero-title">
-        <div class="lx-wrap dk-hero-in">
-          <div class="lx-hero__copy dk-hero-copy">
-            <h1 id="chrx-hero-title">Every period, in its place.</h1>
-            <p class="lx-lead">Build your school timetable, spot clashes and keep classes, teachers and rooms in sync.</p>
-            <div class="lx-actions dk-hero-actions">
-              <input type="file" id="xml-file" accept=".xml,.har,.chronexa" tabindex="-1" class="lx-file" aria-hidden="true">
-              <button type="button" id="start-open-card" class="lx-btn lx-btn--primary">Open a timetable file</button>
-              <button id="cta-landing-demo" type="button" class="lx-btn lx-btn--ghost">Try demo</button>
-              <button id="cta-build-new" type="button" class="lx-btn lx-btn--quiet">New timetable</button>
-            </div>
-            <p class="dk-hero-note">Works offline in your browser. Opens aSc XML, Untis XML, HAR and Chronexa files.</p>
+      <section id="start-recent-section" class="chrx-start-recent cx-continue hidden" aria-label="Continue where you left off">
+        <div class="cx-wrap cx-continue__in">
+          <strong class="cx-continue__label">Continue</strong>
+          <div id="cx-continue-items" class="cx-continue__items">
+            <div id="continue-timetable" class="cx-continue__slot" hidden></div>
+            <div id="continue-sub" class="cx-continue__slot" hidden></div>
           </div>
-
-          <figure id="dk-hero-board" class="dk-board is-settled" aria-label="A 6-day school timetable showing all 11 subject colours with no clashes">
-            <div class="dk-board-head">
-              <div class="dk-board-title">
-                <strong>Class 8A</strong>
-                <span>Mon to Sat, 7 periods</span>
-              </div>
-              <span class="dk-board-status" data-board-status>42 of 42 placed · No clashes</span>
+          <details id="cx-more-recent" class="cx-more-recent" hidden>
+            <summary>All saved timetables</summary>
+            <div class="cx-more-recent__panel">
+              <input id="start-recent-filter" class="chrx-start-recent__filter cx-recent-filter" type="search" placeholder="Filter timetables" aria-label="Filter recent timetables" hidden>
+              <div id="start-recent-list" class="chrx-start-recent__list cx-recent-list"></div>
             </div>
-
-            <div class="dk-board-body">
-              <div class="dk-board-days" aria-hidden="true">
-                <span></span><b>Mon</b><b>Tue</b><b>Wed</b><b>Thu</b><b>Fri</b><b>Sat</b>
-              </div>
-              <div class="dk-board-grid" aria-hidden="true">
-                <span class="dk-p">1</span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="ma" data-pos="0,0"><b>Maths</b><small>101</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="en" data-pos="0,1"><b>Eng</b><small>204</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="sc" data-pos="0,2"><b>Sci</b><small>Lab</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="hi" data-pos="0,3" data-rise="1"><b>Hindi</b><small>106</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="ma" data-pos="0,4"><b>Maths</b><small>101</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="en" data-pos="0,5"><b>Eng</b><small>204</small></span></span>
-
-                <span class="dk-p">2</span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="en" data-pos="1,0"><b>Eng</b><small>204</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="ma" data-pos="1,1"><b>Maths</b><small>101</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="hi" data-pos="1,2"><b>Hindi</b><small>106</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="sc" data-pos="1,3" data-rise="2"><b>Sci</b><small>Lab</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="ss" data-pos="1,4"><b>SST</b><small>108</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="ma" data-pos="1,5"><b>Maths</b><small>101</small></span></span>
-
-                <span class="dk-p">3</span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="sc" data-pos="2,0"><b>Sci</b><small>Lab</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="ss" data-pos="2,1"><b>SST</b><small>108</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="ss" data-pos="2,2" data-board-clash><b>SST</b><small>108</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="en" data-pos="2,3"><b>Eng</b><small>204</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="hi" data-pos="2,4"><b>Hindi</b><small>106</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="ev" data-pos="2,5"><b>EVS</b><small>103</small></span></span>
-
-                <span class="dk-p">4</span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="hi" data-pos="3,0"><b>Hindi</b><small>106</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="it" data-pos="3,1" data-rise="3"><b>IT</b><small>Comp</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="en" data-pos="3,2"><b>Eng</b><small>204</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="ss" data-pos="3,3"><b>SST</b><small>108</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="sc" data-pos="3,4"><b>Sci</b><small>Lab</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="la" data-pos="3,5"><b>Sans</b><small>Lang</small></span></span>
-
-                <span class="dk-p">5</span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="ss" data-pos="4,0"><b>SST</b><small>108</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="ev" data-pos="4,1"><b>EVS</b><small>103</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="it" data-pos="4,2"><b>IT</b><small>Comp</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="ma" data-pos="4,3" data-board-mover><b>Maths</b><small>101</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="la" data-pos="4,4" data-rise="4"><b>Sans</b><small>Lang</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="gk" data-pos="4,5"><b>GK</b><small>202</small></span></span>
-
-                <span class="dk-p">6</span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="it" data-pos="5,0"><b>IT</b><small>Comp</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="la" data-pos="5,1"><b>Sans</b><small>Lang</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="gk" data-pos="5,2"><b>GK</b><small>202</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="ev" data-pos="5,3"><b>EVS</b><small>103</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="ar" data-pos="5,4" data-rise="5"><b>Art</b><small>Hall</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="ar" data-pos="5,5"><b>Sport</b><small>Field</small></span></span>
-
-                <span class="dk-p">7</span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="ar" data-pos="6,0"><b>Music</b><small>Hall</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="gk" data-pos="6,1"><b>GK</b><small>202</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="li" data-pos="6,2"><b>Leis</b><small>Lib</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="li" data-pos="6,3"><b>Leis</b><small>Lib</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="ev" data-pos="6,4"><b>EVS</b><small>103</small></span></span>
-                <span class="dk-slot"><span class="dk-cell" data-fam="li" data-pos="6,5"><b>Leis</b><small>Lib</small></span></span>
-              </div>
-            </div>
-
-            <figcaption class="dk-tray">
-              <div class="dk-tray-head">
-                <strong>Unplaced lessons</strong>
-                <span class="dk-tray-count" data-tray-count>All placed</span>
-              </div>
-              <div class="dk-tray-slots" aria-hidden="true">
-                <span class="dk-tray-key" data-fam="en"><i></i>Eng</span>
-                <span class="dk-tray-key" data-fam="hi"><i></i>Hindi</span>
-                <span class="dk-tray-key" data-fam="ma"><i></i>Maths</span>
-                <span class="dk-tray-key" data-fam="sc"><i></i>Sci</span>
-                <span class="dk-tray-key" data-fam="ss"><i></i>SST</span>
-                <span class="dk-tray-key" data-fam="ev"><i></i>EVS</span>
-                <span class="dk-tray-key" data-fam="it"><i></i>IT</span>
-                <span class="dk-tray-key" data-fam="la"><i></i>Lang</span>
-                <span class="dk-tray-key" data-fam="gk"><i></i>GK</span>
-                <span class="dk-tray-key" data-fam="ar"><i></i>Arts</span>
-                <span class="dk-tray-key" data-fam="li"><i></i>Other</span>
-              </div>
-            </figcaption>
-          </figure>
-        </div>
-        <div class="studio-drop" aria-hidden="true">Drop your timetable<span>XML or HAR</span></div>
-      </section>
-
-      <section id="lx-story" class="chrx-landing-demo" aria-labelledby="landing-demo-title">
-        <div id="chrx-proof" class="lx-wrap lx-proof">
-          <div class="lx-proof__copy">
-            <h2 id="landing-demo-title">Watch a clash resolve.</h2>
-            <p>Step through how Chronexa spots an overlap and moves one lesson into a free period.</p>
-            <div class="lx-steps" role="group" aria-label="Timetable walkthrough">
-              <button type="button" aria-pressed="true" data-stage="lessons"><strong>Lessons</strong><small>Start with the fixed periods.</small></button>
-              <button type="button" aria-pressed="false" data-stage="solve"><strong>Solve</strong><small>Fill the remaining slots.</small></button>
-              <button type="button" aria-pressed="false" data-stage="conflict"><strong>Clash</strong><small>Maths and History overlap on Wednesday.</small></button>
-              <button type="button" aria-pressed="false" data-stage="reassign"><strong>Move</strong><small>Move Maths to Thursday, period 3.</small></button>
-              <button type="button" aria-pressed="false" data-stage="ready"><strong>Ready</strong><small>Check the full week before printing.</small></button>
-            </div>
-            <button id="start-sample-info" type="button" class="lx-link">About the demo school</button>
-          </div>
-          <div class="lx-window">
-            <div class="lx-window__bar">
-              <strong>Class 8A</strong><span>Weekly timetable</span>
-              <button type="button" data-demo-mode>Pause</button>
-            </div>
-            <div id="landing-demo-mount" class="chrx-landing-demo__mount"></div>
-            <div class="lx-window__foot"><span data-landing-demo-status>Preparing preview…</span></div>
-          </div>
+          </details>
         </div>
       </section>
 
-      <section id="lx-features" class="wv-inside" aria-labelledby="lx-features-title">
-        <div class="lx-wrap">
-          <div class="wv-inside-hd">
-            <h2 id="lx-features-title">Built from the real timetable.</h2>
-            <p>Move a lesson once. Class, teacher and room views update together.</p>
+      <section class="chrx-lattice-hero lx-hero cx-hero" aria-labelledby="chrx-hero-title">
+        <div class="cx-wrap cx-hero__in">
+          <div class="cx-intro">
+            <h1 id="chrx-hero-title">Pick your tool.</h1>
+            <p class="cx-intro__sub">Make the weekly timetable, or cover absent teachers each morning. Free, in this browser.</p>
           </div>
 
-          <div class="wv-piece">
-            <div class="wv-piece-copy">
-              <h3>A teacher's thread across a week</h3>
-              <p>Pick any teacher to highlight every class they teach and see free periods, back-to-back runs and full days at a glance.</p>
-            </div>
-            <div class="wv-piece-view wv-mock-teacher" aria-label="Example teacher thread for Ms. Rao showing Maths periods across six days">
-              <div class="wv-mt-row">
-                <span class="woven-av" data-fam="ma" aria-hidden="true">Ra</span>
-                <div class="wv-mt-who"><b>Ms. Rao</b><small>Maths, 6A, 7B, 8A · 24 periods</small></div>
-                <span class="wv-mt-strip" aria-hidden="true">
-                  <span><i data-fam="ma"></i><i></i><i data-fam="ma"></i><i data-fam="ma"></i><i></i><i data-fam="ma"></i><i></i></span>
-                  <span><i></i><i data-fam="ma"></i><i></i><i data-fam="ma"></i><i data-fam="ma"></i><i></i><i data-fam="ma"></i></span>
-                  <span><i data-fam="ma"></i><i data-fam="ma"></i><i></i><i data-fam="ma"></i><i></i><i data-fam="ma"></i><i></i></span>
-                  <span><i></i><i data-fam="ma"></i><i data-fam="ma"></i><i></i><i data-fam="ma"></i><i></i><i></i></span>
-                  <span><i data-fam="ma"></i><i></i><i data-fam="ma"></i><i></i><i data-fam="ma"></i><i data-fam="ma"></i><i></i></span>
-                  <span><i></i><i data-fam="ma"></i><i></i><i data-fam="ma"></i><i></i><i></i><i></i></span>
-                </span>
+          <div class="cx-doors">
+            <article id="door-timetable" class="cx-door cx-door--timetable" aria-labelledby="door-tt-title">
+              <div class="cx-door__head">
+                <h2 id="door-tt-title">Timetable</h2>
+                <p>Make and edit the school timetable for the whole week.</p>
               </div>
-              <div class="wv-mt-week" aria-hidden="true">
-                <div class="wv-mt-grid">
-                  <span></span><b>Mon</b><b>Tue</b><b>Wed</b><b>Thu</b><b>Fri</b><b>Sat</b>
-                  <b>1</b><em data-fam="ma">8A</em><em class="is-dim" data-fam="en">8A</em><em data-fam="ma">6A</em><em class="is-dim" data-fam="hi">8A</em><em data-fam="ma">8A</em><em class="is-dim" data-fam="en">8A</em>
-                  <b>2</b><em class="is-dim" data-fam="sc">8A</em><em data-fam="ma">8A</em><em data-fam="ma">7B</em><em data-fam="ma">6A</em><em class="is-dim" data-fam="ss">8A</em><em data-fam="ma">8A</em>
-                  <b>3</b><em data-fam="ma">7B</em><em class="is-dim" data-fam="it">8A</em><em class="is-dim" data-fam="ss">8A</em><em data-fam="ma">7B</em><em data-fam="ma">6A</em><em class="is-dim" data-fam="ev">8A</em>
-                  <b>4</b><em class="is-dim" data-fam="hi">8A</em><em data-fam="ma">6A</em><em data-fam="ma">8A</em><em class="is-dim" data-fam="sc">8A</em><em class="is-dim" data-fam="ar">8A</em><em data-fam="ma">7B</em>
+
+              <div class="cx-week-pic" aria-hidden="true">
+                <div class="cx-week-pic__bar">
+                  <strong>Class 8A</strong>
+                  <span>Mon to Sat</span>
                 </div>
-                <svg class="wv-mt-line" viewBox="0 0 600 160" preserveAspectRatio="none"><path d="M92 22 L175 62 L258 62 L341 102 L424 62 L507 142" /></svg>
-              </div>
-            </div>
-          </div>
+                <div class="cx-week-days">
+                  <b>Mon</b><b>Tue</b><b>Wed</b><b>Thu</b><b>Fri</b><b>Sat</b>
+                </div>
+                <div class="cx-week-grid">
+                  <span class="cx-wk" data-fam="ma" style="--i:0">Maths</span>
+                  <span class="cx-wk" data-fam="en" style="--i:3">Eng</span>
+                  <span class="cx-wk" data-fam="sc" style="--i:6">Sci</span>
+                  <span class="cx-wk" data-fam="hi" style="--i:9">Hindi</span>
+                  <span class="cx-wk" data-fam="ma" style="--i:12">Maths</span>
+                  <span class="cx-wk" data-fam="en" style="--i:15">Eng</span>
 
-          <div class="wv-piece is-flip">
-            <div class="wv-piece-copy">
-              <h3>Lights that show where a lesson can go</h3>
-              <p>Select any card to see all 42 periods light up before you move it: free, note, busy or current slot.</p>
-            </div>
-            <div class="wv-piece-view wv-mock-dock" aria-label="Example 42-light dock showing free, note, busy and current slots">
-              <div class="wv-md-top">
-                <div><strong>Maths · 8A</strong><span>Ms. Rao · Room 101</span></div>
-                <div class="wv-md-key" aria-hidden="true">
-                  <span><i class="is-green"></i>Free</span>
-                  <span><i class="is-yellow"></i>Note</span>
-                  <span><i class="is-grey"></i>Busy</span>
-                  <span><i class="is-here"></i>Here</span>
+                  <span class="cx-wk" data-fam="en" style="--i:1">Eng</span>
+                  <span class="cx-wk" data-fam="ma" style="--i:4">Maths</span>
+                  <span class="cx-wk" data-fam="hi" style="--i:7">Hindi</span>
+                  <span class="cx-wk" data-fam="sc" style="--i:10">Sci</span>
+                  <span class="cx-wk" data-fam="ss" style="--i:13">SST</span>
+                  <span class="cx-wk" data-fam="ma" style="--i:16">Maths</span>
+
+                  <span class="cx-wk" data-fam="sc" style="--i:2">Sci</span>
+                  <span class="cx-wk" data-fam="ss" style="--i:5">SST</span>
+                  <span class="cx-wk" data-fam="it" style="--i:8">IT</span>
+                  <span class="cx-wk" data-fam="en" style="--i:11">Eng</span>
+                  <span class="cx-wk" data-fam="ev" style="--i:14">EVS</span>
+                  <span class="cx-wk" data-fam="ar" style="--i:17">Art</span>
+
+                  <span class="cx-wk cx-wk--opt" data-fam="hi" style="--i:4">Hindi</span>
+                  <span class="cx-wk cx-wk--opt" data-fam="ev" style="--i:7">EVS</span>
+                  <span class="cx-wk cx-wk--opt" data-fam="ma" style="--i:10">Maths</span>
+                  <span class="cx-wk cx-wk--opt" data-fam="la" style="--i:13">Sans</span>
+                  <span class="cx-wk cx-wk--opt" data-fam="gk" style="--i:16">GK</span>
+                  <span class="cx-wk cx-wk--opt" data-fam="li" style="--i:18">Lib</span>
+
+                  <span class="cx-wk cx-wk--opt" data-fam="ss" style="--i:8">SST</span>
+                  <span class="cx-wk cx-wk--opt" data-fam="it" style="--i:11">IT</span>
+                  <span class="cx-wk cx-wk--opt" data-fam="en" style="--i:14">Eng</span>
+                  <span class="cx-wk cx-wk--opt" data-fam="sc" style="--i:17">Sci</span>
+                  <span class="cx-wk cx-wk--opt" data-fam="ar" style="--i:19">Music</span>
+                  <span class="cx-wk cx-wk--opt" data-fam="ev" style="--i:20">Sport</span>
                 </div>
               </div>
-              <div class="wv-md-pads" aria-hidden="true">
-                <div><b>Mon</b><span><i class="is-here"></i><i class="is-green"></i><i class="is-grey"></i><i class="is-green"></i><i class="is-yellow"></i><i class="is-grey"></i><i class="is-green"></i></span></div>
-                <div><b>Tue</b><span><i class="is-green"></i><i class="is-grey"></i><i class="is-green"></i><i class="is-grey"></i><i class="is-green"></i><i class="is-yellow"></i><i class="is-grey"></i></span></div>
-                <div><b>Wed</b><span><i class="is-grey"></i><i class="is-grey"></i><i class="is-green"></i><i class="is-yellow"></i><i class="is-green"></i><i class="is-green"></i><i class="is-grey"></i></span></div>
-                <div><b>Thu</b><span><i class="is-green"></i><i class="is-grey"></i><i class="is-green"></i><i class="is-green"></i><i class="is-grey"></i><i class="is-green"></i><i class="is-yellow"></i></span></div>
-                <div><b>Fri</b><span><i class="is-grey"></i><i class="is-green"></i><i class="is-grey"></i><i class="is-green"></i><i class="is-yellow"></i><i class="is-green"></i><i class="is-grey"></i></span></div>
-                <div><b>Sat</b><span><i class="is-green"></i><i class="is-grey"></i><i class="is-green"></i><i class="is-green"></i><i class="is-yellow"></i><i class="is-grey"></i><i class="is-grey"></i></span></div>
+
+              <div class="cx-door__actions">
+                <input type="file" id="xml-file" accept=".xml,.har,.chronexa" tabindex="-1" class="cx-file" aria-hidden="true">
+                <button id="cta-build-new" type="button" class="cx-btn cx-btn--coral">New timetable</button>
+                <div class="cx-door__secondary">
+                  <button type="button" id="start-open-card" class="cx-btn cx-btn--plum-ghost">Open a file</button>
+                  <button id="cta-landing-demo" type="button" class="cx-btn cx-btn--plum-link">Try the sample</button>
+                </div>
+                <p class="cx-door__note">Drop or open aSc XML, Untis XML, HAR or Chronexa files.</p>
+              </div>
+              <div class="cx-drop-veil" aria-hidden="true"><strong>Drop to open in Timetable</strong><span>aSc XML, Untis XML, HAR or Chronexa</span></div>
+            </article>
+
+            <article id="door-substitution" class="cx-door cx-door--sub" aria-labelledby="door-sub-title">
+              <div class="cx-door__head">
+                <h2 id="door-sub-title">Substitution</h2>
+                <p>Cover absent teachers each morning from any aSc or Untis timetable file.</p>
+              </div>
+
+              <div class="cx-morning-pic" aria-hidden="true">
+                <div class="cx-morning-pic__bar">
+                  <strong>Monday morning</strong>
+                  <span class="cx-mp-badge">Covered</span>
+                </div>
+                <div class="cx-mp-absent">
+                  <span class="cx-mp-strike"><b>Ms. Verma</b></span>
+                  <span class="cx-mp-away">Away</span>
+                </div>
+                <div class="cx-mp-rows">
+                  <div class="cx-mp-row">
+                    <span class="cx-mp-p">P1</span>
+                    <span class="cx-mp-cls" data-fam="ma">8A · Maths</span>
+                    <span class="cx-mp-cover cx-mp-cover--1">Mr. Das</span>
+                  </div>
+                  <div class="cx-mp-row">
+                    <span class="cx-mp-p">P3</span>
+                    <span class="cx-mp-cls" data-fam="sc">7B · Sci</span>
+                    <span class="cx-mp-cover cx-mp-cover--2">Ms. Nair</span>
+                  </div>
+                  <div class="cx-mp-row cx-mp-row--opt">
+                    <span class="cx-mp-p">P5</span>
+                    <span class="cx-mp-cls" data-fam="en">6A · Eng</span>
+                    <span class="cx-mp-cover cx-mp-cover--3">Mr. Rao</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="cx-door__actions">
+                <input type="file" id="sub-xml-file" accept=".xml,.chronexa,.json" tabindex="-1" class="cx-file" aria-hidden="true">
+                <p id="sub-door-error" class="cx-door-error" role="alert" hidden></p>
+                <p id="sub-door-status" class="cx-door-status" role="status" hidden></p>
+                <button id="sub-upload-btn" type="button" class="cx-btn cx-btn--coral">Upload my timetable</button>
+                <div class="cx-door__secondary">
+                  <a id="sub-demo-link" href="./substitution.html?demo" class="cx-btn cx-btn--peach-ghost">Try the sample</a>
+                </div>
+                <p class="cx-door__note">Drop your timetable file here. No editing required.</p>
+              </div>
+              <div class="cx-drop-veil cx-drop-veil--peach" aria-hidden="true"><strong>Drop to start Substitution</strong><span>aSc XML, Untis XML or Chronexa file</span></div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="cx-how" class="cx-section cx-how" aria-labelledby="cx-how-title">
+        <div class="cx-wrap">
+          <div class="cx-section-hd">
+            <h2 id="cx-how-title">How each product works</h2>
+            <p>Two separate jobs, built in the same clean system. Use either one on its own, or both together.</p>
+          </div>
+
+          <div class="cx-track cx-track--tt">
+            <div class="cx-track__hd">
+              <span class="cx-track__dot cx-track__dot--plum" aria-hidden="true"></span>
+              <h3>Timetable</h3>
+              <p>From a blank school or an existing XML file to a checked week.</p>
+            </div>
+
+            <div class="cx-step-row">
+              <div class="cx-step-copy">
+                <span class="cx-step-n">1</span>
+                <h4>Bring your school or start blank</h4>
+                <p>Open an aSc or Untis XML file, paste lists from Excel, or follow the step-by-step guide covering school day, subjects, classes, teachers, lessons and generate.</p>
+              </div>
+              <div class="cx-pic cx-pic-guide" aria-hidden="true">
+                <div class="cx-pg-top"><strong>Start a timetable</strong><span>3 of 6 ready</span></div>
+                <div class="cx-pg-item is-done"><i></i><span>School day</span><b>8 periods</b></div>
+                <div class="cx-pg-item is-done"><i></i><span>Subjects</span><b>10 added</b></div>
+                <div class="cx-pg-item is-done"><i></i><span>Classes</span><b>12 added</b></div>
+                <div class="cx-pg-item is-next"><i></i><span>Teachers</span><b>Next</b></div>
+                <div class="cx-pg-item"><i></i><span>Lessons</span><b>Waiting</b></div>
+                <div class="cx-pg-item"><i></i><span>Generate</span><b>Waiting</b></div>
+              </div>
+            </div>
+
+            <div class="cx-step-row is-flip">
+              <div class="cx-step-copy">
+                <span class="cx-step-n">2</span>
+                <h4>Edit with live clash lights</h4>
+                <p>Select any lesson and every period lights up before you drop it: free, note, busy or current slot. Class, teacher and room views stay in sync.</p>
+              </div>
+              <div class="cx-pic cx-pic-dock" aria-hidden="true">
+                <div class="cx-pd-top">
+                  <div><strong>Maths · 8A</strong><span>Ms. Rao · Room 101</span></div>
+                  <div class="cx-pd-key">
+                    <span><i class="is-green"></i>Free</span>
+                    <span><i class="is-yellow"></i>Note</span>
+                    <span><i class="is-grey"></i>Busy</span>
+                    <span><i class="is-here"></i>Here</span>
+                  </div>
+                </div>
+                <div class="cx-pd-pads">
+                  <div><b>Mon</b><span><i class="is-here"></i><i class="is-green"></i><i class="is-grey"></i><i class="is-green"></i><i class="is-yellow"></i><i class="is-grey"></i><i class="is-green"></i></span></div>
+                  <div><b>Tue</b><span><i class="is-green"></i><i class="is-grey"></i><i class="is-green"></i><i class="is-grey"></i><i class="is-green"></i><i class="is-yellow"></i><i class="is-grey"></i></span></div>
+                  <div><b>Wed</b><span><i class="is-grey"></i><i class="is-grey"></i><i class="is-green"></i><i class="is-yellow"></i><i class="is-green"></i><i class="is-green"></i><i class="is-grey"></i></span></div>
+                  <div><b>Thu</b><span><i class="is-green"></i><i class="is-grey"></i><i class="is-green"></i><i class="is-green"></i><i class="is-grey"></i><i class="is-green"></i><i class="is-yellow"></i></span></div>
+                  <div><b>Fri</b><span><i class="is-grey"></i><i class="is-green"></i><i class="is-grey"></i><i class="is-green"></i><i class="is-yellow"></i><i class="is-green"></i><i class="is-grey"></i></span></div>
+                  <div><b>Sat</b><span><i class="is-green"></i><i class="is-grey"></i><i class="is-green"></i><i class="is-green"></i><i class="is-yellow"></i><i class="is-grey"></i><i class="is-grey"></i></span></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="cx-step-row chrx-landing-demo" id="lx-story">
+              <div class="cx-step-copy">
+                <span class="cx-step-n">3</span>
+                <h4 id="landing-demo-title">Watch a clash resolve</h4>
+                <p>Step through how Chronexa flags an overlap and moves one lesson into a free period.</p>
+                <div class="cx-demo-steps" role="group" aria-label="Timetable walkthrough">
+                  <button type="button" aria-pressed="true" data-stage="lessons"><strong>Lessons</strong><small>Start with fixed periods.</small></button>
+                  <button type="button" aria-pressed="false" data-stage="solve"><strong>Solve</strong><small>Fill open periods.</small></button>
+                  <button type="button" aria-pressed="false" data-stage="conflict"><strong>Clash</strong><small>Two lessons overlap.</small></button>
+                  <button type="button" aria-pressed="false" data-stage="reassign"><strong>Move</strong><small>Shift to a free slot.</small></button>
+                  <button type="button" aria-pressed="false" data-stage="ready"><strong>Ready</strong><small>Check before printing.</small></button>
+                </div>
+                <button id="start-sample-info" type="button" class="cx-text-link">About the sample school</button>
+              </div>
+              <div class="cx-window">
+                <div class="cx-window__bar">
+                  <strong>Class 8A</strong><span>Weekly timetable</span>
+                  <button type="button" data-demo-mode>Pause</button>
+                </div>
+                <div id="landing-demo-mount" class="chrx-landing-demo__mount"></div>
+                <div class="cx-window__foot"><span data-landing-demo-status>Preparing preview</span></div>
               </div>
             </div>
           </div>
 
-          <div class="wv-piece">
-            <div class="wv-piece-copy">
-              <h3>One clean printed sheet</h3>
-              <p>Print a tidy page for each class, teacher or room. Export Excel, PDF, calendar files or aSc XML whenever you need to share.</p>
+          <div class="cx-track cx-track--sub">
+            <div class="cx-track__hd">
+              <span class="cx-track__dot cx-track__dot--coral" aria-hidden="true"></span>
+              <h3>Substitution</h3>
+              <p>Keep your existing timetable file. Run morning cover in three quick steps.</p>
             </div>
-            <div class="wv-piece-view wv-mock-sheet" aria-label="Example printed A4 timetable sheet for Class 8A">
-              <div class="wv-ms-head">
-                <div><small>Timetable · 2026/27</small><strong>Class 8A</strong></div>
+
+            <div class="cx-step-row">
+              <div class="cx-step-copy">
+                <span class="cx-step-n cx-step-n--coral">1</span>
+                <h4>Mark who is away</h4>
+                <p>Pick one or more teachers for the whole day or only selected periods, and record the reason such as Sick, Leave or Training.</p>
+              </div>
+              <div class="cx-pic cx-pic-away" aria-hidden="true">
+                <div class="cx-pa-search">Search teacher name</div>
+                <div class="cx-pa-row">
+                  <span class="cx-pa-name">Ms. Verma</span>
+                  <span class="cx-pa-pill">Sick</span>
+                  <span class="cx-pa-span">All day</span>
+                </div>
+                <div class="cx-pa-row">
+                  <span class="cx-pa-name">Mr. Patel</span>
+                  <span class="cx-pa-pill cx-pa-pill--soft">Training</span>
+                  <span class="cx-pa-span">Periods 3 to 5</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="cx-step-row is-flip">
+              <div class="cx-step-copy">
+                <span class="cx-step-n cx-step-n--coral">2</span>
+                <h4>Fill every open lesson fairly</h4>
+                <p>Chronexa ranks free teachers using today's load, weekly load, consecutive periods and duty pool, while respecting teachers marked never or over their daily cap.</p>
+              </div>
+              <div class="cx-pic cx-pic-rank" aria-hidden="true">
+                <div class="cx-pr-head"><strong>P1 · Class 8A · Maths</strong><span>Pick cover</span></div>
+                <div class="cx-pr-row is-best">
+                  <div><b>Mr. Das</b><small>0 today · 1 this week · free</small></div>
+                  <span class="cx-pr-pick">Best</span>
+                </div>
+                <div class="cx-pr-row">
+                  <div><b>Ms. Nair</b><small>1 today · 2 this week · on duty</small></div>
+                  <span class="cx-pr-alt">Free</span>
+                </div>
+                <div class="cx-pr-row">
+                  <div><b>Mr. Rao</b><small>1 today · 3 this week · free</small></div>
+                  <span class="cx-pr-alt">Free</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="cx-step-row">
+              <div class="cx-step-copy">
+                <span class="cx-step-n cx-step-n--coral">3</span>
+                <h4>Share the notice and check the month</h4>
+                <p>Print the cover notice for the wall, copy messages for each teacher, and review monthly fairness and absence counts in the Register with Excel export.</p>
+              </div>
+              <div class="cx-pic cx-pic-reg" aria-hidden="true">
+                <div class="cx-pg-top"><strong>Monthly cover</strong><span>Fairness check</span></div>
+                <div class="cx-reg-bar"><span>Mr. Das</span><i style="--w:62%"></i><b>5</b></div>
+                <div class="cx-reg-bar"><span>Ms. Nair</span><i style="--w:50%"></i><b>4</b></div>
+                <div class="cx-reg-bar"><span>Mr. Rao</span><i style="--w:50%"></i><b>4</b></div>
+                <div class="cx-reg-bar"><span>Ms. Iyer</span><i style="--w:38%"></i><b>3</b></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="cx-print" class="cx-section cx-print" aria-labelledby="cx-print-title">
+        <div class="cx-wrap">
+          <div class="cx-section-hd">
+            <h2 id="cx-print-title">Clean print sheets and exports</h2>
+            <p>Print straight from the browser for the staff room wall, or export to Excel, PDF, HTML, ICS calendar, PNG, aSc XML and GP-Untis DIF.</p>
+          </div>
+          <div class="cx-sheets">
+            <figure class="cx-sheet">
+              <div class="cx-sheet__head">
+                <div><small>Weekly timetable</small><strong>Class 8A</strong></div>
                 <span>Class teacher: Ms. Rao</span>
               </div>
               <table aria-hidden="true">
@@ -513,42 +603,82 @@
                   <tr><th>Sat</th><td>Eng</td><td>Maths</td><td>EVS</td><td>Sans</td><td>GK</td><td>Sport</td></tr>
                 </tbody>
               </table>
-              <div class="wv-ms-foot"><span>Printed from Chronexa</span><span class="wv-ms-sig">Signature</span></div>
-            </div>
+              <figcaption><span>Timetable sheet</span><span>A4 print</span></figcaption>
+            </figure>
+
+            <figure class="cx-sheet cx-sheet--notice">
+              <div class="cx-sheet__head">
+                <div><small>Morning cover notice</small><strong>Monday</strong></div>
+                <span>Substitution sheet</span>
+              </div>
+              <table aria-hidden="true">
+                <thead><tr><th>Absent</th><th>P</th><th>Class</th><th>Subject</th><th>Covered by</th></tr></thead>
+                <tbody>
+                  <tr><td>Ms. Verma</td><td>1</td><td>8A</td><td>Maths</td><td><b>Mr. Das</b></td></tr>
+                  <tr><td>Ms. Verma</td><td>3</td><td>7B</td><td>Sci</td><td><b>Ms. Nair</b></td></tr>
+                  <tr><td>Ms. Verma</td><td>5</td><td>6A</td><td>Eng</td><td><b>Mr. Rao</b></td></tr>
+                  <tr><td>Mr. Patel</td><td>3</td><td>9B</td><td>SST</td><td><b>Ms. Iyer</b></td></tr>
+                  <tr><td>Mr. Patel</td><td>4</td><td>8B</td><td>Hindi</td><td><b>Mr. Khan</b></td></tr>
+                </tbody>
+              </table>
+              <figcaption><span>Substitution notice</span><span>Wall sheet</span></figcaption>
+            </figure>
           </div>
         </div>
       </section>
 
-      <section class="lx-close wv-privacy" aria-labelledby="lx-close-title">
-        <div class="lx-wrap wv-close-in">
+      <section id="cx-privacy" class="cx-privacy" aria-labelledby="lx-close-title">
+        <div class="cx-wrap cx-privacy__in">
           <div>
             <h2 id="lx-close-title">Your timetable stays in this browser.</h2>
-            <p>Nothing leaves your device unless you choose the cloud solver.</p>
+            <p>There is no account and no upload. Your timetables and substitution records stay on this device. Only if you choose the cloud solver does a copy go to it for solving.</p>
           </div>
-          <div class="lx-actions">
-            <button type="button" id="start-open-card-2" class="lx-btn lx-btn--primary">Open a timetable file</button>
-            <button id="cta-footer-demo" type="button" data-closing-demo class="lx-btn lx-btn--ghost">Try demo</button>
+          <div class="cx-privacy__actions">
+            <button type="button" id="start-open-card-2" class="cx-btn cx-btn--coral">Open a timetable file</button>
+            <button id="cta-footer-demo" type="button" data-closing-demo class="cx-btn cx-btn--plum-ghost">Try the sample</button>
+            <a href="./substitution.html" class="cx-btn cx-btn--plum-link">Open Substitution</a>
           </div>
         </div>
       </section>
 
-      <section id="start-recent-section" class="chrx-start-recent lx-wrap hidden" aria-label="Recent timetables">
-        <div class="chrx-start-recent__head">
-          <h3>Recent</h3>
-          <input id="start-recent-filter" class="chrx-start-recent__filter" type="search"
-                 placeholder="Filter…" aria-label="Filter recent timetables" hidden>
-          <span aria-hidden="true"></span>
+      <section id="cx-faq" class="cx-section cx-faq" aria-labelledby="cx-faq-title">
+        <div class="cx-wrap cx-faq__in">
+          <h2 id="cx-faq-title">Common questions</h2>
+          <div class="cx-faq__list">
+            <details>
+              <summary>Does it open aSc files?</summary>
+              <p>Yes. Both Timetable and Substitution open aSc Timetables XML and Untis XML files, plus files saved from Chronexa. Timetable also imports GP-Untis DIF files and card relationships from HAR files.</p>
+            </details>
+            <details>
+              <summary>Does it cost anything?</summary>
+              <p>No. Chronexa is free to use, with no login and no paid tier.</p>
+            </details>
+            <details>
+              <summary>Can I use only substitutions?</summary>
+              <p>Yes. Upload your existing aSc or Untis XML straight into Substitution without rebuilding or editing your timetable here.</p>
+            </details>
+            <details>
+              <summary>What about a phone?</summary>
+              <p>Yes. Both products adapt to narrow screens. Substitution is built for morning cover on a phone or laptop, and Timetable lets you check classes, open lessons and reach every tool on a phone.</p>
+            </details>
+            <details>
+              <summary>Where is my data?</summary>
+              <p>In this browser. Timetables are saved in browser storage and Substitution records live in this browser's database (IndexedDB). There is no account on a server, so keep a backup copy when changing devices or clearing browser data.</p>
+            </details>
+          </div>
         </div>
-        <div id="start-recent-list" class="chrx-start-recent__list chrx-rise-stagger"></div>
       </section>
 
-      <nav class="chrx-start-links lx-wrap" aria-label="Start links">
-        <span class="lx-footer-name">Chronexa</span>
-        <span class="lx-footer-note">Open timetable. Yours to keep.</span>
-        <button id="cta-load-demo" type="button" style="display:none;">Demo</button>
-        <a href="https://github.com/Abhishekchhetri020/chronexa-web/blob/main/README.md" target="_blank" rel="noopener">Docs</a>
-        <a href="#step-1">Back to top</a>
-      </nav>
+      <footer class="cx-foot">
+        <nav class="cx-wrap cx-foot__in" aria-label="Start links">
+          <span class="cx-foot__name">Chronexa</span>
+          <span class="cx-foot__note">Free school timetable and substitution tools.</span>
+          <button id="cta-load-demo" type="button" style="display:none;">Demo</button>
+          <a href="./substitution.html">Substitution</a>
+          <a href="https://github.com/Abhishekchhetri020/chronexa-web/blob/main/README.md" target="_blank" rel="noopener">Docs</a>
+          <a href="#step-1">Back to top</a>
+        </nav>
+      </footer>
 
       <div id="xml-status" class="chrx-start-status" role="status"></div>
     </div>

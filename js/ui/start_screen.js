@@ -17,33 +17,54 @@ window.StartScreen = (function () {
     "var(--chrx-purple)",
   ];
 
+  let lastSubSchool = null;
+  let subContinueQueued = false;
+  let subStorePromise = null;
+
+  function loadSubStore() {
+    if (!subStorePromise) {
+      subStorePromise = import("../subs/core/store.js");
+    }
+    return subStorePromise;
+  }
+
   function render() {
     mountTimetableModel();
+    wireThemeToggle();
     wireOpenCard();
+    wireSubstitutionDoor();
     wireSampleInfo();
     renderRecent();
+    queueSubContinue();
     mountLandingDemo();
+  }
+
+  function wireThemeToggle() {
+    const btn = document.getElementById("cx-theme-toggle");
+    if (!btn || btn.dataset.themeWired === "1") return;
+    btn.dataset.themeWired = "1";
+    btn.addEventListener("click", () => {
+      const html = document.documentElement;
+      const dark = html.dataset.theme !== "dark";
+      if (dark) html.dataset.theme = "dark";
+      else html.removeAttribute("data-theme");
+      try { localStorage.setItem("chronexa.theme", dark ? "dark" : "light"); } catch { /* private window */ }
+    });
   }
 
   function mountLandingDemo() {
     const mount = document.getElementById("landing-demo-mount");
     if (!mount || !window.LandingDemo || typeof window.LandingDemo.mount !== "function") return;
-    // Wire the stepper BEFORE mounting: the reduced-motion path renders its
-    // final frame and emits "ready" during mount(), and the stepper has to
-    // hear that to press the right stage button for that frame.
     wireDemoStages(mount);
     window.LandingDemo.mount(mount);
   }
 
-  // Stage-machine stepper (landing redesign 2026-08-02): the buttons freeze the
-  // demo loop on a stage; the footer mode button resumes the auto loop.
-  // They swap no panel, so the button state is aria-pressed, not aria-selected.
   function wireDemoStages(mount) {
     const panel = mount.closest(".chrx-landing-demo");
     if (!panel || panel.dataset.stagesWired === "1") return;
     panel.dataset.stagesWired = "1";
 
-    const tabs = Array.from(panel.querySelectorAll(".lx-steps [data-stage]"));
+    const tabs = Array.from(panel.querySelectorAll(".cx-demo-steps [data-stage], .lx-steps [data-stage]"));
     const modeBtn = panel.querySelector("[data-demo-mode]");
     const ORDER = (window.LandingDemo && window.LandingDemo.STAGES) ||
       ["lessons", "solve", "conflict", "reassign", "ready"];
@@ -85,10 +106,7 @@ window.StartScreen = (function () {
     const input = document.getElementById("xml-file");
     if (!card || !input || card.dataset.startWired === "1") return;
     card.dataset.startWired = "1";
-    card.setAttribute("role", "button");
-    // Name the accepted formats here too: this control is the landing page's
-    // only route to a file picker that greys out .dif / .xlsx.
-    card.setAttribute("aria-label", "Open a timetable file — " + INPUT_FORMATS);
+    card.setAttribute("aria-label", "Open a file. " + INPUT_FORMATS);
 
     card.addEventListener("click", (e) => {
       if (e.target === input) return;
@@ -102,22 +120,25 @@ window.StartScreen = (function () {
       input.click();
     });
     card.addEventListener("dragover", (e) => {
+      if (!isFileDrag(e.dataTransfer)) return;
       e.preventDefault();
       card.classList.add("is-dragging");
     });
     card.addEventListener("dragleave", () => card.classList.remove("is-dragging"));
     card.addEventListener("drop", (e) => {
+      if (!isFileDrag(e.dataTransfer)) return;
       e.preventDefault();
       card.classList.remove("is-dragging");
-      // The same drop bubbles to the hero, which imports the file once.
     });
 
-    document.getElementById("start-open-card-2")?.addEventListener("click", () => input.click());
-    wireHeroDropZone(input);
+    const second = document.getElementById("start-open-card-2");
+    if (second && second.dataset.startWired !== "1") {
+      second.dataset.startWired = "1";
+      second.addEventListener("click", () => input.click());
+    }
+    wireDoorDropZones(input);
   }
 
-  // A drop is a file drag only. Dragging selected text, a link or an image
-  // around the page must never arm the drop state.
   function isFileDrag(dt) {
     if (!dt) return false;
     const types = dt.types;
@@ -133,77 +154,121 @@ window.StartScreen = (function () {
     input.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
-  /* The hero is the product's own argument, so it is also the drop target: a
-     visitor can drop their real timetable onto the board instead of hunting for
-     the button. The frame and prompt are the only added surface; the copy
-     recedes while a drag is armed so the state reads as a mode.
-     Both hero and the rest of the landing swallow the drop so a misdrop below
-     the fold cannot navigate the browser to the file and lose the session. */
-  function wireHeroDropZone(input) {
-    const hero = document.querySelector(".chrx-lattice-hero");
-    const landing = document.querySelector(".chrx-landing");
-    if (!hero || !landing || hero.dataset.dropWired === "1") return;
-    hero.dataset.dropWired = "1";
-
-    // dragenter/dragleave fire for every descendant, so depth is counted rather
-    // than toggled — otherwise moving across one tile drops the armed state.
+  function bindDropDepth(el, onFileDrop) {
+    if (!el || el.dataset.dropWired === "1") return;
+    el.dataset.dropWired = "1";
     let depth = 0;
-    const clear = () => { depth = 0; hero.classList.remove("is-file-over"); };
-
-    hero.addEventListener("dragenter", (e) => {
+    const clear = () => { depth = 0; el.classList.remove("is-file-over"); };
+    el.addEventListener("dragenter", (e) => {
       if (!isFileDrag(e.dataTransfer)) return;
       depth += 1;
-      hero.classList.add("is-file-over");
+      el.classList.add("is-file-over");
     });
-    hero.addEventListener("dragover", (e) => {
+    el.addEventListener("dragover", (e) => {
       if (!isFileDrag(e.dataTransfer)) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = "copy";
     });
-    hero.addEventListener("dragleave", (e) => {
+    el.addEventListener("dragleave", (e) => {
       if (!isFileDrag(e.dataTransfer)) return;
       depth -= 1;
-      // relatedTarget === null means the pointer left the window entirely.
       if (depth <= 0 || e.relatedTarget === null) clear();
     });
-    hero.addEventListener("drop", (e) => {
-      e.preventDefault();
-      clear();
-      takeFiles(e.dataTransfer, input);
-    });
-
-    landing.addEventListener("dragover", (e) => {
-      if (isFileDrag(e.dataTransfer)) e.preventDefault();
-    });
-    landing.addEventListener("drop", (e) => {
+    el.addEventListener("drop", (e) => {
       if (!isFileDrag(e.dataTransfer)) return;
       e.preventDefault();
+      e.stopPropagation();
       clear();
-      takeFiles(e.dataTransfer, input);
+      onFileDrop(e.dataTransfer);
     });
-    // Dragging out of the window, or releasing outside any handler, must not
-    // leave the hero stuck in its armed state.
     window.addEventListener("dragend", clear);
     window.addEventListener("blur", clear);
   }
 
-  // The accepted input formats, stated in exactly one place. main.js reuses
-  // this string for the #xml-status rejection message (start_screen.js is
-  // imported by main.js before boot(), so window.StartScreen is always set).
+  function wireDoorDropZones(ttInput) {
+    const ttDoor = document.getElementById("door-timetable");
+    const subDoor = document.getElementById("door-substitution");
+    const landing = document.querySelector(".chrx-landing");
+
+    bindDropDepth(ttDoor, (dt) => takeFiles(dt, ttInput));
+    bindDropDepth(subDoor, (dt) => {
+      const file = dt.files && dt.files[0];
+      if (file) importToSubstitution(file);
+    });
+
+    // Catch misdrops outside either door so the browser does not leave the app.
+    if (landing && landing.dataset.dropWired !== "1") {
+      landing.dataset.dropWired = "1";
+      landing.addEventListener("dragover", (e) => {
+        if (isFileDrag(e.dataTransfer)) e.preventDefault();
+      });
+      landing.addEventListener("drop", (e) => {
+        if (!isFileDrag(e.dataTransfer)) return;
+        e.preventDefault();
+        takeFiles(e.dataTransfer, ttInput);
+      });
+    }
+  }
+
+  function wireSubstitutionDoor() {
+    const btn = document.getElementById("sub-upload-btn");
+    const input = document.getElementById("sub-xml-file");
+    if (!btn || !input || btn.dataset.subWired === "1") return;
+    btn.dataset.subWired = "1";
+    btn.addEventListener("click", () => input.click());
+    input.addEventListener("change", () => {
+      const file = input.files && input.files[0];
+      input.value = "";
+      if (file) importToSubstitution(file);
+    });
+  }
+
+  function setSubDoorState({ error = "", status = "", busy = false } = {}) {
+    const errEl = document.getElementById("sub-door-error");
+    const statusEl = document.getElementById("sub-door-status");
+    const btn = document.getElementById("sub-upload-btn");
+    if (errEl) {
+      errEl.textContent = error;
+      errEl.hidden = !error;
+    }
+    if (statusEl) {
+      statusEl.textContent = status;
+      statusEl.hidden = !status;
+    }
+    if (btn) {
+      btn.disabled = busy;
+      btn.textContent = busy ? "Reading file" : "Upload my timetable";
+    }
+  }
+
+  async function importToSubstitution(file) {
+    if (!file) return;
+    if (file.size === 0) {
+      setSubDoorState({ error: "That file is empty. Export your timetable as aSc XML, Untis XML, or a Chronexa file and try again." });
+      return;
+    }
+    setSubDoorState({ status: "Reading your timetable.", busy: true });
+    try {
+      const store = await loadSubStore();
+      const school = await store.readTimetable(file);
+      const ws = store.makeWorkspace(school, { fileName: file.name || "timetable.xml" });
+      await store.saveWorkspace(ws);
+      store.remember(ws.id);
+      location.href = "./substitution.html";
+    } catch (err) {
+      const raw = String((err && err.message) || "").replace(/[—–]/g, ", ").trim();
+      setSubDoorState({
+        error: raw || "That file could not be read. Choose an aSc or Untis XML file, or a file saved from Chronexa.",
+      });
+    }
+  }
+
   const INPUT_FORMATS = "Opens .xml (Classic/ASC, GP-Untis), .har and .chronexa files.";
   const EXPORT_FORMATS = "GP-Untis DIF, Excel, HTML, ICS, PowerSchool, and Atlantis ROZ are export formats.";
 
   let sampleInfoDialog = null;
   let pickerDialog = null;
 
-  // ── Dialog focus contract ────────────────────────────────────────────────
-  // EntityDialog.openSheet() (js/ui/entities/dialog_shell.js) mounts a modal
-  // scrim but registers its Escape handler only while a full EntityDialog is
-  // open, and it never moves focus or contains Tab. Both landing dialogs
-  // therefore hung: focus stayed on the trigger, Escape did nothing, and Tab
-  // walked the page behind the scrim. This gives them the aria-modal
-  // contract they already claim: focus enters, Tab is trapped, Escape closes
-  // through one shared close path, focus returns to the trigger.
   function dialogFocusables(root) {
     return Array.from(root.querySelectorAll(
       'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -220,15 +285,12 @@ window.StartScreen = (function () {
       document.removeEventListener("keydown", onKey, true);
       if (typeof opts.onClose === "function") opts.onClose();
       const back = opts.restoreTo;
-      // Only refocus something still on screen: picking a template navigates
-      // away from the landing, and focus must not be dragged backwards.
       if (back && back.isConnected && back.getClientRects().length && typeof back.focus === "function") {
         try { back.focus(); } catch (e) { /* non-fatal */ }
       }
     }
 
     function onKey(e) {
-      // Closed by another route (e.g. a template was chosen) — just settle.
       if (!root.isConnected) { finish(); return; }
       if (e.key === "Tab") {
         const items = dialogFocusables(root);
@@ -241,8 +303,6 @@ window.StartScreen = (function () {
       }
       if (e.key !== "Escape") return;
       e.preventDefault();
-      // Own Escape while this dialog is the topmost surface, so the
-      // EntityDialog handler in dialog_shell.js cannot race this close.
       e.stopPropagation();
       if (typeof opts.onEscape === "function") opts.onEscape();
       else finish();
@@ -261,23 +321,82 @@ window.StartScreen = (function () {
     btn.addEventListener("click", openSampleInfo);
   }
 
+  function queueSubContinue() {
+    if (subContinueQueued) return;
+    subContinueQueued = true;
+    const load = () => {
+      loadSubStore()
+        .then((store) => store.listWorkspaces())
+        .then((list) => {
+          const match = (list || []).find((w) => w && !w.demo && w.id !== "ws_demo");
+          lastSubSchool = match || null;
+          if (lastSubSchool) renderRecent();
+        })
+        .catch(() => { /* IndexedDB unavailable */ });
+    };
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => setTimeout(load, 0));
+    } else {
+      setTimeout(load, 0);
+    }
+  }
+
   function renderRecent() {
     const section = document.getElementById("start-recent-section");
     const listEl = document.getElementById("start-recent-list");
+    const ttSlot = document.getElementById("continue-timetable");
+    const subSlot = document.getElementById("continue-sub");
+    const moreDetails = document.getElementById("cx-more-recent");
     if (!section || !listEl) return;
 
     const filterEl = document.getElementById("start-recent-filter");
-    const entries = collectRecent().slice(0, 4);
-    if (!entries.length) {
+    const entries = collectRecent().slice(0, 6);
+    const hasAny = entries.length > 0 || !!lastSubSchool;
+
+    if (!hasAny) {
       section.classList.add("hidden");
       listEl.innerHTML = "";
+      if (ttSlot) { ttSlot.hidden = true; ttSlot.innerHTML = ""; }
+      if (subSlot) { subSlot.hidden = true; subSlot.innerHTML = ""; }
+      if (moreDetails) moreDetails.hidden = true;
       if (filterEl) filterEl.hidden = true;
       return;
     }
 
     section.classList.remove("hidden");
 
-    // §3.5: filter input appears once the list is long enough to need one.
+    if (ttSlot) {
+      if (entries.length) {
+        const latest = entries[0];
+        ttSlot.hidden = false;
+        ttSlot.innerHTML = `<button type="button" class="cx-continue-chip is-tt"><i aria-hidden="true"></i><span>Timetable</span><strong>${escapeHtml(latest.schoolName)}</strong><small>${escapeHtml(relativeTime(latest.timeMs))}</small></button>`;
+        ttSlot.querySelector("button").addEventListener("click", () => restoreRecent(latest));
+      } else {
+        ttSlot.hidden = true;
+        ttSlot.innerHTML = "";
+      }
+    }
+
+    if (subSlot) {
+      if (lastSubSchool) {
+        subSlot.hidden = false;
+        const when = lastSubSchool.updatedAt ? relativeTime(lastSubSchool.updatedAt) : "";
+        subSlot.innerHTML = `<button type="button" class="cx-continue-chip is-sub"><i aria-hidden="true"></i><span>Substitution</span><strong>${escapeHtml(lastSubSchool.name || "My school")}</strong>${when ? `<small>${escapeHtml(when)}</small>` : ""}</button>`;
+        subSlot.querySelector("button").addEventListener("click", async () => {
+          try {
+            const store = await loadSubStore();
+            store.remember(lastSubSchool.id);
+          } catch { /* navigate anyway */ }
+          location.href = "./substitution.html";
+        });
+      } else {
+        subSlot.hidden = true;
+        subSlot.innerHTML = "";
+      }
+    }
+
+    if (moreDetails) moreDetails.hidden = entries.length <= 1;
+
     if (filterEl) {
       filterEl.hidden = entries.length <= 3;
       if (filterEl.dataset.wired !== "1") {
@@ -382,8 +501,8 @@ window.StartScreen = (function () {
     if (sampleInfoDialog) return;
     const title = "Sample school";
     const paragraphs = [
-      "The bundled demo contains a realistic school setup with teachers, classes, rooms, subjects, lessons, bell periods, and placed timetable cards.",
-      "It loads locally from this app, can be edited like any timetable, and is useful for trying the editor before opening your own file.",
+      "The bundled demo contains a full fictional school setup with teachers, classes, rooms, subjects, lessons, bell periods, and placed timetable cards.",
+      "It loads locally from this app, can be edited like any timetable, and lets you try either product before opening your own file.",
       INPUT_FORMATS + " " + EXPORT_FORMATS,
     ];
 
@@ -431,8 +550,6 @@ window.StartScreen = (function () {
     });
   }
 
-  // Take over the EntityDialog sheet so × , scrim click and Escape all run one
-  // close path, and focus enters/returns the way aria-modal="true" promises.
   function adoptSampleInfoSheet(D, scrim, sheet) {
     const heading = sheet.querySelector("h3");
     if (heading) {
@@ -460,9 +577,6 @@ window.StartScreen = (function () {
     });
   }
 
-  // The school-template picker (js/ui/onboarding/school_templates.js) is built
-  // from bare divs — no dialog role, no close control, and Escape did nothing.
-  // Its trigger lives in wiring.js, so the panel is upgraded here, from JS.
   function upgradeTemplatePicker(root) {
     if (!root || root.dataset.chrxPickerReady === "1") return;
     const panel = root.querySelector(".chrx-tpl-modal__panel");
@@ -476,9 +590,6 @@ window.StartScreen = (function () {
     }
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-modal", "true");
-    // Focus the container, not the first tile: this dialog is usually opened
-    // with Enter/Space, and auto-focusing an option would make that keystroke
-    // select a school type by accident.
     panel.tabIndex = -1;
 
     function closePicker() {
@@ -486,7 +597,6 @@ window.StartScreen = (function () {
       if (pickerDialog) pickerDialog.finish();
     }
 
-    // Clean footer Cancel button — only mention keeping current school if one is loaded.
     const foot = document.createElement("div");
     foot.className = "chrx-tpl-foot";
     const dismiss = document.createElement("button");
