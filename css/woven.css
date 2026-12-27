@@ -18,22 +18,25 @@
 
 /* ── Tokens (Light) ──────────────────────────────────────────────────────── */
 :root {
-  --ind: #20206b;
-  --ind2: #2d2e86;
-  --ind3: #4a4cae;
-  --mar: #ffb400;
-  --mar-ink: #1d1500;
-  --mad: #d81e4f;
+  --ind: #5b1230;
+  --ind2: #74203f;
+  --ind3: #a34a6a;
+  --mar: #ff6a3d;
+  --mar-ink: #2a0a02;
+  --mad: #c3122f;
   --mad-ink: #ffffff;
-  --sheet: #f4f5fb;
+  --sheet: #fffaf7;
   --surface: #ffffff;
-  --surface-2: #eceef7;
-  --ink: #17173f;
-  --mut: #5b5c86;
-  --line: #dcdeee;
-  --free: #e3e5f3;
-  --free-ink: #5b5c86;
-  --bad: #d81e4f;
+  --surface-2: #ffe9df;
+  --ink: #2a1a1f;
+  --mut: #745f67;
+  --line: #f0dcd2;
+  --free: #f6e7df;
+  --free-ink: #745f67;
+  --bad: #c3122f;
+  --ft: 120px;            /* height of the bar and toolbar */
+  --fl: 38px;             /* width of the upright tabs */
+  --desk-ribbon: 72px;
   --woven-font: "Anek Latin", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
   /* Map existing app tokens onto Woven so other pages & dialogs inherit cleanly */
@@ -55,37 +58,37 @@
 
 /* ── Tokens (Dark — deeper indigo sheet, same strong Woven colours) ──────── */
 [data-theme="dark"] {
-  --ind: #15164a;
-  --ind2: #23256b;
-  --ind3: #3b3e96;
-  --mar: #ffb400;
-  --mar-ink: #1d1500;
-  --mad: #e52b5c;
+  --ind: #4a1029;
+  --ind2: #651c3b;
+  --ind3: #8f3f5d;
+  --mar: #ff6a3d;
+  --mar-ink: #2a0a02;
+  --mad: #e23a4f;
   --mad-ink: #ffffff;
-  --sheet: #0e1026;
-  --surface: #161938;
-  --surface-2: #20244d;
-  --ink: #f0f2ff;
-  --mut: #a7acd6;
-  --line: #2e3366;
-  --free: #252a56;
-  --free-ink: #b8bde3;
-  --bad: #e52b5c;
+  --sheet: #1a1013;
+  --surface: #261920;
+  --surface-2: #36232c;
+  --ink: #fbeef1;
+  --mut: #cfb1bb;
+  --line: #4d353f;
+  --free: #3a2730;
+  --free-ink: #d8bcc5;
+  --bad: #e23a4f;
 }
 
 @media screen {
 /* ── 11 Woven Subject Families (exact from design/woven/woven.html) ──────── */
-[data-fam="en"] { --c: #d81e4f; --l: #f9d5df; --t: #ffffff; }
+[data-fam="en"] { --c: #c3122f; --l: #f9d5df; --t: #ffffff; }
 [data-fam="hi"] { --c: #c2410c; --l: #fbdcc8; --t: #ffffff; }
 [data-fam="ma"] { --c: #f2a900; --l: #fcebbd; --t: #2a1c00; }
 [data-fam="sc"] { --c: #12805c; --l: #c9e8dc; --t: #ffffff; }
 [data-fam="ss"] { --c: #7a4b2a; --l: #e8d9cd; --t: #ffffff; }
 [data-fam="ev"] { --c: #5a9e1b; --l: #dcedc6; --t: #0f2200; }
-[data-fam="it"] { --c: #1c6fd1; --l: #cfe1f8; --t: #ffffff; }
+[data-fam="it"] { --c: #5d7290; --l: #dde4ec; --t: #ffffff; }
 [data-fam="la"] { --c: #7b2fbe; --l: #e5d4f5; --t: #ffffff; }
-[data-fam="gk"] { --c: #087485; --l: #c6e8ed; --t: #ffffff; }
+[data-fam="gk"] { --c: #a8566b; --l: #f5dfe5; --t: #ffffff; }
 [data-fam="ar"] { --c: #c2188f; --l: #f7d0ea; --t: #ffffff; }
-[data-fam="li"] { --c: #6c6f93; --l: #dfe0ec; --t: #ffffff; }
+[data-fam="li"] { --c: #77706a; --l: #e9e5e0; --t: #ffffff; }
 
 [data-theme="dark"] [data-fam="en"] { --l: #4a1b38; }
 [data-theme="dark"] [data-fam="hi"] { --l: #4d271c; }
@@ -93,11 +96,11 @@
 [data-theme="dark"] [data-fam="sc"] { --l: #163b3b; }
 [data-theme="dark"] [data-fam="ss"] { --l: #3a292d; }
 [data-theme="dark"] [data-fam="ev"] { --l: #253e25; }
-[data-theme="dark"] [data-fam="it"] { --l: #1d3462; }
+[data-theme="dark"] [data-fam="it"] { --l: #2f3946; }
 [data-theme="dark"] [data-fam="la"] { --l: #36215c; }
-[data-theme="dark"] [data-fam="gk"] { --l: #143b52; }
+[data-theme="dark"] [data-fam="gk"] { --l: #4a2a34; }
 [data-theme="dark"] [data-fam="ar"] { --l: #451b4b; }
-[data-theme="dark"] [data-fam="li"] { --l: #2c2e5a; }
+[data-theme="dark"] [data-fam="li"] { --l: #3b3734; }
 
 /* ── Global Typography & Focus ───────────────────────────────────────────── */
 html, body {
@@ -136,7 +139,7 @@ html, body {
 #chrx-shell.is-side-hidden,
 #chrx-shell.is-rail-hidden {
   display: grid !important;
-  grid-template: 64px 22px minmax(0, 1fr) / 84px minmax(0, 1fr) !important;
+  grid-template: 48px var(--desk-ribbon) minmax(0, 1fr) / var(--fl) minmax(0, 1fr) !important;
   width: 100vw;
   height: 100vh;
   height: 100dvh;
@@ -223,7 +226,7 @@ html, body {
 
 .woven-saved {
   font: 500 14px/1 var(--woven-font);
-  color: #b9bbee;
+  color: #e6c1ca;
   white-space: nowrap;
 }
 
@@ -239,7 +242,7 @@ html, body {
   border-radius: 20px;
   border: 0 !important;
   background: var(--ind2) !important;
-  color: #d6d7f7 !important;
+  color: #f2dbe1 !important;
   font: 500 14.5px/1 var(--woven-font);
   cursor: pointer;
   flex-shrink: 0;
@@ -251,7 +254,7 @@ html, body {
 }
 .chrx-topbar .chrx-kbd-search__icon {
   display: inline-flex;
-  color: #b9bbee;
+  color: #e6c1ca;
   flex-shrink: 0;
 }
 .chrx-topbar .woven-find-txt {
@@ -263,7 +266,7 @@ html, body {
 }
 .chrx-topbar .chrx-kbd-search__kbd {
   font: 600 12px/1 var(--woven-font);
-  color: #b9bbee;
+  color: #e6c1ca;
   background: rgba(255, 255, 255, 0.1);
   padding: 4px 7px;
   border-radius: 6px;
@@ -294,7 +297,7 @@ html, body {
 .chrx-topbar #chrx-clash.is-zero,
 .chrx-topbar #chrx-clash.is-clean {
   background: var(--ind2) !important;
-  color: #d6d7f7 !important;
+  color: #f2dbe1 !important;
 }
 .chrx-topbar #chrx-clash:hover {
   filter: brightness(1.08);
@@ -339,7 +342,7 @@ html, body {
   border-radius: 17px;
   border: 0 !important;
   background: transparent !important;
-  color: #c8caf5 !important;
+  color: #eecfd7 !important;
   cursor: pointer;
   flex-shrink: 0;
 }
@@ -358,106 +361,6 @@ html, body {
   display: inline-block;
   flex-shrink: 0;
   vertical-align: middle;
-}
-
-/* ── Handloom Border Strip (22px, ONLY pattern in the app) ───────────────── */
-.woven-border {
-  grid-column: 2;
-  grid-row: 2;
-  height: 22px;
-  width: 100%;
-  background: var(--mar) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='22'%3E%3Crect width='44' height='3' fill='%23d81e4f'/%3E%3Crect y='19' width='44' height='3' fill='%23d81e4f'/%3E%3Cpath d='M0 19L11 5l11 14zM22 19L33 5l11 14z' fill='%2320206b'/%3E%3Cpath d='M6 19l5-7 5 7zM28 19l5-7 5 7z' fill='%23fff'/%3E%3Cpath d='M22 4l3.500 4.500L22 13l-3.500-4.500zM0 4l3.500 4.500L0 13zM44 4l3.500 4.500L44 13z' fill='%23d81e4f'/%3E%3C/svg%3E") repeat-x 0 0;
-  z-index: 38;
-}
-
-/* ── Left Rail (84px) ────────────────────────────────────────────────────── */
-#woven-rail.woven-rail {
-  grid-column: 1;
-  grid-row: 2 / 4;
-  display: flex !important;
-  flex-direction: column;
-  justify-content: space-between;
-  align-items: stretch;
-  width: 84px;
-  background: var(--ind);
-  padding: 12px 0 14px;
-  z-index: 40;
-  overflow-y: auto;
-  overflow-x: hidden;
-}
-
-#woven-rail .woven-nav {
-  position: static !important;
-  inset: auto !important;
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: stretch !important;
-  gap: 6px;
-  width: 100% !important;
-  height: auto !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-}
-
-#woven-rail .woven-nav-item {
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 5px;
-  width: auto !important;
-  height: 62px !important;
-  padding: 6px 4px !important;
-  margin: 0 !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  color: #c2c4f0 !important;
-  font: 600 12.5px/1 var(--woven-font) !important;
-  cursor: pointer;
-  transition: background-color 0.12s ease, color 0.12s ease;
-}
-
-#woven-rail .woven-nav-item:hover {
-  color: #ffffff !important;
-  background: rgba(255, 255, 255, 0.08) !important;
-}
-
-#woven-rail .woven-nav-item[aria-current="page"],
-#woven-rail .woven-nav-item.is-on {
-  background: var(--sheet) !important;
-  color: var(--ind) !important;
-  border-radius: 14px 0 0 14px !important;
-  margin-left: 10px !important;
-  padding-right: 10px !important;
-  font-weight: 700 !important;
-}
-
-[data-theme="dark"] #woven-rail .woven-nav-item[aria-current="page"],
-[data-theme="dark"] #woven-rail .woven-nav-item.is-on {
-  background: var(--sheet) !important;
-  color: #ffffff !important;
-}
-
-#woven-rail .woven-theme-btn {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  margin: 8px auto 0;
-  border-radius: 20px;
-  border: 1.5px solid #4a4cae;
-  background: var(--ind2);
-  color: #e4e5fb;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-#woven-rail .woven-theme-btn:hover {
-  background: var(--ind3);
-  color: #ffffff;
 }
 
 /* ── Main Workspace Area ─────────────────────────────────────────────────── */
@@ -498,7 +401,7 @@ body.woven-dock-open #chrx-curtain:not([data-state="peek"]):not([data-state="exp
   z-index: 41 !important;
   border-top: 2px solid var(--ind3) !important;
   border-bottom: 1px solid rgba(255, 255, 255, 0.16) !important;
-  box-shadow: 0 -4px 16px rgba(15, 16, 48, 0.22) !important;
+  box-shadow: 0 -4px 16px rgba(43, 20, 28, 0.22) !important;
 }
 body.woven-dock-open #chrx-curtain[data-state="peek"],
 body.woven-dock-open #chrx-curtain[data-state="expanded"] {
@@ -675,7 +578,7 @@ body.woven-dock-open #chrx-curtain[data-state="expanded"] {
 #editor-root .chrx-slot.woven-slot-preview {
   outline: 2px solid var(--mar) !important;
   outline-offset: -1px;
-  background: rgba(255, 180, 0, 0.24) !important;
+  background: rgba(255, 106, 61, 0.24) !important;
   border-radius: 3px;
   z-index: 6;
 }
@@ -716,7 +619,7 @@ body.woven-dock-open #chrx-curtain[data-state="expanded"] {
 #editor-root .chrx-vkarta.is-active {
   outline: 2px solid var(--ind) !important;
   outline-offset: 0;
-  box-shadow: 0 2px 8px rgba(32, 32, 107, 0.35) !important;
+  box-shadow: 0 2px 8px rgba(91, 18, 48, 0.35) !important;
   z-index: 6;
 }
 
@@ -745,7 +648,7 @@ body.woven-dock-open #chrx-curtain[data-state="expanded"] {
   background: var(--woven-thread-c, var(--c)) !important;
   color: var(--woven-thread-t, var(--t, #ffffff)) !important;
   font-weight: 800 !important;
-  box-shadow: 0 2px 6px rgba(32, 32, 107, 0.38) !important;
+  box-shadow: 0 2px 6px rgba(91, 18, 48, 0.38) !important;
   position: relative;
   z-index: 5 !important;
 }
@@ -772,7 +675,7 @@ body.woven-dock-open #chrx-curtain[data-state="expanded"] {
 /* ── Bottom Indigo Dock (Thread Spool & 42-Light "Where this lesson can go") ─ */
 .woven-dock {
   position: fixed;
-  left: 84px;
+  left: var(--fl);
   right: 0;
   bottom: 0;
   height: 112px;
@@ -825,7 +728,7 @@ body.woven-dock-open #chrx-curtain[data-state="expanded"] {
 .woven-dock-info p {
   margin: 5px 0 0;
   font: 500 13.5px/1.2 var(--woven-font);
-  color: #c8caf5;
+  color: #eecfd7;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -850,7 +753,7 @@ body.woven-dock-open #chrx-curtain[data-state="expanded"] {
   justify-content: space-between;
   align-items: baseline;
   font: 600 12px/1 var(--woven-font);
-  color: #c8caf5;
+  color: #eecfd7;
   margin-bottom: 6px;
 }
 
@@ -887,7 +790,7 @@ body.woven-dock-open #chrx-curtain[data-state="expanded"] {
   height: 40px;
   padding: 0 18px;
   border-radius: 20px;
-  border: 1.5px solid #6c6fd0;
+  border: 1.5px solid #c17b92;
   background: transparent;
   color: #ffffff;
   font: 700 14px/1 var(--woven-font);
@@ -897,7 +800,7 @@ body.woven-dock-open #chrx-curtain[data-state="expanded"] {
 
 .woven-gh:hover {
   background: var(--ind2);
-  border-color: #9b9ee6;
+  border-color: #dba6b3;
 }
 
 .woven-gh.is-sm {
@@ -931,7 +834,7 @@ body.woven-dock-open #chrx-curtain[data-state="expanded"] {
 
 .woven-where-say {
   font: 500 13px/1.2 var(--woven-font);
-  color: #d6d7f7;
+  color: #f2dbe1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -951,7 +854,7 @@ body.woven-dock-open #chrx-curtain[data-state="expanded"] {
 
 .woven-pad-day b {
   font: 700 11.5px/1 var(--woven-font);
-  color: #b9bbee;
+  color: #e6c1ca;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -984,7 +887,7 @@ body.woven-dock-open #chrx-curtain[data-state="expanded"] {
 }
 
 .woven-light.is-grey {
-  background: #3d3f85;
+  background: #7a4859;
   cursor: not-allowed;
 }
 
@@ -997,8 +900,8 @@ body.woven-dock-open #chrx-curtain[data-state="expanded"] {
 /* ── Pages Layer — ALWAYS stays inside the Woven frame (below border, right of rail) ─ */
 .pg {
   position: fixed !important;
-  top: 86px !important;
-  left: 84px !important;
+  top: var(--ft) !important;
+  left: var(--fl) !important;
   right: 0 !important;
   bottom: 0 !important;
   z-index: 32 !important;
@@ -1195,7 +1098,7 @@ body.woven-dock-open #chrx-curtain[data-state="expanded"] {
 }
 
 .pg-tr.woven-sk[aria-current="true"] .woven-sk-who small {
-  color: #c8caf5 !important;
+  color: #eecfd7 !important;
 }
 
 /* Week Band Strip inside teacher row */
@@ -1439,7 +1342,7 @@ body.woven-dock-open #chrx-curtain[data-state="expanded"] {
   #chrx-shell.is-fullscreen,
   #chrx-shell.is-side-hidden,
   #chrx-shell.is-rail-hidden {
-    grid-template: 56px 14px minmax(0, 1fr) 60px / minmax(0, 1fr) !important;
+    grid-template: 56px 0 minmax(0, 1fr) 60px / minmax(0, 1fr) !important;
   }
 
   .woven-brand {
@@ -1491,12 +1394,6 @@ body.woven-dock-open #chrx-curtain[data-state="expanded"] {
     font-size: 12.5px !important;
   }
 
-  .woven-border {
-    grid-column: 1;
-    grid-row: 2;
-    height: 14px;
-    background-size: auto 14px;
-  }
 
   #chrx-shell > #chrx-main {
     grid-column: 1;
@@ -1549,7 +1446,7 @@ body.woven-dock-open #chrx-curtain[data-state="expanded"] {
 
   /* Pages sit cleanly between border and bottom bar */
   .pg {
-    top: 70px !important;
+    top: 56px !important;
     left: 0 !important;
     right: 0 !important;
     bottom: 60px !important;
@@ -1676,12 +1573,12 @@ body.chrx-page-open .chrx-curtain { display: none !important; }
 /* A3: Bottom curtain never slides under the 84px left rail */
 #chrx-curtain,
 .chrx-curtain {
-  left: 84px !important;
+  left: var(--fl) !important;
   right: 0 !important;
   background: var(--ind) !important;
   color: #ffffff !important;
   border-top: 2px solid var(--ind3) !important;
-  box-shadow: 0 -4px 18px rgba(15, 16, 48, 0.22) !important;
+  box-shadow: 0 -4px 18px rgba(43, 20, 28, 0.22) !important;
 }
 
 /* B9: Resting bottom curtain in Woven indigo (no white bottom bar, no teal handle) */
@@ -1699,7 +1596,7 @@ body.chrx-page-open .chrx-curtain { display: none !important; }
 #chrx-curtain .chrx-curtain__handle,
 #chrx-curtain .chrx-curtain__head span,
 #chrx-curtain .chrx-curtain__toggle {
-  color: #e4e6ff !important;
+  color: #fbe8ed !important;
 }
 #chrx-curtain .chrx-curtain__handle h3 #pending-count {
   color: var(--mar) !important;
@@ -1711,7 +1608,7 @@ body.chrx-page-open .chrx-curtain { display: none !important; }
 #chrx-curtain .chrx-curtain__inspector,
 #chrx-curtain .chrx-curtain__tray {
   background: transparent !important;
-  color: #e4e6ff !important;
+  color: #fbe8ed !important;
   border-color: rgba(255, 255, 255, 0.14) !important;
 }
 #chrx-curtain .chrx-pending-search {
@@ -1720,11 +1617,11 @@ body.chrx-page-open .chrx-curtain { display: none !important; }
   border: 1px solid var(--ind3) !important;
 }
 #chrx-curtain .chrx-pending-search::placeholder {
-  color: #b9bbee !important;
+  color: #e6c1ca !important;
 }
 /* #chrx-card-panel keeps its tinted card fill & WCAG AA contrast */
 #chrx-curtain .chrx-curtain__inspector #editor-inspector-root:empty::before {
-  color: #b9bbee !important;
+  color: #e6c1ca !important;
 }
 #woven-dock #chrx-held-tile {
   display: inline-flex !important;
@@ -1748,7 +1645,7 @@ body.chrx-page-open .chrx-curtain { display: none !important; }
 /* A4: Calm "No clashes" pill when 0 clashes */
 .chrx-topbar #chrx-clash.is-clean {
   background: var(--ind2) !important;
-  color: #e4e6ff !important;
+  color: #fbe8ed !important;
 }
 
 /* A5: Never paint floating #chrx-autosave-pill across topbar clash pill / Generate */
@@ -1774,7 +1671,7 @@ html body #chrx-autosave-pill[data-tone="warn"] {
 }
 .chrx-topbar .chrx-kbd-search {
   margin-left: auto !important;
-  color: #e6e8ff !important;
+  color: #fbeaee !important;
 }
 .chrx-topbar .chrx-kbd-search__kbd {
   color: #ffffff !important;
@@ -1783,7 +1680,7 @@ html body #chrx-autosave-pill[data-tone="warn"] {
 .chrx-topbar #chrx-undo,
 .chrx-topbar #chrx-redo,
 .chrx-topbar .chrx-slim-icon {
-  color: #f0f2ff !important;
+  color: #fbeef1 !important;
   background: rgba(255, 255, 255, 0.08) !important;
 }
 .chrx-topbar #chrx-undo:disabled,
@@ -1827,12 +1724,12 @@ html body #chrx-autosave-pill[data-tone="warn"] {
   border-radius: 4px;
 }
 #editor-root .chrx-h-period[data-availability="hard-conflict"] {
-  background: rgba(216, 30, 79, 0.18) !important;
+  background: rgba(195, 18, 47, 0.18) !important;
   color: var(--mad) !important;
   border-radius: 4px;
 }
 
-/* B10: Sheet is #f4f5fb (never pure white #ffffff); selected rail tab joins sheet */
+/* B10: Sheet is #fffaf7 (never pure white #ffffff); selected rail tab joins sheet */
 #editor-root,
 #editor-root .chrx-overview-body,
 #editor-root .chrx-grid-scroll,
@@ -1903,7 +1800,7 @@ html body #chrx-autosave-pill[data-tone="warn"] {
 }
 [data-theme="dark"] #editor-root .chrx-vkarta .chrx-vk-line1,
 [data-theme="dark"] #editor-root .chrx-vkarta .chrx-vk-line2 {
-  color: #f0f2ff !important;
+  color: #fbeef1 !important;
 }
 
 /* B7: Thread runs ONLY in the gaps behind cards; thread cards are solid full height */
@@ -1920,7 +1817,7 @@ html body #chrx-autosave-pill[data-tone="warn"] {
   min-height: 100% !important;
   background: var(--woven-thread-c, var(--c)) !important;
   color: var(--woven-thread-t, var(--t, #ffffff)) !important;
-  box-shadow: 0 2px 6px rgba(32, 32, 107, 0.38) !important;
+  box-shadow: 0 2px 6px rgba(91, 18, 48, 0.38) !important;
 }
 #editor-root .chrx-overview-body.has-woven-thread .chrx-vkarta.woven-thread-card .chrx-vk-line1,
 #editor-root .chrx-overview-body.has-woven-thread .chrx-vkarta.woven-thread-card .chrx-vk-line2 {
@@ -1933,29 +1830,29 @@ html body #chrx-autosave-pill[data-tone="warn"] {
 [data-theme="dark"] body,
 [data-theme="dark"] #chrx-shell,
 [data-theme="dark"] #chrx-main {
-  --bg: #0e1026 !important;
-  --bg-page: #0e1026 !important;
-  --bg-surface: #161938 !important;
-  --paper: #0e1026 !important;
-  --card: #161938 !important;
-  --e3-bg: #0e1026 !important;
-  --e3-sheet: #0e1026 !important;
-  --e3-surface: #161938 !important;
-  --chrx-bg: #0e1026 !important;
-  --chrx-bg-canvas: #0e1026 !important;
-  --chrx-surface: #161938 !important;
-  --chrx-surface-2: #20244d !important;
-  --chrx-fg: #f0f2ff !important;
-  --chrx-fg-secondary: #a7acd6 !important;
-  --chrx-border: #2e3366 !important;
-  --chrx-accent: #ffb400 !important;
-  --pg-bg: #0e1026 !important;
-  --pg-card: #161938 !important;
-  --pg-line: #2e3366 !important;
-  --pg-ink: #f0f2ff !important;
-  --pg-mute: #a7acd6 !important;
-  --pg-accent: #ffb400 !important;
-  background-color: #0e1026 !important;
+  --bg: #1a1013 !important;
+  --bg-page: #1a1013 !important;
+  --bg-surface: #261920 !important;
+  --paper: #1a1013 !important;
+  --card: #261920 !important;
+  --e3-bg: #1a1013 !important;
+  --e3-sheet: #1a1013 !important;
+  --e3-surface: #261920 !important;
+  --chrx-bg: #1a1013 !important;
+  --chrx-bg-canvas: #1a1013 !important;
+  --chrx-surface: #261920 !important;
+  --chrx-surface-2: #36232c !important;
+  --chrx-fg: #fbeef1 !important;
+  --chrx-fg-secondary: #cfb1bb !important;
+  --chrx-border: #4d353f !important;
+  --chrx-accent: #ff6a3d !important;
+  --pg-bg: #1a1013 !important;
+  --pg-card: #261920 !important;
+  --pg-line: #4d353f !important;
+  --pg-ink: #fbeef1 !important;
+  --pg-mute: #cfb1bb !important;
+  --pg-accent: #ff6a3d !important;
+  background-color: #1a1013 !important;
 }
 
 /* B13: Rules, Cover, Reports, Print pages — Woven colours (no grey-green panels or teal links) */
@@ -2050,26 +1947,26 @@ html body #chrx-autosave-pill[data-tone="warn"] {
 
 /* Bulletproof Woven sheet tokens (immune to editor-calm.css --sheet overrides) */
 html, html:root {
-  --woven-sheet: #f4f5fb;
+  --woven-sheet: #fffaf7;
   --woven-surface: #ffffff;
-  --woven-surface-2: #eceef7;
-  --sheet: #f4f5fb !important;
-  --brand: #20206b !important;
+  --woven-surface-2: #ffe9df;
+  --sheet: #fffaf7 !important;
+  --brand: #5b1230 !important;
   --brand-on: #ffffff !important;
-  --soft: #eceef7 !important;
-  --rule: #dcdeee !important;
+  --soft: #ffe9df !important;
+  --rule: #f0dcd2 !important;
 }
 html[data-theme="dark"], html[data-theme="dark"]:root {
-  --woven-sheet: #0e1026;
-  --woven-surface: #161938;
-  --woven-surface-2: #20244d;
-  --sheet: #0e1026 !important;
-  --brand: #ffb400 !important;
-  --brand-on: #1d1500 !important;
-  --soft: #161938 !important;
-  --rule: #2e3366 !important;
-  --ink: #f0f2ff !important;
-  --mute: #a7acd6 !important;
+  --woven-sheet: #1a1013;
+  --woven-surface: #261920;
+  --woven-surface-2: #36232c;
+  --sheet: #1a1013 !important;
+  --brand: #ff6a3d !important;
+  --brand-on: #2a0a02 !important;
+  --soft: #261920 !important;
+  --rule: #4d353f !important;
+  --ink: #fbeef1 !important;
+  --mute: #cfb1bb !important;
 }
 html body #chrx-shell,
 html body #chrx-main,
@@ -2121,7 +2018,7 @@ html body #editor-root .chrx-overview-body .chrx-slot--split2 .chrx-vkarta {
   padding: 0 14px;
   border-radius: 20px;
   background: var(--ind2);
-  color: #e4e6ff;
+  color: #fbe8ed;
   font: 600 14px/1 var(--woven-font);
   white-space: nowrap;
   flex-shrink: 0;
@@ -2130,20 +2027,20 @@ html body #editor-root .chrx-overview-body .chrx-slot--split2 .chrx-vkarta {
 /* Axe-core WCAG AA contrast (>= 4.5:1 on all 11 pale subject tints incl. Maths #fcebbd) */
 #editor-root .chrx-vkarta .chrx-vk-line1,
 #editor-root .chrx-vkarta .chrx-vk-line2 {
-  color: #17173f !important;
+  color: #2a1a1f !important;
   opacity: 1 !important;
 }
 [data-theme="dark"] #editor-root .chrx-vkarta .chrx-vk-line1,
 [data-theme="dark"] #editor-root .chrx-vkarta .chrx-vk-line2 {
-  color: #f0f2ff !important;
+  color: #fbeef1 !important;
   opacity: 1 !important;
 }
 
 /* Week utility bar stays inside .chrx-slimbar (#chrx-ribbon) and docks cleanly below handloom border */
 .chrx-topbar .woven-week-bar {
   position: fixed !important;
-  top: 86px;
-  left: 84px;
+  top: var(--ft);
+  left: var(--fl);
   right: 0;
   height: 32px;
   min-height: 32px;
@@ -2161,13 +2058,13 @@ body.chrx-page-open #chrx-topbar-editor-slot {
 
 /* Push Week grid cleanly below the 32px week utility bar */
 #chrx-shell.editing #editor-root {
-  margin-top: 32px !important;
+  margin-top: 0 !important;
 }
 
 /* Keep #editor-quick-tools (density, legend, dark/skin, date, more-tools) visible on right of week bar */
 #chrx-shell.editing > .chrx-topbar > #chrx-topbar-editor-slot {
   position: fixed !important;
-  top: 86px;
+  top: var(--ft);
   right: 12px;
   height: 32px;
   z-index: 26;
@@ -2214,8 +2111,8 @@ body.chrx-page-open #chrx-topbar-editor-slot {
     padding-right: 12px !important;
   }
   #chrx-shell.editing > .chrx-topbar > #chrx-topbar-editor-slot {
-    top: 118px;
-    left: 84px;
+    top: calc(var(--ft) + 0px);
+    left: var(--fl);
     right: 0;
     padding: 0 12px !important;
     border-bottom: 1px solid var(--line);
@@ -2233,13 +2130,13 @@ body.chrx-page-open #chrx-topbar-editor-slot {
     font-size: 12.5px;
   }
   .chrx-topbar .woven-week-bar {
-    top: 70px !important;
+    top: 56px !important;
     left: 0 !important;
     right: 0 !important;
     padding: 0 8px !important;
   }
   #chrx-shell.editing > .chrx-topbar > #chrx-topbar-editor-slot {
-    top: 102px !important;
+    top: 88px !important;
     left: 0 !important;
     right: 0 !important;
     max-width: 100vw !important;
@@ -2248,7 +2145,7 @@ body.chrx-page-open #chrx-topbar-editor-slot {
   }
   #chrx-topbar-editor-slot #editor-quick-tools.is-tools-expanded {
     position: fixed !important;
-    top: 134px !important;
+    top: 120px !important;
     left: 8px !important;
     right: 8px !important;
     height: auto !important;
@@ -2257,7 +2154,7 @@ body.chrx-page-open #chrx-topbar-editor-slot {
     border-radius: 12px !important;
     background: var(--surface) !important;
     border: 1px solid var(--line) !important;
-    box-shadow: 0 8px 24px rgba(15, 16, 48, 0.2) !important;
+    box-shadow: 0 8px 24px rgba(43, 20, 28, 0.2) !important;
     z-index: 60 !important;
   }
   /* editor-range:90: teacher overview cards at 390px stay >= 64px wide with horizontal scroll */
@@ -2318,7 +2215,7 @@ body.chrx-page-open #chrx-topbar-editor-slot {
 
 /* Assistant / Copilot drawer clearance so it never covers the timetable or blocks clicks */
 .chrx-copilot-drawer {
-  top: 64px !important;
+  top: var(--ft) !important;
 }
 .pg.pg-search,
 #chrx-palette {
@@ -2438,10 +2335,10 @@ body.chrx-page-open #chrx-topbar-editor-slot {
     font-size: 12.5px !important;
   }
   .chrx-topbar .woven-week-bar {
-    top: 70px !important;
+    top: 56px !important;
   }
   #chrx-shell.editing > .chrx-topbar > #chrx-topbar-editor-slot {
-    top: 102px !important;
+    top: 88px !important;
   }
 }
 
@@ -2452,22 +2349,22 @@ body.chrx-page-open #chrx-topbar-editor-slot {
 
 /* B7: Override editor-calm.css --sheet: #fff on #chrx-shell.editing; zero white boxes or right strips */
 html body #chrx-shell.editing {
-  --sheet: #f4f5fb !important;
-  --soft: #eceef7 !important;
-  --rule: #dcdeee !important;
-  --ink: #17173f !important;
-  --mute: #5b5c86 !important;
-  --brand: #20206b !important;
+  --sheet: #fffaf7 !important;
+  --soft: #ffe9df !important;
+  --rule: #f0dcd2 !important;
+  --ink: #2a1a1f !important;
+  --mute: #745f67 !important;
+  --brand: #5b1230 !important;
   --brand-on: #ffffff !important;
 }
 [data-theme="dark"] body #chrx-shell.editing {
-  --sheet: #0e1026 !important;
-  --soft: #161938 !important;
-  --rule: #2a2e5c !important;
-  --ink: #f0f2ff !important;
-  --mute: #a7acd6 !important;
-  --brand: #ffb400 !important;
-  --brand-on: #1d1500 !important;
+  --sheet: #1a1013 !important;
+  --soft: #261920 !important;
+  --rule: #54323d !important;
+  --ink: #fbeef1 !important;
+  --mute: #cfb1bb !important;
+  --brand: #ff6a3d !important;
+  --brand-on: #2a0a02 !important;
 }
 html body #editor-root,
 html body #editor-root .chrx-overview-body,
@@ -2479,10 +2376,10 @@ html body #editor-root .chrx-overview-body {
   padding: 2px 8px 0 8px !important;
 }
 html body #editor-root .chrx-grid-scroll {
-  scrollbar-color: #c5c8e3 var(--woven-sheet);
+  scrollbar-color: #decacf var(--woven-sheet);
 }
 [data-theme="dark"] body #editor-root .chrx-grid-scroll {
-  scrollbar-color: #34386c var(--woven-sheet);
+  scrollbar-color: #643c49 var(--woven-sheet);
 }
 
 /* B4: Week cards show subject + teacher first name at 1440px without mid-glyph clipping */
@@ -2553,7 +2450,7 @@ html body #editor-root .chrx-overview-body .chrx-vkarta[data-join-say="count"]::
   margin-top: 0 !important;
 }
 [data-theme="dark"] body #editor-root .chrx-overview-body .chrx-vkarta[data-join-say="count"]::after {
-  color: #f0f2ff !important;
+  color: #fbeef1 !important;
 }
 
 /* B1 + picked-card slim tray readability (beats editor-calm.css #chrx-shell.editing #chrx-curtain) */
@@ -2572,7 +2469,7 @@ html body #chrx-shell.editing #chrx-curtain #pending-count {
   font-weight: 700 !important;
 }
 html body #chrx-shell.editing #chrx-curtain .chrx-ob-stat {
-  color: #d4d6f8 !important;
+  color: #f3d9e0 !important;
 }
 html body #chrx-shell.editing #chrx-curtain .chrx-ob-stat b {
   color: #ffffff !important;
@@ -2580,7 +2477,7 @@ html body #chrx-shell.editing #chrx-curtain .chrx-ob-stat b {
 html body #chrx-shell.editing #chrx-curtain #editor-unplaced-count,
 html body #chrx-shell.editing #chrx-curtain #editor-unplaced-count.is-warn,
 html body #chrx-shell.editing #chrx-curtain #editor-unplaced-count.has-clashes {
-  color: #ffd166 !important;
+  color: #ffb59c !important;
   font-weight: 700 !important;
   background: transparent !important;
 }
@@ -2590,13 +2487,13 @@ html body #chrx-shell.editing #chrx-curtain .chrx-held-tile,
 html body #chrx-shell.editing #chrx-curtain .chrx-preview-tile:not(button):not([style*="gradient"]) {
   background-color: var(--ind2) !important;
   color: #ffffff !important;
-  border-color: #7578d8 !important;
+  border-color: #c9849b !important;
 }
 html body #chrx-shell.editing #chrx-curtain #chrx-tray-tip,
 html body #chrx-shell.editing #chrx-curtain .chrx-tray-tip,
 html body #chrx-shell.editing #chrx-curtain .chrx-curtain__tip,
 html body #chrx-shell.editing #chrx-curtain .chrx-curtain__head small {
-  color: #e4e6ff !important;
+  color: #fbe8ed !important;
 }
 html body #chrx-shell.editing #chrx-curtain .chrx-curtain__toggle,
 html body #chrx-shell.editing #chrx-curtain #chrx-curtain-toggle,
@@ -2604,7 +2501,7 @@ html body #chrx-shell.editing #chrx-curtain .cx-add-lesson,
 html body #chrx-shell.editing #chrx-curtain #chrx-put-back {
   background: var(--ind2) !important;
   color: #ffffff !important;
-  border: 1px solid #7578d8 !important;
+  border: 1px solid #c9849b !important;
 }
 html body #chrx-shell.editing #chrx-curtain .chrx-curtain__toggle:hover,
 html body #chrx-shell.editing #chrx-curtain #chrx-curtain-toggle:hover {
@@ -2702,19 +2599,19 @@ html body #chrx-curtain .chrx-curtain__head * {
   color: #ffffff !important;
 }
 html body #chrx-curtain #chrx-carry-say b {
-  color: #ffd166 !important;
+  color: #ffb59c !important;
 }
 html body #chrx-curtain #editor-unplaced-count,
 html body #chrx-curtain #editor-unplaced-count.is-pending,
 html body #chrx-curtain #editor-unplaced-count.is-conflict {
-  color: #ffd166 !important;
+  color: #ffb59c !important;
 }
 html body #chrx-curtain #chrx-curtain-toggle,
 html body #chrx-curtain #chrx-curtain-toggle:hover,
 html body #chrx-curtain #chrx-curtain-toggle:focus-visible,
 html body #chrx-curtain #chrx-put-back,
 html body #chrx-curtain #chrx-held-tile:not([style*="gradient"]) {
-  background: #2d2e86 !important;
+  background: #74203f !important;
   color: #ffffff !important;
   border: 1px solid rgba(255, 255, 255, 0.28) !important;
 }
@@ -2733,14 +2630,14 @@ body.woven-dock-open #chrx-shell.editing #editor-root .chrx-overview-body > .chr
 
 /* Task 3: Topbar height token + scrim clearance so topbar & rail stay clickable */
 body.chrx-app {
-  --bar: 64px !important;
+  --bar: var(--ft) !important;
 }
 @media (min-width: 721px) {
   body > .chrx-ent-sheet-scrim,
   .chrx-ent-standalone,
   .chrx-ent-standalone .chrx-ent-sheet-scrim {
-    top: 64px !important;
-    left: 84px !important;
+    top: var(--ft) !important;
+    left: var(--fl) !important;
   }
 }
 .chrx-menu-panel {
@@ -2795,7 +2692,7 @@ body.chrx-app {
 .pg {
   --brand: var(--ind) !important;
   --brand-on: #ffffff !important;
-  --pick: rgba(32, 32, 107, 0.10) !important;
+  --pick: rgba(91, 18, 48, 0.10) !important;
   --soft: var(--surface-2) !important;
   --rule: var(--line) !important;
 }
@@ -2804,15 +2701,15 @@ body.chrx-app {
   border-radius: 10px !important;
 }
 [data-theme="dark"] .pg {
-  --ink: #f0f2ff !important;
-  --mute: #a7acd6 !important;
-  --sheet: #0e1026 !important;
-  --soft: #161938 !important;
-  --brand: #ffb400 !important;
-  --brand-on: #1d1500 !important;
-  --n-on: #f0f2ff !important;
-  --pick: rgba(255, 180, 0, 0.16) !important;
-  --rule: #2a2f5c !important;
+  --ink: #fbeef1 !important;
+  --mute: #cfb1bb !important;
+  --sheet: #1a1013 !important;
+  --soft: #261920 !important;
+  --brand: #ff6a3d !important;
+  --brand-on: #2a0a02 !important;
+  --n-on: #fbeef1 !important;
+  --pick: rgba(255, 106, 61, 0.16) !important;
+  --rule: #54323d !important;
 }
 
 /* Task 3 polish: White text on red/clash cards for WCAG AA contrast (window-accessibility) */
@@ -3060,36 +2957,36 @@ body.woven-dock-open #chrx-curtain #chrx-compact-preview .chrx-preview-tile .chr
 
 /* REVIEW_3 Item 8: Main action per page is solid indigo with white text; secondary buttons have a visible outline */
 .pg {
-  --ink: #17173f !important;
-  --brand: #20206b !important;
+  --ink: #2a1a1f !important;
+  --brand: #5b1230 !important;
   --brand-on: #ffffff !important;
 }
 .pg .pg-btn {
   background: var(--surface, #ffffff) !important;
-  border: 1.5px solid #9fa3c4 !important;
-  color: #17173f !important;
+  border: 1.5px solid #bea5ad !important;
+  color: #2a1a1f !important;
 }
 .pg .pg-btn:hover {
-  border-color: #20206b !important;
+  border-color: #5b1230 !important;
 }
 .pg .pg-btn.is-main {
-  background: #20206b !important;
-  border-color: #20206b !important;
+  background: #5b1230 !important;
+  border-color: #5b1230 !important;
   color: #ffffff !important;
 }
 .pg .pg-btn.is-main:hover {
-  background: #2d2e86 !important;
-  border-color: #2d2e86 !important;
+  background: #74203f !important;
+  border-color: #74203f !important;
 }
 [data-theme="dark"] .pg .pg-btn {
-  background: #161938 !important;
-  border-color: #464b80 !important;
-  color: #f0f2ff !important;
+  background: #261920 !important;
+  border-color: #774f5c !important;
+  color: #fbeef1 !important;
 }
 [data-theme="dark"] .pg .pg-btn.is-main {
-  background: #ffb400 !important;
-  border-color: #ffb400 !important;
-  color: #1d1500 !important;
+  background: #ff6a3d !important;
+  border-color: #ff6a3d !important;
+  color: #2a0a02 !important;
 }
 
 /* REVIEW_3 Item 9: Replace near-black green on Print chips, Cover chosen day, and Reports over-30 blocks */
@@ -3097,27 +2994,27 @@ body.woven-dock-open #chrx-curtain #chrx-compact-preview .chrx-preview-tile .chr
 .pg[data-page="substitutions"] .pg-chip[aria-pressed="true"],
 .pg[data-page="substitutions"] .pg-tabs button[aria-pressed="true"],
 .pg[data-page="substitutions"] button[aria-pressed="true"].pg-day-btn {
-  background: #20206b !important;
-  border-color: #20206b !important;
+  background: #5b1230 !important;
+  border-color: #5b1230 !important;
   color: #ffffff !important;
 }
 .pg .pg-hist button {
-  background: #20206b !important;
+  background: #5b1230 !important;
 }
 .pg .pg-hist button.is-heavy {
-  background: #d81e4f !important;
+  background: #c3122f !important;
 }
 [data-theme="dark"] .pg .chrx-pp-chip[aria-pressed="true"],
 [data-theme="dark"] .pg[data-page="substitutions"] .pg-chip[aria-pressed="true"] {
-  background: #ffb400 !important;
-  border-color: #ffb400 !important;
-  color: #1d1500 !important;
+  background: #ff6a3d !important;
+  border-color: #ff6a3d !important;
+  color: #2a0a02 !important;
 }
 [data-theme="dark"] .pg .pg-hist button {
-  background: #6c72e0 !important;
+  background: #cf7d98 !important;
 }
 [data-theme="dark"] .pg .pg-hist button.is-heavy {
-  background: #ffb400 !important;
+  background: #ff6a3d !important;
 }
 
 /* REVIEW_3 Item 10: Pad white slabs on Reports (three lists, Every number) and Cover hint line */
@@ -3126,12 +3023,12 @@ body.woven-dock-open #chrx-curtain #chrx-compact-preview .chrx-preview-tile .chr
   padding: 16px 20px !important;
   border-radius: 10px !important;
   background: var(--surface, #ffffff) !important;
-  border: 1px solid var(--line, #dfe2f0) !important;
+  border: 1px solid var(--line, #ede2e5) !important;
 }
 [data-theme="dark"] .pg[data-page="reports"] .pg-thirds > section,
 [data-theme="dark"] .pg[data-page="reports"] .pg-all {
-  background: #161938 !important;
-  border-color: #2a2f5c !important;
+  background: #261920 !important;
+  border-color: #54323d !important;
 }
 .pg[data-page="substitutions"] .pg-rail > p,
 .pg[data-page="substitutions"] .pg-main > p.pg-mute,
@@ -3143,24 +3040,24 @@ body.woven-dock-open #chrx-curtain #chrx-compact-preview .chrx-preview-tile .chr
 
 /* REVIEW_3 Item 11: Rules empty cells outside the rule draw visible cell borders so it reads as a week */
 .pg .pg-count {
-  border: 1px solid #c5c8e3 !important;
+  border: 1px solid #decacf !important;
   background: #ffffff !important;
-  color: #17173f !important;
+  color: #2a1a1f !important;
 }
 .pg .pg-count.is-in {
-  background: rgba(32, 32, 107, 0.16) !important;
-  border: 1px solid rgba(32, 32, 107, 0.42) !important;
-  color: #20206b !important;
+  background: rgba(91, 18, 48, 0.16) !important;
+  border: 1px solid rgba(91, 18, 48, 0.42) !important;
+  color: #5b1230 !important;
 }
 [data-theme="dark"] .pg .pg-count {
-  border: 1px solid #353b6e !important;
-  background: #161938 !important;
-  color: #f0f2ff !important;
+  border: 1px solid #653e4b !important;
+  background: #261920 !important;
+  color: #fbeef1 !important;
 }
 [data-theme="dark"] .pg .pg-count.is-in {
-  background: rgba(255, 180, 0, 0.22) !important;
-  border: 1px solid rgba(255, 180, 0, 0.55) !important;
-  color: #ffd166 !important;
+  background: rgba(255, 106, 61, 0.22) !important;
+  border: 1px solid rgba(255, 106, 61, 0.55) !important;
+  color: #ffb59c !important;
 }
 
 }
@@ -3189,23 +3086,23 @@ body.woven-dock-open #chrx-curtain #chrx-compact-preview .chrx-preview-tile .chr
   font-weight: 700 !important;
 }
 #chrx-curtain .chrx-pending-count {
-  color: #e8eafd !important;
+  color: #faebef !important;
   background: rgba(255, 255, 255, 0.16) !important;
   padding: 1px 5px !important;
   border-radius: 999px !important;
 }
 #chrx-curtain .chrx-pending-why,
 #chrx-curtain .chrx-pending-why-text {
-  color: #e8eafd !important;
+  color: #faebef !important;
 }
 #chrx-curtain .chrx-pending-why-link,
 #chrx-curtain .chrx-pending-availability,
 #chrx-curtain .chrx-pending-detail {
-  color: #ffd666 !important;
+  color: #ffb59c !important;
 }
 #chrx-curtain .chrx-pending-why-link {
   background: rgba(255, 255, 255, 0.10) !important;
-  border: 1px solid rgba(255, 214, 102, 0.35) !important;
+  border: 1px solid rgba(255, 181, 156, 0.35) !important;
   border-radius: 6px !important;
   padding: 1px 6px !important;
 }
@@ -3214,11 +3111,11 @@ body.woven-dock-open #chrx-curtain #chrx-compact-preview .chrx-preview-tile .chr
   border: 1px solid rgba(255, 255, 255, 0.18) !important;
 }
 #chrx-curtain .chrx-pending-tab {
-  color: #e8eafd !important;
+  color: #faebef !important;
 }
 #chrx-curtain .chrx-pending-tab.active {
   background: #ffffff !important;
-  color: #17173f !important;
+  color: #2a1a1f !important;
   font-weight: 700 !important;
 }
 
@@ -3275,17 +3172,17 @@ html body #editor-root .chrx-row.chrx-row-head {
   position: sticky !important;
   top: 0 !important;
   z-index: 20 !important;
-  background: var(--woven-sheet, #f4f5fb) !important;
+  background: var(--woven-sheet, #fffaf7) !important;
 }
 html body #editor-root .chrx-row.chrx-row-head .chrx-rowlabel,
 html body #editor-root .chrx-row.chrx-row-head .chrx-corner {
   z-index: 22 !important;
-  background: var(--woven-sheet, #f4f5fb) !important;
+  background: var(--woven-sheet, #fffaf7) !important;
 }
 [data-theme="dark"] body #editor-root .chrx-row.chrx-row-head,
 [data-theme="dark"] body #editor-root .chrx-row.chrx-row-head .chrx-rowlabel,
 [data-theme="dark"] body #editor-root .chrx-row.chrx-row-head .chrx-corner {
-  background: var(--woven-sheet, #0e1026) !important;
+  background: var(--woven-sheet, #1a1013) !important;
 }
 
 /* FINAL_3 Items 3 & 4: Dense 34-row grade gaps + 3-way split stacked cleanly in [data-tall] row */
@@ -3375,33 +3272,33 @@ html body #chrx-shell.editing #editor-root .chrx-grid .chrx-row[data-tall] .chrx
 
 /* FINAL_2 Item 7: Timetable assistant (copilot) in Woven colours + Saturday visible/scrollable beside it */
 .chrx-copilot-drawer {
-  --sheet: #f4f5fb !important;
-  --soft: #e9ebf7 !important;
-  --ink: #17173f !important;
-  --mute: #4f527a !important;
-  --rule: #d3d6ec !important;
-  --brand: #20206b !important;
+  --sheet: #fffaf7 !important;
+  --soft: #f5ebee !important;
+  --ink: #2a1a1f !important;
+  --mute: #74555f !important;
+  --rule: #e8d7db !important;
+  --brand: #5b1230 !important;
   --brand-on: #ffffff !important;
-  --chrx-accent: #20206b !important;
-  --chrx-accent-bg: rgba(32, 32, 107, 0.12) !important;
-  background: #f4f5fb !important;
-  color: #17173f !important;
-  border-left: 1px solid #d3d6ec !important;
+  --chrx-accent: #5b1230 !important;
+  --chrx-accent-bg: rgba(91, 18, 48, 0.12) !important;
+  background: #fffaf7 !important;
+  color: #2a1a1f !important;
+  border-left: 1px solid #e8d7db !important;
   font-family: var(--woven-font) !important;
 }
 :root[data-theme="dark"] .chrx-copilot-drawer {
-  --sheet: #12142e !important;
-  --soft: #1b1e42 !important;
-  --ink: #eef0ff !important;
-  --mute: #b4b8de !important;
-  --rule: #2e3366 !important;
-  --brand: #ffb400 !important;
-  --brand-on: #1d1500 !important;
-  --chrx-accent: #ffb400 !important;
-  --chrx-accent-bg: rgba(255, 180, 0, 0.16) !important;
-  background: #12142e !important;
-  color: #eef0ff !important;
-  border-left: 1px solid #2e3366 !important;
+  --sheet: #2a161d !important;
+  --soft: #3c212a !important;
+  --ink: #fcf1f4 !important;
+  --mute: #d8bac2 !important;
+  --rule: #4d353f !important;
+  --brand: #ff6a3d !important;
+  --brand-on: #2a0a02 !important;
+  --chrx-accent: #ff6a3d !important;
+  --chrx-accent-bg: rgba(255, 106, 61, 0.16) !important;
+  background: #2a161d !important;
+  color: #fcf1f4 !important;
+  border-left: 1px solid #4d353f !important;
 }
 .chrx-copilot-hdr {
   background: transparent !important;
@@ -3415,14 +3312,14 @@ html body #chrx-shell.editing #editor-root .chrx-grid .chrx-row[data-tall] .chrx
   color: var(--brand) !important;
 }
 .chrx-copilot-chip {
-  border: 1px solid #9fa3c4 !important;
+  border: 1px solid #bea5ad !important;
   background: #ffffff !important;
-  color: #17173f !important;
+  color: #2a1a1f !important;
 }
 :root[data-theme="dark"] .chrx-copilot-chip {
-  border-color: #3a407a !important;
-  background: #1b1e42 !important;
-  color: #eef0ff !important;
+  border-color: #704453 !important;
+  background: #3c212a !important;
+  color: #fcf1f4 !important;
 }
 .chrx-copilot-chip:hover {
   border-color: var(--brand) !important;

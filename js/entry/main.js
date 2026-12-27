@@ -181,6 +181,7 @@ import "../ui/substitution/candidate_ranker.js";
 import "../ui/editor/focus_mode.js";
 import "../ui/components/command_palette.js";
 import "../../css/woven.css";
+import "../../css/desk.css";
 import "../../css/woven-pages.css";
 import "../../css/woven-dialogs.css";
 import "../../css/woven-print.css";

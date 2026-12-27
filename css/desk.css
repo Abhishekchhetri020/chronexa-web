@@ -1,0 +1,89 @@
+/* Chronexa "Desk": the frame. One slim bar, one labelled toolbar, upright tabs
+ * beside the timetable, the tray below. Colours are the tokens in woven.css. */
+@media screen {
+:root { --bar-bg: #ffffff; --ribbon-bg: #fff0e8; --ribbon-line: #f3d9cc; --icon: #8c1d4a; --icon-2: #ff8a63; }
+[data-theme="dark"] { --bar-bg: #21151a; --ribbon-bg: #2b1b21; --ribbon-line: #4d353f; --icon: #ffc2ad; --icon-2: #e0507a; }
+
+/* ── Bar ── */
+#chrx-shell > .chrx-topbar { grid-column: 1 / -1; grid-row: 1; height: 48px !important; min-height: 48px !important; gap: 8px; padding: 0 14px 0 54px !important; background: var(--bar-bg) !important; color: var(--ink) !important; }
+.woven-brand { width: 46px; height: 48px; background: transparent; grid-column: 1; grid-row: 1; z-index: 42; position: relative; left: 4px; }
+.woven-brand:hover { background: transparent; }
+.woven-brand svg { width: 28px; height: 28px; }
+.woven-school-head { gap: 10px; margin-right: 6px; flex: 0 1 auto; }
+.woven-school-name { font-size: 20px; color: var(--ink); max-width: 260px; }
+.woven-saved { color: var(--mut); font-size: 13px; }
+.chrx-topbar #woven-tb-hist-slot { order: 2; }
+html body #chrx-shell .chrx-topbar #woven-tb-hist-slot .woven-tb-hist { font-size: 0 !important; width: 34px !important; height: 32px; padding: 0; justify-content: center; border-radius: 9px; border: 0 !important; background: transparent !important; color: var(--ink) !important; }
+.chrx-topbar .woven-tb-hist:hover:not(:disabled) { background: var(--surface-2) !important; }
+.chrx-topbar .chrx-kbd-search { order: 3; width: 230px; height: 34px; border-radius: 10px; background: var(--surface-2) !important; color: var(--mut) !important; }
+.chrx-topbar .chrx-kbd-search * { color: var(--mut) !important; }
+.chrx-topbar .chrx-kbd-search__kbd { background: var(--surface) !important; }
+.desk-menus, .desk-scope, .desk-quick { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.desk-menus { order: 4; } .desk-scope { order: 5; background: var(--surface-2); border-radius: 10px; padding: 3px; margin: 0 4px; } .desk-quick { order: 6; }
+.desk-menus > button, .desk-menus .chrx-menubar__item, .desk-quick button, .desk-scope button {
+  height: 32px; padding: 0 10px; border: 0; border-radius: 9px; background: transparent; color: var(--ink); font: 600 13px/1 var(--woven-font); white-space: nowrap; cursor: pointer; }
+.desk-menus > button:hover, .desk-menus .chrx-menubar__item:hover, .desk-quick button:hover, .desk-menus [aria-expanded="true"] { background: var(--surface-2); }
+.desk-scope button { height: 28px; border-radius: 8px; color: var(--mut); }
+.desk-scope button[aria-pressed="true"] { background: var(--ind); color: #fff; }
+.chrx-topbar #chrx-clash, .chrx-topbar #woven-clean-pill { order: 9; height: 32px !important; min-height: 32px !important; margin-left: auto; padding: 0 13px !important; border-radius: 16px !important; font-size: 13.5px !important; box-shadow: none !important; }
+.chrx-topbar #chrx-clash { background: #ffe1e1 !important; color: #a50f24 !important; } .chrx-topbar #chrx-clash * { color: inherit !important; }
+.chrx-topbar #woven-clean-pill { background: #e3f3e6; color: #1d5b32; }
+[data-theme="dark"] .chrx-topbar #chrx-clash { background: #5c1a26 !important; color: #ffd9dc !important; } [data-theme="dark"] .chrx-topbar #woven-clean-pill { background: #1f3a28; color: #c5ecd0; }
+
+/* ── Toolbar ── */
+#woven-rail.woven-rail { grid-column: 1 / -1; grid-row: 2; display: flex; align-items: center; gap: 6px; padding: 0 12px; background: var(--ribbon-bg); border-block: 1px solid var(--ribbon-line); overflow: auto hidden; scrollbar-width: none; }
+#woven-rail .woven-nav { position: static; inset: auto; flex: 1; display: flex; align-items: center; height: 100%; margin: 0; padding: 0; background: none; border: 0; box-shadow: none; }
+.desk-group { display: flex; align-items: center; flex: 1 1 auto; justify-content: space-evenly; padding: 0 5px; }
+.desk-group + .desk-group { border-left: 1px solid var(--ribbon-line); }
+#woven-rail .woven-nav-item, .desk-gen .chrx-slim-main.chrx-slim-main { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; flex: 1 1 62px; min-width: 50px; max-width: 86px; height: 62px; padding: 0 4px; margin: 0; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font: 600 13px/1 var(--woven-font); font-stretch: 92%; white-space: nowrap; cursor: pointer; transition: background-color .12s; }
+#woven-rail .woven-nav-item svg { width: 27px; height: 27px; color: var(--icon); --command-detail: var(--icon-2); stroke-width: 1.6; }
+#woven-rail .woven-nav-item:hover { background: var(--surface); }
+html body #chrx-shell #woven-rail .woven-nav-item[aria-current="page"] { background: var(--ind) !important; color: #fff !important; border-radius: 12px !important; box-shadow: none !important; border: 0 !important; }
+html body #chrx-shell #woven-rail .woven-nav-item[aria-current="page"]::after { display: none !important; }
+html body #chrx-shell #woven-rail .woven-nav-item[aria-current="page"] :is(svg, span) { color: #fff !important; }
+html body #chrx-shell #woven-rail .woven-nav-item { color: var(--ink) !important; height: 62px !important; }
+.desk-gen { display: flex; }
+.chrx-shell .desk-gen .chrx-slim-main.chrx-slim-main { flex: none; width: 96px !important; max-width: none; height: 62px !important; min-height: 62px !important; margin: 0 4px !important; border-radius: 14px !important; background: var(--mar) !important; color: var(--mar-ink) !important; font: 750 15px/1 var(--woven-font) !important; box-shadow: none !important; }
+.desk-gen .chrx-slim-main svg { width: 27px; height: 27px; stroke-width: 1.8; }
+.desk-gen .chrx-slim-main:hover { filter: brightness(1.06); }
+#woven-rail .woven-theme-btn { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border: 0; border-radius: 10px; background: transparent; color: var(--ink); cursor: pointer; }
+#woven-rail .woven-theme-btn:hover { background: var(--surface); }
+#chrx-shell :focus-visible { outline-color: var(--ind); } [data-theme="dark"] #chrx-shell :focus-visible { outline-color: var(--mar); }
+
+/* ── Upright tabs ── */
+@media (min-width: 721px) {
+  .chrx-topbar .woven-week-bar { top: var(--ft) !important; bottom: 0; left: 0; right: auto; width: var(--fl); height: auto; padding: 10px 0 0 !important; border: 0 !important; flex-direction: column; align-items: stretch; gap: 6px !important; overflow: hidden; z-index: 26; }
+  .woven-week-bar .chrx-slim-tabs.chrx-slim-tabs { flex-direction: column; gap: 6px; padding: 0 !important; background: none !important; border-radius: 0; }
+  .woven-week-bar.woven-week-bar .chrx-slim-tabs button, html body .woven-week-bar .chrx-slim-matrix.chrx-slim-matrix { writing-mode: vertical-rl; transform: rotate(180deg); width: 32px !important; height: 104px !important; min-height: 0 !important; margin: 0; padding: 0 !important; display: grid; place-items: center; border: 0 !important; border-radius: 10px 0 0 10px !important; background: var(--surface-2) !important; color: var(--ink) !important; font: 650 14px/1 var(--woven-font) !important; }
+  .woven-week-bar.woven-week-bar .chrx-slim-tabs button[aria-selected="true"], html body .woven-week-bar .chrx-slim-matrix.is-on.is-on { background: var(--ind) !important; color: #fff !important; }
+  #chrx-shell.editing > .chrx-topbar > #chrx-topbar-editor-slot { position: static !important; order: 7; height: 32px; margin-left: auto; padding: 0 !important; background: none !important; border: 0 !important; }
+  .chrx-topbar #chrx-clash, .chrx-topbar #woven-clean-pill { margin-left: 0; }
+  body:not(.chrx-page-open) #chrx-shell:not(.editing) { --fl: 0px; }
+  .pg, body > .chrx-ent-sheet-scrim, .chrx-ent-standalone, .chrx-ent-standalone .chrx-ent-sheet-scrim { left: 0 !important; }
+}
+@media (max-width: 1360px) { .desk-quick, .woven-saved { display: none; } .chrx-topbar .chrx-kbd-search { width: 170px; } }
+@media (max-width: 1100px) { .chrx-topbar .chrx-kbd-search { width: 38px; padding: 0 10px; } .chrx-topbar .woven-find-txt, .chrx-topbar .chrx-kbd-search__kbd { display: none; } #woven-rail .woven-nav-item { font-size: 11.5px; min-width: 44px; } .chrx-shell .desk-gen .chrx-slim-main.chrx-slim-main { width: 78px !important; } }
+
+/* ── Timetable ── */
+html body #chrx-shell.editing #editor-root .chrx-grid .chrx-h-day { background: var(--ind) !important; color: #fff !important; border-radius: 8px 8px 0 0; padding: 4px 9px 3px !important; font-size: 15px !important; }
+html body #editor-root .chrx-grid .chrx-h-day .woven-day-count { color: #f3cfdc; }
+
+/* ── Front page fills the window ── */
+body.chrx-landing-active #chrx-shell > :is(.chrx-topbar, .woven-brand, #woven-rail) { display: none !important; }
+body.chrx-landing-active #chrx-shell { --ft: 0px; grid-template: minmax(0, 1fr) / minmax(0, 1fr) !important; }
+body.chrx-landing-active #chrx-shell > #chrx-main { grid-area: 1 / 1; }
+
+/* ── Phone: the jobs become the bottom bar ── */
+@media (max-width: 720px) {
+  :root { --ft: 56px; --fl: 0px; }
+  #chrx-shell > .chrx-topbar { height: 56px !important; min-height: 56px !important; padding: 0 10px !important; }
+  .chrx-topbar .chrx-slim-main.chrx-slim-main { background: var(--mar) !important; color: var(--mar-ink) !important; order: 10; } .chrx-topbar .chrx-slim-main svg { width: 18px; height: 18px; }
+  .woven-school-head { flex: 1 1 0; margin: 0; } .woven-school-name { font-size: 16px; }
+  .desk-menus, .desk-quick, .desk-scope, #woven-rail .desk-cmd, .desk-gen { display: none; }
+  #woven-rail.woven-rail { grid-row: 4; height: 60px; padding: 0 4px; border-block: 1px solid var(--ribbon-line) 0; }
+  .desk-group { padding: 0; } .desk-group + .desk-group { border: 0; }
+  .desk-group:nth-child(1) { flex: 1; } .desk-group:nth-child(2) { flex: 2; } .desk-group:nth-child(3) { display: none; } .desk-group:nth-child(4) { flex: 3; }
+  html body #chrx-shell #woven-rail .woven-nav-item { flex: 1 1 0; min-width: 0; height: 52px !important; font-size: 11px; } #woven-rail .woven-nav-item svg { width: 23px; height: 23px; }
+}
+}
+@media print { #woven-rail, .woven-brand { display: none !important; } }

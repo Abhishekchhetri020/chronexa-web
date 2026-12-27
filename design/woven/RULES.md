@@ -1,17 +1,17 @@
-# Woven: shared rules for every worker
+# Desk: shared rules for every worker
 
-Chronexa is a free, browser-only school timetable planner used by busy Indian school coordinators. The owner rejected the old look as "basic". He wants something modern, unmistakably its own, unlike aSc/Untis/EduPage, and very convenient. The chosen look is **Woven**: Indian handloom. Deep indigo frame, marigold for the one main action, madder red only for clashes, a thin handloom strip under the top bar, solid subject colours as "threads".
+Chronexa is a free, browser-only school timetable planner used by busy Indian school coordinators. The owner rejected two looks: a plain white and teal one ("basic") and an indigo handloom one ("Woven": no blue, no patterned strip, no row of tabs under the bar). The chosen look is **Desk**: white and soft peach, deep plum, one coral main action, a labelled icon toolbar that keeps every tool one click away as in aSc, upright tabs beside the timetable, and the unplaced lessons tray at the bottom. File and class names still say "woven"; ignore that.
 
-Read first: `css/woven.css` lines 1-130 (tokens, 11 subject families via `data-fam`), and `js/ui/woven/palette.js`.
+Read first: `css/woven.css` lines 1-105 (tokens, 11 subject families via `data-fam`), all of `css/desk.css` (the frame) and `js/ui/woven/palette.js`.
 
 ## Look
-- Font: Anek Latin (`var(--woven-font)`), including its width axis (`font-stretch: 75%..125%`) for big condensed titles. No other font. No italics, no serif.
-- Colours only from tokens: `--ind --ind2 --ind3 --mar --mar-ink --mad --mad-ink --sheet --surface --surface-2 --ink --mut --line --free`. No teal, no green-grey, no raw greys. Marigold = the single main action on a screen. Madder = clash or delete only.
-- The handloom pattern strip appears once per screen (the frame already has it). Do not use it as wallpaper.
-- Avoid the generic look: no rows of identical shadowed cards, no gradient blobs, no glass, no emoji icons, no uppercase tracking labels, no boxes inside boxes. Structure comes from size, colour blocks and alignment. Text never sits in a white rectangle whose edge touches the letters: either padding of at least 16px or no box.
-- Corners 8-12px for blocks, pills for buttons. One shadow at most, only for things that float.
-- Plain short English in the interface. No jargon, no exclamation marks, no long dashes.
+- Font: Anek Latin (`var(--woven-font)`), using its width axis (`font-stretch: 75%..125%`) for big condensed titles. No other font. No italics, no serif.
+- Colours only from tokens: `--ind` plum (chosen, selected, headings bars), `--ind2 --ind3`, `--mar` coral with `--mar-ink` (THE one main action on a screen), `--mad` crimson (clash or delete only), `--sheet --surface --surface-2 --ink --mut --line --free`. No blue, indigo, teal, green-grey or raw greys as interface colours. Subject colours come from the families.
+- No patterns, no gradient blobs, no glass, no emoji icons, no uppercase tracking labels, no boxes inside boxes, no rows of identical shadowed cards. Structure comes from size, colour blocks and alignment. Text never touches the edge of a box: at least 16px padding, or no box.
+- Corners 8-14px, pills for buttons. One soft shadow at most, only for things that float.
+- Plain short English. No jargon, no exclamation marks, no long dashes.
 - Motion: 120-240ms, only to explain a change, off under prefers-reduced-motion.
+- Everything that existed stays; new things are additions.
 
 ## Must hold
 - Every function that exists today still exists and is reachable. Never remove a control, id, class, `data-*`, aria-label or visible label that a file in `e2e/` or `tests/` looks for: grep before renaming anything.

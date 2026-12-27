@@ -299,11 +299,9 @@ import { WOVEN_LOGO_SVG, wovenIcon } from "./woven/palette.js";
     }
     syncThemeBtn();
     railHost.appendChild(themeBtn);
-    const borderStrip = el("div", { class: "woven-border", "aria-hidden": "true" });
     shell.appendChild(brand);
     shell.appendChild(topbar);
     shell.appendChild(railHost);
-    shell.appendChild(borderStrip);
     const main = el("main", { class: "chrx-main", id: "chrx-main" });
     shell.appendChild(main);
     shell.appendChild(buildStatus());
