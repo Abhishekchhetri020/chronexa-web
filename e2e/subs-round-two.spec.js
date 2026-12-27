@@ -273,4 +273,51 @@ for (const [name, viewport, touch] of SIZES) test.describe(name, () => {
     if (name.endsWith(".csv")) expect(data.toString()).toContain("Fair share");
     else expect(data.length).toBeGreaterThan(5000);
   });
+
+  test("the staff room screen shows the day, follows a change made in another tab, and Esc or a tap leaves", async ({ page, context }) => {
+    await open(page);
+    const lesson = await lessonOn(page);
+    await page.getByRole("combobox", { name: "Who is away" }).fill(lesson.teacher);
+    await page.getByRole("combobox", { name: "Who is away" }).press("Enter");
+    await notice(page);
+    await page.getByRole("button", { name: "Show on the staff room screen" }).click();
+    const tv = page.locator(".tv");
+    await expect(tv.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(tv.locator(".tv-row").first()).toBeVisible();
+    await expect(tv.locator(".tv-clock")).toHaveText(/^\d{1,2}:\d\d$/);
+    expect(await noSideways(page)).toBe(true);
+    const other = await context.newPage();
+    await other.goto("/substitution.html");
+    await other.locator("#subs[data-ready]").waitFor();
+    await other.evaluate(d => window.Subs.setDate(d, "day"), MONDAY);
+    await other.locator('.dy [data-region="board"] .dy-block').first().click();
+    await other.locator(".dy-panel").getByLabel("Work for the class").fill("x");
+    await other.locator(".dy-panel").getByRole("button", { name: "Cancel the lesson" }).click();
+    await other.locator(".dy-panel").getByLabel("Why is it cancelled?").fill("Assembly");
+    await other.locator(".dy-panel").getByRole("button", { name: "Cancel the lesson" }).last().click();
+    await expect(tv.locator(".tv-row", { hasText: "Cancelled" }).first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(paper(page)).toBeVisible();
+    await expect(tv).toHaveCount(0);
+    await page.getByRole("button", { name: "Show on the staff room screen" }).click();
+    await page.locator(".tv-body").click();
+    await expect(paper(page)).toBeVisible();
+    await other.close();
+  });
+
+  test("on the morning itself the screen starts at the current period and turns its own pages", async ({ page }) => {
+    await page.clock.install({ time: new Date("2026-12-28T09:00:00") });
+    await page.goto("/substitution.html?demo");
+    await page.locator("#subs[data-ready]").waitFor();
+    await page.evaluate(() => window.Subs.go("screen", {}));
+    const tv = page.locator(".tv");
+    await expect(tv.getByRole("heading", { level: 1 })).toHaveText("Today's changes");
+    await expect(tv.locator("h2").first()).toContainText("Period 2");
+    await expect(tv.locator("h2").first()).toContainText("now or next");
+    await expect(tv.locator(".tv-page")).toContainText("Page 1 of");
+    await page.clock.runFor(12500);
+    await expect(tv.locator(".tv-page")).toContainText("Page 2 of");
+    expect(await tv.locator(".tv-body").evaluate(b => b.scrollHeight - b.clientHeight)).toBeLessThanOrEqual(1);
+    expect(await noSideways(page)).toBe(true);
+  });
 });

@@ -323,7 +323,6 @@ button.dy-cand:hover .dy-do, button.dy-cand:focus-visible .dy-do { background: v
 @media (max-width: 767px) {
   .dy-addbtn { flex: none; min-height: 44px; padding: 0 12px; } .dy-addbtn i { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .dy-runs button, .dy-rooms .sb-link { min-height: 44px; } .dy-days .sb-btn { flex: 1 1 40%; }
-  #subs.has-sheet .sb-toast { top: 62px; bottom: auto; }
 }
 .dy-work { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); padding-top: 2px; }
 .dy-block.is-long .dy-work { grid-column: 1 / -1; min-width: 0; }
@@ -335,5 +334,13 @@ button.dy-cand:hover .dy-do, button.dy-cand:focus-visible .dy-do { background: v
 .dy-sample { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 14px; padding: 8px 8px 8px 16px; border-radius: 12px; background: var(--surface-2); }
 .dy-sample .sb-btn { min-height: 34px; font-size: 14px; }
 @media (max-height: 820px) and (min-width: 768px) { .dy-sample { margin-bottom: 8px; padding-top: 5px; padding-bottom: 5px; } }
-@media (max-width: 767px) { .dy-sample { margin-bottom: 6px; padding: 4px 4px 4px 12px; flex-wrap: nowrap; gap: 8px; font-size: 14px; } .dy-sample p span { display: none; } .dy-sample p { line-height: 1.2; } .dy-sample .sb-btn { min-height: 44px; flex: none; padding: 0 12px; } }
+/* On a phone it sits above the tabs, so the first lesson stays near the top. */
+@media (max-width: 767px) {
+  .dy-sample { position: fixed; left: 8px; right: 8px; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 15; flex-wrap: nowrap; gap: 8px; margin: 0; padding: 4px 4px 4px 14px; font-size: 14px; box-shadow: 0 6px 20px rgba(42,10,24,.22); }
+  .dy-sample p span { display: none; } .dy-sample p { line-height: 1.2; } .dy-sample .sb-btn { min-height: 44px; flex: none; padding: 0 12px; }
+  .dy.has-panel .dy-sample { display: none; }
+  #subs.has-sample .dy-main { padding-bottom: 164px; } #subs.has-sample .dy.has-panel .dy-main { padding-bottom: 80dvh; }
+  #subs.has-sample[data-view="day"] .sb-toast { bottom: 142px; }
+  #subs.has-sheet .sb-toast, #subs.has-sheet[data-view="day"] .sb-toast { top: 62px; bottom: auto; }
+}
 @media print { .dy-sample { display: none; } }

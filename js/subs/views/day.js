@@ -97,6 +97,7 @@ function paint() {
     if (who) { who.value = ""; closeList(); }
   }
   put("sample", ctx.ws.demo ? `<div class="dy-sample"><p><b>This is a sample school.</b> <span>The teachers and this morning are made up.</span></p><button type="button" class="sb-btn" data-act="own" data-k="own">Start with my own timetable</button></div>` : "");
+  document.getElementById("subs").classList.toggle("has-sample", !!ctx.ws.demo);
   put("head", headHtml());
   const S = ctx.school, school = isSchoolDay(S, ctx.date);
   root.classList.toggle("is-closed", !school);

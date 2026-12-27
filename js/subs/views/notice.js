@@ -1,6 +1,6 @@
 /* Notice: the sheet for the wall, and a message for every teacher who is
  * asked. The paper on the right is the page that prints. */
-import { esc, plural, icon, longDate, clock, fam, className, teacher, teacherName } from "../core/kit.js";
+import { esc, plural, icon, longDate, clock, fam, className, teacher, teacherName, todayYmd } from "../core/kit.js";
 import { tidyName } from "../../ui/editor/card_labels.js";
 import { describeAssignment, describePeriod, publicationContent, publicationIsCurrent, getPublication } from "../../ui/substitution/lifecycle_model.js";
 
@@ -21,7 +21,7 @@ const layoutOf = ctx => rules(ctx).notice?.layout || "staff";
 const noteOf = ctx => rules(ctx).notes?.[ctx.date] || "";
 
 /** What the day says, once, for the paper, the messages and the copies. */
-function read(ctx) {
+export function read(ctx) {
   const plan = ctx.plan(), s = ctx.school;
   plan.assignments = window.Substitution.projectAssignments(s, plan);
   const slots = new Map(plan.slots.map(x => [x.slotKey, x]));
@@ -100,7 +100,7 @@ function side(ctx, d) {
   return `<div class="nt-block"><h2>Sheet</h2><div class="nt-layouts" role="radiogroup" aria-label="Sheet">${LAYOUTS.map(([id, label, why]) => `<button type="button" role="radio" aria-checked="${id === layout}" data-do="layout" data-id="${id}"><span class="nt-mini is-${id}" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>${label}</b><small>${why}</small></button>`).join("")}</div>
       ${layout === "slips" ? "" : `<label class="nt-field">Note at the end<textarea class="sb-input" data-in="note" rows="2" placeholder="Assembly is in the hall today">${esc(noteOf(ctx))}</textarea></label>
       <label class="nt-field">Signed by<input class="sb-input" data-in="sign" value="${esc(rules(ctx).notice?.sign ?? "")}" placeholder="Name and position"></label>`}
-      <div class="nt-row"><button type="button" class="sb-btn is-main" data-do="print">${icon("print", 20)}Print</button><button type="button" class="sb-btn" data-do="copy-all">Copy as text</button><button type="button" class="sb-btn" data-do="save">Save as a file</button></div></div>
+      <div class="nt-row"><button type="button" class="sb-btn is-main" data-do="print">${icon("print", 20)}Print</button><button type="button" class="sb-btn" data-do="copy-all">Copy as text</button><button type="button" class="sb-btn" data-do="save">Save as a file</button><button type="button" class="sb-btn" data-do="screen">Show on the staff room screen</button></div></div>
     <div class="nt-block"><h2>Tell each teacher</h2><p class="sb-mute">${d.people.length ? `${told} of ${d.people.length} know. WhatsApp opens with the message written; you press send.` : "Nobody has been asked yet."}</p>
       <ul class="nt-people">${d.people.map(p => `<li><div><b>${esc(p.name)}</b><small>${[p.rows.length && plural(p.rows.length, "period") + ": " + p.rows.map(periodText).join(", "), p.acting.length && `class teacher ${p.acting.join(", ")}`].filter(Boolean).map(esc).join(", ")}</small></div>
         <a class="sb-btn" target="_blank" rel="noopener" href="${esc(waLink(ctx, p))}" data-told="${esc(p.id)}" aria-label="WhatsApp ${esc(p.name)}">WhatsApp</a>
@@ -135,6 +135,10 @@ function wire(el) {
     else if (what === "copy") copy(messageFor(ctxNow, dayNow.people.find(p => p.id === b.dataset.id)));
     else if (what === "save") saveFile();
     else if (what === "day") ctxNow.go("day", { date: ctxNow.date });
+    else if (what === "screen") {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+      ctxNow.go("screen", { date: ctxNow.date, pin: ctxNow.date === todayYmd() ? "" : "1" });
+    }
     else if (what === "final") window.Substitution.publishDay(ctxNow.date, { confirm: true });
   });
   el.addEventListener("input", e => {

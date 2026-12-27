@@ -1,0 +1,27 @@
+/* The staff room screen. Sizes follow the width of the television. */
+.tv { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; background: var(--sheet); color: var(--ink); cursor: pointer; font-size: clamp(16px, 2vw, 40px); line-height: 1.2; }
+.tv header { display: flex; align-items: center; gap: 1.6em; padding: .6em 1.4em; background: var(--ind); color: #fff; }
+.tv header > div { flex: 1; min-width: 0; }
+.tv-school { font-size: .7em; font-weight: 600; color: #fbd9e2; }
+.tv h1 { font: 800 1.5em/1.1 var(--woven-font); font-stretch: 80%; }
+.tv-date { font-weight: 700; text-align: right; }
+.tv-clock { font: 800 2.2em/1 var(--woven-font); font-stretch: 75%; font-variant-numeric: tabular-nums; }
+.tv-body { flex: 1; min-height: 0; overflow: hidden; padding: 0 1.4em; }
+.tv h2 { display: flex; align-items: baseline; gap: .8em; margin: .5em 0 .15em; padding: .12em .5em; border-radius: 10px; background: var(--surface-2); font: 800 1em/1.35 var(--woven-font); font-stretch: 85%; }
+.tv h2 small { font-size: .75em; font-weight: 600; }
+.tv h2.is-now { background: var(--mar); color: var(--mar-ink); }
+.tv-row { display: grid; grid-template-columns: minmax(0, 17%) minmax(0, 21%) minmax(0, 30%) minmax(0, 1fr); gap: .2em 1em; align-items: baseline; padding: .26em .5em; border-bottom: 1px solid var(--line); }
+.tv-row > * { min-width: 0; overflow-wrap: anywhere; }
+.tv-who { font: 800 1.2em/1.15 var(--woven-font); font-stretch: 85%; }
+.tv-note { font-size: .75em; color: var(--mut); }
+.tv-row.is-open .tv-who { color: var(--bad); }
+.tv h2.is-past, .tv-row.is-past { opacity: .6; }
+.tv-none { padding-top: 2em; font: 800 1.8em/1.2 var(--woven-font); }
+.tv footer { display: flex; justify-content: space-between; align-items: center; gap: 1em; padding: .25em 1.4em; font-size: .55em; color: var(--mut); }
+.tv-leave { min-height: 44px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.tv-page { font-weight: 700; }
+@media (max-width: 767px) {
+  .tv header { flex-wrap: wrap; gap: .4em 1em; padding: .6em 1em; } .tv header > div { flex-basis: 100%; } .tv-date { flex: 1; text-align: left; }
+  .tv-body { padding: 0 .6em; } .tv-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .tv-who { text-align: right; } .tv-subject { grid-row: 2; }
+  .tv footer { font-size: .75em; padding: .2em 1em; }
+}
