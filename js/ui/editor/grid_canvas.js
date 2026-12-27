@@ -1342,7 +1342,7 @@ window.Editor = (function () {
       ];
     } else {
       els = [
-        stat(rows.length, PERSPECTIVE_PLURAL[perspective] || "rows"),
+        stat(rows.length, (rows.length === 1 ? PERSPECTIVE_PLURAL[perspective] && perspective : PERSPECTIVE_PLURAL[perspective]) || "rows"),
         stat(days, "days"),
         stat(periodCount, "periods"),
         stat(placed, "placed"),

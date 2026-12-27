@@ -140,3 +140,12 @@ test("a new lesson started from a class's page is for that class", async ({ page
   await expect(dialog.getByRole("checkbox", { name: "VI A", exact: true })).toBeChecked();
   await expect(dialog.getByRole("checkbox", { name: "I A", exact: true })).not.toBeChecked();
 });
+
+test("one class at a time is counted as 1 class", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => window.APP && window.Editor);
+  await page.locator("#cta-landing-demo").click();
+  await page.locator("#editor-root .chrx-vkarta").first().waitFor();
+  await page.locator("button:visible", { hasText: "One at a time" }).first().click();
+  await expect(page.locator("#chrx-tray-stats .chrx-ob-stat").first()).toHaveText("1class");
+});
