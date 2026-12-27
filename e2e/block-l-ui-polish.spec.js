@@ -102,7 +102,7 @@ test.describe("Block L — UI polish, L0/L1b early-click race, dark mode & multi
     await page.locator("#cta-build-new").click();
     await page.getByRole("button", { name: /Blank — I'll set up everything/i }).click();
 
-    await page.getByRole("button", { name: "Week", exact: true }).first().click();
+    await page.getByRole("button", { name: "Timetable", exact: true }).first().click();
     await expect(page.locator(".chrx-empty")).toContainText("This timetable is empty");
     await expect(page.locator("#editor-unplaced-count")).toHaveText("No lessons yet");
 

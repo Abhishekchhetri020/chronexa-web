@@ -1,0 +1,508 @@
+{
+  "tools": [
+    {
+      "label": "Teachers",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Classes",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Subjects",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Classrooms",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Lessons",
+      "status": "WORKS",
+      "effect": "body class changed; status: Type subject, teacher, periods."
+    },
+    {
+      "label": "Bell times",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Students",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-dialog:Students"
+    },
+    {
+      "label": "Buildings",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-dialog:Buildings"
+    },
+    {
+      "label": "Terms",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-dialog:Terms"
+    },
+    {
+      "label": "Weeks",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-dialog:Weeks"
+    },
+    {
+      "label": "Generate",
+      "status": "WORKS",
+      "effect": "opened csu-dialog:Generate timetable"
+    },
+    {
+      "label": "Improve",
+      "status": "WORKS",
+      "effect": "opened csu-dialog:Generate timetable"
+    },
+    {
+      "label": "Check for clashes",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Rules",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Reports",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Advice",
+      "status": "WORKS",
+      "effect": "opened chrx-adv-root:Advice"
+    },
+    {
+      "label": "Give rooms to lessons",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-sheet:Review classroom assignments; status: 0 changes · 851 cards without explicit rooms · 0 w"
+    },
+    {
+      "label": "Lock every lesson",
+      "status": "WORKS",
+      "effect": "opened chrx-school-dialog:Lock all"
+    },
+    {
+      "label": "Unlock every lesson",
+      "status": "WORKS",
+      "effect": "opened chrx-school-dialog:Unlock all"
+    },
+    {
+      "label": "Substitutions",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Supervision duty",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-dialog:Supervision duty"
+    },
+    {
+      "label": "Holidays",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-dialog:Holidays"
+    },
+    {
+      "label": "Assistant",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Print timetables",
+      "status": "WORKS",
+      "effect": "opened chrx-preview-overlay:Print, chrx-preview-shell:Print; body class changed; status: fits on one page"
+    },
+    {
+      "label": "Excel, PDF or picture",
+      "status": "WORKS",
+      "effect": "opened chrx-export-dialog:Excel, PDF or picture"
+    },
+    {
+      "label": "Calendar file",
+      "status": "WORKS",
+      "effect": "triggered download; status: Exported Sample-school-all-2026-12-27.ics."
+    },
+    {
+      "label": "Web page for staff",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-sheet:Publish timetable"
+    },
+    {
+      "label": "Start page",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Open or import",
+      "status": "WORKS",
+      "effect": "opened file picker"
+    },
+    {
+      "label": "Save a copy",
+      "status": "WORKS",
+      "effect": "opened chrx-dlg-scrim:Save as…"
+    },
+    {
+      "label": "Earlier versions",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Help and settings",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Swap two days",
+      "status": "WORKS",
+      "effect": "opened chrx-school-dialog:Swap two days"
+    },
+    {
+      "label": "Swap two periods",
+      "status": "WORKS",
+      "effect": "opened chrx-school-dialog:Swap two periods"
+    },
+    {
+      "label": "Move lessons by class",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-sheet:Move lessons by class; status: 0 of 26 selected"
+    },
+    {
+      "label": "Fill the empty periods",
+      "status": "WORKS",
+      "effect": "toast: Nothing to fill: every lesson has a place."
+    },
+    {
+      "label": "Take off lessons that are not locked",
+      "status": "WORKS",
+      "effect": "asked before changing anything"
+    },
+    {
+      "label": "Take every classroom off",
+      "status": "WORKS",
+      "effect": "asked before changing anything"
+    },
+    {
+      "label": "Drop lessons that have no place",
+      "status": "WORKS",
+      "effect": "opened chrx-school-dialog:Delete all unplaced cards"
+    },
+    {
+      "label": "Compare two timetables",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-sheet:Compare timetables; status: Nothing to fill: every lesson has a place. | 0 sel"
+    },
+    {
+      "label": "Compare with the last saved copy",
+      "status": "WORKS",
+      "effect": "status: No saved snapshot to compare. Use Save as… first."
+    },
+    {
+      "label": "Compare with another file",
+      "status": "WORKS",
+      "effect": "opened file picker"
+    },
+    {
+      "label": "Download a copy to keep",
+      "status": "WORKS",
+      "effect": "opened chrx-dlg-scrim:Save as…"
+    },
+    {
+      "label": "Save this view",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-sheet:Manage saved views"
+    },
+    {
+      "label": "Saved views",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-sheet:Manage saved views"
+    },
+    {
+      "label": "Students’ timetables",
+      "status": "WORKS",
+      "effect": "focus → Tariq Ahmad; perspective → student"
+    },
+    {
+      "label": "Supervision timetable",
+      "status": "WORKS",
+      "effect": "focus → ; perspective → supervision"
+    },
+    {
+      "label": "One name at a time",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-sheet:Focus mode"
+    },
+    {
+      "label": "Teachers’ work in a week",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Where a subject is taught",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Split classes",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-dialog:Class divisions"
+    },
+    {
+      "label": "Groups",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-dialog:Class groups"
+    },
+    {
+      "label": "Grades",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-dialog:Grades"
+    },
+    {
+      "label": "Course groups",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-dialog:Course groups"
+    },
+    {
+      "label": "Subjects students choose",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-dialog:Students' chosen subjects"
+    },
+    {
+      "label": "Choice blocks",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-sheet:Choice blocks"
+    },
+    {
+      "label": "Your own fields",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-sheet:Custom fields"
+    },
+    {
+      "label": "Generate in the cloud",
+      "status": "WORKS",
+      "effect": "opened csu-dialog:Generate in cloud"
+    },
+    {
+      "label": "Settings for the next Generate",
+      "status": "WORKS",
+      "effect": "opened csu-dialog:Conditions for this run"
+    },
+    {
+      "label": "Relax some rules",
+      "status": "WORKS",
+      "effect": "opened csu-dialog:Relaxed rules"
+    },
+    {
+      "label": "Limits by subject tag",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-sheet:Tag daily caps"
+    },
+    {
+      "label": "Rules for supervision duty",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-sheet:Supervision criteria"
+    },
+    {
+      "label": "Print settings",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-sheet:Print settings"
+    },
+    {
+      "label": "Ask a question or report a fault",
+      "status": "WORKS",
+      "effect": "opened external URL"
+    }
+  ],
+  "topbar": [
+    {
+      "label": "Teachers",
+      "status": "WORKS",
+      "effect": "focus → Mr. Zaid; perspective → teacher"
+    },
+    {
+      "label": "Classrooms",
+      "status": "WORKS",
+      "effect": "focus → MP Hall; perspective → room"
+    },
+    {
+      "label": "Subjects",
+      "status": "WORKS",
+      "effect": "focus → ENGLISH; perspective → subject"
+    },
+    {
+      "label": "Lesson grid",
+      "status": "WORKS",
+      "effect": "opened chrx-matrix-root:Lesson grid"
+    },
+    {
+      "label": "Undo",
+      "status": "WORKS",
+      "effect": "undo: Initialise print layouts"
+    },
+    {
+      "label": "All tools",
+      "status": "WORKS",
+      "effect": "opened chrx-palette:What do you want to do?"
+    },
+    {
+      "label": "View",
+      "status": "WORKS",
+      "effect": "opened chrx-menu-panel"
+    },
+    {
+      "label": "Check",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Whole school",
+      "status": "WORKS",
+      "effect": "focus → ; viewMode → overview"
+    },
+    {
+      "label": "One at a time",
+      "status": "WORKS",
+      "effect": "focus → ENGLISH; viewMode → focus"
+    },
+    {
+      "label": "Assign rooms",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-sheet:Review classroom assignments; status: 0 changes · 851 cards without explicit rooms · 0 w"
+    },
+    {
+      "label": "Lock all",
+      "status": "WORKS",
+      "effect": "opened chrx-school-dialog:Lock all"
+    },
+    {
+      "label": "Unlock all",
+      "status": "WORKS",
+      "effect": "opened chrx-school-dialog:Unlock all"
+    },
+    {
+      "label": "Improve",
+      "status": "WORKS",
+      "effect": "opened csu-dialog:Generate timetable"
+    },
+    {
+      "label": "2 clashes",
+      "status": "WORKS",
+      "effect": "body class changed; status: Checking every lesson…"
+    },
+    {
+      "label": "Find or do anything ⌘K",
+      "status": "WORKS",
+      "effect": "opened chrx-palette:What do you want to do?"
+    },
+    {
+      "label": "Save",
+      "status": "WORKS",
+      "effect": "opened chrx-dlg-scrim:Save as…"
+    },
+    {
+      "label": "School",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Subjects",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Classes",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Rooms",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Teachers",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Lessons",
+      "status": "WORKS",
+      "effect": "body class changed; status: Type subject, teacher, periods."
+    },
+    {
+      "label": "Students",
+      "status": "WORKS",
+      "effect": "opened chrx-ent-dialog:Students"
+    },
+    {
+      "label": "Rules",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Test",
+      "status": "WORKS",
+      "effect": "opened csu-dialog:Test the timetable"
+    },
+    {
+      "label": "Generate",
+      "status": "WORKS",
+      "effect": "opened csu-dialog:Generate timetable"
+    },
+    {
+      "label": "Cloud",
+      "status": "WORKS",
+      "effect": "opened csu-dialog:Generate in cloud"
+    },
+    {
+      "label": "Cover",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Reports",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Print",
+      "status": "WORKS",
+      "effect": "opened chrx-preview-overlay:Print, chrx-preview-shell:Print; body class changed; status: fits on one page"
+    },
+    {
+      "label": "Help",
+      "status": "WORKS",
+      "effect": "body class changed"
+    },
+    {
+      "label": "Switch light or dark theme",
+      "status": "WORKS",
+      "effect": "theme → dark"
+    }
+  ],
+  "boardbar": [
+    {
+      "label": "Previous subject",
+      "status": "WORKS",
+      "effect": "focus → Leisure Activity"
+    },
+    {
+      "label": "Next subject",
+      "status": "WORKS",
+      "effect": "focus → ENGLISH"
+    },
+    {
+      "label": "All subjects",
+      "status": "WORKS",
+      "effect": "focus → ; viewMode → overview"
+    }
+  ]
+}

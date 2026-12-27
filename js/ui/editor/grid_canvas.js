@@ -2093,7 +2093,7 @@ window.Editor = (function () {
         card.toggleAttribute("data-two", Boolean(fit.under));
       }
       card._chrxSpoken ||= card.getAttribute("aria-label") || "";
-      card.setAttribute("aria-label", nameWithText(nameWithText(card._chrxSpoken, fit.under), fit.text));
+      card.setAttribute("aria-label", nameWithText(card._chrxSpoken, [fit.text, box.two && fit.under].filter(Boolean).join(" ")));
     }
   }
 

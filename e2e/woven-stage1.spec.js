@@ -96,11 +96,11 @@ test.describe("Woven Stage 1 — Section A regressions", () => {
     expect(gap, "last class row must clear the open dock").toBeGreaterThanOrEqual(0);
   });
 
-  test("A3: bottom bar and tray never slide under the 84px left rail", async ({ page }) => {
+  test("A3: bottom bar and tray never slide under the upright view tabs", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await loadDemoSchool(page, { view: null });
 
-    const railBox = await page.locator("#woven-rail").boundingBox();
+    const railBox = await page.locator("#woven-week-bar").boundingBox();
     const curtainBox = await page.locator("#chrx-curtain").boundingBox();
     expect(railBox).not.toBeNull();
     expect(curtainBox).not.toBeNull();
@@ -172,7 +172,7 @@ test.describe("Woven Stage 1 — Section A regressions", () => {
       return { total: cards.length, withL2: withL2.length, pct: (withL2.length / Math.max(1, cards.length)) * 100, rowLblBg };
     });
     expect(week.pct, "Majority of Week cards should display teacher name on line 2").toBeGreaterThanOrEqual(70);
-    expect(week.rowLblBg).toBe("rgb(244, 245, 251)");
+    expect(week.rowLblBg).toBe("rgb(255, 250, 247)");
 
     // Pick a card -> verify picked-card slim tray contrast, X B clear of curtain, zero dead band
     await page.locator("#editor-root .chrx-vkarta").first().click();
@@ -194,7 +194,7 @@ test.describe("Woven Stage 1 — Section A regressions", () => {
         xbClear: xb ? xb.getBoundingClientRect().bottom <= cr.top + 2 : true,
       };
     });
-    expect(picked.curtainBg).toBe("rgb(32, 32, 107)");
+    expect(picked.curtainBg).toBe("rgb(91, 18, 48)");
     expect(picked.sayColor).toBe("rgb(255, 255, 255)");
     expect(picked.toggleColor).toBe("rgb(255, 255, 255)");
     expect(picked.toggleBg).not.toBe("rgb(255, 255, 255)");
@@ -602,8 +602,8 @@ test.describe("Woven Stage 1 — FINAL_2 fixes (items 1–8)", () => {
         satVisible: Boolean(satR && satR.right <= Math.min(sr.right, dr.left) + 4),
       };
     });
-    expect(check.drawerBg).toBe("rgb(244, 245, 251)");
-    expect(check.sendBg).toBe("rgb(32, 32, 107)");
+    expect(check.drawerBg).toBe("rgb(255, 250, 247)");
+    expect(check.sendBg).toBe("rgb(91, 18, 48)");
     expect(check.satVisible, "Saturday must be visible or horizontally scrollable beside assistant").toBe(true);
   });
 
