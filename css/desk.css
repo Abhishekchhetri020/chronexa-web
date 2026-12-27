@@ -128,7 +128,10 @@ body.chrx-landing-active #chrx-shell { --ft: 0px; grid-template: minmax(0, 1fr) 
 body.chrx-landing-active #chrx-shell > #chrx-main { grid-area: 1 / 1; }
 
 /* ── Phone: the jobs become the bottom bar ── */
+.desk-home-small { display: none; }
 @media (max-width: 720px) {
+  html body #chrx-shell .chrx-topbar .desk-home-small { display: grid; place-items: center; flex: none; order: -1; width: 38px; height: 44px; margin-left: -4px; padding: 0; border: 0; background: transparent; color: var(--icon); --command-detail: var(--icon-2); } .desk-home-small svg { width: 25px; height: 25px; stroke-width: 1.7; }
+  #chrx-shell .chrx-topbar .chrx-slim-main.chrx-slim-main svg { display: none; } #chrx-shell .chrx-topbar :is(.woven-school-head, .woven-school-name) { min-width: 0 !important; }
   :root { --ft: 56px; --fl: 0px; }
   #chrx-shell > .chrx-topbar { height: 56px !important; min-height: 56px !important; padding: 0 10px !important; }
   .chrx-topbar .chrx-slim-main.chrx-slim-main { background: var(--mar) !important; color: var(--mar-ink) !important; order: 10; } .chrx-topbar .chrx-slim-main svg { width: 18px; height: 18px; }
@@ -142,6 +145,7 @@ body.chrx-landing-active #chrx-shell > #chrx-main { grid-area: 1 / 1; }
   .desk-group:nth-child(1) { flex: 1; } .desk-group:nth-child(2) { flex: 2; } .desk-group:nth-child(3) { display: none; } .desk-group:nth-child(4) { flex: 3; }
   html body #chrx-shell #woven-rail .woven-nav-item { flex: 1 1 0; min-width: 0; height: 52px !important; font-size: 11px !important; font-stretch: 92%; } #woven-rail .woven-nav-item svg { width: 23px; height: 23px; }
 }
+@media (max-width: 379px) { #chrx-shell .chrx-topbar .woven-school-head { visibility: hidden; } #chrx-shell .chrx-topbar .woven-school-name { width: 0; } }
 }
 @media print { #woven-rail, .woven-brand { display: none !important; } }
 @media screen {

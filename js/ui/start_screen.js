@@ -522,6 +522,11 @@ window.StartScreen = (function () {
   }
 
   function restoreRecent(entry) {
+    // The timetable left a moment ago is still open, with its undo steps: go back to it.
+    if (entry.source === "autosave" && window.APP?.school && (window.APP.school.schoolName || "(untitled)") === entry.schoolName) {
+      window.showStep(6);
+      return;
+    }
     const restored = entry.source === "autosave" && window.AutoSave && window.AutoSave.restore
       ? (window.AutoSave.restore() || entry)
       : entry;
@@ -541,6 +546,7 @@ window.StartScreen = (function () {
     document.dispatchEvent(new CustomEvent("app:school-loaded", { detail }));
     setStatus(`Restored ${APP.school.schoolName || "timetable"}.`, "ok");
     renderRecent();
+    window.showStep(6);
   }
 
   function openSampleInfo() {

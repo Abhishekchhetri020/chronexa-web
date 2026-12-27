@@ -2,6 +2,7 @@
 import * as Search from "./pages/search.js";
 import "./state.js";
 import { ChrxIcons } from "./components/icons.js";
+import { goHome } from "./way_home.js";
 import { schoolColours } from "./editor/card_tone.js";
 import { WOVEN_LOGO_SVG, wovenIcon } from "./woven/palette.js";
 
@@ -265,8 +266,8 @@ import { WOVEN_LOGO_SVG, wovenIcon } from "./woven/palette.js";
 
     const shell = el("div", { class: "chrx-shell", id: "chrx-shell" });
     const brand = el("button", { type: "button", class: "woven-brand", id: "woven-brand",
-      title: "Chronexa — back to Week", "aria-label": "Chronexa — Week",
-      onclick: () => { if (global.ChrxPages?.isOpen?.()) global.ChrxPages.close(); focusEditor(); } });
+      title: "Back to the front page", "aria-label": "Chronexa, front page",
+      onclick: goHome });
     brand.innerHTML = WOVEN_LOGO_SVG;
     const topbar = buildTopbar();
     const schoolTitle = el("div", { class: "woven-school-head" },

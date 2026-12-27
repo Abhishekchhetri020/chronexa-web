@@ -50,6 +50,7 @@ export function clock(school, classId, day, period) {
 
 /* 24px line icons, drawn for this module. */
 const PATHS = {
+  home: '<path d="M3.5 11 12 3.5 20.5 11M5.5 9.5v11h13v-11M10 20.5v-6h4v6"/>',
   day: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4M8.5 15l2.4 2.3 4.6-4.6"/>',
   notice: '<path d="M6 3.5h9l4 4v13H6z"/><path d="M14.5 3.5V8H19M9 12h7M9 15.5h7"/>',
   register: '<path d="M4 20.5V10M9.5 20.5V4M15 20.5v-8M20.5 20.5v-13"/>',
