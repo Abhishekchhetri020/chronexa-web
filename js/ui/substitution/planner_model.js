@@ -245,15 +245,74 @@ export function timetableRows(school) {
 export const timetableCardId = (card) =>
   card.cardId || card.id || `placed_${card.lessonId}_${card.day}_${card.period}`;
 
-/** Apply date-only cancellations, shifts and cover to the recurring timetable. */
+/** The lesson changes for a plan's date, keyed by cardId (bad records ignored). */
+function dayChanges(school, plan) {
+  const out = new Map();
+  for (const rec of (school && school.lessonChanges) || []) {
+    if (!rec || typeof rec !== "object" || rec.date !== plan.date) continue;
+    if (typeof rec.cardId !== "string" || !rec.cardId) continue;
+    const change = {};
+    if (Number.isInteger(Number(rec.period)) && Number(rec.period) > 0) change.period = Number(rec.period);
+    if (typeof rec.roomId === "string" && rec.roomId) change.roomId = rec.roomId;
+    if (typeof rec.subjectId === "string" && rec.subjectId) change.subjectId = rec.subjectId;
+    if (typeof rec.teacherId === "string" && rec.teacherId) change.teacherId = rec.teacherId;
+    if (Object.keys(change).length) out.set(rec.cardId, change);
+  }
+  return out;
+}
+
+function changedRow(row, change) {
+  if (!change) return row;
+  return {
+    ...row,
+    card: {
+      ...row.card,
+      ...(change.period != null ? { period: change.period } : {}),
+      ...(change.roomId ? { classroomId: change.roomId } : {}),
+    },
+    ...(change.subjectId ? { subjectId: change.subjectId } : {}),
+    ...(change.teacherId ? { teacherIds: [change.teacherId] } : {}),
+  };
+}
+
+/** Extra lessons for a plan's date, as timetable-like rows (bad records ignored). */
+function extraDayRows(school, plan) {
+  const out = [];
+  for (const rec of (school && school.extraLessons) || []) {
+    if (!rec || typeof rec !== "object" || rec.date !== plan.date) continue;
+    if (typeof rec.id !== "string" || !rec.id) continue;
+    if (!Number.isInteger(Number(rec.period)) || Number(rec.period) <= 0) continue;
+    const classIds = (Array.isArray(rec.classIds) ? rec.classIds : []).filter((id) => typeof id === "string" && id);
+    const teacherIds = (Array.isArray(rec.teacherIds) ? rec.teacherIds : []).filter((id) => typeof id === "string" && id);
+    if (!classIds.length || !teacherIds.length) continue;
+    out.push({ id: rec.id, period: Number(rec.period), classIds: [...new Set(classIds)],
+      teacherIds: [...new Set(teacherIds)], subjectId: typeof rec.subjectId === "string" ? rec.subjectId : "",
+      classroomId: typeof rec.classroomId === "string" && rec.classroomId ? rec.classroomId : undefined });
+  }
+  const seen = new Set(out.map((rec) => rec.id));
+  for (const slot of plan.slots || []) {
+    if (!slot || !slot.extra || slot.status === STATUS.CANCELLED || seen.has(slot.extraId)) continue;
+    const classIds = (Array.isArray(slot.classIds) ? slot.classIds : []).filter(Boolean);
+    const teacherIds = (Array.isArray(slot.teacherIds) ? slot.teacherIds : []).filter(Boolean);
+    if (!classIds.length || !teacherIds.length || !Number.isInteger(Number(slot.period)) || Number(slot.period) <= 0) continue;
+    seen.add(slot.extraId);
+    out.push({ id: slot.extraId, period: Number(slot.period), classIds, teacherIds,
+      subjectId: slot.subjectId || "", classroomId: slot.classroomId || undefined });
+  }
+  return out;
+}
+
+/** Apply date-only cancellations, shifts, room changes, lesson changes and extra lessons to the recurring timetable. */
 export function effectiveDayRows(school, plan, rows = timetableRows(school)) {
   const byCard = new Map();
   for (const slot of plan.slots || []) {
     if (!byCard.has(slot.cardId)) byCard.set(slot.cardId, []);
     byCard.get(slot.cardId).push(slot);
   }
-  return rows.filter((row) => row.card.day === plan.day).flatMap((row) => {
-    const cardId = timetableCardId(row.card);
+  const changes = dayChanges(school, plan);
+  const out = rows.filter((row) => row.card.day === plan.day).flatMap((raw) => {
+    const cardId = timetableCardId(raw.card);
+    const row = changedRow(raw, changes.get(cardId));
     const slots = byCard.get(cardId) || [];
     if (slots.some((slot) => slot.status === STATUS.CANCELLED)) return [];
     const shifted = slots.find((slot) => slot.movedFrom != null);
@@ -270,6 +329,22 @@ export function effectiveDayRows(school, plan, rows = timetableRows(school)) {
     };
     return [{ ...row, card, teacherIds }];
   });
+  for (const extra of extraDayRows(school, plan)) {
+    const cardId = `extra::${extra.id}`;
+    const slots = byCard.get(cardId) || [];
+    if (slots.some((slot) => slot.status === STATUS.CANCELLED)) continue;
+    const shifted = slots.find((slot) => slot.movedFrom != null);
+    const movedRoom = slots.find((slot) => slot.newRoomId);
+    out.push({
+      card: { cardId, day: plan.day, period: shifted ? shifted.period : extra.period,
+        classroomId: movedRoom ? movedRoom.newRoomId : extra.classroomId },
+      lesson: null,
+      classIds: extra.classIds,
+      subjectId: extra.subjectId,
+      teacherIds: extra.teacherIds,
+    });
+  }
+  return out;
 }
 
 /** Teachers per (day|period) → Set of teacher ids with a lesson then. */

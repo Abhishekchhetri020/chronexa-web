@@ -160,3 +160,86 @@ A lesson can need both a teacher and a room: it is still ONE slot with
 `describeAssignment(row)` says `"Another room needed"` or `"Room changed to
 Lab 1"` for a room-change row without a teacher, and appends `", room Lab 1"`
 to a teacher when both are set.
+
+---
+
+## F2 Change a lesson, or add an extra lesson, for one date
+
+The timetable itself never changes. Records live with the workspace:
+- `school.lessonChanges = [{ id, date, cardId, period?, roomId?, subjectId?, teacherId?, note? }]`
+- `school.extraLessons = [{ id, date, period, classIds, subjectId, teacherIds, classroomId?, note? }]`
+
+They are written from the day's plan by `persistPlan` (one Undo step) and
+read back by `buildPlan`, which adds them as plan slots:
+- a changed lesson slot has `lessonChange: true`, `changed` (only the keys
+  asked for), `original` (the timetable values), `changeText`, and its
+  `period`, `subjectId`, `classroomId`, `teacherIds`, `note` hold the new
+  values; `absentTeacherId` is `null` (or the absent teacher when the lesson
+  also needs cover, still one slot).
+- an extra lesson slot has `extra: true`, `extraId`, `cardId` and `slotKey`
+  `"extra::<id>"`, `type: "EXTRA"`, `teacherIds`/`teacherId`/`teacher`, `note`.
+- `projectAssignments` rows carry `changes` / `changeText` / `original` for a
+  change and `extra` / `extraId` / `teacher` for an extra lesson. `uncovered`
+  is only true when a lesson of an absent teacher still has no one.
+
+### `changeLesson(school, plan, slotOrKey, changes)`
+- **Call:** inside `ctx.change("Change a lesson", plan => { const done = changeLesson(ctx.school, plan, key, { teacherId, roomId, subjectId, period, note }); if (!done.ok) { ctx.toast(done.reason, { tone: "bad" }); return false; } })`.
+  `slotOrKey` is a slot, a slotKey or a cardId (a lesson with no slot yet is
+  taken from `lessonOptions`). Only the keys given change; `null` or `""`
+  clears that change; a value equal to the timetable's is cleared too.
+- **Result:** `{ ok: true, slot }` (or `{ ok: true, slot: null, reverted: true }`
+  when every change was cleared and the lesson is back as the timetable has
+  it), or `{ ok: false, reason }` with one plain sentence.
+- **Example:** `changeLesson(school, plan, "card1", { period: 4, note: "Bring the worksheet" })`
+  → `ok: true`, the slot is at period 4 and `changeText` is
+  `"Moved to period 4, Note: Bring the worksheet"`. After `persistPlan`,
+  `buildPlan` shows the same slot and `school.cards` is untouched.
+- **Screen:** on a lesson with nobody away, "Change this lesson" with teacher,
+  room, subject, period and note fields; show `done.reason` beside the form.
+
+### `takeBackLessonChange(school, plan, slotOrKey)`
+- **Call:** inside `ctx.change("Take back the lesson change", ...)`.
+- **Result:** `true` when the lesson was changed; the slot's fields go back to
+  `original` and its change flags are removed (a slot created only for the
+  change is removed from the plan; a cover slot stays). `false` otherwise.
+- **Example:** `takeBackLessonChange(school, plan, "card1")` → `true`; after
+  `persistPlan` the date has no change records again.
+- **Screen:** "Take it back" on a changed lesson slot and in the change list.
+
+### `addExtraLesson(school, plan, { classIds | classId, subjectId, teacherId, roomId?, period, note? })`
+- **Call:** inside `ctx.change("Add an extra lesson", ...)`; returns
+  `{ ok: true, slot }` or `{ ok: false, reason }` with one plain sentence.
+- **Result:** a new extra lesson slot for `plan.date`, with id
+  `extra_<date>_<n>` and `slotKey` `"extra::<id>"`.
+- **Example:** `addExtraLesson(school, plan, { classIds: ["c1", "c2"],
+  subjectId: "s2", teacherId: "t3", roomId: "r3", period: 4 })` → `ok: true`;
+  after `persistPlan` `school.extraLessons` has the record and `buildPlan`
+  shows the slot.
+- **Screen:** "Add an extra lesson" on the day screen: one or more classes,
+  subject, teacher, room, period and a note.
+
+### `takeBackExtraLesson(plan, slotOrKey)`
+- **Call:** inside `ctx.change("Take back the extra lesson", ...)`.
+- **Result:** `true` when an extra lesson slot was removed from the plan;
+  after `persistPlan` its record is gone. `false` otherwise.
+- **Example:** `takeBackExtraLesson(plan, "extra::extra_2026-09-07_1")` → `true`.
+- **Screen:** "Take it back" on an extra lesson slot.
+
+### `lessonChangeProblem(school, plan, slot, changes)` and `extraLessonProblem(school, plan, input)`
+- **Call:** before saving, from the same inputs as above; also called inside
+  `changeLesson` / `addExtraLesson`.
+- **Result:** `null` when clear, else one short plain sentence:
+  `"VI A already has a lesson in period 4."`, `"Bala Iyer already teaches in
+  period 4."`, `"Room 102 is already in use in period 4."`, `"Lab 1 is out of
+  use in period 4."`, `"Chetan Das is absent in period 4."`, `"Choose a
+  teaching period."` and so on. Every class of a joined extra lesson and every
+  class/teacher/room clash is checked, including changes and extra lessons
+  already on the plan for that day.
+- **Example:** `extraLessonProblem(school, plan, { classIds: ["c1"], subjectId:
+  "s2", teacherId: "t2", period: 3 })` → `"Bala Iyer already teaches in period 3."`.
+- **Screen:** show the reason beside the form; fields can be chosen before the
+  clash clears.
+
+`describeAssignment(row)` says `"Extra lesson: Chetan Das"` for an extra and
+`changeText` (e.g. `"Teacher changed to Chetan Das, Moved to period 4"`) for a
+changed lesson.

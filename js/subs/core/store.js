@@ -10,7 +10,7 @@ import "../../xml/parse_timetable_xml.js";
 import { todayYmd } from "./kit.js";
 import { compareTimetables } from "./timetable_update.js";
 
-export const COVER_KEYS = ["absences", "substitutions", "dutyPool", "actingCT", "substitutionPublications", "substitutionWeights", "holidays", "coverRules", "dayRuns", "roomOut"];
+export const COVER_KEYS = ["absences", "substitutions", "dutyPool", "actingCT", "substitutionPublications", "substitutionWeights", "holidays", "coverRules", "dayRuns", "roomOut", "lessonChanges", "extraLessons"];
 const DB = "chronexa-substitution", LAST = "chronexa.substitution.last";
 const FORMAT = "chronexa-substitution-1";
 const INBOX_STORE = "inbox", INBOX_KEY = "pending";
