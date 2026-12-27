@@ -2210,11 +2210,15 @@ window.Editor = (function () {
     // than a cramped abbr ("Sports Meet" vs "Spo Me"), aSc-style but breaking
     // on word boundaries rather than mid-word.
     const subjFull = subject ? (subject.name || subject.abbr) : "?";
-    const teacherShort = (lesson?.teacherIds || [])
+    const _tNames = (lesson?.teacherIds || [])
       .map(tid => S._idx.teacherById[tid])
       .filter(Boolean)
       .map(t => t.abbr || t.name)
-      .join(", ");
+      .filter(Boolean);
+    const teacherShort = _tNames.join(", ");
+    const teacherFocus = _tNames.length > 2
+      ? `${_tNames[0]}, ${_tNames[1]} +${_tNames.length - 2}`
+      : teacherShort;
     // Dense cells need an even shorter teacher form. Every teacher in the demo
     // school carries abbr === name ("Mr. Zaid"), so the abbr path yields nothing
     // shorter — and in a ~35px cell the honorific is what eats the space while
@@ -2274,11 +2278,11 @@ window.Editor = (function () {
     let line1, line2;
     const zoom = currentZoom();
     if (persp === "teacher") { line1 = classShort || subjShort; line2 = subjShort; }
-    else if (persp === "subject") { line1 = classShort || teacherShort; line2 = teacherShort; }
+    else if (persp === "subject") { line1 = classShort || (inFocus ? teacherFocus : teacherShort); line2 = inFocus ? teacherFocus : teacherShort; }
     else if (persp === "room") { line1 = subjFull; line2 = classShort; }
     else if (persp === "student") {
       line1 = inFocus ? subjFull : (zoom === "far" ? subjCode : subjFull);
-      line2 = [teacherShort, roomShort].filter(Boolean).join(" · ");
+      line2 = [inFocus ? teacherFocus : teacherShort, roomShort].filter(Boolean).join(" · ");
     }
     // By-Class: a compact subject CODE is enough at the working zoom (the class
     // is the row and colour already encodes the subject) — aSc uses short codes
@@ -2289,7 +2293,7 @@ window.Editor = (function () {
     else {
       if (inFocus) {
         line1 = subjFull;
-        line2 = [teacherShort, roomShort].filter(Boolean).join(" · ");
+        line2 = [teacherFocus, roomShort].filter(Boolean).join(" · ");
       } else if (zoom === "near") {
         // Reading zoom: spend the extra row height on the fields you would
         // otherwise have to hover for. Still the code, not the full name — the

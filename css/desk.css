@@ -110,6 +110,7 @@ html body #chrx-shell#chrx-shell { --swap: #13813f; --swap-on: #fff; }
 .chrx-shell.chrx-shell .chrx-focus-boardbar__overview { margin-left: auto; font: 650 14px/1 var(--woven-font); }
 #chrx-shell .chrx-focus-workspace { gap: 12px; background: none; }
 #chrx-shell .chrx-class-rail { border: 0; background: none; box-shadow: none; }
+#chrx-shell .chrx-class-rail__list { padding-bottom: 64px; }
 #chrx-shell .chrx-class-rail__item { border: 0; border-radius: 9px; font: 600 14px/1 var(--woven-font); color: var(--ink); }
 #chrx-shell .chrx-class-rail__item:hover { background: var(--surface-2); }
 #chrx-shell .chrx-class-rail__item.is-active { background: var(--ind); color: #fff; } #chrx-shell .chrx-class-rail__item.is-active .chrx-class-rail__count { color: #ffd0be; }
@@ -126,7 +127,7 @@ html body #chrx-shell#chrx-shell { --swap: #13813f; --swap-on: #fff; }
 #editor-root.chrx-editor--focus .chrx-focus-slot:not(.chrx-slot--split2, .chrx-slot--splitmany, .chrx-slot--split3, .chrx-slot--split4) .chrx-vkarta { inset: 0; }
 #editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vkarta { padding: 6px 10px 6px 12px !important; }
 #editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vk-line1 { font: 700 16px/1.15 var(--woven-font) !important; letter-spacing: 0; white-space: normal !important; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-#editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vk-line2 { font: 500 13.5px/1.25 var(--woven-font) !important; opacity: .85; text-overflow: ellipsis; }
+#editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vk-line2 { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 500 13.5px/1.25 var(--woven-font) !important; opacity: .85; }
 
 /* ── Front page fills the window ── */
 body.chrx-landing-active #chrx-shell > :is(.chrx-topbar, .woven-brand, #woven-rail) { display: none !important; }

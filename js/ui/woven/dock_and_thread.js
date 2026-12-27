@@ -520,6 +520,7 @@ function renderCardDock() {
   const greenCount = slots.filter(s => s.status === "green").length;
   const yellowCount = slots.filter(s => s.status === "yellow").length;
 
+  const inHandNow = Boolean(document.body.classList.contains("chrx-card-in-hand") && window.innerWidth > 720);
   const el = ensureDock();
   el.dataset.mode = "card";
   el.innerHTML =
@@ -529,7 +530,7 @@ function renderCardDock() {
         `<p>${esc([clsNames, tNames].filter(Boolean).join(", "))} · ${DAY_FULL[card.day] || ""} P${card.period}</p>` +
         `<div class="woven-dock-mini-acts">` +
           (tIds[0] ? `<button type="button" class="woven-gh is-sm" data-dock-act="thread">${wovenIcon("thread", 14)} Show thread</button>` : "") +
-          `<button type="button" class="woven-gh is-sm" data-dock-act="unplace">Take out</button>` +
+          `<button type="button" class="woven-gh is-sm" data-dock-act="unplace">Move to tray</button>` +
         `</div>` +
       `</div>` +
       `<div class="woven-where">` +
@@ -542,14 +543,37 @@ function renderCardDock() {
       `</div>` +
       `<div class="woven-dock-actions">` +
         `<button type="button" class="woven-gh is-sm" data-dock-act="tray" title="Open the unplaced lessons tray">Tray</button>` +
-        `<button type="button" class="woven-gh" data-dock-act="close" aria-label="Close dock">Close</button>` +
+        `<button type="button" class="woven-gh" data-dock-act="close" aria-label="Put back">Put back</button>` +
       `</div>` +
     `</div>`;
+
+  // When a card is picked up on desktop, move the single tray-head controls into
+  // the dock so there is only one "Move to tray" and one "Put back" on screen.
+  const adoptHeldControls = () => {
+    if (!el.isConnected || el.dataset.mode !== "card" || window.innerWidth <= 720) return;
+    const headTile = document.querySelector("#chrx-curtain #chrx-held-tile");
+    const miniActs = el.querySelector(".woven-dock-mini-acts");
+    const unplaceFallback = el.querySelector('[data-dock-act="unplace"]');
+    if (headTile && miniActs) {
+      if (unplaceFallback) unplaceFallback.replaceWith(headTile);
+      else miniActs.append(headTile);
+    }
+    const headBack = document.querySelector("#chrx-curtain #chrx-put-back");
+    const dockActs = el.querySelector(".woven-dock-actions");
+    const closeFallback = el.querySelector('[data-dock-act="close"]');
+    if (headBack && dockActs) {
+      if (closeFallback) closeFallback.replaceWith(headBack);
+      else dockActs.append(headBack);
+    }
+  };
+  if (inHandNow) adoptHeldControls();
+  queueMicrotask(adoptHeldControls);
 
   const sayEl = el.querySelector("#woven-where-say");
   let defaultSay = sayEl.textContent;
   const applyDomSyncToDock = () => {
     if (!el.isConnected || el.dataset.mode !== "card") return;
+    adoptHeldControls();
     if (!syncSlotsFromDom()) return;
     const fCnt = slots.filter(s => s.kind === "free").length;
     const sCnt = slots.filter(s => s.kind === "swap").length;
@@ -661,7 +685,8 @@ function renderCardDock() {
       window.Curtain?.open?.();
     };
   }
-  el.querySelector('[data-dock-act="close"]').onclick = (ev) => {
+  const closeBtn = el.querySelector('[data-dock-act="close"]');
+  if (closeBtn) closeBtn.onclick = (ev) => {
     ev.stopPropagation();
     window.CardInHand?.cancel?.();
     closeDock();

@@ -10,6 +10,7 @@ import "./placement_suggestions.js";
 import "./availability_shading.js";
 import { groupBlocks } from "./bulk_ops.js";
 import { subjectTone } from "./card_tone.js";
+import { subjectFamily } from "../woven/palette.js";
 
 /**
  * CardInHand — cursor-following ghost overlay.
@@ -86,7 +87,9 @@ import { subjectTone } from "./card_tone.js";
       ghost.setAttribute("aria-hidden", "true");
       ghost.style.setProperty("--e3-ghost-w", gw + "px");
       ghost.style.setProperty("--e3-ghost-h", gh + "px");
-      ghost.innerHTML = `<div class="chrx-vkarta" style="--chrx-card-hue:${hue}">
+      const wFam = subjectFamily(subj);
+      const famStyle = wFam.custom ? `;--c:${wFam.c};--l:${wFam.l};--dl:${wFam.dl};--t:${wFam.t}` : "";
+      ghost.innerHTML = `<div class="chrx-vkarta" data-fam="${wFam.key}" style="--chrx-card-hue:${hue}${famStyle}">
         <div class="chrx-vk-line1">${esc(subj ? (subj.name || subjShort) : subjShort)}</div>
         <div class="chrx-vk-line2">${esc([classShort, teacherShort].filter(Boolean).join(" · "))}</div></div>`;
       document.body.appendChild(ghost);
@@ -353,7 +356,7 @@ import { subjectTone } from "./card_tone.js";
       "border:1px solid rgba(255, 255, 255, 0.12)",
       "border-radius:10px",
       "box-shadow:0 8px 32px rgba(26, 23, 20, 0.35)",
-      "font-family:Inter Tight, -apple-system, sans-serif",
+      "font-family:var(--woven-font, 'Anek Latin', sans-serif)",
       "font-size:11.5px",
       "line-height:1.4",
       "padding:10px 12px",
