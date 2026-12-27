@@ -122,7 +122,7 @@ export function openRoomPlan(app, initial = "add") {
     style:"margin:0;padding:8px 12px;border-radius:8px;background:rgba(15,23,42,0.045);font-size:12.5px;font-weight:500;color:var(--ink,#0f172a)"
   });
   const list = el("ol", {style:"margin:0;padding-left:20px;max-height:42vh;overflow:auto;display:flex;flex-direction:column;gap:4px;font-size:13px"});
-  const apply = el("button",{class:"chrx-btn chrx-btn--primary",onclick:commit},"Apply assignments");
+  const apply = el("button",{class:"chrx-btn chrx-btn--primary",onclick:commit},"Use these rooms");
   const note = el("p", {class:"chrx-ent-help", style:"margin:0;font-size:13px;line-height:1.45"});
   let plan;
 
@@ -141,10 +141,10 @@ export function openRoomPlan(app, initial = "add") {
     note.textContent = (mode.value === "move"
       ? "A lesson moves, or swaps with another lesson of the same class, only when no room is free at its present time and only if no rule is broken."
       : "Lesson times stay fixed.")
-      + " Locked cards, per-card room plans and lessons without room choices stay unchanged. Undo reverses the batch.";
+      + " Locked lessons, and lessons with no room choices, stay as they are. One Undo takes it all back.";
     const missing = cards.filter(c => !c.classroomId).length;
     list.hidden = changes.length === 0;
-    status.textContent = changes.length+" changes · "+missing+" cards without explicit rooms · "+plan.failed.length+" with no suitable free choice";
+    status.textContent = `${changes.length} ${changes.length === 1 ? "change" : "changes"} · ${missing} ${missing === 1 ? "lesson" : "lessons"} without a room · ${plan.failed.length} where no suitable room is free`;
     apply.disabled = !plan.changes.length;
   }
 
@@ -171,5 +171,5 @@ export function openRoomPlan(app, initial = "add") {
     style:"display:flex;justify-content:flex-end;gap:8px;padding-top:10px;border-top:1px solid var(--line,#e2e8f0);margin-top:4px"
   }, el("button",{class:"chrx-btn",onclick:closeSheet},"Cancel"), apply);
   openSheet(el("div",{class:"chrx-room-plan",style:"display:flex;flex-direction:column;gap:12px;padding:4px 0"},mode,note,status,list,foot),
-    {title:"Review classroom assignments"});
+    {title:"Give rooms to lessons"});
 }

@@ -94,10 +94,10 @@ test("Timetable Advisor separates Leisure Activity, allows Mark teacher-optional
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:advisor")));
   const panel = page.locator(".chrx-adv-panel");
   await expect(panel).toBeVisible();
-  await expect(panel.locator(".chrx-adv-freshness")).toContainText("946 placed cards");
+  await expect(panel.locator(".chrx-adv-freshness")).toContainText("946 periods placed");
 
   // Demo school has Leisure Activity lessons with no teacher: should be low-severity with Mark teacher-optional
-  const optBtn = panel.getByRole("button", { name: "Mark teacher-optional" }).first();
+  const optBtn = panel.getByRole("button", { name: "No teacher needed" }).first();
   await optBtn.click();
   const optional = () => page.evaluate(() => APP.school.lessons.filter(l => l.allowNoTeacher).length);
   expect(await optional()).toBeGreaterThan(0);

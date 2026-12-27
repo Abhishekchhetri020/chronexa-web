@@ -100,6 +100,9 @@ export function showTimetableImportSummary(school, status) {
     }
     const c = school._meta?.counts || {};
     notify(`Loaded · ${c.classes || 0} classes · ${c.teachers || 0} teachers · ${c.lessons || 0} lessons`);
+    // The editor listens on document; without it the old School Info page stayed up.
+    document.dispatchEvent(new CustomEvent("app:school-loaded", { detail: { school, source: source || "upload-xml" } }));
+    window.showStep?.(6);
     showTimetableImportSummary(school);
   }
 
@@ -110,7 +113,10 @@ export function showTimetableImportSummary(school, status) {
       if (/\.chronexa$/i.test(f.name)) return await APP.io.importProject(await f.text());
       const s = await loadFromFile(f);
       await applySchool(s);
-    } catch (e) { notify("Import failed: " + e.message, "error"); console.error(e); }
+    } catch (e) {
+      notify("Could not open file: " + (e instanceof SyntaxError ? "This project file is damaged or cut off. Download it again." : e.message), "error");
+      console.error(e);
+    }
   }
 
   async function openDemoFile() {

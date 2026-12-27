@@ -1148,6 +1148,7 @@ body .chrx-shell :where([data-drop-target]) .chrx-slot.empty:focus, body.chrx-ca
    9 · TOASTS + BANNERS
    ──────────────────────────────────────────────────────────────────────── */
 .chrx-toast {
+  pointer-events: none; /* it only tells; the buttons under it must still work */
   top: auto; bottom: 56px; left: 50%;
   z-index: 10020;
   transform: translate(-50%, 24px);

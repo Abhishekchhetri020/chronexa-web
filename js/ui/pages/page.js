@@ -237,6 +237,7 @@ const GO = {
     else if (was?.removed) say(`${plural(was.removed, "placed period")} taken off the timetable. Undo brings it back.`);
   },
   act: d => {
+    if (d.act === "new" && d.kind === "lessons" && d.id) return window.EntityLessons.createDirect(d.id);
     const ids = d.ids === "own" ? shown.own : d.ids === "picked" ? view().picked : d.id;
     run(d.act, d.kind, ids);
   },
@@ -279,6 +280,15 @@ function wire() {
     const own = JOBS[kind]?.go[b.dataset.go];
     if (own) own(b.dataset, view(), ctx); else GO[b.dataset.go]?.(b.dataset, e);
   });
+  // "More" hangs from whichever side keeps it on the screen; the button wraps to either.
+  root.addEventListener("toggle", e => {
+    const list = e.target.open && e.target.querySelector(":scope > .pg-more-list");
+    if (!list) return;
+    list.style.left = list.style.right = "";
+    const box = list.getBoundingClientRect();
+    if (box.left < 8) Object.assign(list.style, { left: "0", right: "auto" });
+    else if (box.right > innerWidth - 8) Object.assign(list.style, { left: "auto", right: "0" });
+  }, true);
   root.addEventListener("submit", e => { e.preventDefault(); const own = JOBS[kind]?.submit; if (own) own(e.target, view(), ctx); else submit(e.target); });
   root.addEventListener("input", e => {
     const v = view(), what = e.target.dataset.in;

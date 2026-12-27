@@ -210,12 +210,12 @@ test("room plans respect locks and wait for confirmation",async({page})=>{
     APP.ai.assignClassroomsBulk();
     return JSON.stringify(s.cards);
   });
-  const dialog=page.getByRole("dialog",{name:"Review classroom assignments"});
+  const dialog=page.getByRole("dialog",{name:"Give rooms to lessons"});
   await expect(dialog.locator("li")).toHaveCount(1);
   await dialog.getByText("Cancel").click();
   expect(await page.evaluate(()=>JSON.stringify(APP.school.cards))).toBe(before);
   await page.evaluate(()=>APP.ai.assignClassroomsBulk());
-  await dialog.getByText("Apply assignments").click();
+  await dialog.getByText("Use these rooms").click();
   expect(await page.evaluate(()=>APP.school.cards.map(c=>c.classroomId||null))).toEqual(["previewroom",null]);
 });
 

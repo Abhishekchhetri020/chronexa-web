@@ -1348,8 +1348,9 @@ window.Editor = (function () {
         stat(sup.unassigned, "unassigned", sup.unassigned > 0)
       ];
     } else {
+      const shown = perspective === "class" ? realClassCount(S) : rows.length;
       els = [
-        stat(perspective === "class" ? realClassCount(S) : rows.length, PERSPECTIVE_PLURAL[perspective] || "rows"),
+        stat(shown, shown === 1 && PERSPECTIVE_PLURAL[perspective] ? perspective : PERSPECTIVE_PLURAL[perspective] || "rows"),
         stat(days, "days"),
         stat(periodCount, "periods"),
         stat(placed, "placed"),

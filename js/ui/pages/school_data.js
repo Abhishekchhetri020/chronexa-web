@@ -197,7 +197,7 @@ export function subjectsPage(m, view) {
   const row = s => {
     const staff = new Set(m.lessonsOf("subjects", s.id).flatMap(l => l.teacherIds || [])).size;
     const fam = subjectFamily(s);
-    const customStyle = fam.custom ? ` style="--c:${fam.c};--l:${fam.l};--t:${fam.t}"` : "";
+    const customStyle = fam.custom ? ` style="--c:${fam.c};--l:${fam.l};--dl:${fam.dl};--t:${fam.t}"` : "";
     return `<tr data-fam="${fam.key}"${customStyle}><th scope="row"><button type="button" data-go="pick" data-id="${esc(s.id)}"><i class="wv-subj-dot" aria-hidden="true"></i>${esc(subjectName(s))}</button></th><td class="pg-num">${total.get(s.id)}</td><td class="pg-num pg-mute">${staff || "None"}</td>${cols.map(c => {
       const n = load(s, c), on = cell?.s === s.id && cell.c === c.id;
       const level = n >= 3 ? "high" : n ? "low" : "";
@@ -302,11 +302,11 @@ export function lessonsPage(m, view) {
     const note = [g.length ? `Group ${g.map(x => x.name).join(", ")}` : "", scope === "classes" && with_.length ? `with ${with_.length > 3 ? plural(with_.length, "other class", "other classes") : with_.join(", ")}` : ""].filter(Boolean).join(", ");
     return `<div class="pg-tr" ${famAttrs(m.map.subjects.get(l.subjectId))}><button type="button" class="pg-open" data-go="lesson" data-id="${esc(l.id)}"><i class="wv-subj-dot" aria-hidden="true"></i><span><b>${esc(subject(m, l))}</b>${note ? `<small>${esc(note)}</small>` : ""}</span></button><span>${esc(detail)}${room ? `<span class="pg-mute">${detail ? ", " : ""}${esc(nameOf(room))}</span>` : ""}</span><span class="pg-dots" role="img" aria-label="${put} of ${n} placed">${Array.from({ length: Math.min(n, 14) }, (_, i) => `<i class="${i < put ? "is-in" : ""}"></i>`).join("")}</span>${stepper(l)}<button type="button" class="pg-x" data-go="act" data-act="delete" data-kind="lessons" data-id="${esc(l.id)}" aria-label="${esc(`Delete ${subject(m, l)}`)}">×</button></div>`;
   };
-  const tools = more([act("New lesson with every option", "new", "lessons"), `<button type="button" data-go="act" data-act="change" data-kind="lessons" data-ids="own">Change all ${own.length} together</button>`]);
+  const tools = more([act("New lesson with every option", "new", "lessons", id), `<button type="button" data-go="act" data-act="change" data-kind="lessons" data-ids="own">Change all ${own.length} together</button>`]);
   // The example is made of this school's own names.
   const example = i => [subjectName(m.S.subjects?.[i] || { name: "Maths" }), nameOf(m.S.teachers?.[i] || { name: "Teacher" }), i ? 5 : 1].join(", ");
   const main = `<div class="pg-head"><div><h1 tabindex="-1">${esc(title)}</h1><p class="pg-mute">${plural(own.length, "lesson")} ${own.length === 1 ? fill.replace(/^fill|^make|^need/, w => w + "s") : fill}${late ? `. ${plural(late, "period")} not placed in the timetable yet` : ""}.</p></div>
-  <div class="pg-row">${own.length ? tools + btn(scope === "classes" ? "Copy to another class" : "Copy lessons", "act", { act: scope === "classes" ? "copy-class" : "copy", kind: "lessons", ids: "own" }) : ""}${scope === "classes" ? btn("Paste a list", "paste-lessons") : btn("Add lesson", "act", { act: "new", kind: "lessons" }, "is-main")}</div></div>
+  <div class="pg-row">${own.length ? tools + btn(scope === "classes" ? "Copy to another class" : "Copy lessons", "act", { act: scope === "classes" ? "copy-class" : "copy", kind: "lessons", ids: "own" }) : ""}${scope === "classes" ? btn("Paste a list", "paste-lessons") : btn("Add lesson", "act", { act: "new", kind: "lessons", id }, "is-main")}</div></div>
   ${own.length ? `<div class="pg-stack" aria-hidden="true">${stackHtml}${scope === "classes" && load < cap ? `<span class="is-open" style="flex:${cap - load} 0 auto">${cap - load > 2 ? `${cap - load} free` : ""}</span>` : ""}</div>` : ""}
   ${scope === "classes" ? view.pasting ? `<form class="pg-add is-many" data-form="paste"><textarea data-in="paste" rows="6" aria-label="Lessons to add, one on each line" placeholder="${esc(example(0))}&#10;${esc(example(1))}">${esc(view.text)}</textarea><div class="pg-row">${btn("Cancel", "paste-lessons")}<button class="pg-btn is-main">Add lessons</button></div></form>`
     : `<form class="pg-add" data-form="add"><input data-in="add" value="${esc(view.text)}" aria-label="Add a lesson" placeholder="${esc(example(0))}" autocomplete="off"><button class="pg-btn is-main">Add lesson</button></form>` : ""}

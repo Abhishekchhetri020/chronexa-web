@@ -1200,6 +1200,8 @@
               showReport: cfg.showReport,
               onDone: function (result) {
                 if (!result) return;
+                // "Add unplaced only" promises that placed lessons stay put.
+                if (!isAddUnplaced) result.assignment = window.SolverUI.startDaysOnTime(window.APP.school, result.assignment);
                 // Stash for ConstraintExplainer tooltip (P1-w4): lesson-level
                 // violations let the tooltip flag unplaced-by-solver cards.
                 result.reviewPolicy = cfg.conditions;

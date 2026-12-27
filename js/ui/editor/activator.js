@@ -51,6 +51,8 @@ import { lessonMatchesFilter } from "./view_filter.js";
     // ─── Empty-school coaching: instead of a blank grid, show "Get started" ─
     if (needsSetupHero(APP.school)) {
       renderEmptyHero(editorRoot);
+      // The tray's "26 classes · 946 placed" belongs to the school shown before.
+      document.getElementById("chrx-tray-stats")?.replaceChildren();
       pendingRoot.innerHTML = `<div class="p-3 text-sm text-slate-500 text-center">Cards will appear here once you add lessons.</div>`;
       const chip = document.getElementById("editor-unplaced-count");
       if (chip) {

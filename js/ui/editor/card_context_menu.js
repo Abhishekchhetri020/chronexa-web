@@ -182,7 +182,7 @@ import { allowedRooms, mergeSinglesToDouble } from "./grid_actions.js";
                      : perspective === "teacher" ? (S._idx.teacherById?.[entityId]?.name || entityId)
                      : perspective === "room" ? (S._idx.classroomById?.[entityId]?.name || entityId)
                      : (S._idx.subjectById?.[entityId]?.name || entityId);
-    if (!confirm(`Clear all placed cards for ${perspective} "${entityName}"?`)) return;
+    if (!confirm(`Take every lesson of ${entityName} off the timetable? They go to the tray, and Undo brings them back.`)) return;
 
     const cardsBefore = S.cards.slice();
     const cardsToRemove = cardsBefore.filter(c => {
@@ -195,7 +195,7 @@ import { allowedRooms, mergeSinglesToDouble } from "./grid_actions.js";
     });
 
     if (!cardsToRemove.length) {
-      notify("No placed cards to remove.");
+      notify("Nothing here is on the timetable yet.");
       return;
     }
 

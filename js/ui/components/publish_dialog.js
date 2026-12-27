@@ -1,6 +1,7 @@
 // [vite-esm] imports
 import "../state.js";
 import "../entities/dialog_shell.js";
+import { realClassCount } from "../../util/class_rows.js";
 import {
   EDITIONS, EDITION_RULES, buildSnapshot, snapshotCounts,
   publish, safeFilenameBase,
@@ -12,8 +13,8 @@ import {
  *
  * The dialog is the only place the edition is chosen; all content rules live
  * in js/ui/io/publish.js (C2 writer). Buttons:
- *   "Download viewer file (.html)"  — single self-contained offline viewer
- *   "Download snapshot (.json)"     — the C2 snapshot on its own (for
+ *   "Download web page (.html)"  — single self-contained offline viewer
+ *   "Download data (.json)"     — the C2 snapshot on its own (for
  *                                     index.html?view=published)
  * Draft-only by nature: nothing leaves the machine unless the user saves it.
  */
@@ -26,7 +27,7 @@ import {
   const EDITION_HELP = {
     staff:    "Everything: classes, teachers, rooms and dated changes. For internal use.",
     students: "Class timetables for students and parents.",
-    public:   "Class timetables only — no teacher names anywhere in the file.",
+    public:   "Class timetables only. No teacher names anywhere in the file.",
   };
 
   let state = null;
@@ -41,6 +42,7 @@ import {
 
   function countsLine(snap) {
     const c = snapshotCounts(snap);
+    c.classes = realClassCount(snap);
     const teacherPart = snap.teachers ? `${c.teachers} teachers` : "no teacher names";
     return `${c.classes} classes · ${teacherPart} · ${c.lessons} lessons · ${c.days} days × ${c.periods} periods`;
   }
@@ -76,7 +78,7 @@ import {
 
     body.appendChild(el("p", { class: "chrx-pub__lead" },
       "Create a read-only copy of this timetable to share by WhatsApp, email or the school website. "
-      + "Only what the chosen edition allows is written into the file."));
+      + "Only what the chosen copy may show is written into the file."));
 
     const editions = el("div", { class: "chrx-pub__editions" });
     for (const key of EDITIONS) editions.appendChild(editionRow(key));
@@ -93,7 +95,7 @@ import {
       }),
       el("span", null, "Include teacher names",
         el("span", { class: "chrx-pub__checkNote" },
-          rules.canHideTeachers ? " (students & parents)" : (state.edition === "staff" ? " — always in the staff edition" : " — never in the public edition")))));
+          rules.canHideTeachers ? " (students & parents)" : (state.edition === "staff" ? ", always in the staff copy" : ", never in the public copy")))));
 
     body.appendChild(el("div", {
       class: "chrx-pub-counts chrx-dlg__note", "data-testid": "chrx-pub-counts",
@@ -110,14 +112,14 @@ import {
 
     body.appendChild(el("div", { class: "chrx-dlg__foot" },
       btn("Close", "chrx-pub-close", false, () => D.closeSheet()),
-      btn("Download snapshot (.json)", "chrx-pub-download-json", false, async () => {
+      btn("Download data (.json)", "chrx-pub-download-json", false, async () => {
         try {
           const school = global.APP.school;
           await publish(school, state.edition, { teacherNames: state.teacherNames, as: "json" });
           notify("Published " + safeFilenameBase(school) + "-" + state.edition + ".json");
         } catch (e) { notify("Publish failed: " + e.message, "error"); console.error(e); }
       }),
-      btn(state.busy ? "Building…" : "Download viewer file (.html)", "chrx-pub-download-html", true, async () => {
+      btn(state.busy ? "Building…" : "Download web page (.html)", "chrx-pub-download-html", true, async () => {
         if (state.busy) return;
         state.busy = true;
         render();

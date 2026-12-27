@@ -36,6 +36,8 @@ import { keyText } from "../core/keys.js";
     var t = el("div", { class: "chrx-toast chrx-toast--" + (level || "info") });
     var span = el("span", { class: "chrx-toast__msg" }); span.textContent = msg;
     var bar = el("div", { class: "chrx-toast__bar" });
+    // Every message sits in the same spot, so an older one would show through.
+    document.querySelectorAll(".chrx-toast").forEach(function (old) { old.remove(); });
     if (!reduce) bar.style.animationDuration = dur + "ms";
     t.appendChild(span); t.appendChild(bar);
     document.body.appendChild(t);

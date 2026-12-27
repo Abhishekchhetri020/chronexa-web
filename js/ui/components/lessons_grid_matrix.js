@@ -1255,7 +1255,7 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
         });
       }
       document.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "lessons", source: "lesson-grid" } }));
-      notify(`Lesson Grid saved · ${cleaned.lessons.length} streams · ${cleaned.cards.length} placed cards.`);
+      notify(`Lesson grid saved. ${cleaned.lessons.length} lessons, ${cleaned.cards.length} periods placed.`);
       dirty = false;
       if (opts?.close !== false) cleanupAndRemove();
     }
