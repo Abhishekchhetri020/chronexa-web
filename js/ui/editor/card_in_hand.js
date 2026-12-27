@@ -27,6 +27,8 @@ import { subjectFamily } from "../woven/palette.js";
   let dx = 0, dy = 0, px = 0, py = 0, ghostW = 0, ghostH = 0;
 
   let activePointerId = null;
+  let handHue = "210";
+  const noSelection = e => e.preventDefault();
   let rafId = 0, lastValidate = 0, lastSlot = null;
   let suppressClickUntil = 0;               // swallowed click after a real drag (drop ≠ click)
   let lastExtraSlots = [];                  // block-footprint cells painted with the hovered slot
@@ -95,7 +97,9 @@ import { subjectFamily } from "../woven/palette.js";
       document.body.appendChild(ghost);
       ghostW = gw; ghostH = gh;
       ensureDragTooltip();
-      document.body.style.setProperty("--chrx-hand-hue", String(hue));
+      // Never on the page itself: an inherited value there restyles every box.
+      handHue = String(hue);
+      document.addEventListener("selectstart", noSelection);
       document.body.classList.add("chrx-card-in-hand");
 
       // Preserve the pointer's relative grab position on the (resized) ghost.
@@ -308,7 +312,7 @@ import { subjectFamily } from "../woven/palette.js";
         if (validity !== "red" && blockLen > 1 && !blockFits(byCell, d, p, blockLen)) {
           validity = "red";
         }
-        if (validity) slot.setAttribute("data-validity", validity);
+        if (validity) { slot.style.setProperty("--chrx-hand-hue", handHue); slot.setAttribute("data-validity", validity); }
       } catch (_e) { /* ignore */ }
     }
   }
@@ -739,6 +743,7 @@ import { subjectFamily } from "../woven/palette.js";
       }
     }
     const v = classifySlot(slot);
+    slot.style.setProperty("--chrx-hand-hue", handHue);
     slot.setAttribute("data-validity", v.validity);
     // Block footprint: a multi-period block covers the following cells too —
     // paint them as well so the landing area is unambiguous.
@@ -749,6 +754,7 @@ import { subjectFamily } from "../woven/palette.js";
       for (let k = 1; k < blockLen && rowEl; k++) {
         const ns = rowEl.querySelector(`.chrx-slot[data-day="${d}"][data-period="${p0 + k}"]`);
         if (!ns || ns.classList.contains("out-of-bell")) break;
+        ns.style.setProperty("--chrx-hand-hue", handHue);
         ns.setAttribute("data-validity", v.validity);
         lastExtraSlots.push(ns);
       }
@@ -1349,7 +1355,7 @@ import { subjectFamily } from "../woven/palette.js";
   }
 
   function cleanup() {
-    document.body.style.removeProperty("--chrx-hand-hue");
+    document.removeEventListener("selectstart", noSelection);
     document.removeEventListener("pointermove", onMove, true);
     document.removeEventListener("pointermove", onClickMove, true);
     document.removeEventListener("pointerdown", onCurtainPointerDown, true);

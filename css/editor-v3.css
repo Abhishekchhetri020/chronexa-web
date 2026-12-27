@@ -747,7 +747,6 @@ body.chrx-card-in-hand .chrx-shell .chrx-slot[data-validity]:not(.out-of-bell)::
   box-shadow: inset 3px 0 0 hsl(var(--chrx-hand-hue, 210) var(--e3-card-rail-s) var(--e3-card-rail-l) / 0.9);
 }
 @keyframes e3-preview-in { from { transform: scale(0.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-body.chrx-card-in-hand { cursor: grabbing; }
 body.chrx-card-in-hand .chrx-shell .chrx-slot[data-validity="green"] { background: var(--chrx-green-bg); cursor: grabbing; }
 body.chrx-card-in-hand .chrx-shell .chrx-slot[data-validity="amber"] { background: var(--chrx-amber-bg); cursor: grabbing; }
 body.chrx-card-in-hand .chrx-shell .chrx-slot[data-validity="amber"]::after { border-color: var(--chrx-amber); box-shadow: inset 3px 0 0 var(--chrx-amber); }

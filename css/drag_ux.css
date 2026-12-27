@@ -36,8 +36,10 @@
 .chrx-card-ghost > .chrx-vkarta .chrx-vk-line3{font-size:10px;line-height:1.1;text-align:left;width:100%;}
 
 /* In-hand global cursor change. */
-body.chrx-card-in-hand{ cursor:grabbing; }
-body.chrx-card-in-hand .chrx-slot{ cursor:grabbing; }
+/* On the box under the pointer only: a cursor on the page is inherited, so it
+   made every box of the school restyle on pickup and again on drop. */
+body.chrx-card-in-hand .chrx-slot:hover{ cursor:grabbing; }
+body.chrx-card-in-hand .chrx-slot:hover .chrx-vkarta{ cursor:inherit !important; }
 body.chrx-card-in-hand .chrx-slot.empty{ cursor:copy; }
 .chrx-card-ghost-snap{
   transition:transform var(--chrx-duration-base, 180ms) var(--chrx-ease, ease-out), opacity 180ms ease-out;
@@ -88,12 +90,6 @@ body.chrx-card-in-hand .chrx-slot.empty:focus{
 }
 .chrx-slot.chrx-slot-bump{
   animation:chrx-slot-bump 200ms var(--chrx-ease, ease-out);
-}
-
-/* While dragging, kill body text selection so swipes don't highlight rows. */
-body.chrx-card-in-hand{
-  user-select:none;
-  -webkit-user-select:none;
 }
 
 /* Dark-mode tweak: amber a bit brighter for contrast. */
