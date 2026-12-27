@@ -15,8 +15,6 @@ import "../../state.js";
         { icon: "search", label: "Help, settings and shortcuts", run: () => fire("app:help-center") },
         { icon: "clock", label: "Earlier versions", run: () => fire("app:open-version-history") },
         { sep: true },
-        { icon: "subject", label: "Documentation",  run: () => window.open("https://github.com/Abhishekchhetri020/chronexa-web", "_blank") },
-        { icon: "info", label: "Questions / Comments", run: () => window.open("https://github.com/Abhishekchhetri020/chronexa-web/issues/new", "_blank") },
         { icon: "file", label: "Show demo file",       run: () => fire("app:open-demo") },
       ];
     },

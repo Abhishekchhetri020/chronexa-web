@@ -62,3 +62,13 @@ test("Substitution has a Home link on a laptop and on a phone", async ({ page })
     await expect(front(page)).toBeVisible();
   }
 });
+
+test("every tool in the bar is in sight on ordinary laptops", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await loadDemoSchool(page);
+  for (const width of [1440, 1366, 1280, 1200, 1024]) {
+    await page.setViewportSize({ width, height: 768 });
+    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll("#woven-rail button")]
+      .filter(b => b.offsetParent && b.getBoundingClientRect().right > innerWidth).map(b => b.innerText || b.id)), { message: `at ${width}` }).toEqual([]);
+  }
+});

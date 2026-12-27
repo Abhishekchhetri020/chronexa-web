@@ -1,0 +1,92 @@
+/* Movement and depth for the front page. Loaded after first paint, so it may
+ * only add: the page reads the same without it. Colours are the page's own. */
+#cx-motion-toggle[hidden] { display: none !important; }
+.cx-ic-play { display: none; }
+#cx-motion-toggle[aria-pressed="true"] .cx-ic-play { display: block; }
+#cx-motion-toggle[aria-pressed="true"] .cx-ic-pause { display: none; }
+
+/* ── The doors as objects ── */
+.cx-door { box-shadow: 0 1px 0 rgba(255, 255, 255, .06) inset, 0 18px 40px -24px rgba(66, 12, 34, .55); }
+.cx-door--sub { box-shadow: 0 18px 40px -26px rgba(66, 12, 34, .38); }
+.cx-week-pic, .cx-morning-pic { will-change: transform; transition: transform 420ms cubic-bezier(.22, .8, .2, 1); }
+.cx-morning-pic { box-shadow: 0 14px 30px -20px rgba(66, 12, 34, .45); }
+.cx-wk { position: relative; box-shadow: 0 1px 0 rgba(255, 255, 255, .16) inset, 0 2px 5px -2px rgba(0, 0, 0, .4); }
+.cx-week-pic, .cx-week-grid { overflow: visible; }
+.cx-home .cx-door .cx-btn { transition: transform 180ms cubic-bezier(.22, .8, .2, 1), box-shadow 180ms, background-color 160ms, border-color 160ms; }
+@media (min-width: 1021px) and (min-height: 840px) {
+  .cx-wk { height: 44px; font-size: 13px; }
+  .cx-mp-row { padding: 12px 0; font-size: 14.5px; }
+  .cx-mp-absent { padding: 15px 0 13px; }
+  .cx-mp-cover { min-height: 30px; font-size: 13.5px; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .cx-home .cx-door .cx-btn--coral:hover { transform: translateY(-2px); box-shadow: 0 12px 22px -10px rgba(255, 106, 61, .75); }
+  .cx-home .cx-door .cx-btn:active { transform: translateY(0) scale(.98); }
+}
+
+/* Door 1 */
+[data-week-say] { transition: color 200ms; }
+[data-week-say][data-tone] { font-weight: 700; color: #fff; padding: 2px 10px; margin: -2px 0; border-radius: 99px; }
+[data-week-say][data-tone="bad"] { background: #b1122c; }
+[data-week-say][data-tone="good"] { background: #14704f; }
+.has-run .cx-wk { animation: none; }
+.has-run .cx-wk.is-clash { outline: 2.5px solid #fff; outline-offset: 1px; z-index: 2; animation: cx-clash 420ms ease-in-out 2; }
+.cx-wk.is-held { z-index: 3; box-shadow: 0 16px 26px -8px rgba(0, 0, 0, .65); }
+@keyframes cx-clash { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+
+/* Door 2 */
+.cx-mp-badge.is-open { background: #ffd2c0; color: #7a1f05; }
+[data-theme="dark"] .cx-mp-badge.is-open { background: #5a2515; color: #ffd2c0; }
+.cx-mp-strike.has-run::after { animation: none; transform: scaleX(1); transition: transform 520ms cubic-bezier(.22, .8, .2, 1); }
+.cx-mp-strike.has-run.is-here::after { transform: scaleX(0); transition: none; }
+
+/* ── The step that is playing shows how long it stays ── */
+.cx-step-btn { position: relative; overflow: hidden; }
+@media (min-width: 1021px) {
+  .cx-steps.is-auto .cx-step-btn[aria-selected="true"]::after { content: ""; position: absolute; inset: auto 0 0; height: 3px; background: var(--mar); transform: scaleX(var(--run, 0)); transform-origin: 0 50%; transition: transform 120ms linear; }
+  .cx-steps--sub.is-auto .cx-step-btn[aria-selected="true"]::after { background: #2a0a02; }
+  .cx-tt-stage { min-height: 516px; display: grid; align-items: center; }
+  .cx-tt-stage > * { min-width: 0; }
+}
+.cx-home .is-still .cx-steps ::after { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* ── Arriving ── */
+  .will-arrive { opacity: 0; transform: translateY(34px); }
+  .will-arrive[data-arrive="lean"] { transform: perspective(1400px) translateY(60px) rotateX(9deg) scale(.96); transform-origin: 50% 100%; }
+  .will-arrive[data-arrive="fan"], .will-arrive[data-arrive="list"] { opacity: 1; transform: none; }
+  .will-arrive.is-in { opacity: 1; transform: none; transition: opacity 620ms cubic-bezier(.22, .8, .2, 1), transform 820ms cubic-bezier(.22, .8, .2, 1); }
+  /* Two sheets leave one pile */
+  .will-arrive[data-arrive="fan"] > * { opacity: 0; }
+  .will-arrive[data-arrive="fan"] > :first-child { transform: translate(26%, 46px) rotate(-5deg); }
+  .will-arrive[data-arrive="fan"] > :last-child { transform: translate(-26%, 46px) rotate(5deg); }
+  .will-arrive[data-arrive="fan"].is-in > * { opacity: 1; transform: none; transition: opacity 420ms, transform 960ms cubic-bezier(.22, .9, .2, 1); }
+  .will-arrive[data-arrive="list"] > * { opacity: 0; transform: translateY(16px); }
+  .will-arrive[data-arrive="list"].is-in > * { opacity: 1; transform: none; transition: opacity 460ms, transform 560ms cubic-bezier(.22, .8, .2, 1); }
+  .will-arrive[data-arrive="list"].is-in > :nth-child(2) { transition-delay: 60ms; }
+  .will-arrive[data-arrive="list"].is-in > :nth-child(3) { transition-delay: 120ms; }
+  .will-arrive[data-arrive="list"].is-in > :nth-child(4) { transition-delay: 180ms; }
+  .will-arrive[data-arrive="list"].is-in > :nth-child(n + 5) { transition-delay: 240ms; }
+
+  /* ── Each step's picture tells its own moment ── */
+  .cx-home:not(.is-still) .cx-stage-panel:not([hidden]) { animation: cx-step-in 460ms cubic-bezier(.22, .8, .2, 1); }
+  .cx-home:not(.is-still) #tt-panel-bring .cx-ds-list li { animation: cx-line-in 420ms cubic-bezier(.22, .8, .2, 1) backwards; animation-delay: calc(120ms + var(--n) * 70ms); }
+  .cx-home:not(.is-still) .cx-tray-days i { animation: cx-light 420ms cubic-bezier(.34, 1.4, .5, 1) backwards; animation-delay: calc(500ms + var(--n) * 38ms + var(--d) * 55ms); }
+  .cx-home:not(.is-still) .cx-dg-daygroup .is-held { animation: cx-held 1500ms ease-in-out 200ms 3; }
+  .cx-home:not(.is-still) .cx-dy-cov { animation: cx-cov 460ms cubic-bezier(.34, 1.4, .5, 1) backwards; animation-delay: calc(420ms + var(--n) * 130ms); }
+  .cx-home:not(.is-still) .cx-sb-ok { animation: cx-light 460ms cubic-bezier(.34, 1.4, .5, 1) 1900ms backwards; }
+  .cx-home:not(.is-still) .cx-sb-suggest li { animation: cx-line-in 360ms cubic-bezier(.22, .8, .2, 1) backwards; animation-delay: calc(260ms + var(--n) * 90ms); }
+  .cx-home:not(.is-still) .cx-nt-line { animation: cx-line-in 360ms cubic-bezier(.22, .8, .2, 1) backwards; animation-delay: calc(240ms + var(--n) * 90ms); }
+  .cx-home:not(.is-still) .cx-rg-track i { transform-origin: 0 50%; animation: cx-grow 760ms cubic-bezier(.22, .8, .2, 1) backwards; animation-delay: calc(420ms + var(--n) * 90ms); }
+}
+@keyframes cx-step-in { from { opacity: .2; transform: translateY(14px); } }
+@keyframes cx-line-in { from { opacity: 0; transform: translateX(-14px); } }
+@keyframes cx-light { from { opacity: 0; transform: scale(.4); } }
+@keyframes cx-cov { from { opacity: 0; transform: translateY(12px); } }
+@keyframes cx-grow { from { transform: scaleX(0); } }
+@keyframes cx-held { 50% { transform: translateY(-4px); box-shadow: 0 10px 16px -8px rgba(66, 12, 34, .6); } }
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .cx-sheet { transition: transform 320ms cubic-bezier(.22, .8, .2, 1), box-shadow 320ms; }
+  .cx-sheets:not(.will-arrive) > .cx-sheet:hover, .cx-sheets.is-in > .cx-sheet:hover { transform: translateY(-6px) rotate(-.4deg); box-shadow: 0 26px 44px -26px rgba(66, 12, 34, .5); transition-duration: 320ms; }
+}

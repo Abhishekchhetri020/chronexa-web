@@ -21,7 +21,14 @@
   75%, 100% { opacity: 1; }
 }
 
+@keyframes cx-rise {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: none; }
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .cx-door--timetable { animation: cx-rise 620ms cubic-bezier(.22, .8, .2, 1) backwards; }
+  .cx-door--sub { animation: cx-rise 620ms 110ms cubic-bezier(.22, .8, .2, 1) backwards; }
   .cx-wk {
     animation: cx-wk-fall 360ms cubic-bezier(.22, .8, .2, 1) backwards;
     animation-delay: calc(var(--i, 0) * 32ms);

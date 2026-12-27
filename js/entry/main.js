@@ -30,6 +30,7 @@ import "../../css/design-v3.css";
 import "../../css/first-five-minutes.css";
 import "../../css/landing-redesign.css";
 import "../../css/landing-anim.css";
+import "../../css/landing-motion.css";
 // Editor v3 "Studio" — system-native surface for the whole editor page.
 // Loaded LAST so it resolves over editor.css / drag_ux.css / design-v3.css.
 import "../../css/editor-v3.css";
@@ -49,6 +50,7 @@ import "../ui/room_grid.js";
 import "../ui/inspector.js";
 import "../ui/components/help_tooltip.js";
 import "../ui/components/landing_demo.js";
+import "../ui/components/landing_motion.js";
 import "../ui/components/first_card_coachmark.js";
 import "../ui/entities/dialog_shell.js";
 import "../ui/components/bell_resolver.js";

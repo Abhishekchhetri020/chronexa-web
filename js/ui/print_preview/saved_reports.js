@@ -243,7 +243,7 @@ import "../state.js";
 
     const intro = document.createElement("p");
     intro.style.cssText = "margin:0;color:var(--chrx-fg-tertiary,#64748b);font-size:12px";
-    intro.textContent = "Print layouts are saved inside this timetable file (like aSc's saved reports), so they travel with it and survive a different machine.";
+    intro.textContent = "Print layouts are saved inside this timetable file, so they travel with it and survive a different machine.";
     host.appendChild(intro);
 
     const saveBox = document.createElement("div");

@@ -17,7 +17,7 @@ const SETTINGS = [
   { id: "zoom", name: "Card size", now: () => get("chronexa.editor.zoom", "far"),
     set: (v, ctx) => ctx.fire("app:editor-zoom", { zoom: v }), of: [["far", "Whole school"], ["mid", "Comfortable"], ["near", "Big"]] },
   { id: "start", name: "Open the timetable on", now: () => get(START_ON, "class"), set: v => { put(START_ON, v); }, of: [["class", "Classes"], ["teacher", "Teachers"], ["room", "Rooms"]] },
-  { id: "own", name: "Colours from the aSc file", now: () => String(schoolColours()), set: () => document.getElementById("editor-toggle-skin")?.click(), of: [["false", "Off"], ["true", "On"]] },
+  { id: "own", name: "Colours from the opened file", now: () => String(schoolColours()), set: () => document.getElementById("editor-toggle-skin")?.click(), of: [["false", "Off"], ["true", "On"]] },
 ];
 const KEYS = [["Search", "K"], ["Undo", "Z"], ["Redo", "⇧Z"], ["Save a copy", "⇧S"], ["Open a file", "O"], ["Print", "P"], ["Generate", "G"], ["Check", "V"]];
 
@@ -40,7 +40,7 @@ export function helpPage(m, view, ctx) {
   <div><section><h2>Settings</h2>${SETTINGS.map(seg).join("")}</section>
   <section><h2>Earlier versions</h2><p class="pg-mute">Saved by itself as you work. Going back can be undone.</p>
   ${versions?.length ? `<ul class="pg-versions">${versions.slice(0, 5).map((v, i) => `<li><div><b>${when(v.ts)}</b><span class="pg-mute">${esc(v.label || "Change")}: ${plural(v.cards | 0, "period")} placed</span></div>${i ? `<div class="pg-row">${btn("Compare", "compare", { id: v.id })}${btn("Go back to this", "back-to", { id: v.id })}</div>` : `<span class="pg-mute">Newest</span>`}</li>`).join("")}</ul>${versions.length > 5 ? `<div class="pg-row">${btn(`See all ${versions.length}`, "versions")}</div>` : ""}` : `<p>None yet. The first one is saved after your first change.</p>`}</section>
-  <section><h2>About Chronexa</h2><p class="pg-mute">Version ${esc(window.APP_VER || "dev")}. Free and open. Your timetable stays in this browser.</p><div class="pg-row">${btn("Start page", "start")}<a class="pg-btn" href="https://github.com/Abhishekchhetri020/chronexa-web/issues/new" target="_blank" rel="noopener">Tell us about a problem</a></div></section></div></div>`;
+  <section><h2>About Chronexa</h2><p class="pg-mute">Version ${esc(window.APP_VER || "dev")}. Free to use. Your timetable stays in this browser.</p><div class="pg-row">${btn("Start page", "start")}</div></section></div></div>`;
   return { main };
 }
 export function openHelp(detail, view) {
