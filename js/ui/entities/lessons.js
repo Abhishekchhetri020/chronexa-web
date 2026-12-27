@@ -298,8 +298,11 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
         const dot = D.el("span", {
           style: `display:inline-block;width:12px;height:12px;border-radius:50%;background:${t.color || "#94a3b8"};flex-shrink:0`
         });
-        // Name + abbr
-        const name = D.el("span", null, D.formatOptionLabel(t));
+        // Name, then the short name in its own quieter element.
+        const full = String(t.name || "").trim(), label = D.formatOptionLabel(t);
+        const short = full && label.startsWith(full) ? label.slice(full.length) : "";
+        const name = D.el("span", null, D.el("span", null, short ? full : label),
+          short ? D.el("span", { style: "opacity:.7" }, short) : null);
         // Lesson count badge
         const badge = D.el("span", {
           style: "font-size:11px;color:var(--chrx-fg-secondary,#515154);min-width:20px;text-align:right"
