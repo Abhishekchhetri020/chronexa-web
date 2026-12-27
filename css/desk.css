@@ -130,7 +130,7 @@ body.chrx-landing-active #chrx-shell > #chrx-main { grid-area: 1 / 1; }
   :root { --ft: 56px; --fl: 0px; }
   #chrx-shell > .chrx-topbar { height: 56px !important; min-height: 56px !important; padding: 0 10px !important; }
   .chrx-topbar .chrx-slim-main.chrx-slim-main { background: var(--mar) !important; color: var(--mar-ink) !important; order: 10; } .chrx-topbar .chrx-slim-main svg { width: 18px; height: 18px; }
-  .woven-school-head { flex: 1 1 0; margin: 0; } .woven-school-name { font-size: 17px; }
+  .woven-school-head { flex: 1 1 0; margin: 0; } #chrx-shell .woven-school-name { font-size: 15.5px !important; }
   #chrx-shell > .chrx-topbar { gap: 4px; } #chrx-shell .chrx-topbar .chrx-slim-main.chrx-slim-main { flex: none; padding: 0 12px !important; gap: 5px; font-size: 14px !important; margin: 0 !important; }
   .chrx-shell.chrx-shell .chrx-focus-board .chrx-focus-slot { min-height: 0 !important; height: auto !important; }
   #editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vkarta { height: auto !important; min-height: 0 !important; inset: 0 !important; } .chrx-topbar :is(.woven-saved) { display: none; }
