@@ -135,7 +135,8 @@ function baseGroups(school, plan) {
   return groups;
 }
 
-function evaluate(base, resultPlan, had = {}, P = policyFor({})) {
+function evaluate(base, resultPlan, load, P = policyFor({})) {
+  const had = load.day;
   const taken = {};
   const result = new Map(resultPlan.slots.map((s) => [s.slotKey, s]));
   let filled = 0;
@@ -148,6 +149,8 @@ function evaluate(base, resultPlan, had = {}, P = policyFor({})) {
     if (!chosen) continue;
     // Asking the same teacher again costs more each time.
     const id = chosen.teacherId;
+    // A period already counted for them today is not one more cover.
+    if (load.dayPeriods[id]?.has(Number(group.members[0].period))) { score += chosen.score; continue; }
     score += chosen.score - extraCoverCost(P, had[id] || 0, taken[id] || 0);
     taken[id] = (taken[id] || 0) + 1;
   }
@@ -172,7 +175,7 @@ describe("fill the day as one assignment", () => {
       const base = baseGroups(school, plan);
       const oldWay = buildSmartPlanOneByOne(school, plan);
       const newWay = buildSmartPlan(school, plan);
-      const had = coverLoad(school, plan).day;
+      const had = coverLoad(school, plan);
       const oldDone = evaluate(base, oldWay.plan, had);
       const newDone = evaluate(base, newWay.plan, had);
       // First more lessons covered; at the same coverage, never a lower score.
@@ -183,6 +186,19 @@ describe("fill the day as one assignment", () => {
       checked++;
     }
     expect(checked).toBeGreaterThan(250);
+  });
+
+  it("leaves no lesson open while somebody free may be asked, however often they covered lately", () => {
+    for (let seed = 1; seed <= 120; seed++) {
+      const { school, plan } = randomSchool(seed);
+      delete school.substitutionWeights;
+      const done = buildSmartPlan(school, plan).plan;
+      for (const slot of done.slots) {
+        if (slot.status !== STATUS.PENDING || slot.mergedWithKey) continue;
+        const free = rankCandidatesForGroup(school, done, [slot]);
+        expect(free.map((c) => c.teacherId), `seed ${seed} period ${slot.period}`).toEqual([]);
+      }
+    }
   });
 
   it("gives the same result for the same input", () => {

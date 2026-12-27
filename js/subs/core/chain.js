@@ -68,6 +68,8 @@ function coverSlot(school, row, plan, teacherId) {
  *      classIds, classSection, subjectId, subject }, why: [...] }]
  * `teacherId` is B (takes A's lesson), `otherTeacherId` is C (takes B's).
  */
+const GOOD_MATCH = 30; // a chain asks two people, so both must suit their lesson well
+
 export function chainOptions(school, plan, slot) {
   if (!school || !plan || !slot) return [];
   if (!slot.absentTeacherId || isFilled(slot) ||
@@ -107,7 +109,7 @@ export function chainOptions(school, plan, slot) {
     const freed = withoutLesson(plan, bCardId, period);
     const bCandidate = rankCandidates(school, freed, slot, { forAuto: true })
       .find((c) => c.teacherId === B);
-    if (!bCandidate || bCandidate.score < P.minimumScore) continue;
+    if (!bCandidate || bCandidate.score < GOOD_MATCH) continue;
     if (directScore != null && !(bCandidate.score > directScore)) continue;
 
     // C takes B's lesson: rank C with B away for this period only.
@@ -119,13 +121,13 @@ export function chainOptions(school, plan, slot) {
       slots: (plan.slots || []).concat([bSlot]),
     };
     const cBest = rankCandidates(school, bAway, bSlot, { forAuto: true })
-      .find((c) => c.teacherId !== B && c.score >= P.minimumScore);
+      .find((c) => c.teacherId !== B && c.score >= GOOD_MATCH);
     if (!cBest) continue;
 
     const why = [];
     why.push(knowsClass ? `${teacherName(school, B)} knows this class` : `${teacherName(school, B)} teaches this subject`);
     why.push(`${cBest.teacher} is free in period ${period}`);
-    if (bCandidate.score > P.minimumScore) why.push("better than the direct choice");
+    if (bCandidate.score > GOOD_MATCH) why.push("better than the direct choice");
     options.push({
       teacherId: B,
       teacher: teacherName(school, B),

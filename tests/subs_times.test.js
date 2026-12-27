@@ -60,7 +60,8 @@ describe("cannot be asked at a weekday and period", () => {
     expect(byId(rankCandidates(s, plan, p2)).t2).not.toHaveProperty("cannotAsk");
 
     const filled = buildSmartPlan(s, plan);
-    expect(filled.plan.slots.find((x) => x.period === 1).status).toBe(STATUS.PENDING);
+    const first = filled.plan.slots.find((x) => x.period === 1);
+    expect(first.substituteTeacherId).not.toBe("t2");
     expect(filled.plan.slots.find((x) => x.period === 2)).toMatchObject({ status: STATUS.FILLED, substituteTeacherId: "t2" });
   });
 

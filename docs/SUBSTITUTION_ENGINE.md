@@ -430,7 +430,8 @@ assignment for the whole day instead of one period after another:
 It never goes over a teacher's day or week limit (a cover at a period already
 counted today for that teacher, such as a saved substitution, does not add to
 the count), never picks `never`, cannot-ask, absent, unavailable, busy, early
-years or a teacher below `minimumScore`, and leaves names chosen by hand alone.
+years or a teacher below `minimumScore` (-100: only somebody badly overloaded;
+points decide the order, they are not a reason to leave a class alone), and leaves names chosen by hand alone.
 `buildSmartPlanOneByOne` is the old one-period-after-another fill, kept as the
 floor: when the whole-day fill leaves a lesson open, the better of the two
 results is returned, so the fill never covers fewer lessons and, at the same
