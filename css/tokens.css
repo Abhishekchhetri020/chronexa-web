@@ -67,13 +67,13 @@
   --chrx-radius-pill: 999px;
 
   /* ───── Motion ───── */
-  --chrx-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --chrx-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --chrx-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   --chrx-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --chrx-duration-micro: 60ms;
+  --chrx-duration-micro: 120ms;
   --chrx-duration-fast: 140ms;
-  --chrx-duration-base: 240ms;
-  --chrx-duration-slow: 280ms;
+  --chrx-duration-base: 180ms;
+  --chrx-duration-slow: 210ms;
 
   /* ───── Z-stack ───── */
   --chrx-z-grid: 1;

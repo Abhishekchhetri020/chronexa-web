@@ -2380,7 +2380,7 @@ html body .pg[data-page="substitutions"] .pg-away.is-light {
   width: 100%;
   border-radius: 7px;
   background: var(--ind);
-  transition: height 200ms ease;
+  transition: none;
 }
 
 html[data-theme="dark"] .wv-cov-track i {

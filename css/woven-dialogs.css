@@ -859,7 +859,7 @@ body > .chrx-ent-sheet-scrim {
   border-radius: 0 !important;
   background: transparent !important;
   background-image: none !important;
-  transition: width 240ms ease !important;
+  transition: none !important;
 }
 .csu-backdrop > .csu-progress .csu-bar__fill::after {
   content: "";

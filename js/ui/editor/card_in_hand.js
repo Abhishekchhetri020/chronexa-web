@@ -1308,14 +1308,14 @@ import { subjectFamily } from "../woven/palette.js";
           card.style.zIndex = "8";
           card.style.transformOrigin = "0 0";
           const anim = card.animate([
-            { transform: `translate(${tx}px, ${ty}px) scale(${sx}, ${sy})`, boxShadow: "0 18px 40px rgba(0,0,0,.22)" },
-            { transform: "translate(0, 0) scale(1, 1)", boxShadow: "0 0 0 rgba(0,0,0,0)" },
-          ], { duration: 260, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "both" });
+            { transform: `translate(${tx}px, ${ty}px) scale(${sx}, ${sy})`, opacity: 0.92 },
+            { transform: "translate(0, 0) scale(1, 1)", opacity: 1 },
+          ], { duration: 190, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "both" });
           anim.onfinish = anim.oncancel = () => { anim.cancel(); card.style.zIndex = ""; card.style.transformOrigin = ""; };
         }
       } else if (card) {
         card.classList.add("chrx-vkarta--landed");
-        setTimeout(() => card.classList.remove("chrx-vkarta--landed"), 360);
+        setTimeout(() => card.classList.remove("chrx-vkarta--landed"), 220);
       }
     }
   }

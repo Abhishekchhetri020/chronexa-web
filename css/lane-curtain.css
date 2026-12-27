@@ -72,8 +72,7 @@
   border-top: 1px solid var(--line, rgba(0, 0, 0, 0.09));
   box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.10);
   font-family: var(--chrx-font-sans);
-  transition: height 220ms var(--e3-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
-  will-change: height;
+  transition: none;
 }
 
 /* The authored `display:flex` above would otherwise defeat the UA's
@@ -174,7 +173,7 @@
 }
 .chrx-curtain__toggle:hover { color: var(--chrx-fg, #1a1714); }
 .chrx-curtain__toggle:focus-visible { outline: 2px solid var(--chrx-accent, #007aff); outline-offset: 1px; }
-.chrx-curtain__toggle svg { display: block; transition: transform 180ms var(--e3-ease, ease); }
+.chrx-curtain__toggle svg { display: block; transition: transform var(--chrx-duration-base, 160ms) var(--chrx-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1)); }
 .chrx-curtain[data-state="expanded"] .chrx-curtain__toggle svg { transform: rotate(180deg); }
 
 /* ── 3 · Body: inspector (left) + unplaced tray (right) ────────────────── */
@@ -331,7 +330,7 @@
   height: 100%;
   border-radius: inherit;
   background: var(--chrx-accent, #007aff);
-  transition: width 240ms var(--e3-ease, ease);
+  transition: none;
 }
 .chrx-curtain .chrx-curtain__inspector #chrx-card-panel .chrx-card-panel__foot {
   display: flex;
