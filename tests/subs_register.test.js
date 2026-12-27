@@ -66,7 +66,8 @@ const ws = () => makeWorkspace(registerSchool(), { name: "Register Test School" 
 describe("absenceRegister", () => {
   it("counts a full day as 1 and a part day as the fraction of the teacher's own lessons, only on school days", () => {
     const rows = absenceRegister(ws(), MON, SUN);
-    expect(rows.map((r) => r.teacherId)).toEqual(["t1", "t2"]); // sorted by days, most first
+    expect(rows.map((r) => r.teacherId)).toEqual(["t1", "t2", "t4"]); // sorted by days, most first
+    expect(rows[2]).toMatchObject({ days: 1, dates: [{ lessons: 0 }] }); // away without lessons is still away
     const t1 = rows[0];
     expect(t1.name).toBe("Asha Rao");
     expect(t1.days).toBe(1.5);
@@ -76,14 +77,14 @@ describe("absenceRegister", () => {
       { date: TUE, type: "Leave", reason: "@home", periods: "2-2", lessons: 1, covered: 1 },
     ]);
     // t2 was absent on a school day with one lesson; t3's day is a holiday;
-    // t4 had no lessons that day; Sunday has no lessons.
+    // Sunday has no lessons.
     const t2 = rows[1];
     expect(t2.days).toBe(1);
     expect(t2.byReason).toEqual({ Training: 1 });
     expect(t2.dates).toEqual([
       { date: MON, type: "Training", reason: "=SUM(A1:A2)", periods: "all", lessons: 1, covered: 0 },
     ]);
-    expect(rows.some((r) => r.teacherId === "t3" || r.teacherId === "t4")).toBe(false);
+    expect(rows.some((r) => r.teacherId === "t3")).toBe(false);
     // A part day that touches none of the teacher's lessons counts 0, not 1.
     const w = ws();
     w.cover.absences = [{ id: "x", date: MON, teacherId: "t1", type: "Sick", periods: "7-8", reason: "" }];
@@ -133,7 +134,7 @@ describe("dayTotals", () => {
   it("gives a row for every calendar date with away, lessons, covered, cancelled and open", () => {
     const rows = dayTotals(ws(), MON, SUN);
     expect(rows).toHaveLength(7);
-    expect(rows[0]).toEqual({ date: MON, away: 2, lessons: 5, covered: 2, cancelled: 1, open: 2 });
+    expect(rows[0]).toEqual({ date: MON, away: 3, lessons: 5, covered: 2, cancelled: 1, open: 2 });
     expect(rows[1]).toEqual({ date: TUE, away: 1, lessons: 1, covered: 1, cancelled: 0, open: 0 });
     expect(rows[2]).toEqual({ date: WED, away: 0, lessons: 0, covered: 0, cancelled: 0, open: 0, off: true });
     expect(rows[6]).toEqual({ date: SUN, away: 0, lessons: 0, covered: 0, cancelled: 0, open: 0, off: true });
@@ -169,7 +170,7 @@ describe("registerSheets", () => {
     const sheets = registerSheets(ws(), MON, SUN);
     expect(Object.keys(sheets)).toEqual(["Absences", "Cover done", "Lessons with no cover"]);
     expect(sheets.Absences[0]).toEqual(["Date", "Teacher", "Type", "Reason", "Periods", "Lessons", "Covered", "Days"]);
-    expect(sheets.Absences).toHaveLength(4);
+    expect(sheets.Absences).toHaveLength(5);
     expect(sheets.Absences[1]).toEqual([MON, "Asha Rao", "Sick", "'-note", "all", 4, 2, 1]);
     expect(sheets.Absences[3]).toEqual([MON, "Bala Iyer", "Training", "'=SUM(A1:A2)", "all", 1, 0, 1]);
 

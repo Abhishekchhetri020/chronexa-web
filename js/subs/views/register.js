@@ -34,7 +34,7 @@ function covering(rows, fair) {
 }
 function away(rows) {
   return `<ul class="rg-away">${rows.map(r => `<li><button type="button" data-do="person" data-id="${esc(r.teacherId)}" aria-expanded="${openId === r.teacherId}"><span><b>${esc(r.name)}</b><small>${Object.entries(r.byReason).map(([k, n]) => `${esc(k)} ${num(n)}`).join(", ")}</small></span><strong>${num(r.days)} <small>${r.days === 1 ? "day" : "days"}</small></strong></button>
-    ${openId === r.teacherId ? `<ol>${r.dates.map(d => `<li><button type="button" class="sb-link" data-do="day" data-id="${d.date}">${longDate(d.date)}</button><span>${esc(d.type)}${d.periods && d.periods !== "all" ? `, periods ${esc(String(d.periods).replace("-", " to "))}` : ""}${d.reason ? `, ${esc(d.reason)}` : ""}. ${d.covered} of ${plural(d.lessons, "lesson")} covered</span></li>`).join("")}</ol>` : ""}</li>`).join("")}</ul>`;
+    ${openId === r.teacherId ? `<ol>${r.dates.map(d => `<li><button type="button" class="sb-link" data-do="day" data-id="${d.date}">${longDate(d.date)}</button><span>${esc(d.type)}${d.periods && d.periods !== "all" ? `, periods ${esc(String(d.periods).replace("-", " to "))}` : ""}${d.reason ? `, ${esc(d.reason)}` : ""}. ${d.lessons ? `${d.covered} of ${plural(d.lessons, "lesson")} covered` : "No lessons that day"}</span></li>`).join("")}</ol>` : ""}</li>`).join("")}</ul>`;
 }
 
 /* ── Files ── */

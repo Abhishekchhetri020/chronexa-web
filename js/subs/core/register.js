@@ -192,12 +192,11 @@ function absenceCore(ws, from, to) {
     for (const absence of absencesOn(cover, date)) {
       const tid = absence.teacherId;
       const cards = der.teacherDay.get(`${tid}|${day}`) || [];
-      if (!cards.length) continue;                 // a day the teacher had no lessons
       const range = periodRange(absence.periods);
       const affected = range
         ? cards.filter((c) => c.period >= range[0] && c.period <= range[1])
         : cards;
-      const fraction = range ? affected.length / cards.length : 1;
+      const fraction = range && cards.length ? affected.length / cards.length : 1;   // away is away, lessons or not
       const covered = affected.filter((c) => lessonState(subs, tid, c) === "covered").length;
       const type = absence.type || "Sick";
       let row = rows.get(tid);
@@ -228,7 +227,7 @@ function absenceCore(ws, from, to) {
  * absenceRegister(ws, from, to)
  *   → [{ teacherId, name, days, byReason: { Sick: 2, … },
  *        dates: [{ date, type, reason, periods, lessons, covered }] }]
- * Sorted by days (most first). Only school days with lessons count; a part day
+ * Sorted by days (most first). Every school day away counts, also one without lessons; a part day
  * is the fraction of that teacher's own lessons it covers.
  */
 export function absenceRegister(ws, from, to) {
@@ -370,7 +369,6 @@ export function dayTotals(ws, from, to) {
     for (const absence of absencesOn(cover, date)) {
       const tid = absence.teacherId;
       const cards = der.teacherDay.get(`${tid}|${day}`) || [];
-      if (!cards.length) continue;
       away.add(tid);
       const range = periodRange(absence.periods);
       const affected = range

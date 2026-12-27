@@ -610,7 +610,7 @@ export function rankCandidatesForGroup(school, plan, members, opts = {}) {
   const P = policyFor(school);
   const lists = members.map((slot) => {
     const byId = Object.create(null);
-    for (const c of rankCandidates(school, plan, slot, { ...opts, allowSwap: false, forAuto: true })) {
+    for (const c of rankCandidates(school, plan, slot, { ...opts, allowSwap: false, forAuto: true, includeNever: false })) {
       byId[c.teacherId] = c;
     }
     return byId;
