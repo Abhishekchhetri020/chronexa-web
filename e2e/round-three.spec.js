@@ -109,3 +109,20 @@ test("opening a file from inside the editor lands on its timetable, not an old i
   await expect(page.locator("#step-2")).toBeHidden();
   await expect(page.locator("#chrx-tray-stats > *")).toHaveCount(0);
 });
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 360, height: 740 }, hasTouch: true });
+  test("the More menu under a class stays on the screen", async ({ page }) => {
+    await page.goto("/");
+    await page.waitForFunction(() => window.APP && window.Editor);
+    await page.locator("#cta-landing-demo").tap();
+    await page.locator("#editor-root .chrx-vkarta").first().waitFor();
+    await page.evaluate(() => window.ChrxPages.open("classes"));
+    await page.locator(".pg-side details.pg-more summary").tap();
+    const list = page.locator(".pg-side .pg-more-list");
+    await expect(list).toBeVisible();
+    const box = await list.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(360);
+  });
+});
