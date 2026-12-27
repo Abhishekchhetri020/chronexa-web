@@ -183,3 +183,14 @@ test("Back and Esc put away the Generate box and the assistant, and stay on the 
   await expect(page.locator(".chrx-copilot-drawer")).toHaveCount(0);
   await expect(page.locator("#editor-root .chrx-vkarta").first()).toBeVisible();
 });
+
+test("a subject's lesson list has no bar that is only \"+23 more\"", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => window.APP && window.Editor);
+  await page.locator("#cta-landing-demo").click();
+  await page.locator("#editor-root .chrx-vkarta").first().waitFor();
+  await page.evaluate(() => window.ChrxPages.open("rules"));
+  await page.getByRole("button", { name: /^Change: Maths Lab/ }).first().click();
+  await expect(page.locator(".pg-table.is-lessons")).toBeVisible();
+  await expect(page.locator(".pg-stack")).toHaveCount(0);
+});
