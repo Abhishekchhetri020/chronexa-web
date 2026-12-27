@@ -415,7 +415,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
       }
       if (ordered.length > cap) {
         list.appendChild(el("li", { class: "csu-result__diagMore" },
-          `…and ${ordered.length - cap} more. Open "View violations" for the full list.`));
+          `…and ${ordered.length - cap} more. Open "See issues" for the full list.`));
       }
       refs.diagSection.appendChild(wrap("Unplaceable lessons (" + diag.length + ")", list, true));
     }

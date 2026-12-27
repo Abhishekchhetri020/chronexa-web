@@ -39,7 +39,7 @@ import "./backend_client.js";
   const GEN_MODES = [
     { id: "rebuild",      label: "Rebuild",           sub: "May move anything not locked", icon: "refresh" },
     { id: "improve_only", label: "Improve only",      sub: "Keep placed lessons; smooth out gaps and clashes", icon: "sparkle" },
-    { id: "add_unplaced", label: "Add unplaced only", sub: "Never move placed cards; fill free slots", icon: "lesson" },
+    { id: "add_unplaced", label: "Add unplaced only", sub: "Never move placed lessons; fill free slots", icon: "lesson" },
   ];
 
   // Preset → underlying solver knobs. Conditions values must match the
@@ -122,7 +122,7 @@ import "./backend_client.js";
 
     // --- Mode: Best first (default), Test demoted to a quiet secondary ----
     const modeBtnBest = modeButton("best", icNode("sparkle", 16), "Best timetable", "Search for the best timetable within your selected time limit.");
-    const modeBtnGen = modeButton("generate", icNode("play", 16), "Generate timetable", "Run the solver from scratch and place cards.");
+    const modeBtnGen = modeButton("generate", icNode("play", 16), "Generate timetable", "Build from scratch and place all lessons.");
     const modeBtnImp = modeButton("improve", icNode("refresh", 16), "Improve current schedule", "Keep placements and smooth out gaps and clashes.");
     const modeBtnTest = modeButton("test", icNode("check", 16), "Test the timetable", "Check every rule without moving any lesson.");
     modeBtnTest.classList.add("csu-modebtn--quiet");
@@ -231,7 +231,7 @@ import "./backend_client.js";
     // Choices on the left; what will happen, and the button, on the right.
     dialog.append(
       el("div", { class: "csu-choices" }, titleEl, sub,
-        el("div",{id:"csu-algo-section"},sectionTitle("Which solver"),algorithm),
+        el("div",{id:"csu-algo-section"},sectionTitle("How should it search?"),algorithm),
         genModeStrip, presetStrip, advanced),
       el("aside", { class: "csu-side", "aria-label": "This run" }, summary, footNote, actions));
     advanced.querySelector(".csu-advanced__body").prepend(ccRow);
@@ -302,7 +302,7 @@ import "./backend_client.js";
     } else if (genMode === "improve_only") {
       startBtn.textContent = "Improve";
     } else if (genMode === "add_unplaced") {
-      startBtn.textContent = "Add unplaced cards";
+      startBtn.textContent = "Add unplaced lessons";
     } else if (mode === "best") {
       startBtn.textContent = "Build timetable";
     } else {
@@ -394,7 +394,7 @@ import "./backend_client.js";
         el("ul", {}, ...short.map(x => el("li", {}, `${x.cls.name}: ${x.why}.`))),
         el("p", {}, "You can still generate. Those periods go to other teachers. To fix them, untick the extra periods for the class, or give its class teacher another lesson there.")));
     }
-    chip(expected, "cards to place");
+    chip(expected, "lessons to place");
     const placed = placementSummary(school).placed;
     if (cards > 0) {
       const gridNote = conflicts > 0
