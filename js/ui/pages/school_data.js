@@ -252,7 +252,7 @@ export function lessonsPage(m, view) {
   } else blocks.push(...own.map(l => ({ n: count(l), of: [l] })));
   blocks.sort((a, b) => b.n - a.n);
   const sum = Math.max(1, scope === "classes" ? Math.max(cap, load) : load);
-  const block = b => {
+  const blockData = b => {
     const names = [...new Set(b.of.map(l => cellName(m.S, m.map.subjects.get(l.subjectId))))];
     const fams = [...new Map(b.of.map(l => {
       const f = subjectFamily(m.map.subjects.get(l.subjectId));
@@ -263,8 +263,18 @@ export function lessonsPage(m, view) {
       : [names[0], ...subjectLabels(m.S.subjects, m.map.subjects.get(b.of[0].subjectId) || {}, [])].find(fits) || "";
     const bg = fams.length === 1 ? fams[0].c : `linear-gradient(90deg,${fams.map((f, i) => `${f.c} ${i * step}% ${(i + 1) * step}%`).join()})`;
     const ink = fams[0].t;
-    return `<span style="flex:${b.n} 1 0;background:${bg};color:${ink}" title="${esc(`${names.join(", ")}: ${plural(b.n, "period")}`)}">${fits(say) ? esc(say) : ""}</span>`;
+    const titleText = `${names.join(", ")}: ${plural(b.n, "period")}`;
+    return { n: b.n, say: fits(say) ? say : "", bg, ink, titleText };
   };
+  const parts = blocks.map(blockData);
+  const shownParts = parts.filter(p => p.say);
+  const extraParts = parts.filter(p => !p.say);
+  const extraPeriods = extraParts.reduce((a, p) => a + p.n, 0);
+  const stackHtml = shownParts.map(p =>
+    `<span style="flex:${p.n} 0 auto;background:${p.bg};color:${p.ink}" title="${esc(p.titleText)}">${esc(p.say)}</span>`
+  ).join("") + (extraParts.length
+    ? `<span class="is-more" style="flex:${extraPeriods} 0 auto" title="${esc(extraParts.map(p => p.titleText).join("\n"))}">+${extraParts.length} more (${extraPeriods})</span>`
+    : "");
   const row = l => {
     const put = Math.min(count(l), m.placed.get(l.id) || 0), n = count(l), g = scope === "classes" ? m.groupsOf(l, id) : [];
     const room = m.map.classrooms.get(l.preferredRoomId);
@@ -280,7 +290,7 @@ export function lessonsPage(m, view) {
   const example = i => [subjectName(m.S.subjects?.[i] || { name: "Maths" }), nameOf(m.S.teachers?.[i] || { name: "Teacher" }), i ? 5 : 1].join(", ");
   const main = `<div class="pg-head"><div><h1 tabindex="-1">${esc(title)}</h1><p class="pg-mute">${plural(own.length, "lesson")} ${own.length === 1 ? fill.replace(/^fill|^make|^need/, w => w + "s") : fill}${late ? `. ${plural(late, "period")} not placed in the timetable yet` : ""}.</p></div>
   <div class="pg-row">${own.length ? tools + btn(scope === "classes" ? "Copy to another class" : "Copy lessons", "act", { act: "copy", kind: "lessons", ids: "own" }) : ""}${scope === "classes" ? btn("Paste a list", "paste-lessons") : btn("Add lesson", "act", { act: "new", kind: "lessons" }, "is-main")}</div></div>
-  ${own.length ? `<div class="pg-stack" aria-hidden="true">${blocks.map(block).join("")}${scope === "classes" && load < cap ? `<span class="is-open" style="flex:${cap - load} 1 0">${cap - load > 2 ? `${cap - load} free` : ""}</span>` : ""}</div>` : ""}
+  ${own.length ? `<div class="pg-stack" aria-hidden="true">${stackHtml}${scope === "classes" && load < cap ? `<span class="is-open" style="flex:${cap - load} 0 auto">${cap - load > 2 ? `${cap - load} free` : ""}</span>` : ""}</div>` : ""}
   ${scope === "classes" ? view.pasting ? `<form class="pg-add is-many" data-form="paste"><textarea data-in="paste" rows="6" aria-label="Lessons to add, one on each line" placeholder="${esc(example(0))}&#10;${esc(example(1))}">${esc(view.text)}</textarea><div class="pg-row">${btn("Cancel", "paste-lessons")}<button class="pg-btn is-main">Add lessons</button></div></form>`
     : `<form class="pg-add" data-form="add"><input data-in="add" value="${esc(view.text)}" aria-label="Add a lesson" placeholder="${esc(example(0))}" autocomplete="off"><button class="pg-btn is-main">Add lesson</button></form>` : ""}
   ${scope === "classes" ? `<p class="pg-mute pg-say" role="status">${addSays(m, view, id)}</p>` : ""}

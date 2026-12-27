@@ -153,6 +153,8 @@
 .pg .chrx-preview-shell .pg-link { color: var(--pr-ink) !important; }
 .pg .chrx-preview-shell :focus-visible { outline: 2px solid var(--pr-accent) !important; outline-offset: 1px; }
 [data-theme="dark"] .pg .chrx-preview-shell :focus-visible { outline-color: var(--mar) !important; }
+.chrx-preview-shell h1[tabindex="-1"]:focus,
+.chrx-preview-shell .chrx-pp-head h1[tabindex="-1"]:focus { outline: none !important; }
 .pg .chrx-preview-shell .chrx-pp-back { color: var(--pr-ink) !important; }
 .chrx-pp-head { grid-area: head; background: var(--pr-panel); padding: 14px 20px 6px; }
 .chrx-preview-shell .chrx-pp-head h1 { font-size: 36px; line-height: 1; font-weight: 800; font-stretch: 80%; margin: 0; color: var(--pr-ink); }
