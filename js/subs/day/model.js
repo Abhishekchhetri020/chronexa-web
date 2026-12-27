@@ -71,6 +71,8 @@ export function readDay(ctx) {
     const slots = d.slots.filter(s => (s.classIds || [s.classId]).includes(classId));
     const gone = slots.filter(s => s.period === p && s.status === "CANCELLED");
     if (gone.length) return named("cancel", [gone[0].subjectId]);
+    const added = slots.find(s => s.period === p && s.extra);
+    if (added) return named("lesson", [added.subjectId]);
     const movedIn = slots.find(s => s.period === p && s.movedFrom != null);
     if (movedIn) return named("lesson", [movedIn.subjectId]);
     const movedOut = new Set(slots.filter(s => s.movedFrom != null).map(s => s.cardId));

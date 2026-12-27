@@ -1,6 +1,6 @@
 /* Notice: the sheet for the wall, and a message for every teacher who is
  * asked. The paper on the right is the page that prints. */
-import { esc, plural, icon, longDate, clock, fam, className, teacher, teacherName } from "../core/kit.js";
+import { esc, plural, icon, longDate, clock, fam, className, teacher, teacherName, todayYmd } from "../core/kit.js";
 import { tidyName } from "../../ui/editor/card_labels.js";
 import { describeAssignment, describePeriod, publicationContent, publicationIsCurrent, getPublication } from "../../ui/substitution/lifecycle_model.js";
 
@@ -21,7 +21,7 @@ const layoutOf = ctx => rules(ctx).notice?.layout || "staff";
 const noteOf = ctx => rules(ctx).notes?.[ctx.date] || "";
 
 /** What the day says, once, for the paper, the messages and the copies. */
-function read(ctx) {
+export function read(ctx) {
   const plan = ctx.plan(), s = ctx.school;
   plan.assignments = window.Substitution.projectAssignments(s, plan);
   const slots = new Map(plan.slots.map(x => [x.slotKey, x]));
@@ -44,7 +44,8 @@ function read(ctx) {
 
 /* ── The paper ── */
 const table = (head, body) => `<table><thead><tr>${head.map(h => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${body.join("")}</tbody></table>`;
-const takes = r => `<b${r.uncovered ? ' class="nt-open"' : ""}>${esc(r.said)}</b>${r.note ? `<small>${esc(r.note)}</small>` : ""}`;
+const work = r => (r.cancelled ? "" : r.classWork || "");
+const takes = r => `<b${r.uncovered ? ' class="nt-open"' : ""}>${esc(r.said)}</b>${r.note ? `<small>${esc(r.note)}</small>` : ""}${work(r) ? `<small>Class work: ${esc(work(r))}</small>` : ""}`;
 function paper(ctx, d, layout) {
   const s = ctx.school, note = noteOf(ctx), sign = rules(ctx).notice?.sign ?? "";
   const swatch = r => `<i class="nt-sw" ${fam(s, r.subjectId)}></i>`;
@@ -60,7 +61,7 @@ function paper(ctx, d, layout) {
       rows.map(r => `<tr><td class="nt-p">${esc(periodText(r))}</td><td>${swatch(r)}${esc(r.subject)}</td><td>${takes(r)}</td></tr>`))}</section>`).join("")}</div>`;
   } else {
     body = `<div class="nt-slips">${d.people.map(p => `<section class="nt-slip"><h3>${esc(p.name)}</h3><p>${longDate(ctx.date)}</p>${p.rows.length ? table(["Period", "Time", "Class", "Subject", "In place of"],
-      p.rows.map(r => `<tr><td class="nt-p">${esc(periodText(r))}</td><td>${r.time}</td><td><b>${esc(r.classSection)}</b>${r.room ? `<small>${esc(r.room)}</small>` : ""}</td><td>${swatch(r)}${esc(r.subject)}</td><td>${r.own ? "Your own lesson, moved" : esc(r.originalTeacher)}${r.supervised ? "<small>Only watch the class</small>" : ""}${r.note ? `<small>${esc(r.note)}</small>` : ""}</td></tr>`)) : ""}
+      p.rows.map(r => `<tr><td class="nt-p">${esc(periodText(r))}</td><td>${r.time}</td><td><b>${esc(r.classSection)}</b>${r.room ? `<small>${esc(r.room)}</small>` : ""}</td><td>${swatch(r)}${esc(r.subject)}</td><td>${r.own ? "Your own lesson, moved" : esc(r.originalTeacher)}${r.supervised ? "<small>Only watch the class</small>" : ""}${r.note ? `<small>${esc(r.note)}</small>` : ""}${work(r) ? `<small>Class work: ${esc(work(r))}</small>` : ""}</td></tr>`)) : ""}
       ${p.acting.length ? `<p><b>Class teacher today for ${esc(p.acting.join(", "))}</b></p>` : ""}<p class="nt-sign"><span>Signature</span></p></section>`).join("")}</div>`;
   }
   const acting = layout !== "slips" && d.acting.length ? `<section><h3>Class teacher for the day</h3><p class="nt-acting">${d.acting.map(a => `<span><b>${esc(a.className)}</b> ${esc(a.teacher)}</span>`).join("")}</p></section>` : "";
@@ -73,7 +74,7 @@ function paper(ctx, d, layout) {
 const line = r => `Period ${periodText(r)}${r.time ? ` (${r.time})` : ""}: ${r.classSection}, ${r.subject}`;
 function messageFor(ctx, p) {
   return [`Hello ${p.name},`, `for ${longDate(ctx.date)}:`,
-    ...p.rows.map(r => r.own ? `• Your lesson moved. ${line(r)}` : `• ${line(r)}, in place of ${r.originalTeacher}${r.supervised ? " (only watch the class)" : ""}${r.room ? `, ${r.room}` : ""}${r.note ? `. ${r.note}` : ""}`),
+    ...p.rows.map(r => r.own ? `• Your lesson moved. ${line(r)}` : `• ${line(r)}, in place of ${r.originalTeacher}${r.supervised ? " (only watch the class)" : ""}${r.room ? `, ${r.room}` : ""}${r.note ? `. ${r.note}` : ""}${work(r) ? `. Class work: ${work(r)}` : ""}`),
     ...(p.acting.length ? [`• Class teacher for the day: ${p.acting.join(", ")}`] : []), "Thank you.", ctx.ws.name].join("\n");
 }
 function messageAll(ctx, d) {
@@ -83,7 +84,7 @@ function messageAll(ctx, d) {
   for (const r of d.rows) { const id = r.originalTeacherId || ""; groups.set(id, [...groups.get(id) || [], r]); }
   for (const [id, rows] of groups) {
     out.push("", id ? `*In place of ${teacherName(ctx.school, id)}*` : "*Other lesson changes*");
-    for (const r of rows) out.push(`Period ${periodText(r)}, ${r.classSection}, ${r.subject}: ${r.said}`);
+    for (const r of rows) out.push(`Period ${periodText(r)}, ${r.classSection}, ${r.subject}: ${r.said}${work(r) ? `. Class work: ${work(r)}` : ""}`);
   }
   if (d.acting.length) out.push("", "*Class teacher for the day*", ...d.acting.map(a => `${a.className}: ${a.teacher}`));
   if (noteOf(ctx).trim()) out.push("", noteOf(ctx).trim());
@@ -99,7 +100,7 @@ function side(ctx, d) {
   return `<div class="nt-block"><h2>Sheet</h2><div class="nt-layouts" role="radiogroup" aria-label="Sheet">${LAYOUTS.map(([id, label, why]) => `<button type="button" role="radio" aria-checked="${id === layout}" data-do="layout" data-id="${id}"><span class="nt-mini is-${id}" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>${label}</b><small>${why}</small></button>`).join("")}</div>
       ${layout === "slips" ? "" : `<label class="nt-field">Note at the end<textarea class="sb-input" data-in="note" rows="2" placeholder="Assembly is in the hall today">${esc(noteOf(ctx))}</textarea></label>
       <label class="nt-field">Signed by<input class="sb-input" data-in="sign" value="${esc(rules(ctx).notice?.sign ?? "")}" placeholder="Name and position"></label>`}
-      <div class="nt-row"><button type="button" class="sb-btn is-main" data-do="print">${icon("print", 20)}Print</button><button type="button" class="sb-btn" data-do="copy-all">Copy as text</button><button type="button" class="sb-btn" data-do="save">Save as a file</button></div></div>
+      <div class="nt-row"><button type="button" class="sb-btn is-main" data-do="print">${icon("print", 20)}Print</button><button type="button" class="sb-btn" data-do="copy-all">Copy as text</button><button type="button" class="sb-btn" data-do="save">Save as a file</button><button type="button" class="sb-btn" data-do="screen">Show on the staff room screen</button></div></div>
     <div class="nt-block"><h2>Tell each teacher</h2><p class="sb-mute">${d.people.length ? `${told} of ${d.people.length} know. WhatsApp opens with the message written; you press send.` : "Nobody has been asked yet."}</p>
       <ul class="nt-people">${d.people.map(p => `<li><div><b>${esc(p.name)}</b><small>${[p.rows.length && plural(p.rows.length, "period") + ": " + p.rows.map(periodText).join(", "), p.acting.length && `class teacher ${p.acting.join(", ")}`].filter(Boolean).map(esc).join(", ")}</small></div>
         <a class="sb-btn" target="_blank" rel="noopener" href="${esc(waLink(ctx, p))}" data-told="${esc(p.id)}" aria-label="WhatsApp ${esc(p.name)}">WhatsApp</a>
@@ -134,6 +135,10 @@ function wire(el) {
     else if (what === "copy") copy(messageFor(ctxNow, dayNow.people.find(p => p.id === b.dataset.id)));
     else if (what === "save") saveFile();
     else if (what === "day") ctxNow.go("day", { date: ctxNow.date });
+    else if (what === "screen") {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+      ctxNow.go("screen", { date: ctxNow.date, pin: ctxNow.date === todayYmd() ? "" : "1" });
+    }
     else if (what === "final") window.Substitution.publishDay(ctxNow.date, { confirm: true });
   });
   el.addEventListener("input", e => {
@@ -166,7 +171,7 @@ export const noticeView = {
     const caret = had?.selectionStart, scroll = window.scrollY;
     if (!root?.isConnected) { root = document.createElement("div"); root.className = "nt"; host.append(root); wire(root); }
     root.innerHTML = !d.rows.length && !d.acting.length
-      ? `<div class="sb-page nt-none"><h1 tabindex="-1">Nothing to announce</h1><p class="sb-mute">${longDate(ctx.date)}. Nobody is away and no lesson has changed.</p><button type="button" class="sb-btn is-main" data-do="day">Mark who is away</button></div>`
+      ? `<div class="sb-page nt-none"><h1 tabindex="-1">Nothing to announce</h1><p class="sb-mute">${longDate(ctx.date)}. Nobody is away and no lesson has changed.</p><p class="nt-will">Once someone is away, or a lesson or room changes, this page makes the sheet for the staff room, a message for each teacher and slips to sign.</p><button type="button" class="sb-btn is-main" data-do="day">Mark who is away</button></div>`
       : `<div class="sb-page nt-page"><div class="nt-head"><div><h1 tabindex="-1">Notice</h1><p class="sb-mute">${longDate(ctx.date)}</p></div>${d.open ? `<p class="nt-warn">${icon("alert", 20)}<span><b>${plural(d.open, "lesson")} still ${d.open === 1 ? "needs" : "need"} someone.</b> <button type="button" class="sb-link" data-do="day">Go back and choose</button></span></p>` : ""}</div>
         <div class="nt-side">${side(ctx, d)}</div><div class="nt-desk" tabindex="0" role="region" aria-label="The sheet">${paper(ctx, d, layoutOf(ctx))}</div></div>`;
     if (key) { const el = root.querySelector(key); el?.focus({ preventScroll: true }); if (el && caret != null && "setSelectionRange" in el) el.setSelectionRange(caret, caret); window.scrollTo(0, scroll); }

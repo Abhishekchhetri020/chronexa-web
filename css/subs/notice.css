@@ -51,3 +51,5 @@
   .nt-head, .nt-side { display: none; } .sb-page.nt-page { display: block; padding: 0; max-width: none; } .nt-desk { position: static; max-height: none; overflow: visible; padding: 0; background: none; }
   .nt-paper { max-width: none; min-height: 0; padding: 0; box-shadow: none; } .nt-cols { columns: 2; } .nt-paper.is-staff :is(th, td):nth-child(2) { display: table-cell; }
 }
+.nt-will { max-width: 52ch; }
+@media (max-width: 767px) { .nt-people .sb-btn, .nt-people .sb-input { min-height: 44px; } }

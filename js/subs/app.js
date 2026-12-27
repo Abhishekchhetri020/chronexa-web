@@ -14,18 +14,22 @@ import "../ui/substitution/planner_model.js";
 import "../ui/substitution/main.js";
 import "../ui/substitution/candidate_ranker.js";
 import * as store from "./core/store.js";
+import { sampleMorning } from "./sample_morning.js";
 import { esc, icon, LOGO, todayYmd, isSchoolDay, nextSchoolDay, addDays, longDate } from "./core/kit.js";
 import { startView } from "./views/start.js";
 import { dayView } from "./views/day.js";
 import { noticeView } from "./views/notice.js";
 import { registerView } from "./views/register.js";
 import { staffView } from "./views/staff.js";
+import { screenView } from "./views/screen.js";
 
-const VIEWS = { start: startView, day: dayView, notice: noticeView, register: registerView, staff: staffView };
+const VIEWS = { start: startView, day: dayView, notice: noticeView, register: registerView, staff: staffView, screen: screenView };
 const NAV = [["day", "Today", "day"], ["notice", "Notice", "notice"], ["register", "Register", "register"], ["staff", "Staff and rules", "staff"]];
 
 const root = document.getElementById("subs");
 const Sub = () => window.Substitution;
+/* Other tabs of this school hear about a saved change: the staff room screen follows it. */
+const others = "BroadcastChannel" in window ? new BroadcastChannel("chronexa-subs") : null;
 let ws = null, active = null, date = null, shown = "", saving = 0, toastTimer = 0;
 
 /* ── The date and the timetable that was in use on it ── */
@@ -84,6 +88,13 @@ const ctx = {
   go,
   toast,
   open,
+  /** The sample school, on a morning already under way. */
+  async openSample() {
+    await open(await store.demoWorkspace());
+    sampleMorning(ctx);
+    window.APP.history?.clear?.();
+    paint();
+  },
   close: () => { ws = null; window.APP.school = null; store.remember(null); go("start"); },
 };
 window.Subs = ctx;
@@ -175,6 +186,7 @@ async function save() {
   try {
     store.absorb(ws, window.APP.school);
     await store.saveWorkspace(ws);
+    others?.postMessage(ws.id);
     if (mine === saving) label.textContent = "Saved";
   } catch (error) {
     label.textContent = "Not saved";
@@ -183,6 +195,11 @@ async function save() {
     toast("This browser could not save the change. Download a copy from Staff and rules.", { tone: "bad" });
   }
 }
+if (others) others.onmessage = async e => {
+  if (shown !== "screen" || !ws || e.data !== ws.id) return;
+  const next = await store.getWorkspace(ws.id).catch(() => null);
+  if (next && shown === "screen") { ws = next; useDate(date); paint(); }
+};
 document.addEventListener("app:school-changed", () => { save(); paint(); });
 window.addEventListener("hashchange", paint);
 document.addEventListener("keydown", e => {
@@ -194,7 +211,8 @@ document.addEventListener("keydown", e => {
   frame();
   const asked = new URLSearchParams(location.search);
   try {
-    if (asked.has("demo")) await open(await store.demoWorkspace());
+    if (asked.get("demo") === "blank") await open(await store.demoWorkspace());
+    else if (asked.has("demo")) await ctx.openSample();
     else if (asked.has("from")) { 
       const got = await store.takeHandoff();
       if (!got) paint();

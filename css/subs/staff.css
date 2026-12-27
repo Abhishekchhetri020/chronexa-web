@@ -31,3 +31,14 @@
 }
 
 .st-tag { white-space: nowrap; }
+.st-next { margin-top: 22px; }
+.st-who { display: grid; gap: 5px; font-weight: 600; max-width: 320px; } .st-who .sb-input { font-weight: 500; }
+.st-week { border-collapse: separate; border-spacing: 4px; width: min(100%, 560px); table-layout: fixed; }
+.st-week thead th { font-size: 13.5px; font-weight: 600; color: var(--mut); padding: 0 0 2px; }
+.st-week tbody th, .st-week thead th:first-child { width: 28px; font-weight: 700; text-align: center; }
+.st-week button { width: 100%; min-height: 44px; border: 0; border-radius: 9px; background: var(--free); color: var(--free-ink); font-weight: 700; cursor: pointer; }
+.st-week button:hover { outline: 2px solid var(--ind3); }
+.st-week button[aria-pressed="true"] { background: var(--ind); color: #fff; }
+[data-theme="dark"] .st-week button[aria-pressed="true"] { background: var(--ind3); }
+.st-used { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px 14px; } .st-used label { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
+@media (max-width: 767px) { .st-list li { flex-wrap: wrap; } .st-used { justify-content: flex-start; } .st-week { border-spacing: 2px; } }

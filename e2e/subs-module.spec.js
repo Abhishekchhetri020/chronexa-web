@@ -9,7 +9,7 @@ const toast = page => page.locator(".sb-toast");
 const saved = page => expect(page.locator(".sb-saved")).toHaveText("Saved");
 
 async function demo(page, view = "day", params = {}) {
-  await page.goto("/substitution.html?demo");
+  await page.goto("/substitution.html?demo=blank");
   await ready(page);
   await page.evaluate(([d, v, p]) => { window.Subs.setDate(d, "day"); if (v !== "day") window.Subs.go(v, { date: d, ...p }); }, [MONDAY, view, params]);
   await expect(page.locator(`#subs[data-view="${view}"]`)).toBeVisible();
@@ -213,7 +213,7 @@ test("after one visit it opens without internet, and nothing is lost", async ({ 
 });
 
 test("a file without a school name: the notice asks for it once", async ({ page }) => {
-  await page.goto("/substitution.html?demo");
+  await page.goto("/substitution.html?demo=blank");
   await ready(page);
   await page.evaluate(d => { window.Subs.ws.name = "My school"; window.Subs.setDate(d, "day"); }, MONDAY);
   await away(page);
