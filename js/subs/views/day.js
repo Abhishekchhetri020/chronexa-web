@@ -96,6 +96,7 @@ function paint() {
     const who = root.querySelector("#dy-who");
     if (who) { who.value = ""; closeList(); }
   }
+  put("sample", ctx.ws.demo ? `<div class="dy-sample"><p><b>This is a sample school.</b> <span>The teachers and this morning are made up.</span></p><button type="button" class="sb-btn" data-act="own" data-k="own">Start with my own timetable</button></div>` : "");
   put("head", headHtml());
   const S = ctx.school, school = isSchoolDay(S, ctx.date);
   root.classList.toggle("is-closed", !school);
@@ -318,6 +319,7 @@ const ACTS = {
   teacher: id => state.open?.id === id ? close() : show({ type: "teacher", id }),
   free: p => state.open?.period === Number(p) ? close() : show({ type: "free", period: Number(p) }),
   close,
+  own: () => ctx.close(),
   listby: v => { state.listBy = v; paint(); },
   all: () => { state.all = true; paint(); },
   fill: () => {
@@ -507,6 +509,7 @@ function build() {
   root = document.createElement("div");
   root.className = "dy";
   root.innerHTML = `<div class="dy-main">
+      <div data-region="sample"></div>
       <div class="dy-head" data-region="head"></div>
       <div data-region="off"></div>
       <div class="dy-bar">${combo()}<div class="dy-tools" data-region="tools"></div></div>

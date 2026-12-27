@@ -167,7 +167,7 @@ export const noticeView = {
     const caret = had?.selectionStart, scroll = window.scrollY;
     if (!root?.isConnected) { root = document.createElement("div"); root.className = "nt"; host.append(root); wire(root); }
     root.innerHTML = !d.rows.length && !d.acting.length
-      ? `<div class="sb-page nt-none"><h1 tabindex="-1">Nothing to announce</h1><p class="sb-mute">${longDate(ctx.date)}. Nobody is away and no lesson has changed.</p><button type="button" class="sb-btn is-main" data-do="day">Mark who is away</button></div>`
+      ? `<div class="sb-page nt-none"><h1 tabindex="-1">Nothing to announce</h1><p class="sb-mute">${longDate(ctx.date)}. Nobody is away and no lesson has changed.</p><p class="nt-will">Once someone is away, or a lesson or room changes, this page makes the sheet for the staff room, a message for each teacher and slips to sign.</p><button type="button" class="sb-btn is-main" data-do="day">Mark who is away</button></div>`
       : `<div class="sb-page nt-page"><div class="nt-head"><div><h1 tabindex="-1">Notice</h1><p class="sb-mute">${longDate(ctx.date)}</p></div>${d.open ? `<p class="nt-warn">${icon("alert", 20)}<span><b>${plural(d.open, "lesson")} still ${d.open === 1 ? "needs" : "need"} someone.</b> <button type="button" class="sb-link" data-do="day">Go back and choose</button></span></p>` : ""}</div>
         <div class="nt-side">${side(ctx, d)}</div><div class="nt-desk" tabindex="0" role="region" aria-label="The sheet">${paper(ctx, d, layoutOf(ctx))}</div></div>`;
     if (key) { const el = root.querySelector(key); el?.focus({ preventScroll: true }); if (el && caret != null && "setSelectionRange" in el) el.setSelectionRange(caret, caret); window.scrollTo(0, scroll); }

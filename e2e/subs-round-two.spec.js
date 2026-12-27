@@ -243,4 +243,34 @@ for (const [name, viewport, touch] of SIZES) test.describe(name, () => {
     expect(await cards("2027-01-04")).toBeLessThan(all);
     expect(await cards("2027-01-11")).toBe(all);
   });
+
+  test("the register shows patterns and puts them in the Excel file, and an empty one says what will come", async ({ page }) => {
+    await open(page);
+    await page.locator('.sb-nav [data-nav="notice"]').click();
+    await expect(page.getByText("this page makes the sheet")).toBeVisible();
+    await page.locator('.sb-nav [data-nav="register"]').click();
+    await expect(page.getByRole("heading", { name: "Nothing is recorded for these days" })).toBeVisible();
+    await page.getByRole("button", { name: "Mark who is away" }).click();
+    const lesson = await lessonOn(page);
+    await page.getByRole("combobox", { name: "Who is away" }).fill(lesson.teacher);
+    await page.getByRole("combobox", { name: "Who is away" }).press("Enter");
+    await board(page).locator(".dy-block").first().click();
+    await panel(page).getByRole("button", { name: "Cancel the lesson" }).click();
+    await panel(page).getByLabel("Why is it cancelled?").fill("Assembly");
+    await panel(page).getByRole("button", { name: "Cancel the lesson" }).last().click();
+    await panel(page).getByRole("button", { name: "Close" }).click();
+    await page.locator('.sb-nav [data-nav="register"]').click();
+    for (const title of ["Away by weekday", "Away by month", "Lessons lost by class", "Lessons lost by subject", "Fair share"])
+      await expect(page.getByRole("region", { name: title })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Away by weekday" }).locator("li", { hasText: "Monday" })).toContainText("1");
+    await expect(page.getByRole("region", { name: "Lessons lost by class" })).toContainText(lesson.className);
+    expect(await noSideways(page)).toBe(true);
+    const saved = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Excel", exact: true }).click();
+    const file = await saved, name = file.suggestedFilename();
+    const { readFile } = await import("node:fs/promises");
+    const data = await readFile(await file.path());
+    if (name.endsWith(".csv")) expect(data.toString()).toContain("Fair share");
+    else expect(data.length).toBeGreaterThan(5000);
+  });
 });

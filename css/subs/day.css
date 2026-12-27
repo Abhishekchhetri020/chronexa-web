@@ -332,3 +332,8 @@ button.dy-cand:hover .dy-do, button.dy-cand:focus-visible .dy-do { background: v
 .dy-ways .sb-btn { flex: none; min-height: 36px; padding: 0 14px; font-size: 14px; }
 @media (max-width: 767px) { .dy-ways .sb-btn { min-height: 44px; } }
 .dy-standing { font-size: 14px; } .dy-standing li { padding: 3px 0; border-top: 1px solid var(--line); }
+.dy-sample { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 14px; padding: 8px 8px 8px 16px; border-radius: 12px; background: var(--surface-2); }
+.dy-sample .sb-btn { min-height: 34px; font-size: 14px; }
+@media (max-height: 820px) and (min-width: 768px) { .dy-sample { margin-bottom: 8px; padding-top: 5px; padding-bottom: 5px; } }
+@media (max-width: 767px) { .dy-sample { margin-bottom: 6px; padding: 4px 4px 4px 12px; flex-wrap: nowrap; gap: 8px; font-size: 14px; } .dy-sample p span { display: none; } .dy-sample p { line-height: 1.2; } .dy-sample .sb-btn { min-height: 44px; flex: none; padding: 0 12px; } }
+@media print { .dy-sample { display: none; } }

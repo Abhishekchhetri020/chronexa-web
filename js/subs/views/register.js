@@ -4,6 +4,7 @@ import { esc, plural, icon, longDate, todayYmd, addDays, dateToDay } from "../co
 import { absenceRegister, coverRegister, dayTotals, fairness, openLessons, registerSheets } from "../core/register.js";
 import { computeFreeTeachers, freeTeacherSlotRows, freeTeacherGridRows } from "../../ui/io/free_teachers.js";
 import { shortClasses } from "./notice.js";
+import { patterns, patternSheets } from "./patterns.js";
 import "../../ui/io/lazy_cdn.js";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -12,6 +13,8 @@ const num = n => Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, 
 const lastOf = ym => { const [y, m] = ym.split("-").map(Number); return `${ym}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`; };
 const monthRange = ym => ({ from: `${ym}-01`, to: lastOf(ym) });
 const stepMonth = (ym, n) => { const [y, m] = ym.split("-").map(Number), d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+/** April to the end of the shown month: a school year so far. */
+const schoolYear = () => { const ym = range.to.slice(0, 7), y = Number(ym.slice(0, 4)) - (Number(ym.slice(5)) < 4 ? 1 : 0); return { from: `${y}-04-01`, to: lastOf(ym) }; };
 const isMonth = r => r.from.slice(0, 7) === r.to.slice(0, 7) && r.from.endsWith("-01") && r.to === lastOf(r.to.slice(0, 7));
 const title = r => isMonth(r) ? `${MONTHS[Number(r.from.slice(5, 7)) - 1]} ${r.from.slice(0, 4)}` : `${longDate(r.from, true)} to ${longDate(r.to, true)} ${r.to.slice(0, 4)}`;
 
@@ -59,10 +62,12 @@ function wire(el) {
     if (!what) return;
     if (what === "month") { range = monthRange(id); openId = null; ctx.render(); }
     else if (what === "day") ctx.go("day", { date: id });
+    else if (what === "year") { range = schoolYear(); openId = null; ctx.render(); }
+    else if (what === "today") ctx.go("day", { date: ctx.date });
     else if (what === "person") { openId = openId === id ? null : id; ctx.render(); }
     else if (what === "sort") { sort = id; ctx.render(); }
     else if (what === "print") window.print();
-    else if (what === "excel") spreadsheet(Object.entries(registerSheets(ctx.ws, range.from, range.to)).map(([name, rows]) => ({ name, rows })), `substitution-register-${range.from}-to-${range.to}`);
+    else if (what === "excel") spreadsheet([...Object.entries(registerSheets(ctx.ws, range.from, range.to)).map(([name, rows]) => ({ name, rows })), ...patternSheets(ctx.ws, range.from, range.to)], `substitution-register-${range.from}-to-${range.to}`);
     else if (what === "free") { const data = computeFreeTeachers(ctx.school); spreadsheet([{ name: "Free teachers", rows: freeTeacherGridRows(data) }, { name: "By period", rows: freeTeacherSlotRows(data) }], "free-teachers"); }
   });
   el.addEventListener("change", e => {
@@ -85,14 +90,16 @@ export const registerView = {
     const sum = k => days.reduce((n, d) => n + d[k], 0), covered = sum("covered"), ym = from.slice(0, 7), any = gone.length || covered || open.length;
     root.innerHTML = `<div class="rg-head"><div><p class="rg-school">${esc(ctx.ws.name)}, substitution register</p><h1 tabindex="-1">${title(range)}</h1><p class="sb-mute">${any ? `${plural(num(gone.reduce((n, r) => n + r.days, 0)), "day")} away, ${plural(covered, "lesson")} covered${sum("cancelled") ? `, ${sum("cancelled")} cancelled` : ""}${open.length ? `, ${open.length} with nobody` : ""}.` : "Nobody was away in these days."}</p></div>
       <div class="rg-tools"><button type="button" class="sb-btn rg-step" data-do="month" data-id="${stepMonth(ym, -1)}" aria-label="Month before">${icon("left", 20)}</button><button type="button" class="sb-btn rg-step" data-do="month" data-id="${stepMonth(ym, 1)}" aria-label="Month after">${icon("right", 20)}</button>
+        <button type="button" class="sb-btn" data-do="year">Since April</button>
         <label>From <input class="sb-input" type="date" data-in="from" value="${from}"></label><label>to <input class="sb-input" type="date" data-in="to" value="${to}"></label>
         <button type="button" class="sb-btn is-dark" data-do="excel"${any ? "" : " disabled"}>Excel</button><button type="button" class="sb-btn" data-do="print"${any ? "" : " disabled"}>${icon("print", 20)}Print</button></div></div>
-    <div class="rg-body"><section class="rg-days"><h2>Days</h2><p class="sb-mute">The number is how many were away.</p>${calendar(days)}
+    <div class="rg-body"><section class="rg-days"><h2>Days</h2>${days.length > 62 ? '<p class="sb-mute">Choose two months or less to see each day.</p>' : `<p class="sb-mute">The number is how many were away.</p>${calendar(days)}`}
         ${open.length ? `<h2 class="rg-gap">Lessons nobody took</h2><ul class="rg-open">${open.slice(0, 12).map(o => `<li><button type="button" class="sb-link" data-do="day" data-id="${o.date}">${longDate(o.date, true)}</button><span>Period ${o.period}, ${esc(shortClasses(o.className || o.classSection || ""))}, ${esc(o.subject || "")}</span></li>`).join("")}</ul>${open.length > 12 ? `<p class="sb-mute">and ${open.length - 12} more in the Excel file.</p>` : ""}` : ""}
         <p class="rg-gap"><button type="button" class="sb-link" data-do="free">Free teachers in every period (Excel)</button></p></section>
-      <section><h2>Who was away</h2>${gone.length ? away(gone) : '<p class="sb-mute rg-none">Nobody.</p>'}</section>
+      ${any ? `<section><h2>Who was away</h2>${gone.length ? away(gone) : '<p class="sb-mute rg-none">Nobody.</p>'}</section>
       <section><div class="rg-row"><h2>Who covered</h2><span class="rg-sort" role="group" aria-label="Order"><button type="button" data-do="sort" data-id="covered" aria-pressed="${sort === "covered"}">Most first</button><button type="button" data-do="sort" data-id="name" aria-pressed="${sort === "name"}">By name</button></span></div>
-        <p class="sb-mute">${covered ? `${num(Math.round(fair.average * 10) / 10)} each on average, marked by the line.` : "Nobody was asked."}</p>${covering(cover, fair)}</section></div>`;
+        <p class="sb-mute">${covered ? `${num(Math.round(fair.average * 10) / 10)} each on average, marked by the line.` : "Nobody was asked."}</p>${covering(cover, fair)}</section>` : `<section class="rg-empty"><h2>Nothing is recorded for these days</h2><p>When you mark a teacher away on Today, this page counts the days, the reasons and who covered, shows the patterns over time and saves it all to Excel.</p><button type="button" class="sb-btn is-main" data-do="today">Mark who is away</button></section>`}</div>
+    ${any ? patterns(ctx.ws, from, to) : ""}`;
     if (key) { root.querySelector(key)?.focus({ preventScroll: true }); window.scrollTo(0, y); }
   },
 };

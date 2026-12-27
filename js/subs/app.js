@@ -14,6 +14,7 @@ import "../ui/substitution/planner_model.js";
 import "../ui/substitution/main.js";
 import "../ui/substitution/candidate_ranker.js";
 import * as store from "./core/store.js";
+import { sampleMorning } from "./sample_morning.js";
 import { esc, icon, LOGO, todayYmd, isSchoolDay, nextSchoolDay, addDays, longDate } from "./core/kit.js";
 import { startView } from "./views/start.js";
 import { dayView } from "./views/day.js";
@@ -84,6 +85,13 @@ const ctx = {
   go,
   toast,
   open,
+  /** The sample school, on a morning already under way. */
+  async openSample() {
+    await open(await store.demoWorkspace());
+    sampleMorning(ctx);
+    window.APP.history?.clear?.();
+    paint();
+  },
   close: () => { ws = null; window.APP.school = null; store.remember(null); go("start"); },
 };
 window.Subs = ctx;
@@ -194,7 +202,8 @@ document.addEventListener("keydown", e => {
   frame();
   const asked = new URLSearchParams(location.search);
   try {
-    if (asked.has("demo")) await open(await store.demoWorkspace());
+    if (asked.get("demo") === "blank") await open(await store.demoWorkspace());
+    else if (asked.has("demo")) await ctx.openSample();
     else if (asked.has("from")) { 
       const got = await store.takeHandoff();
       if (!got) paint();

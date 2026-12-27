@@ -10,7 +10,7 @@ const slot = async (page, key) => (await slots(page)).find(s => s.slotKey === ke
 const block = (page, key) => board(page).locator(`.dy-block[data-slot="${key}"]`);
 
 async function open(page, date = MONDAY) {
-  await page.goto("/substitution.html?demo");
+  await page.goto("/substitution.html?demo=blank");
   await page.locator("#subs[data-ready]").waitFor();
   await page.evaluate(d => window.Subs.setDate(d, "day"), date);
   await page.locator(".dy-head h1").waitFor();

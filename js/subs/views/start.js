@@ -308,9 +308,8 @@ function wire(root) {
       state.error = "";
       paintView();
       try {
-        const ws = await state.ctx.store.demoWorkspace();
+        await state.ctx.openSample();
         state.busy = "";
-        await state.ctx.open(ws);
       } catch (err) {
         state.busy = "";
         state.error = plainError(err, "The sample school did not load. Check your connection and try again.");
