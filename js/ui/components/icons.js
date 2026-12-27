@@ -55,6 +55,18 @@
     file:     '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
     globe:    '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
     image:    '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5-5-6 6-2-2-5 5"/>',
+    trash:    '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>',
+    edit:     '<path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="m14 7 3 3"/>',
+    ban:      '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6 18.4 18.4"/>',
+    target:   '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+    merge:    '<rect x="4" y="6" width="9" height="12" rx="1.5"/><rect x="11" y="6" width="9" height="12" rx="1.5"/>',
+    swap:     '<path d="M4 8h15l-4-4M20 16H5l4 4"/>',
+    scissors: '<circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/><path d="M8.1 8.4 20 18M8.1 15.6 20 6"/>',
+    broom:    '<path d="M15 4l-6 6"/><path d="M5 14l5-5 5 5-6 6H4v-5z"/><path d="M6.5 16.5l1 1M9 14l1.5 1.5"/>',
+    arrowL:   '<path d="M19 12H5m6-6-6 6 6 6"/>',
+    arrowR:   '<path d="M5 12h14m-6-6 6 6-6 6"/>',
+    arrowU:   '<path d="M12 19V5m-6 6 6-6 6 6"/>',
+    arrowD:   '<path d="M12 5v14m-6-6 6 6 6-6"/>',
   };
   function svg(name, size, extra) {
     const body = P[name];

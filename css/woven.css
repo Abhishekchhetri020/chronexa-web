@@ -2601,9 +2601,11 @@ html body #chrx-curtain .chrx-curtain__head * {
 html body #chrx-curtain #chrx-carry-say b {
   color: #ffb59c !important;
 }
+html body #chrx-shell #chrx-curtain #editor-unplaced-count,
 html body #chrx-curtain #editor-unplaced-count,
 html body #chrx-curtain #editor-unplaced-count.is-pending,
 html body #chrx-curtain #editor-unplaced-count.is-conflict {
+  background: transparent !important;
   color: #ffb59c !important;
 }
 html body #chrx-curtain #chrx-curtain-toggle,
@@ -3376,3 +3378,166 @@ body.woven-dock-open #chrx-shell.editing > #chrx-main {
     padding-bottom: 120px !important;
   }
 }
+
+/* ── Fix Round 1: Faults 1, 9, 20 ── */
+/* Fault 1: Open plum tray empty state and lesson summary card belong to the plum tray (AA contrast in light & dark). */
+html body #chrx-shell.editing #chrx-curtain .chrx-pending-empty {
+  color: #fbe8ed !important;
+  font-size: 13px !important;
+}
+html body #chrx-shell.editing #chrx-curtain .chrx-curtain__body #pending-strip-root {
+  background: transparent !important;
+  border-left-color: rgba(255, 255, 255, 0.2) !important;
+  color: #fbe8ed !important;
+}
+html body #chrx-shell.editing #chrx-curtain .chrx-curtain__inspector {
+  overflow-y: auto !important;
+}
+html body #chrx-shell.editing #chrx-curtain #chrx-card-panel {
+  background: var(--ind) !important;
+  color: #fbe8ed !important;
+  border: 0 !important;
+  border-left: 4px solid var(--mar) !important;
+  border-radius: 10px !important;
+  padding: 8px 12px !important;
+  box-shadow: none !important;
+  --cur-ink: #fbe8ed;
+  --cur-ink-strong: #ffffff;
+  --cur-ink-muted: #f0cdd7;
+  --cur-rail: rgba(255, 255, 255, 0.22);
+  --cur-green-ink: #b9f5cc;
+  --cur-amber-ink: #ffe0a3;
+  --cur-red-ink: #ffc4cc;
+}
+html body #chrx-shell.editing #chrx-curtain #chrx-card-panel .chrx-card-panel__eyebrow {
+  margin-bottom: 2px !important;
+}
+html body #chrx-shell.editing #chrx-curtain #chrx-card-panel .chrx-card-panel__title {
+  margin: 0 0 4px !important;
+}
+html body #chrx-shell.editing #chrx-curtain #chrx-card-panel .chrx-card-panel__rows {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  gap: 0 10px !important;
+  margin: 0 0 4px !important;
+}
+html body #chrx-shell.editing #chrx-curtain #chrx-card-panel .chrx-card-panel__row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  min-height: 18px !important;
+  padding: 1px 0 !important;
+  border-top: 0 !important;
+  min-width: 0 !important;
+}
+html body #chrx-shell.editing #chrx-curtain #chrx-card-panel .chrx-card-panel__row dd {
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+  min-width: 0 !important;
+}
+html body #chrx-shell.editing #chrx-curtain #chrx-card-panel .chrx-card-panel__row dt {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+}
+html body #chrx-shell.editing #chrx-curtain #chrx-card-panel .chrx-card-panel__foot {
+  font-size: 12px !important;
+  margin-top: 3px !important;
+}
+html body #chrx-shell.editing #chrx-curtain #chrx-card-panel .chrx-card-panel__row dd {
+  font-size: 12.5px !important;
+}
+@media (min-width: 901px) {
+  html body #chrx-shell.editing #chrx-curtain .chrx-curtain__body {
+    grid-template-columns: 330px minmax(0, 1fr) !important;
+  }
+}
+html body #chrx-shell.editing #chrx-curtain #chrx-card-panel :is(.chrx-card-panel__eyebrow, .chrx-card-panel__row dt, .chrx-card-panel__row .chrx-ic, .chrx-card-panel__foot) {
+  color: #f0cdd7 !important;
+}
+html body #chrx-shell.editing #chrx-curtain #chrx-card-panel :is(.chrx-card-panel__title, .chrx-card-panel__row dd) {
+  color: #ffffff !important;
+}
+html body #chrx-shell.editing #chrx-curtain #chrx-card-panel .chrx-card-panel__row {
+  border-top-color: rgba(255, 255, 255, 0.14) !important;
+}
+html body #chrx-shell.editing #chrx-curtain #chrx-card-panel .chrx-card-panel__progress {
+  background: rgba(255, 255, 255, 0.18) !important;
+}
+html body #chrx-shell.editing #chrx-curtain #chrx-card-panel .chrx-card-panel__pill {
+  background: rgba(255, 255, 255, 0.12) !important;
+}
+
+/* Fault 9: Team-taught pastel gradient preview tile keeps dark ink for >= 4.5:1 contrast. */
+html body #chrx-shell.editing #chrx-curtain .chrx-preview-tile[style*="gradient"] {
+  color: #1a1013 !important;
+  text-shadow: none !important;
+  border-color: rgba(26, 16, 19, 0.22) !important;
+}
+
+/* Fault 20: Picked-up ghost card uses Desk family tokens in light & dark, and dock carries the single summary/action set. */
+html body .chrx-card-ghost > .chrx-vkarta {
+  background: var(--l, var(--surface)) !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--line) !important;
+  border-left: 4px solid var(--c, var(--mar)) !important;
+  font-family: var(--woven-font) !important;
+  box-shadow: 0 6px 20px rgba(26, 16, 19, 0.28) !important;
+}
+html[data-theme="dark"] body .chrx-card-ghost > .chrx-vkarta {
+  background: var(--dl, var(--surface)) !important;
+  color: var(--ink) !important;
+  border-color: var(--line) !important;
+  border-left-color: var(--c, var(--mar)) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55) !important;
+}
+html body .chrx-card-ghost > .chrx-vkarta :is(.chrx-vk-line1, .chrx-vk-line2, .chrx-vk-line3) {
+  color: var(--ink) !important;
+}
+html body.woven-dock-open.chrx-card-in-hand #chrx-curtain #chrx-carry-say {
+  font-size: 0 !important;
+  color: #ffffff !important;
+}
+html body.woven-dock-open.chrx-card-in-hand #chrx-curtain #chrx-carry-say b {
+  font-size: 13.5px !important;
+  color: #ffffff !important;
+  margin-right: 0 !important;
+}
+html body #woven-dock #chrx-held-tile,
+html body #woven-dock #chrx-put-back {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 15px;
+  background: var(--ind2);
+  color: #ffffff;
+  border: 1px solid #c9849b;
+  font: 600 12.5px/1 var(--woven-font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+html body #woven-dock #chrx-held-tile:hover,
+html body #woven-dock #chrx-put-back:hover {
+  background: var(--ind3);
+}
+html body.woven-dock-open #chrx-curtain .chrx-curtain__head #chrx-held-tile,
+html body.woven-dock-open #chrx-curtain .chrx-curtain__head #chrx-put-back,
+html body.woven-dock-open #chrx-curtain[data-unplace-ready="1"] .chrx-curtain__head::after {
+  display: none !important;
+  content: none !important;
+}
+html body #woven-dock .woven-dock-mini-acts {
+  gap: 6px !important;
+  flex-wrap: nowrap !important;
+}
+html body #woven-dock .woven-dock-mini-acts :is(.woven-gh.is-sm, #chrx-held-tile) {
+  padding: 0 9px !important;
+  font-size: 12px !important;
+}
+

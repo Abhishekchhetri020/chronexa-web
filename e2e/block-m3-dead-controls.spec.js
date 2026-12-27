@@ -45,11 +45,11 @@ test("M3: toolbar cloud generation stops and says why after a 503", async ({ pag
   await page.getByRole("button", { name: "Build timetable", exact: true }).click();
   expect((await response).status()).toBe(503);
 
-  const progress = page.getByRole("dialog", { name: "Building your timetable…" });
-  await expect(progress.getByText(/Online solve stopped\. No local retry/)).toBeVisible();
-  // The dialog closes by itself; the reason stays, and nothing ran locally.
-  await expect(progress).toBeHidden();
-  await expect(page.getByText(/Online solve stopped\. No local retry/).filter({ visible: true })).toHaveCount(1);
+  const progress = page.getByRole("dialog", { name: "Online search stopped" });
+  await expect(progress.getByText("The online search is unavailable right now.")).toBeVisible();
+  await expect(progress.getByText(/\bHTTP\s*\d{3}\b/i)).toHaveCount(0);
+  await expect(progress.getByRole("button", { name: "Pause", exact: true })).toBeHidden();
+  await expect(progress.getByRole("button", { name: "Search on this computer instead", exact: true })).toBeVisible();
   await expect(page.locator("#csu-result-apply")).toBeHidden();
 });
 
@@ -64,7 +64,7 @@ test("M3: toolbar cloud generation keeps Best timetable in the cloud", async ({ 
   await runTool(page, "Generate in cloud");
   const generate = page.getByRole("dialog", { name: "Generate in cloud", exact: true });
   await generate.locator('[data-preset="best"]').click();
-  await expect(generate.locator("#csu-run-location")).toContainText("No local retry");
+  await expect(generate.locator("#csu-run-location")).toContainText("Will not switch to this computer on its own.");
   const [request] = await Promise.all([
     page.waitForRequest(request => request.url() === startUrl && request.method() === "POST", { timeout: 5000 }),
     generate.getByRole("button", { name: "Build timetable", exact: true }).click(),
@@ -110,8 +110,11 @@ test("M3: cloud generation stops after repeated polling failures and cancels the
   const progress = page.getByRole("dialog", { name: "Building your timetable…" });
   await expect(progress.locator("#csu-stat-iter")).toHaveText("369");
   await expect(progress.getByRole("button", { name: "Use what we have so far" })).toBeDisabled();
-  await expect(progress.getByText(/Online solve stopped\. No local retry/)).toBeVisible({ timeout: 20_000 });
-  await expect(progress).toBeHidden();
+  const stopped = page.getByRole("dialog", { name: "Online search stopped" });
+  await expect(stopped.getByRole("button", { name: "Pause", exact: true })).toBeHidden({ timeout: 20_000 });
+  await expect(stopped.getByText("The online search is unavailable right now.")).toBeVisible();
+  await expect(stopped.getByText(/\bHTTP\s*\d{3}\b/i)).toHaveCount(0);
+  await expect(stopped.getByRole("button", { name: "Search on this computer instead", exact: true })).toBeVisible();
   await expect(page.locator("#csu-result-apply")).toBeHidden();
   expect(await page.evaluate(() => JSON.stringify(APP.school.cards))).toBe(before);
   expect(polls).toBe(progressByPoll.length + 5);

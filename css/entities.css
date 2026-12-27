@@ -845,7 +845,7 @@ th.chrx-ent-selection { z-index: 2; }
 .chrx-rel-col .chrx-ent-help { overflow-wrap: anywhere; }
 
 .chrx-ent-ctpos button[aria-pressed=mixed] {box-shadow:inset 0 -3px #b57318}
-.chrx-ent-ctpos button[aria-pressed=true] {background:#125e62;color:white}
+.chrx-ent-ctpos button[aria-pressed=true] {background:#5b1230;color:white}
 .chrx-ent-ctpos button {cursor:pointer}
 .chrx-ent-tomatrix__c.is-available::before {content:"✓"}
 .chrx-ent-tomatrix__c.is-conditional::before {content:"?"}
@@ -902,7 +902,7 @@ th.chrx-ent-selection { z-index: 2; }
 .chrx-rel-example table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 2px; }
 .chrx-rel-example th { width: 44px; text-align: left; font: var(--chrx-fw-medium) 10.5px/1 var(--chrx-font-sans); color: var(--chrx-fg-secondary); white-space: nowrap; }
 .chrx-rel-example td { height: 20px; padding: 0; border-radius: 3px; background: var(--chrx-bg-tile); text-align: center; font: 700 11px/20px var(--chrx-font-sans); }
-.chrx-rel-example td[data-mark="A"] { background: #bfe3df; color: #0c3d42; }
+.chrx-rel-example td[data-mark="A"] { background: #ffe9df; color: #5b1230; }
 .chrx-rel-example td[data-mark="B"] { background: #f6d9a8; color: #553608; }
 
 /* Lesson editor: who on the left, when and where on the right. */

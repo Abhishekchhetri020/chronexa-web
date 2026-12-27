@@ -64,14 +64,14 @@ test("Check from a row or a card looks only there, and can look at everything", 
   await loadDemoSchool(page, { view: "overview" });
   const conflict = await seedConflict(page);
   await page.locator(`#editor-root [data-row="${conflict.classId}"] .chrx-rowlabel`).click({ button: "right" });
-  await page.locator("#chrx-row-ctx").getByRole("button", { name: "Verification" }).click();
+  await page.locator("#chrx-row-ctx").getByRole("button", { name: "Check" }).click();
   const check = page.locator('#chrx-page[data-page="check"]');
   await expect(check.locator(".pg-issue.is-bad")).toHaveCount(1);
   await expect(check).toContainText("Only ");
   await check.getByRole("button", { name: "Show in timetable" }).click();
   const card = page.locator(`#editor-root [data-card-id="placed_${conflict.id}_${conflict.day}_${conflict.period}"]`);
   await card.click({ button: "right" });
-  await page.locator("#chrx-card-ctx").getByRole("button", { name: "Verification" }).click();
+  await page.locator("#chrx-card-ctx").getByRole("button", { name: "Check" }).click();
   await expect(check.locator(".pg-issue.is-bad")).toHaveCount(1);
   await check.getByRole("button", { name: "Check everything" }).click();
   await expect(check).not.toContainText("Check everything");

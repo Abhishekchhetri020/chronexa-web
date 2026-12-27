@@ -124,7 +124,7 @@ import "./backend_client.js";
     const modeBtnBest = modeButton("best", icNode("sparkle", 16), "Best timetable", "Search for the best timetable within your selected time limit.");
     const modeBtnGen = modeButton("generate", icNode("play", 16), "Generate timetable", "Run the solver from scratch and place cards.");
     const modeBtnImp = modeButton("improve", icNode("refresh", 16), "Improve current schedule", "Keep placements and smooth out gaps and clashes.");
-    const modeBtnTest = modeButton("test", icNode("check", 16), "Test the timetable", "Validate constraints — does not move any card.");
+    const modeBtnTest = modeButton("test", icNode("check", 16), "Test the timetable", "Check every rule without moving any lesson.");
     modeBtnTest.classList.add("csu-modebtn--quiet");
     const modeRow = el("div", { class: "csu-mode-row" }, modeBtnBest, modeBtnGen, modeBtnImp, modeBtnTest);
 
@@ -185,10 +185,10 @@ import "./backend_client.js";
     ], "relax");
     const cloudReady = !!(global.CHRONEXA_BACKEND_URL && global.CHRONEXA_BACKEND_URL.length > 0);
     const algorithm = radioGroup("algorithm", [
-      { value: "auto", label: "Best timetable", tag: "Both solvers on this device", hint: "Sprint makes a draft, then Weave improves it when time permits. Suits most schools." },
-      { value: "browser", label: "Chronexa Sprint", tag: "JS solver · this device", hint: "The quickest. Good for a first draft and frequent edits." },
-      { value: "wasm",    label: "Chronexa Weave", tag: "CP-SAT solver · this device", hint: "Searches more carefully. Slower, and uses more memory." },
-      { value: "cloud",   label: "Run on cloud", tag: "CP-SAT solver · online", hint: cloudReady ? "The careful search on a server. Your timetable is sent there." : "Cloud service is not configured." },
+      { value: "auto", label: "Best timetable", tag: "Recommended, on this computer", hint: "Makes a quick draft first, then improves it if there is time. Good for most schools." },
+      { value: "browser", label: "Fast draft", tag: "Quick, on this computer", hint: "Finishes fastest. Good while you are still editing or trying changes." },
+      { value: "wasm",    label: "Careful search", tag: "Thorough, on this computer", hint: "Works harder on tight schedules. Takes longer and uses more memory." },
+      { value: "cloud",   label: "Run on cloud", tag: "Thorough, online", hint: cloudReady ? "Runs the careful search on our server. Your timetable is sent there." : "Online search is not set up right now." },
     ], "browser");
     algorithm.addEventListener("change", () => {
       if (selectedRadio(dialog,"algorithm")==="auto") setMode("best");
@@ -339,15 +339,15 @@ import "./backend_client.js";
     const cloud = dialog.dataset.mode !== "test" && selectedRadio(dialog, "algorithm") === "cloud";
     dialog.querySelector("#csu-prelaunch-title").textContent = cloud ? "Generate in cloud" : "Generate timetable";
     dialog.querySelector(".csu-dialog__sub").textContent = cloud
-      ? "Your timetable goes to the online solver. A failed request stops the run."
-      : "Choose a solver, what may move and how long to search. You review the result before anything changes.";
+      ? "Your timetable is sent to our server for the online search."
+      : "Choose what suits your school, what may move, and how long to search. You review the result before anything changes.";
     dialog.querySelector(".csu-modebtn[data-mode=best]").style.display = cloud ? "none" : "";
     const unavailable = cloud && (!global.CHRONEXA_BACKEND_URL?.trim() || navigator.onLine === false);
     dialog.querySelector("#csu-prelaunch-start").disabled = unavailable;
     dialog.querySelector(".chrx-preset-strip .chrx-preset-title").textContent = "How long to search";
-    dialog.querySelector("#csu-run-location").textContent = unavailable ? "Cloud unavailable. Connect or configure the service to continue." : cloud
-      ? "Send this timetable to the online solver. No local retry."
-      : "Runs privately on your device.";
+    dialog.querySelector("#csu-run-location").textContent = unavailable ? "Online search is unavailable right now. Connect or try on this computer instead." : cloud
+      ? "Sends this timetable to our server. Will not switch to this computer on its own."
+      : "Runs privately on this computer.";
   }
 
   function setSummary(school) {

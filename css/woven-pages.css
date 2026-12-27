@@ -1574,6 +1574,9 @@ html body .pg h1 {
   color: var(--ink) !important;
   margin: 0 !important;
 }
+html body .pg h1[tabindex="-1"]:focus {
+  outline: none !important;
+}
 
 html body .pg h2 {
   font: 700 22px/1.15 var(--woven-font) !important;
@@ -2677,7 +2680,7 @@ html body .pg[data-page="reports"] .pg-numbers tbody tr:hover {
 html body .pg[data-page="lessons"] .pg-rail {
   background: var(--surface) !important;
   border-right: 1px solid var(--line) !important;
-  padding: 18px 16px 28px !important;
+  padding: 66px 16px 28px !important;
 }
 
 html body .pg[data-page="lessons"] .pg-names button {
@@ -2700,16 +2703,27 @@ html[data-theme="dark"] body .pg[data-page="lessons"] .pg-names button[aria-curr
 
 html body .pg[data-page="lessons"] .pg-stack {
   height: 46px !important;
-  gap: 3px !important;
+  gap: 4px !important;
   border-radius: 10px !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  scrollbar-width: none;
 }
 
 html body .pg[data-page="lessons"] .pg-stack span {
-  border-radius: 5px;
-  padding: 0 3px;
+  border-radius: 6px;
+  padding: 0 10px;
+  min-width: fit-content;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   font: 700 13px/1 var(--woven-font) !important;
+}
+
+html body .pg[data-page="lessons"] .pg-stack .is-more {
+  background: var(--surface-2) !important;
+  border: 1.5px solid var(--line) !important;
+  color: var(--ink) !important;
 }
 
 html body .pg[data-page="lessons"] .pg-stack .is-open {
@@ -3097,6 +3111,13 @@ html body #chrx-palette .pg-acts button:hover {
   }
   html body .pg h1 {
     font-size: 30px !important;
+  }
+  html body .pg-tabs {
+    overflow-x: auto !important;
+    scrollbar-width: none;
+    padding-right: 40px !important;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
   }
   html body .pg .pg-btn,
   html body .pg .pg-chip,

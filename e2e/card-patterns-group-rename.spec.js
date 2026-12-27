@@ -190,7 +190,7 @@ test("applying a generated pattern keeps explicit spans and reports zero unplace
     window.APP.mutate("Load pattern fixture", target => Object.assign(target, school));
     window.SolverUI.Result.open({ school: window.APP.school, result });
   }, { school, result });
-  await expect(page.getByText("Timetable ready — everything placed")).toBeVisible();
+  await expect(page.getByText("Timetable ready, everything placed")).toBeVisible();
   await page.getByRole("button", { name: "Use this timetable", exact: true }).click();
   expect(await page.evaluate(() => window.APP.school.cards.map(c => c.span).sort())).toEqual(twoDoubles);
   await expect(page.locator("#pending-count")).toHaveText("(0 unplaced)");

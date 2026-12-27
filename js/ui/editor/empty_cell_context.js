@@ -2,6 +2,7 @@
 import "../state.js";
 import "./grid_canvas.js";
 import "./placement_validator.js";
+import { ChrxIcons } from "../components/icons.js";
 
 /* Right-click on an empty grid cell → "Place lesson here" picker.
  *
@@ -126,15 +127,15 @@ import "./placement_validator.js";
     const cands = candidatesForRow(perspective, rowKey, day, period);
 
     menu = document.createElement("div");
-    menu.style.cssText = "position:fixed;background:#fff;border:1px solid #e2e8f0;border-radius:10px;box-shadow:0 16px 40px rgba(15,23,42,.22);padding:6px 0;min-width:240px;font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:13px;color:#0f172a;z-index:10010";
+    menu.style.cssText = "position:fixed;background:var(--surface,#fff);border:1px solid var(--line,#f0dcd2);border-radius:10px;box-shadow:0 16px 40px rgba(38,19,25,.22);padding:6px 0;min-width:240px;font-family:var(--woven-font,'Anek Latin',sans-serif);font-size:13px;color:var(--ink,#2a1a1f);z-index:10010";
     const head = document.createElement("div");
-    head.style.cssText = "padding:6px 14px;color:#475569;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;border-bottom:1px solid #f1f5f9;margin-bottom:4px";
+    head.style.cssText = "padding:6px 14px;color:var(--mut,#745f67);font-size:12px;font-weight:700;border-bottom:1px solid var(--line,#f0dcd2);margin-bottom:4px";
     head.textContent = "Place lesson here";
     menu.appendChild(head);
 
     if (!cands.length) {
       const empty = document.createElement("div");
-      empty.style.cssText = "padding:8px 14px;color:#94a3b8;font-style:italic";
+      empty.style.cssText = "padding:8px 14px;color:var(--mut,#745f67);font-style:italic";
       empty.textContent = "No unplaced lessons fit this slot.";
       menu.appendChild(empty);
     } else {
@@ -142,11 +143,16 @@ import "./placement_validator.js";
       for (const c of cands) {
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.style.cssText = "display:flex;width:100%;align-items:center;gap:10px;padding:6px 14px;background:none;border:0;cursor:pointer;text-align:left;color:#0f172a";
-        btn.onmouseenter = () => { btn.style.background = "#f1f5f9"; };
+        btn.style.cssText = "display:flex;width:100%;align-items:center;gap:10px;padding:7px 14px;background:none;border:0;cursor:pointer;text-align:left;color:var(--ink,#2a1a1f);font:500 13px/1.25 var(--woven-font,'Anek Latin',sans-serif)";
+        btn.onmouseenter = () => { btn.style.background = "var(--surface-2,#ffe9df)"; };
         btn.onmouseleave = () => { btn.style.background = "none"; };
-        const tag = c.validity === "amber" ? "⚠ " : "";
-        btn.textContent = tag + labelFor(S, c.lesson) + " · " + c.gap + " left";
+        if (c.validity === "amber") {
+          const w = ChrxIcons.node("warn", 14);
+          if (w) { w.style.flex = "none"; w.style.color = "var(--chrx-amber,#b45309)"; btn.appendChild(w); }
+        }
+        const label = document.createElement("span");
+        label.textContent = labelFor(S, c.lesson) + " · " + c.gap + " left";
+        btn.appendChild(label);
         btn.onclick = () => { close(); placeCard(c.lesson.id, day, period); };
         menu.appendChild(btn);
       }

@@ -15,10 +15,10 @@
 .chrx-school-dialog [role="alert"] { color: var(--chrx-red, #c04632); }
 .chrx-school-dialog footer, .school-pair { display: flex; gap: 16px; justify-content: flex-end; }
 .school-pair select { flex: 1; padding: 8px; border: 1px solid var(--chrx-line); background: var(--chrx-bg-tile); }
-.chrx-classroom-menu { position: fixed; max-height: 60vh; overflow: auto; padding: 6px; min-width: 180px; }
-.chrx-classroom-menu button { display: block; padding: 6px 12px; width: 100%; text-align: left; }
+.chrx-classroom-menu { position: fixed; max-height: 60vh; overflow: auto; padding: 6px; min-width: 180px; background: var(--surface, #fff); color: var(--ink, #2a1a1f); border: 1px solid var(--line, #f0dcd2); border-radius: 10px; font-family: var(--woven-font, "Anek Latin", sans-serif); }
+.chrx-classroom-menu button { display: block; padding: 6px 12px; width: 100%; text-align: left; color: var(--ink, #2a1a1f); border-radius: 6px; }
 .chrx-classroom-menu button:disabled { opacity: .6; }
-.chrx-classroom-menu button:enabled:hover { background: var(--chrx-bg-tile); }
+.chrx-classroom-menu button:enabled:hover { background: var(--surface-2, #ffe9df); }
 #related-timetables:not([hidden]) {
   flex: none; display: flex; flex-direction: column; gap: 6px; align-items: stretch;
   max-height: 31vh; overflow: auto; padding: 8px; font-size: 11px;
@@ -68,7 +68,7 @@
 .cx-move-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));max-height:24vh;overflow:auto;gap:6px;padding:10px 0}.cx-move-list label{cursor:pointer}
 .chrx-slot.cx-gap-target {outline:3px solid var(--chrx-accent);outline-offset:-3px;background:var(--chrx-bg-tile)}
 .cx-view-display {font-size:12px;line-height:1.5}
-.cx-view-display summary {cursor:pointer;font-weight:650;color:#086c65}
+.cx-view-display summary {cursor:pointer;font-weight:650;color:#5b1230}
 .cx-view-display > * {margin-block:6px}
 .cx-view-display :is(select,input[type=search],button) {border:1px solid #bcced5;border-radius:5px;padding:4px;background:white;min-width:0}
 .cx-view-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:5px}
