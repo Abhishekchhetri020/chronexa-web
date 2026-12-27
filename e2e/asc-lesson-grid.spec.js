@@ -99,7 +99,7 @@ test("cells and the summary show how many cards are not yet placed", async ({ pa
   const target = page.locator(`.chrx-matrix-cell[data-class="${cell.classId}"][data-subject="${cell.subjectId}"]`);
   await expect(target).toHaveClass(/is-unplaced/);
   await expect(target.locator(".chrx-matrix-unplaced")).toHaveText(/^[1-9]\d*$/);
-  await expect(page.locator(".chrx-matrix-unplaced-total")).toHaveText(/^\d+ cards? not placed$/);
+  await expect(page.locator(".chrx-matrix-unplaced-total")).toHaveText(/^\d+ lessons? not placed$/);
 });
 
 test("right-click menus on cells, classes and subjects, and double-click opens the class's lessons", async ({ page }) => {

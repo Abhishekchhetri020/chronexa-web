@@ -324,3 +324,111 @@ export function addSays(m, view, classId) {
   const what = lines.length > 1 ? `${plural(lines.length, "lesson")}, ${plural(n, "period")}` : `${esc(subjectName(read[0].subject))}${read[0].teacher ? ` with ${esc(nameOf(read[0].teacher))}` : ", no teacher yet"}, ${plural(n, "period")}`;
   return `${what}. ${n <= left ? `Fits: ${name} has ${plural(left, "free period")}.` : left > 0 ? `This is too much: ${name} has ${plural(left, "free period")}.` : `This would not fit yet: ${name} has no free period.`}`;
 }
+
+// ── Students ──
+const studentName = st => `${st?.firstName || ""} ${st?.lastName || ""}`.trim() || "Unnamed student";
+export function studentsPage(m, view) {
+  const all = m.S.students || [];
+  const tools = more([
+    act("Import CSV", "importcsv", "students"),
+    act("Seminar sections", "seminars", "students"),
+    act("Your own columns", "customfields", "students"),
+  ]);
+  if (!all.length) {
+    return emptyList(
+      "Students",
+      more([act("Your own columns", "customfields", "students")]),
+      "Individual students are optional. Add them for personal electives, import a CSV list, or assign seminar sections after generating.",
+      addFirst("Add student", "students"),
+      `${btn("Import CSV", "act", { act: "importcsv", kind: "students" })}${btn("Seminar sections", "act", { act: "seminars", kind: "students" })}`,
+    );
+  }
+  const cfList = (window.CustomFields && window.CustomFields.getFields?.(m.S, "students")) || [];
+  const chosenByStudent = new Map();
+  for (const e of m.S.studentSubjects || []) {
+    if (!e || e.studentId == null || e.subjectId == null) continue;
+    const subj = m.map.subjects.get(e.subjectId);
+    const label = subj ? subjectName(subj) : String(e.subjectId);
+    if (!chosenByStudent.has(e.studentId)) chosenByStudent.set(e.studentId, []);
+    chosenByStudent.get(e.studentId).push(label);
+  }
+  const classLabel = st => {
+    const c = m.map.classes.get(st.classId);
+    return c ? (c.abbr || c.name || "") : "";
+  };
+  const classFull = st => {
+    const c = m.map.classes.get(st.classId);
+    return c ? nameOf(c) : "Unassigned";
+  };
+  const rows = all
+    .map(st => ({
+      st,
+      name: studentName(st),
+      cls: classLabel(st),
+      subjects: (chosenByStudent.get(st.id) || []).join(", "),
+      gender: st.gender || "",
+      email: st.email || "",
+      cf: cfList.map(cf => String(st.customValues?.[cf.id] ?? "")),
+    }))
+    .filter(r => matches(view, r.name, r.cls, r.subjects, r.gender, r.email, ...r.cf))
+    .sort(view.filter === "class"
+      ? (a, b) => natural.compare(a.cls || "zzz", b.cls || "zzz") || natural.compare(a.name, b.name)
+      : (a, b) => natural.compare(a.name, b.name));
+
+  const gridCols = cfList.length
+    ? `minmax(150px, 1.3fr) minmax(80px, .7fr) minmax(130px, 1.2fr) 68px minmax(150px, 1.1fr) repeat(${cfList.length}, minmax(96px, .85fr))`
+    : "";
+  const gridStyle = gridCols ? ` style="grid-template-columns:${gridCols}"` : "";
+  const tableHtml = `<div class="pg-table is-students${cfList.length ? " has-cf" : ""}">
+    <div class="pg-tr is-head"${gridStyle}><span>Name</span><span>Class</span><span>Chosen subjects</span><span>Gender</span><span>Email</span>${cfList.map(cf => `<span>${esc(cf.label || cf.name || cf.id)}</span>`).join("")}</div>
+    ${rows.map(r => `<button type="button" class="pg-tr" data-go="pick" data-id="${esc(r.st.id)}"${gridStyle}>
+      <b class="pg-cut">${esc(r.name)}</b>
+      <span class="${r.cls ? "pg-cut" : "pg-mute"}">${esc(r.cls || "Unassigned")}</span>
+      <span class="${r.subjects ? "pg-cut" : "pg-mute"}">${esc(r.subjects || "None")}</span>
+      <span class="${r.gender ? "" : "pg-mute"}">${esc(r.gender || "")}</span>
+      <span class="${r.email ? "pg-cut" : "pg-mute"}">${esc(r.email || "")}</span>
+      ${r.cf.map(v => `<span class="${v ? "pg-cut" : "pg-mute"}">${esc(v)}</span>`).join("")}
+    </button>`).join("") || nothing(view, "No students here.")}
+  </div>`;
+
+  const main = `<div class="pg-head">
+    <div><h1 tabindex="-1">Students</h1><p class="pg-mute">${plural(all.length, "student")}. Double-click a row to edit, or press N to add a student.</p></div>
+    <div class="pg-row">${tools}${btn("Add student", "act", { act: "new", kind: "students" }, "is-main")}</div>
+  </div>
+  <div class="pg-tools">
+    ${chips(view, [["", "A to Z"], ["class", "By class"]])}
+    ${find(view, "Find a student")}
+  </div>
+  ${cfList.length ? `<div class="pg-scroll">${tableHtml}</div>` : tableHtml}`;
+
+  return {
+    main,
+    first: rows[0]?.st.id,
+    side: st => {
+      const name = studentName(st);
+      const chosen = chosenByStudent.get(st.id) || [];
+      const details = [
+        ["Class", classFull(st)],
+        ["Gender", st.gender || ""],
+        ["Date of birth", st.dob || ""],
+        ["Email", st.email || ""],
+        ["Parent email", st.parentEmail || ""],
+        ["Notes", st.notes || ""],
+        ...cfList.map(cf => [cf.label || cf.name || cf.id, String(st.customValues?.[cf.id] ?? "")]),
+      ].filter(([, v]) => v);
+      return `<div class="pg-side-head">
+        <div><h2>${esc(name)}</h2><p class="pg-mute">${esc(classFull(st))}${chosen.length ? `, ${plural(chosen.length, "chosen subject")}` : ""}</p></div>
+        ${btn("Edit details", "act", { act: "edit", kind: "students", id: st.id })}
+      </div>
+      <h3>Chosen subjects</h3>
+      ${chosen.length
+        ? `<ul class="pg-list">${chosen.map(s => `<li><span>${esc(s)}</span></li>`).join("")}</ul>`
+        : `<p class="pg-mute">No elective subjects chosen yet.</p>`}
+      <h3>Details</h3>
+      <ul class="pg-list">${details.map(([k, v]) => `<li><span class="pg-mute">${esc(k)}</span><span>${esc(v)}</span></li>`).join("")}</ul>
+      <div class="pg-row">
+        ${btn("Delete", "act", { act: "delete", kind: "students", id: st.id })}
+      </div>`;
+    },
+  };
+}

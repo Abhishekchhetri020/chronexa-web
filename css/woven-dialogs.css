@@ -296,10 +296,18 @@ body > .chrx-ent-sheet-scrim {
   min-height: 40px !important;
 }
 :is(.csu-dialog, .csu-progress, .csu-result, .chrx-adv-panel, .chrx-export-dialog,
+    .chrx-ent-sheet, .chrx-ent-panel, .chrx-dialog, .chrx-bulk-panel) :is(.chrx-btn--primary, .chrx-ent-btn--primary):not(:disabled) {
+  background: var(--mar) !important;
+  border-color: var(--mar) !important;
+  color: var(--mar-ink) !important;
+  font-weight: 750 !important;
+}
+:is(.csu-dialog, .csu-progress, .csu-result, .chrx-adv-panel, .chrx-export-dialog,
     .chrx-ent-sheet, .chrx-ent-panel, .chrx-dialog, .chrx-bulk-panel) :is(.chrx-btn--primary, .chrx-ent-btn--primary):hover:not(:disabled) {
-  background: var(--ind2) !important;
-  border-color: var(--ind2) !important;
-  color: var(--wd-on-ind) !important;
+  background: var(--mar) !important;
+  border-color: var(--mar) !important;
+  color: var(--mar-ink) !important;
+  filter: brightness(1.06);
 }
 :is(.csu-dialog, .chrx-adv-panel, .chrx-export-dialog, .chrx-ent-sheet, .chrx-dialog) :is(.chrx-btn, .chrx-ent-btn, .chrx-adv-btn):focus-visible {
   outline: 2.5px solid var(--ind) !important;
@@ -328,7 +336,42 @@ body > .chrx-ent-sheet-scrim {
   color: var(--wd-mad-ink) !important;
 }
 
-/* Inputs: 44px tall, 10px corners, 1.5px line, indigo focus ring */
+/* Compact proportional fields inside desktop sheets so boxes hug their text */
+@media (min-width: 721px) {
+  .chrx-ent-sheet :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]), select) {
+    min-height: 36px !important;
+    height: 36px;
+    padding: 0 12px !important;
+    font-size: 14px !important;
+  }
+  .chrx-ent-sheet select { padding-right: 32px !important; }
+  .chrx-ent-sheet select[aria-label^="Group for "] {
+    width: auto !important;
+    min-height: 30px !important;
+    height: 30px !important;
+    padding: 0 28px 0 10px !important;
+    font-size: 13px !important;
+  }
+  .chrx-ent-sheet .chrx-lesson-cols .chrx-ent-field {
+    grid-template-columns: 144px minmax(0, 1fr);
+    align-items: center;
+  }
+  .chrx-ent-sheet .chrx-lesson-cols .chrx-ent-field__lbl { padding-top: 0; }
+}
+.chrx-ent-sheet :is(.chrx-lesson-cols input[type="search"]) {
+  min-height: 36px !important;
+  height: 36px;
+}
+.chrx-ent-sheet :is(.chrx-ent-form__foot .chrx-btn) {
+  padding-inline: 20px !important;
+}
+.chrx-ent-sheet .chrx-ent-form__foot .chrx-btn--primary {
+  font-weight: 750 !important;
+}
+.chrx-ent-sheet .chrx-form-section label {
+  font-size: 14px;
+  line-height: 1.35;
+}
 :is(.csu-dialog, .csu-progress, .csu-result, .chrx-adv-panel, .chrx-export-dialog,
     .chrx-ent-sheet, .chrx-ent-panel, .chrx-ent-dialog, .chrx-dialog, .chrx-bulk-panel)
   :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]), select, textarea) {
@@ -816,7 +859,7 @@ body > .chrx-ent-sheet-scrim {
   border-radius: 0 !important;
   background: transparent !important;
   background-image: none !important;
-  transition: width 240ms ease !important;
+  transition: none !important;
 }
 .csu-backdrop > .csu-progress .csu-bar__fill::after {
   content: "";
@@ -924,6 +967,117 @@ body > .chrx-ent-sheet-scrim {
   padding: 0 26px !important;
 }
 .csu-backdrop > .csu-progress .csu-dialog__actions #csu-progress-accept:disabled { opacity: 0.5 !important; }
+
+/* Stopped state (online search unavailable / error): centered, balanced, zero dead space */
+.csu-backdrop > .csu-progress.is-stopped {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  padding: 36px 24px !important;
+}
+.csu-backdrop > .csu-progress.is-stopped :is(.csu-phases, .csu-ring, .csu-live, .csu-bar, .csu-tiles--key, .csu-progress-details, .csu-progress__notice[hidden], .csu-placed-hero[hidden]) {
+  display: none !important;
+}
+.csu-backdrop > .csu-progress.is-stopped .csu-progress__header {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 14px !important;
+  max-width: 520px;
+  width: 100%;
+  margin: 0 auto !important;
+}
+.csu-backdrop > .csu-progress.is-stopped .csu-progress__title-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.csu-backdrop > .csu-progress .csu-stopped-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  background: rgba(255, 190, 200, 0.14);
+  border: 1.5px solid rgba(255, 217, 220, 0.38);
+  color: #ffd9dc;
+}
+.csu-backdrop > .csu-progress .csu-stopped-icon[hidden],
+.csu-backdrop > .csu-progress .csu-stopped-note[hidden] {
+  display: none !important;
+}
+.csu-backdrop > .csu-progress.is-stopped .csu-dialog__title {
+  font-size: clamp(30px, 4vw, 40px) !important;
+  line-height: 1.08 !important;
+  margin: 0 !important;
+  color: #ffffff !important;
+}
+.csu-backdrop > .csu-progress.is-stopped .csu-dialog__sub.is-error {
+  font-size: 16.5px !important;
+  line-height: 1.45 !important;
+  margin: 0 !important;
+  color: #ffd9dc !important;
+  font-weight: 600 !important;
+}
+.csu-backdrop > .csu-progress .csu-stopped-note {
+  margin: 2px 0 0 !important;
+  max-width: 44ch;
+  font-size: 14.5px !important;
+  line-height: 1.5 !important;
+  color: #f2dbe1 !important;
+}
+.csu-backdrop > .csu-progress.is-stopped .csu-placed-hero {
+  margin: 20px 0 0 !important;
+  text-align: center;
+}
+.csu-backdrop > .csu-progress.is-stopped .csu-dialog__actions {
+  position: static !important;
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 12px !important;
+  margin: 28px 0 0 !important;
+  padding: 0 !important;
+  border-top: 0 !important;
+  background: transparent !important;
+  width: min(520px, 100%);
+}
+.csu-backdrop > .csu-progress.is-stopped .csu-dialog__actions .chrx-btn {
+  flex: 0 0 auto;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-height: 46px !important;
+  height: 46px !important;
+  margin: 0 !important;
+  padding: 0 24px !important;
+  font-size: 15px !important;
+  white-space: nowrap !important;
+}
+.csu-backdrop > .csu-progress.is-stopped .csu-dialog__actions :is(.chrx-btn[hidden], #csu-progress-accept[hidden]) {
+  display: none !important;
+}
+@media (max-width: 600px) {
+  .csu-backdrop > .csu-progress.is-stopped {
+    padding: 28px 20px !important;
+  }
+  .csu-backdrop > .csu-progress.is-stopped .csu-dialog__actions {
+    flex-direction: column-reverse !important;
+    align-items: stretch !important;
+    width: min(320px, 100%);
+    gap: 10px !important;
+  }
+  .csu-backdrop > .csu-progress.is-stopped .csu-dialog__actions .chrx-btn {
+    width: 100% !important;
+    min-height: 48px !important;
+    height: 48px !important;
+  }
+}
 
 /* ── 6 · Result (Land) — outcome first, then details, then one decision ─── */
 .csu-backdrop > .csu-result {

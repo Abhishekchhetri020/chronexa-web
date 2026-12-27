@@ -132,6 +132,13 @@ import { createLiveWeek } from "./live_week.js";
 
     const title = el("h2", { class: "csu-dialog__title", id: "csu-progress-title" }, "Building your timetable…");
     const sub = el("p", { class: "csu-dialog__sub", id: "csu-progress-sub" }, "Placing lessons across the week");
+    const stoppedNote = el("p", { class: "csu-stopped-note", id: "csu-stopped-note", hidden: "" },
+      "Your timetable was not changed. You can search on this computer instead, or cancel and try again later.");
+    const stoppedIcon = el("div", { class: "csu-stopped-icon", "aria-hidden": "true", hidden: "" });
+    const alertSvg = svg("svg", { width: "26", height: "26", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" });
+    alertSvg.appendChild(svg("path", { d: "M12 4l9 16H3z" }));
+    alertSvg.appendChild(svg("path", { d: "M12 10v4M12 17.2v.1" }));
+    stoppedIcon.appendChild(alertSvg);
 
     // ---- named phase breadcrumb (Checking → Placing → Improving → Done)
     const phaseRow = el("ol", { class: "csu-phases", id: "csu-phases", "aria-label": "Timetable build steps" });
@@ -154,8 +161,8 @@ import { createLiveWeek } from "./live_week.js";
     });
     phaseRow.classList.add("is-pending-all");
 
-    const titleArea = el("div", { class: "csu-progress__title-text" }, title, sub);
-    const header = el("div", { class: "csu-progress__header" }, ringWrap, titleArea);
+    const titleArea = el("div", { class: "csu-progress__title-text" }, title, sub, stoppedNote);
+    const header = el("div", { class: "csu-progress__header" }, ringWrap, stoppedIcon, titleArea);
 
     // Hero line — one honest number shared with Ask + Land:
     // "312 of 946 placed". Updated on every progress event that carries it.
@@ -219,7 +226,7 @@ import { createLiveWeek } from "./live_week.js";
     document.body.appendChild(host);
 
     refs = {
-      title, sub, placedHero, bar1Fill, bar2Fill, tSpeed, tIter, tHard, tSoft, tElapsed, tStuck,
+      title, sub, stoppedNote, stoppedIcon, placedHero, bar1Fill, bar2Fill, tSpeed, tIter, tHard, tSoft, tElapsed, tStuck,
       live, faultsList, placingLabel, pauseBtn, localBtn, cancelBtn, acceptBtn,
       ringCircle: ring.circle, ringPct: ring.pctText, ringCircumference: ring.circumference,
       branches,
@@ -459,11 +466,15 @@ import { createLiveWeek } from "./live_week.js";
     refs.localBtn.style.display = "none";
     refs.sub.style.color = "";
     refs.sub.classList.remove("is-error");
+    dlg.classList.remove("is-stopped");
+    refs.stoppedIcon.hidden = true;
+    refs.stoppedNote.hidden = true;
     refs.acceptBtn.hidden = false;
     refs.acceptBtn.style.display = state.mode === "test" ? "none" : "";
     // "Keep what you have so far" is only meaningful once something exists.
     refs.acceptBtn.disabled = true;
     refs.acceptBtn.textContent = "Use what we have so far";
+    if (refs.placedHero) refs.placedHero.hidden = false;
     if (state.totalLessons > 0) setHero(null, 0, state.totalLessons, " placed");
     else refs.placedHero.textContent = "Starting…";
     refs.tSpeed.textContent = "—";
@@ -656,17 +667,28 @@ import { createLiveWeek } from "./live_week.js";
       refs.sub.textContent = safeMsg;
       refs.sub.classList.add("is-error");
       refs.sub.style.color = "#ffd9dc";
+      dlg.classList.add("is-stopped");
+      refs.stoppedIcon.hidden = false;
+      refs.stoppedNote.hidden = false;
+      refs.stoppedNote.textContent = isCloudErr
+        ? "Your timetable was not changed. You can search on this computer instead, or cancel and try again later."
+        : "Your timetable was not changed.";
+      refs.live?.stop?.();
       refs.pauseBtn.hidden = true;
       refs.pauseBtn.style.display = "none";
       if (isCloudErr) {
         if (!state.bestPlaced) {
           refs.acceptBtn.hidden = true;
           refs.acceptBtn.style.display = "none";
+          refs.placedHero.hidden = true;
+        } else {
+          refs.placedHero.hidden = false;
         }
         refs.localBtn.hidden = false;
         refs.localBtn.style.display = "";
         refs.localBtn.focus();
       } else {
+        refs.placedHero.hidden = !state.bestPlaced;
         window._chrxNotify?.(safeMsg, "error");
         setTimeout(() => closeAndCallback(null, "cancel"), 1500);
       }

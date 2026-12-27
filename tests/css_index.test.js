@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { indexable } from "../css-index.postcss.js";
 
 test("a list at the end of a selector becomes one selector for each part", () => {
-  expect(indexable(".a :is(.b, .c)").replace(/\s*,\s*/g, ", ")).toBe(".a :is(.b), .a :is(.c)");
+  expect(indexable(".a :is(.b, .c)").replace(/\s*([(,])\s*/g, "$1")).toBe(".a :is(.b),.a :is(.c)");
   expect(indexable(":where(h1, #x, .y:hover) ").split(",").length).toBe(3);
 });
 

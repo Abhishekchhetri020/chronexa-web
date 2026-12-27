@@ -665,28 +665,28 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       onchange:(e)=>{ draft.wildcardRoom = e.target.checked;
         applyRoomDisabled(); } });
     const fWildTeachLabel = D.el("label", {
-      style:"display:inline-flex;gap:6px;align-items:center;cursor:pointer",
-      title:"If checked, the solver assigns any teacher (CLASSIC '??' pattern)" },
-      fWildTeach, D.el("span", null, "Wildcard teacher (?)"));
+      style:"display:inline-flex;gap:8px;align-items:center;cursor:pointer",
+      title:"When ticked, Generate picks any teacher who is free for this lesson." },
+      fWildTeach, D.el("span", null, "Any teacher who is free"));
     const fWildRoomLabel = D.el("label", {
-      style:"display:inline-flex;gap:6px;align-items:center;cursor:pointer",
-      title:"If checked, the solver assigns any room (CLASSIC '??' pattern)" },
-      fWildRoom, D.el("span", null, "Wildcard room (?)"));
+      style:"display:inline-flex;gap:8px;align-items:center;cursor:pointer",
+      title:"When ticked, Generate picks any room that is free for this lesson." },
+      fWildRoom, D.el("span", null, "Any room that is free"));
 
     const fConditional = D.el("input", { type:"checkbox",
       checked: draft.conditional ? "checked" : null,
       onchange:(e)=>{ draft.conditional = e.target.checked; } });
     const fConditionalLabel = D.el("label", {
-      style:"display:inline-flex;gap:6px;align-items:center;cursor:pointer",
-      title:"Optional lesson: the solver may leave it unplaced, and each teacher has a cap on how many such lessons are placed" },
-      fConditional, D.el("span", null, "Question-marked (may stay unplaced)"));
+      style:"display:inline-flex;gap:8px;align-items:center;cursor:pointer",
+      title:"Optional lesson: Generate may leave it off the timetable if no period is free." },
+      fConditional, D.el("span", null, "Optional (may stay unplaced)"));
 
     // ══════════════════════════════════════════════════════════════════════════
     // ── 3. Periods/week + Lesson Length dropdown ──────────────────────────
     // ══════════════════════════════════════════════════════════════════════════
     const fCount = D.el("input", { type:"number", min:"1", max:"20",
       value:draft.periodsPerWeek,
-      style: "width:60px",
+      style: "width:68px;flex:0 0 68px",
       oninput:(e)=>{
         draft.periodsPerWeek = parseFloat(e.target.value) || 1;
         fCardPattern.setCustomValidity("");
@@ -696,7 +696,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
 
     // Lesson length: Single(1), Double(2), Triple(3), 4, 5, 6, 7, 8
     const fLength = D.el("select", {
-      style: "padding:4px 8px;border:1px solid var(--chrx-line);border-radius:4px;font-size:13px",
+      style: "width:auto;flex:0 0 auto;min-width:108px;padding:4px 8px;border:1px solid var(--chrx-line);border-radius:4px;font-size:13px",
       onchange: (e) => {
         draft.lessonLength = parseInt(e.target.value, 10);
         draft.isLabDouble = draft.lessonLength >= 2;
@@ -756,7 +756,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       style:"display:flex;flex-direction:column;gap:8px" });
 
     function roomSelectEl(currentId, onChange) {
-      const sel = D.el("select", { "aria-label":"Classroom" }, D.el("option", { value:"" }, "—"));
+      const sel = D.el("select", { "aria-label":"Classroom" }, D.el("option", { value:"" }, "None"));
       (s.classrooms || []).forEach(rm => {
         const opt = D.el("option", { value:rm.id },
           D.formatOptionLabel(rm));
@@ -837,18 +837,18 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
           },
         });
         roomBlock.appendChild(D.el("label", {
-          style:"display:inline-flex;gap:4px;align-items:center;cursor:pointer",
-          title:"Pick a different classroom for each card of the week" },
+          style:"display:inline-flex;gap:8px;align-items:center;cursor:pointer",
+          title:"Pick a different classroom for each period of the week" },
           cb, D.el("span", null,
-            `Per-card classrooms (${cards} cards)`)));
+            `Different room per period (${cards})`)));
       }
 
       // 3. Body — depends on which mode is active.
       if (draft.classroomIdsExpansion) {
         const ids = expandRooms(draft.classroomIdsExpansion, draft);
         roomBlock.appendChild(D.el("p", {
-          style:"margin:4px 0;font-size:12px;opacity:.7" },
-          "Expanded classroom list (read-only — solver picks one of these per card):"));
+          style:"margin:4px 0;font-size:12px;opacity:.75" },
+          "Allowed classrooms (read-only, Generate picks one per period):"));
         roomBlock.appendChild(readonlyExpandedList(ids));
       } else if (Array.isArray(draft.classroomIdsByCard)) {
         // Reconcile array length when count changes.
@@ -863,8 +863,8 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
           const current = (draft.classroomIdsByCard[i] || [])[0] || "";
           const row = D.el("div", {
             style:"display:flex;gap:8px;align-items:center" },
-            D.el("span", { style:"width:64px;font-size:12px;opacity:.7" },
-              `Card ${i+1}`),
+            D.el("span", { style:"width:68px;font-size:12px;opacity:.75" },
+              `Period ${i+1}`),
             roomSelectEl(current, (v) => {
               draft.classroomIdsByCard[i] = v ? [v] : [];
               refreshRoomBlock();
@@ -885,8 +885,8 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       if (draft.classroomIdsExpansion) expandRooms(draft.classroomIdsExpansion, draft).forEach(id => tierRooms.add(id));
       if (Array.isArray(draft.classroomIdsByCard)) draft.classroomIdsByCard.flat().forEach(id => { if (id) tierRooms.add(id); });
       if (tierRooms.size) {
-        roomBlock.appendChild(D.el("p", { style:"margin:8px 0 2px;font-size:12px;opacity:.7" },
-          "Room preference tiers (Emergency is a last resort and is flagged in Verification):"));
+        roomBlock.appendChild(D.el("p", { style:"margin:8px 0 2px;font-size:12px;opacity:.75" },
+          "Room order (Emergency is a last resort and is flagged in Check):"));
         const allRooms = (window.APP.school?.classrooms || []);
         for (const rid of tierRooms) {
           const rm = allRooms.find(x => x.id === rid);
@@ -967,6 +967,8 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       v => { draft.termsDefId = v || ""; }, true);
 
     const section = (title, ...fields) => D.el("section", { class:"chrx-form-section" }, D.el("h4", null, title), ...fields);
+    fTeachWrap.appendChild(fWildTeachLabel);
+    const roomWrap = D.el("div", { style:"display:flex;flex-direction:column;gap:8px" }, roomBlock, fWildRoomLabel);
     D.buildEditSheet({
       onClose,
       title: isNew ? "New lesson" : "Edit lesson",
@@ -974,31 +976,29 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
         { label:null, control:D.el("div", { class:"chrx-lesson-cols" },
           D.el("div", null,
           section("What and who",
-            D.buildField("Subject", fSubj, "The subject taught by this lesson. One lesson definition creates its weekly timetable cards."),
-            D.buildField("Classes", fClassWrap, "Select every class or section that attends this lesson together."),
-            D.buildField("Teachers", fTeachWrap, "Select the teachers who must be available together for this lesson."),
-            fWildTeachLabel,
+            D.buildField("Subject", fSubj, "The subject taught in this lesson."),
+            D.buildField("Classes", fClassWrap, "Choose every class or section that attends together."),
+            D.buildField("Teachers", fTeachWrap, "Choose every teacher who must be free for this lesson."),
           ),
           ),
           D.el("div", null,
           section("How often",
-            D.buildField("Lessons/week", fCountRow, "The total teaching periods this lesson needs each week."),
-            D.buildField("Card length pattern", fCardPattern, "Enter 1+2+2 for five periods in one single and two doubles. Use | between alternatives. Leave blank for a uniform length."),
+            D.buildField("Lessons/week", fCountRow, "Total periods this lesson needs each week."),
+            D.buildField("Length pattern", fCardPattern, "Type 1+2+2 for five periods in one single and two doubles. Use | between choices. Leave blank if every lesson is the same length."),
             cardPreview,
           ),
           section("Where",
-            D.buildField("Classroom", roomBlock, "Choose a preferred room, assign rooms per card, or let the solver select from allowed rooms."),
-            fWildRoomLabel,
+            D.buildField("Classroom", roomWrap, "Choose a room, set a room per period, or let Generate pick from allowed rooms."),
           ),
           section("Only if needed",
-            fConditionalLabel,
-            D.buildField("Day pattern", fDaysDef, "Optional day-set restriction for split schedules or rotating timetables."),
-            D.buildField("Week pattern", fWeeksDef, "Optional week-set restriction for alternating or multi-week schedules."),
-            D.buildField("Term", fTermsDef, "Optional term restriction when this lesson runs only during part of the year."),
-            D.buildField("Max students", fMaxStudents, "Expected upper student count used for room-capacity checks."),
-            D.buildField("Activity tags", fTags, "Tags connect lessons to room rules, reporting filters, and custom constraints."),
-            D.buildField("Fixed day", fDay, "Select a weekday or let the solver choose."),
-            D.buildField("Fixed period", fPeriod, "Lock the lesson to a period number. Leave blank for the solver to choose."),
+            D.buildField("", fConditionalLabel),
+            D.buildField("Day pattern", fDaysDef, "Limit this lesson to certain days of the week."),
+            D.buildField("Week pattern", fWeeksDef, "Limit this lesson to alternating or chosen weeks."),
+            D.buildField("Term", fTermsDef, "Limit this lesson to part of the school year."),
+            D.buildField("Max students", fMaxStudents, "Upper student count used to check room size."),
+            D.buildField("Activity tags", fTags, "Short labels used for room rules, filters and reports."),
+            D.buildField("Fixed day", fDay, "Lock to one weekday, or let Generate choose."),
+            D.buildField("Fixed period", fPeriod, "Lock to one period number. Leave blank to let Generate choose."),
           ),
           )) },
       ],

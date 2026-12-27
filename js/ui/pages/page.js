@@ -1,7 +1,7 @@
 /* A page: one job, full screen, under the same bar as the timetable.
  * The timetable stays as it was underneath, so going back is instant. */
 import { buildModel, setCount, addLessons, toggleClosed, setRoomLimit, readLesson, KINDS } from "./model.js";
-import { teachersPage, classesPage, classroomsPage, subjectsPage, lessonsPage, addSays } from "./school_data.js";
+import { teachersPage, classesPage, classroomsPage, subjectsPage, lessonsPage, studentsPage, addSays } from "./school_data.js";
 import { checkPage, checkGo, forget } from "./check_page.js";
 import { rulesPage, rulesGo, rulesChange } from "./rules_page.js";
 import { substitutionsPage, substitutionsGo, substitutionsChange, substitutionsInput, substitutionsSubmit, openSubstitutions } from "./substitutions_page.js";
@@ -27,9 +27,9 @@ const JOBS = {
   // Print keeps its own sheet of paper: it stands beside the page, not in it.
   print: { label: "Print", mount: () => app().printPreview.mount(), unmount: () => app().printPreview.unmount() },
 };
-const TABS = [["teachers", "Teachers"], ["classes", "Classes"], ["subjects", "Subjects"], ["classrooms", "Classrooms"], ["lessons", "Lessons"]];
-const RENDER = { teachers: teachersPage, classes: classesPage, subjects: subjectsPage, classrooms: classroomsPage, lessons: lessonsPage };
-const ENTITY = { teachers: "EntityTeachers", classes: "EntityClasses", subjects: "EntitySubjects", classrooms: "EntityClassrooms", lessons: "EntityLessons", relations: "EntityRelations" };
+const TABS = [["teachers", "Teachers"], ["classes", "Classes"], ["subjects", "Subjects"], ["classrooms", "Classrooms"], ["lessons", "Lessons"], ["students", "Students"]];
+const RENDER = { teachers: teachersPage, classes: classesPage, subjects: subjectsPage, classrooms: classroomsPage, lessons: lessonsPage, students: studentsPage };
+const ENTITY = { teachers: "EntityTeachers", classes: "EntityClasses", subjects: "EntitySubjects", classrooms: "EntityClassrooms", lessons: "EntityLessons", students: "EntityStudents", relations: "EntityRelations" };
 const fire = (name, detail) => window.dispatchEvent(new CustomEvent(name, { detail: detail || {} }));
 const say = (text, kind) => window._chrxNotify?.(text, kind);
 
@@ -79,6 +79,7 @@ export function open(next, detail = {}) {
   render(!again);
   if (!again || detail.selectId) root.querySelector("h1")?.focus({ preventScroll: true });
   if (detail.selectId) root.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "center" });
+  root.querySelector('.pg-tabs [aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   fire("page:changed", { kind });
   return true;
 }
@@ -154,9 +155,11 @@ function side() {
   box.innerHTML = !entity ? "" : v.picked.length > 1 ? manyPicked(v) : shown.side(entity);
 }
 function manyPicked(v) {
-  const names = v.picked.map(id => model.map[kind].get(id)?.name).filter(Boolean);
+  const labelOf = e => e?.name || [e?.firstName, e?.lastName].filter(Boolean).join(" ") || e?.abbr || "";
+  const names = v.picked.map(id => labelOf(model.map[kind].get(id))).filter(Boolean);
+  const batchBtn = kind === "students" ? "" : `<button type="button" class="pg-btn" data-go="act" data-act="batch" data-kind="${kind}" data-ids="picked">Change together</button>`;
   return `<h2>${names.length} ${kind} selected</h2><p class="pg-mute">${esc(names.slice(0, 12).join(", "))}${names.length > 12 ? " and more" : ""}</p><div class="pg-row">
-  <button type="button" class="pg-btn" data-go="act" data-act="batch" data-kind="${kind}" data-ids="picked">Change together</button><button type="button" class="pg-btn" data-go="act" data-act="delete" data-kind="${kind}" data-ids="picked">Delete</button><button type="button" class="pg-btn" data-go="unpick">Clear</button></div>`;
+  ${batchBtn}<button type="button" class="pg-btn" data-go="act" data-act="delete" data-kind="${kind}" data-ids="picked">Delete</button><button type="button" class="pg-btn" data-go="unpick">Clear</button></div>`;
 }
 /** Redrawing must not take the keyboard away from what was being used. */
 function hold() {
@@ -303,10 +306,31 @@ function wire() {
       const rows = [...root.querySelectorAll('.pg-main [data-go="pick"]')], next = rows[rows.indexOf(row) + (e.key === "ArrowDown" ? 1 : -1)];
       if (next) { e.preventDefault(); next.focus(); GO.pick(next.dataset, {}); next.scrollIntoView({ block: "nearest" }); }
     }
+    if (kind === "students") {
+      const typing = e.target.matches?.("input, textarea, select, [contenteditable]");
+      if (row && e.key === "Enter") { e.preventDefault(); run("edit", "students", row.dataset.id); return; }
+      if (row && (e.key === "Delete" || e.key === "Backspace")) {
+        e.preventDefault();
+        const ids = view().picked.length > 1 ? view().picked : row.dataset.id;
+        run("delete", "students", ids);
+        return;
+      }
+      if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "n" || e.key === "N")) {
+        e.preventDefault();
+        run("new", "students");
+        return;
+      }
+    }
     if (!e.metaKey && !e.ctrlKey) e.stopPropagation();
+  });
+  root.addEventListener("dblclick", e => {
+    if (kind !== "students") return;
+    const row = e.target.closest('.pg-main [data-go="pick"]');
+    if (row) run("edit", "students", row.dataset.id);
   });
 }
 document.addEventListener("app:school-changed", stale);
+document.addEventListener("customfields:changed", stale);
 for (const target of [window, document]) {
   target.addEventListener("entity:changed", stale);
   target.addEventListener("app:school-loaded", () => { views = {}; resetBells(); close(); });

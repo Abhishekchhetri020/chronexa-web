@@ -174,9 +174,24 @@ import { goHome } from "../way_home.js";
     for (const node of [...panel.children]) {
       const heading = node.classList.contains("chrx-menu-section");
       if (!node.matches('[role="menuitem"]') && !heading) { node.remove(); group = null; continue; }
-      if (!group || heading) panel.appendChild(group = el("div", { class: "chrx-menu-group" }));
+      if (!group || heading) {
+        group = el("div", { class: "chrx-menu-group" });
+        if (heading) group.dataset.section = node.textContent.trim().toLowerCase();
+        panel.appendChild(group);
+      }
       if (/^\d+%$/.test(node.textContent.trim())) node.classList.add("is-number");
       group.appendChild(node);
+    }
+    const zoomGroup = panel.querySelector('.chrx-menu-group[data-section="zoom"]');
+    if (zoomGroup) {
+      zoomGroup.classList.add("is-zoom-group");
+      const row = el("div", { class: "chrx-menu-zoom-row" });
+      const nums = el("div", { class: "chrx-menu-zoom-pills" });
+      for (const item of [...zoomGroup.querySelectorAll('[role="menuitem"]')]) {
+        if (item.classList.contains("is-number")) nums.appendChild(item);
+        else row.appendChild(item);
+      }
+      zoomGroup.append(row, nums);
     }
     return panel;
   }
@@ -199,6 +214,25 @@ import { goHome } from "../way_home.js";
     }
     const focus = document.querySelector("[data-focus-nav=focus]");
     if (focus) tools.prepend(el("button", { type: "button", onclick: () => focus.click() }, "Focus board"));
+    const dateIn = tools.querySelector("#editor-date-input");
+    if (dateIn && !dateIn.parentElement.classList.contains("chrx-date-dmy-wrap")) {
+      dateIn.setAttribute("lang", "en-GB");
+      const fmt = v => {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || "");
+        return m ? `${m[3]}/${m[2]}/${m[1]}` : "dd/mm/yyyy";
+      };
+      const wrap = el("span", { class: "chrx-date-dmy-wrap" });
+      const face = el("span", { class: "chrx-date-dmy-face" + (dateIn.value ? "" : " is-empty"), "aria-hidden": "true" }, fmt(dateIn.value));
+      const syncDate = () => {
+        face.textContent = fmt(dateIn.value);
+        face.classList.toggle("is-empty", !dateIn.value);
+      };
+      dateIn.addEventListener("change", syncDate);
+      dateIn.addEventListener("input", syncDate);
+      tools.querySelector("#editor-date-clear")?.addEventListener("click", () => setTimeout(syncDate, 0));
+      dateIn.before(wrap);
+      wrap.append(dateIn, face);
+    }
     tools.addEventListener("click", e => {
       const btn = e.target.closest("button");
       // Wait for both the legend's direct listener and the delegated week
@@ -209,11 +243,34 @@ import { goHome } from "../way_home.js";
     }, true);
   }
   function closeAllMenus() {
-    for (const [node, marker] of parked) marker.replaceWith(node);
+    for (const [node, marker] of parked) {
+      if (node.id === "editor-dated-view") {
+        const w = node.querySelector(".chrx-date-dmy-wrap");
+        const inp = w?.querySelector("#editor-date-input");
+        if (inp) { w.replaceWith(inp); }
+      }
+      marker.replaceWith(node);
+    }
     parked.clear();
     if (activePanel) activePanel.remove();
     if (activeMenu) activeMenu.setAttribute("aria-expanded", "false");
     activePanel = null; activeMenu = null;
+  }
+  function openCustomMenu(entries, anchor, label) {
+    const wasSame = activeMenu === anchor;
+    closeAllMenus();
+    if (wasSame) return;
+    const panel = buildMenuPanel(entries, false);
+    panel.setAttribute("aria-label", label || "Menu");
+    panel.classList.add("chrx-menu-panel--compact");
+    const r = anchor.getBoundingClientRect();
+    Object.assign(panel.style, { position: "fixed", left: Math.max(8, r.left) + "px", top: (r.bottom + 4) + "px" });
+    document.body.appendChild(panel);
+    if (r.left + panel.offsetWidth > innerWidth) panel.style.left = Math.max(8, innerWidth - panel.offsetWidth - 8) + "px";
+    if (r.bottom + panel.offsetHeight > innerHeight - 8) panel.style.top = Math.max(8, r.top - panel.offsetHeight - 4) + "px";
+    anchor.setAttribute("aria-expanded", "true");
+    activeMenu = anchor; activePanel = panel;
+    panel.querySelector('[role="menuitem"][tabindex]')?.focus();
   }
   function openMenu(key, anchor) {
     closeAllMenus();
@@ -254,7 +311,7 @@ import { goHome } from "../way_home.js";
     closeAllMenus();
   }, true);
   document.addEventListener("keydown", (e) => {
-    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key === "s") { e.preventDefault(); dispatch("app:save"); }
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key === "s" || e.key === "S")) { e.preventDefault(); dispatch("app:save"); }
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === "S" || e.key === "s")) { e.preventDefault(); dispatch("app:save-as"); }
     if ((e.metaKey || e.ctrlKey) && (e.key === "z" || e.key === "Z") && !e.shiftKey) { e.preventDefault(); dispatch("app:undo"); }
     if ((e.metaKey || e.ctrlKey) && ((e.key === "y" || e.key === "Y") || (e.shiftKey && (e.key === "Z" || e.key === "z")))) {
@@ -320,12 +377,47 @@ import { goHome } from "../way_home.js";
       b.innerHTML = face(icon, label); return b; };
     const group = (...items) => el("div", { class: "desk-group" }, ...items);
     const save = cmd("save", "Save", "app:save"); save.setAttribute("aria-label", "Save project");
+    save.title = "Save in this browser (Ctrl+S)";
+    const saveMore = el("button", { type: "button", class: "desk-save-more", "aria-label": "More save options",
+      title: "Save a copy, download or earlier versions", "aria-haspopup": "menu", "aria-expanded": "false",
+      onclick: e => {
+        e.stopPropagation();
+        openCustomMenu([
+          { icon: "save", label: "Save a copy with a new name", hint: "⇧⌘S", run: () => dispatch("app:save-as"), disabled: !APP.school },
+          { icon: "export", label: "Download project", run: () => dispatch("app:download-project"), disabled: !APP.school },
+          { sep: true },
+          { icon: "clock", label: "Earlier versions", run: () => dispatch("app:open-version-history"), disabled: !APP.school },
+        ], saveMore, "Save options");
+      } });
+    saveMore.innerHTML = ChrxIcons.svg("chevD", 14);
+    const saveSplit = el("div", { class: "desk-save-split" }, save, saveMore);
     const genSlot = el("span", { class: "desk-gen" });
     const homeCmd = el("button", { type: "button", class: "woven-nav-item desk-cmd", id: "desk-home", title: "Back to the front page. This timetable stays saved.", onclick: () => { closeAllMenus(); goHome(); } });
     homeCmd.innerHTML = face("home", "Home");
     const homeSmall = el("button", { type: "button", class: "desk-home-small", "aria-label": "Home", title: "Back to the front page", onclick: () => { closeAllMenus(); goHome(); } });
     homeSmall.innerHTML = ChrxIcons.commandSvg("home");
-    jobs.append(group(homeCmd, save, job("timetable", "lesson")),
+    const phoneMore = el("button", { type: "button", class: "desk-phone-more", id: "desk-phone-more",
+      "aria-label": "More actions", title: "Save, Check, Help and all tools",
+      "aria-haspopup": "menu", "aria-expanded": "false",
+      onclick: e => {
+        e.stopPropagation();
+        const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+        openCustomMenu([
+          { icon: "save", label: "Save", hint: "⌘S", run: () => dispatch("app:save"), disabled: !APP.school },
+          { icon: "save", label: "Save a copy with a new name", run: () => dispatch("app:save-as"), disabled: !APP.school },
+          { icon: "export", label: "Download project", run: () => dispatch("app:download-project"), disabled: !APP.school },
+          { icon: "clock", label: "Earlier versions", run: () => dispatch("app:open-version-history"), disabled: !APP.school },
+          { sep: true },
+          { icon: "check", label: "Check", run: () => dispatch("app:verify"), disabled: !APP.school },
+          { icon: "search", label: "Search", run: () => window.ChrxShell.openPalette(false) },
+          { icon: "grid", label: "All tools", run: () => window.ChrxShell.openPalette(true) },
+          { icon: "info", label: "Help", run: () => dispatch("app:help-center") },
+          { sep: true },
+          { icon: isDark ? "sun" : "moon", label: isDark ? "Switch to light" : "Switch to dark", run: () => document.getElementById("woven-theme-toggle")?.click() },
+        ], phoneMore, "More actions");
+      } });
+    phoneMore.innerHTML = ChrxIcons.svg("menu", 20);
+    jobs.append(group(homeCmd, saveSplit, job("timetable", "lesson")),
       group(job("data", "school"), cmd("subject", "Subjects", "app:open-entity", "subjects"), cmd("class", "Classes", "app:open-entity", "classes"),
         cmd("room", "Rooms", "app:open-entity", "classrooms"), cmd("teacher", "Teachers", "app:open-entity", "teachers"),
         cmd("lesson", "Lessons", "app:open-entity", "lessons"), cmd("users", "Students", "app:open-entity", "students", "Students and seminars"), job("rules", "link")),
@@ -360,7 +452,7 @@ import { goHome } from "../way_home.js";
         else checkBtn.removeAttribute("aria-current");
       }
       const targetJob = overlay ? "" : !p ? "timetable" : p === "bells" ? "data" : JOBS.some(j => j[0] === p) ? p : "";
-      const targetEntity = overlay === "students" ? "students" : (!overlay && /^(teachers|classes|subjects|classrooms|lessons)$/.test(p || "")) ? p : "";
+      const targetEntity = overlay === "students" ? "students" : (!overlay && /^(teachers|classes|subjects|classrooms|lessons|students)$/.test(p || "")) ? p : "";
       const targetDesk = overlay || (p === "help" ? "app:help-center" : "");
       for (const b of jobs.querySelectorAll("button")) {
         const isOn = (targetJob && b.dataset.job === targetJob)
@@ -441,7 +533,7 @@ import { goHome } from "../way_home.js";
     const menus = el("div", { class: "desk-menus" }, menuButton, viewSlot,
       act("Check", "Check the timetable for clashes and broken rules", "app:verify", "chrx-slim-check"));
 
-    bar.append(homeSmall, el("b", { class: "chrx-slim-brand" }, "Chronexa"), weekTools, histSlot, menus, scope, quick, cleanPill, clash);
+    bar.append(homeSmall, el("b", { class: "chrx-slim-brand" }, "Chronexa"), weekTools, histSlot, phoneMore, menus, scope, quick, cleanPill, clash);
     // Generate stands in the toolbar on a computer and on the bar on a phone.
     const wide = matchMedia("(min-width: 721px)");
     const placeGen = () => (wide.matches && railHost ? genSlot : bar).append(genBtn);
@@ -480,7 +572,7 @@ import { goHome } from "../way_home.js";
   }
 
   APP.ribbon = {
-    mount, registerMenu, openMenu, closeMenu: closeAllMenus,
+    mount, registerMenu, openMenu, openCustomMenu, closeMenu: closeAllMenus,
     setPerspective, getPerspective: () => APP.editor?.perspective || "class",
     setZoom, getZoom: () => _zoom, notify,
     // Read-only accessor for command palette / cross-module consumers.

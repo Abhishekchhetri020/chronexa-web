@@ -701,20 +701,20 @@
   transform: scale(1);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.10), 0 18px 40px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
   justify-content: center; gap: 1px;
-  animation: e3-ghost-lift 200ms var(--e3-spring) both;
+  animation: e3-ghost-lift 160ms var(--chrx-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1)) both;
   transition: none;
 }
 @keyframes e3-ghost-lift {
-  from { transform: scale(1); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1); }
-  to   { transform: scale(1.06); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.10), 0 18px 40px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.08); }
+  from { transform: scale(1); opacity: 0.94; }
+  to   { transform: scale(1.04); opacity: 1; }
 }
 .chrx-card-ghost > .chrx-vkarta .chrx-vk-line1 { font-size: 12.5px; font-weight: 600; line-height: 1.15; -webkit-line-clamp: 2; }
 .chrx-card-ghost > .chrx-vkarta .chrx-vk-line2,
 .chrx-card-ghost > .chrx-vkarta .chrx-vk-line3 { font-size: 10.5px; line-height: 1.2; opacity: 0.72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; }
-.chrx-card-ghost.chrx-card-ghost-snap { transition: transform 240ms var(--e3-ease), opacity 240ms var(--e3-ease); opacity: 0.85; }
-.chrx-card-ghost.chrx-card-ghost-snap > .chrx-vkarta { animation: none; transform: scale(1); transition: transform 240ms var(--e3-ease), box-shadow 240ms var(--e3-ease); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1); }
-.chrx-card-ghost.chrx-card-ghost-fade { transition: opacity 180ms var(--e3-ease), transform 180ms var(--e3-ease); opacity: 0; transform: translate(var(--gx, 0), var(--gy, 0)) scale(0.9); }
-.chrx-card-ghost.chrx-card-ghost-land { opacity: 0; transition: opacity 80ms linear; }
+.chrx-card-ghost.chrx-card-ghost-snap { transition: transform 190ms var(--chrx-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1)), opacity 190ms var(--chrx-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1)); opacity: 0.85; }
+.chrx-card-ghost.chrx-card-ghost-snap > .chrx-vkarta { animation: none; transform: scale(1); transition: transform 190ms var(--chrx-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1)); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1); }
+.chrx-card-ghost.chrx-card-ghost-fade { transition: opacity 160ms var(--chrx-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1)), transform 160ms var(--chrx-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1)); opacity: 0; transform: translate(var(--gx, 0), var(--gy, 0)) scale(0.92); }
+.chrx-card-ghost.chrx-card-ghost-land { opacity: 0; transition: opacity 120ms linear; }
 
 /* Origin slot: the card that was picked stays as a faint placeholder */
 .chrx-shell .chrx-vkarta.chrx-vk-source {
@@ -767,9 +767,9 @@ body.chrx-card-in-hand .chrx-shell .chrx-slot:not(.empty)[data-validity="amber"]
 body.chrx-card-in-hand .chrx-shell .chrx-slot.empty:focus { outline: 2px solid var(--chrx-accent); outline-offset: -2px; }
 
 /* Landed */
-@keyframes e3-card-land { 0% { transform: scale(1.06); } 100% { transform: scale(1); } }
-.chrx-shell .chrx-vkarta--landed { animation: e3-card-land 300ms var(--e3-spring); z-index: 5; }
-.chrx-shell .chrx-slot.chrx-slot-bump { animation: chrx-slot-bump 240ms var(--e3-ease); }
+@keyframes e3-card-land { 0% { transform: scale(1.04); opacity: 0.9; } 100% { transform: scale(1); opacity: 1; } }
+.chrx-shell .chrx-vkarta--landed { animation: e3-card-land 190ms var(--chrx-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1)); z-index: 5; }
+.chrx-shell .chrx-slot.chrx-slot-bump { animation: chrx-slot-bump 190ms var(--chrx-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1)); }
 .chrx-shell .chrx-slot-suggested { outline: 2px solid var(--chrx-green); outline-offset: -2px; background: var(--chrx-green-bg); }
 
 /* Click-mode selection + swap highlights: accent language, not yellow */
@@ -1009,7 +1009,7 @@ body.chrx-card-in-hand .chrx-shell .chrx-slot.empty:focus { outline: 2px solid v
 .chrx-shell .chrx-card-panel__row dt { color: var(--chrx-fg-tertiary); font-weight: 500; }
 .chrx-shell .chrx-card-panel__row dd { margin: 0; color: var(--chrx-fg); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chrx-shell .chrx-card-panel__progress { height: 4px; background: var(--chrx-bg-tile); border-radius: 999px; overflow: hidden; margin-bottom: 7px; }
-.chrx-shell .chrx-card-panel__progress span { background: var(--chrx-accent); border-radius: inherit; transition: width 240ms var(--e3-ease); }
+.chrx-shell .chrx-card-panel__progress span { background: var(--chrx-accent); border-radius: inherit; transition: none; }
 .chrx-shell .chrx-card-panel__foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 500 11.5px/1.2 var(--chrx-font-sans); color: var(--chrx-fg-tertiary); }
 .chrx-shell .chrx-card-panel__pill {
   display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: 999px;
@@ -2335,7 +2335,8 @@ html[data-grid-overflows-tray] .chrx-shell .chrx-overview-body .chrx-row:not(.ch
 #chrx-curtain #chrx-held-tile:hover { filter: brightness(.9); }
 #chrx-curtain[data-unplace-ready="1"] .chrx-curtain__head:not(:has(#chrx-held-tile))::after {
   content: "Drop here to unplace";
-  margin-left: 10px;
+  flex: none;
+  margin-left: 12px;
   padding: 2px 9px;
   border-radius: 999px;
   font-size: 11px;
@@ -2362,11 +2363,11 @@ html[data-grid-overflows-tray] .chrx-shell .chrx-overview-body .chrx-row:not(.ch
 }
 
 @keyframes e3-tray-unplaced-flash {
-  0%   { box-shadow: inset 0 0 0 2px var(--chrx-green, #10b981), 0 -2px 14px rgba(16, 185, 129, 0.28); }
-  100% { box-shadow: inset 0 0 0 0 transparent, 0 0 0 transparent; }
+  0%   { opacity: 0.86; transform: translateY(2px); }
+  100% { opacity: 1; transform: translateY(0); }
 }
 .chrx-curtain--unplaced-flash {
-  animation: e3-tray-unplaced-flash 340ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: e3-tray-unplaced-flash 190ms var(--chrx-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1));
 }
 
 /* No :has(…:hover) here: it made every pointer move restyle the whole page. */

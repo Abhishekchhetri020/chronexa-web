@@ -30,7 +30,7 @@ export function buildModel(S) {
   const nDays = Math.max(1, Math.min(7, Number(S.daysPerWeek) || S._idx?.days?.length || 6));
   const nPeriods = periodCount(S);
   const by = list => new Map((S[list] || []).map(e => [e.id, e]));
-  const map = { teachers: by("teachers"), classes: by("classes"), subjects: by("subjects"), classrooms: by("classrooms"), groups: by("groups") };
+  const map = { teachers: by("teachers"), classes: by("classes"), subjects: by("subjects"), classrooms: by("classrooms"), groups: by("groups"), students: by("students") };
   const lessons = new Map((S.lessons || []).map(l => [l.id, l]));
   const placed = new Map(); // lesson → periods on the timetable
   const weeks = { teachers: new Map(), classes: new Map(), classrooms: new Map(), subjects: new Map() };

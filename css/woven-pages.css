@@ -1561,9 +1561,9 @@ html body .pg-tabs button.is-on {
 
 html[data-theme="dark"] body .pg-tabs button[aria-current="page"],
 html[data-theme="dark"] body .pg-tabs button.is-on {
-  background: var(--mar) !important;
-  border-color: var(--mar) !important;
-  color: var(--mar-ink) !important;
+  background: var(--ind2) !important;
+  border-color: var(--ind3) !important;
+  color: #ffffff !important;
 }
 
 /* Every page h1 matches Teachers page: big condensed Anek Latin */
@@ -2380,7 +2380,7 @@ html body .pg[data-page="substitutions"] .pg-away.is-light {
   width: 100%;
   border-radius: 7px;
   background: var(--ind);
-  transition: height 200ms ease;
+  transition: none;
 }
 
 html[data-theme="dark"] .wv-cov-track i {
