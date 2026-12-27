@@ -269,6 +269,9 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
+            // Small pieces both pages need. Without this, substitution.html
+            // downloads the whole editor and solver to reach them.
+            { name: "shared",        test: /\/js\/(solver\/(card_patterns|weekday_bells|parallel_subgroups)|ui\/editor\/card_labels|ui\/io\/(free_teachers|lazy_cdn)|ui\/core\/mutate|ui\/state|ui\/wizard\/create_new|ui\/woven\/palette|xml\/(parse_timetable_xml|chronexa_extras|infer_parallel_subgroups))\.js$/, priority: 10 },
             { name: "solver",        test: /\/js\/solver\// },
             { name: "editor",        test: /\/js\/ui\/editor\// },
             // Keep print_bundle on its dynamic import boundary. A manual

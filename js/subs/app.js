@@ -106,6 +106,7 @@ function frame() {
     <button type="button" class="sb-school" data-frame="schools" hidden></button>
     <nav class="sb-nav" aria-label="Substitution">${NAV.map(([id, label, ic]) => `<a href="#${id}" data-nav="${id}">${icon(ic)}<span>${label}</span></a>`).join("")}</nav>
     <div class="sb-tools">
+      <a class="sb-other" href="./">Timetable</a>
       <span class="sb-saved" role="status"></span>
       <button type="button" class="sb-tool" data-frame="undo" aria-label="Undo" title="Undo">${icon("undo")}</button>
       <button type="button" class="sb-tool" data-frame="redo" aria-label="Redo" title="Redo">${icon("redo")}</button>
