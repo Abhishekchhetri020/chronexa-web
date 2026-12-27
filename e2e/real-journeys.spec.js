@@ -152,7 +152,7 @@ test("lessons left without a teacher are counted on the Teachers page, with a wa
   const line = page.locator("#chrx-page .pg-orphans");
   await expect(line).toContainText(`${n} lesson`);
   await line.getByRole("button", { name: "Choose a teacher" }).click();
-  await expect(page.locator(".chrx-ent-sheet")).toContainText(`selected: ${n}`);
+  await expect(page.locator(".chrx-ent-sheet")).toContainText(new RegExp(`selected: ${n}\\b|\\b${n} lessons? selected`));
 });
 
 async function substitution(page) {
