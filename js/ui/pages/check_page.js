@@ -5,6 +5,7 @@ import { findIssues } from "./issues.js";
 import { rowMatcher } from "../editor/grid_actions.js";
 import { revealEntity } from "../editor/reveal_entity.js";
 import { roomMaxConcurrentLessons } from "../../solver/constraints.js";
+import { subjectFamily } from "../woven/palette.js";
 
 let issues = null, forSchool = null, fixes = new Map(), timer = 0;
 const flat = g => [...g.clashes, ...g.rules, ...g.waiting, ...g.wishes];
@@ -43,7 +44,10 @@ function strips(m, classId, days, card, fix) {
   };
   return `<div class="pg-days">${days.map(d => `<div style="--n:${m.nPeriods}"><p><b>${DAY_FULL[d]}</b></p><div class="pg-day">${Array.from({ length: m.nPeriods }, (_, i) => `<span class="pg-week-h">${i + 1}</span>`).join("")}${Array.from({ length: m.nPeriods }, (_, i) => {
     const { lesson, on, bad } = at(d, i + 1);
-    return lesson ? `<span class="pg-cell is-wrap ${bad ? "is-clash" : ""} ${on ? "is-new" : ""}" style="--h:${m.hue(lesson)}"><b>${esc(cellName(m.S, m.map.subjects.get(lesson.subjectId)))}</b></span>` : `<span class="pg-cell is-free ${on ? "is-new" : ""}">Free</span>`;
+    if (!lesson) return `<span class="pg-cell is-free ${on ? "is-new" : ""}">Free</span>`;
+    const fam = subjectFamily(m.map.subjects.get(lesson.subjectId));
+    const famStyle = fam.custom ? ` style="--c:${fam.c};--l:${fam.l};--t:${fam.t}"` : "";
+    return `<span class="pg-cell is-wrap ${bad ? "is-clash" : ""} ${on ? "is-new" : ""}" data-fam="${fam.key}"${famStyle}><b>${esc(cellName(m.S, m.map.subjects.get(lesson.subjectId)))}</b></span>`;
   }).join("")}</div></div>`).join("")}</div>`;
 }
 

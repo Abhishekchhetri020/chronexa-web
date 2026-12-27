@@ -282,46 +282,136 @@
       <header class="lx-nav">
         <div class="lx-wrap lx-nav__in">
           <a class="chrx-lattice-brand" href="#step-1" aria-label="Chronexa home">
-            <span class="lx-logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Chronexa
+            <svg class="wv-logo" width="32" height="32" viewBox="0 0 40 40" aria-hidden="true"><g stroke-width="6" fill="none" stroke-linecap="round"><path d="M12 5v30M28 5v30" stroke="#ffb400"/><path d="M5 12h30" stroke="#fff"/><path d="M5 28h30" stroke="#ff5c86"/><path d="M12 8v9M28 24v9" stroke="#ffb400"/></g></svg>
+            <span>Chronexa</span>
           </a>
           <nav aria-label="Landing navigation">
             <a href="#lx-story">How it works</a>
-            <a href="#lx-features">Features</a>
+            <a href="#lx-features">What it does</a>
             <a class="lx-nav__docs" href="https://github.com/Abhishekchhetri020/chronexa-web/blob/main/README.md" target="_blank" rel="noopener">Docs</a>
           </nav>
-          <button id="cta-nav-demo" type="button" data-closing-demo class="lx-btn lx-btn--primary lx-btn--sm">Try demo <span aria-hidden="true">↗</span></button>
+          <button id="cta-nav-demo" type="button" data-closing-demo class="lx-btn lx-btn--ghost lx-btn--sm">Try demo</button>
         </div>
       </header>
+      <div class="wv-loom-strip" aria-hidden="true"></div>
 
       <section class="chrx-lattice-hero lx-hero" aria-labelledby="chrx-hero-title">
-        <img class="lx-campus" src="./src/images/campus.webp" alt="" fetchpriority="high" width="1774" height="887">
-        <div id="lx-field" class="lx-field" aria-hidden="true"></div>
-        <div class="lx-wrap lx-hero__copy">
-          <p class="lx-eyebrow">School timetabling</p>
-          <h1 id="chrx-hero-title">
-            <span class="lx-line lx-line--main"><span class="lx-word" style="--d:1">Every</span> <span class="lx-word" style="--d:2">period.</span></span>
-            <span class="lx-line lx-line--script"><span class="lx-word" style="--d:3">Perfectly</span> <span class="lx-word" style="--d:4">placed.</span></span>
-          </h1>
-          <p class="lx-lead">Build your school timetable, spot clashes and keep classes, teachers and rooms in sync.</p>
-          <div class="lx-actions">
-            <input type="file" id="xml-file" accept=".xml,.har,.chronexa" tabindex="-1" class="lx-file" aria-hidden="true">
-            <button type="button" id="start-open-card" class="lx-btn lx-btn--primary"><svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 18V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v2M3 19l3-9h17l-3 9Z"/></svg>Import timetable file</button>
-            <button id="cta-landing-demo" type="button" class="lx-btn lx-btn--ghost">
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5 12 8l-7 4.5Z"/></svg>Try demo
-            </button>
+        <div class="lx-wrap wv-hero-in">
+          <div class="lx-hero__copy wv-hero-copy">
+            <h1 id="chrx-hero-title">Every period, in its place.</h1>
+            <p class="lx-lead">Build your school timetable, spot clashes and keep classes, teachers and rooms in sync.</p>
+            <div class="lx-actions wv-hero-actions">
+              <input type="file" id="xml-file" accept=".xml,.har,.chronexa" tabindex="-1" class="lx-file" aria-hidden="true">
+              <button type="button" id="start-open-card" class="lx-btn lx-btn--primary">Open a timetable file</button>
+              <button id="cta-landing-demo" type="button" class="lx-btn lx-btn--ghost">Try demo</button>
+              <button id="cta-build-new" type="button" class="lx-btn lx-btn--quiet">Start new</button>
+            </div>
+            <p class="wv-hero-note">Works offline in your browser. Opens aSc XML, Untis XML, HAR and Chronexa files.</p>
           </div>
-          <button id="cta-build-new" type="button" class="lx-link"><span aria-hidden="true">＋</span> New timetable</button>
+
+          <figure id="wv-loom" class="wv-loom" aria-label="A woven 6-day school timetable showing all 11 subject colours with no clashes">
+            <div class="wv-loom-head">
+              <strong>Class 8A</strong>
+              <span>Mon to Sat, 7 periods</span>
+              <span class="wv-loom-status" data-loom-status>42 of 42 periods placed · No clashes</span>
+            </div>
+            <div class="wv-loom-stage">
+              <div class="wv-loom-days" aria-hidden="true">
+                <span></span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+              </div>
+              <div class="wv-loom-grid" aria-hidden="true">
+                <span class="wv-p">1</span>
+                <span class="wv-cell" data-fam="ma" data-pos="0,0"><b>Maths</b><small>101</small></span>
+                <span class="wv-cell" data-fam="en" data-pos="0,1"><b>Eng</b><small>204</small></span>
+                <span class="wv-cell" data-fam="sc" data-pos="0,2"><b>Sci</b><small>Lab</small></span>
+                <span class="wv-cell" data-fam="hi" data-pos="0,3"><b>Hindi</b><small>106</small></span>
+                <span class="wv-cell" data-fam="ma" data-pos="0,4"><b>Maths</b><small>101</small></span>
+                <span class="wv-cell" data-fam="en" data-pos="0,5"><b>Eng</b><small>204</small></span>
+
+                <span class="wv-p">2</span>
+                <span class="wv-cell" data-fam="en" data-pos="1,0"><b>Eng</b><small>204</small></span>
+                <span class="wv-cell" data-fam="ma" data-pos="1,1"><b>Maths</b><small>101</small></span>
+                <span class="wv-cell" data-fam="hi" data-pos="1,2"><b>Hindi</b><small>106</small></span>
+                <span class="wv-cell" data-fam="sc" data-pos="1,3"><b>Sci</b><small>Lab</small></span>
+                <span class="wv-cell" data-fam="ss" data-pos="1,4"><b>SST</b><small>108</small></span>
+                <span class="wv-cell" data-fam="ma" data-pos="1,5"><b>Maths</b><small>101</small></span>
+
+                <span class="wv-p">3</span>
+                <span class="wv-cell" data-fam="sc" data-pos="2,0"><b>Sci</b><small>Lab</small></span>
+                <span class="wv-cell" data-fam="ss" data-pos="2,1"><b>SST</b><small>108</small></span>
+                <span class="wv-cell" data-fam="ss" data-pos="2,2" data-loom-clash><b>SST</b><small>108</small></span>
+                <span class="wv-cell" data-fam="en" data-pos="2,3"><b>Eng</b><small>204</small></span>
+                <span class="wv-cell" data-fam="hi" data-pos="2,4"><b>Hindi</b><small>106</small></span>
+                <span class="wv-cell" data-fam="ev" data-pos="2,5"><b>EVS</b><small>103</small></span>
+
+                <span class="wv-p">4</span>
+                <span class="wv-cell" data-fam="hi" data-pos="3,0"><b>Hindi</b><small>106</small></span>
+                <span class="wv-cell" data-fam="it" data-pos="3,1"><b>IT</b><small>Comp</small></span>
+                <span class="wv-cell" data-fam="en" data-pos="3,2"><b>Eng</b><small>204</small></span>
+                <span class="wv-cell" data-fam="ss" data-pos="3,3"><b>SST</b><small>108</small></span>
+                <span class="wv-cell" data-fam="sc" data-pos="3,4"><b>Sci</b><small>Lab</small></span>
+                <span class="wv-cell" data-fam="la" data-pos="3,5"><b>Sans</b><small>Lang</small></span>
+
+                <span class="wv-p">5</span>
+                <span class="wv-cell" data-fam="ss" data-pos="4,0"><b>SST</b><small>108</small></span>
+                <span class="wv-cell" data-fam="ev" data-pos="4,1"><b>EVS</b><small>103</small></span>
+                <span class="wv-cell" data-fam="it" data-pos="4,2"><b>IT</b><small>Comp</small></span>
+                <span class="wv-cell" data-fam="ma" data-pos="4,3" data-loom-mover><b>Maths</b><small>101</small></span>
+                <span class="wv-cell" data-fam="la" data-pos="4,4"><b>Sans</b><small>Lang</small></span>
+                <span class="wv-cell" data-fam="gk" data-pos="4,5"><b>GK</b><small>202</small></span>
+
+                <span class="wv-p">6</span>
+                <span class="wv-cell" data-fam="it" data-pos="5,0"><b>IT</b><small>Comp</small></span>
+                <span class="wv-cell" data-fam="la" data-pos="5,1"><b>Sans</b><small>Lang</small></span>
+                <span class="wv-cell" data-fam="gk" data-pos="5,2"><b>GK</b><small>202</small></span>
+                <span class="wv-cell" data-fam="ev" data-pos="5,3"><b>EVS</b><small>103</small></span>
+                <span class="wv-cell" data-fam="ar" data-pos="5,4"><b>Art</b><small>Hall</small></span>
+                <span class="wv-cell" data-fam="ar" data-pos="5,5"><b>Sport</b><small>Field</small></span>
+
+                <span class="wv-p">7</span>
+                <span class="wv-cell" data-fam="ar" data-pos="6,0"><b>Music</b><small>Hall</small></span>
+                <span class="wv-cell" data-fam="gk" data-pos="6,1"><b>GK</b><small>202</small></span>
+                <span class="wv-cell" data-fam="li" data-pos="6,2"><b>Leis</b><small>Lib</small></span>
+                <span class="wv-cell" data-fam="li" data-pos="6,3"><b>Leis</b><small>Lib</small></span>
+                <span class="wv-cell" data-fam="ev" data-pos="6,4"><b>EVS</b><small>103</small></span>
+                <span class="wv-cell" data-fam="li" data-pos="6,5"><b>Leis</b><small>Lib</small></span>
+              </div>
+              <svg class="wv-loom-threads" viewBox="0 0 600 420" preserveAspectRatio="none" aria-hidden="true">
+                <g class="wv-warp">
+                  <path d="M90 0 V420 M190 0 V420 M290 0 V420 M390 0 V420 M490 0 V420" />
+                </g>
+                <g class="wv-weft">
+                  <path d="M0 60 H600 M0 120 H600 M0 180 H600 M0 240 H600 M0 300 H600 M0 360 H600" />
+                </g>
+                <path class="wv-thread-ind" d="M50 30 L150 90 L250 150 L350 270 L450 30" />
+                <path class="wv-thread-mar" d="M250 150 Q300 185 350 270" />
+                <circle class="wv-thread-dot is-from" cx="250" cy="150" r="5" />
+                <circle class="wv-thread-dot is-to" cx="350" cy="270" r="6" />
+              </svg>
+            </div>
+            <figcaption class="wv-loom-legend" aria-hidden="true">
+              <span data-fam="en"><i></i>English</span>
+              <span data-fam="hi"><i></i>Hindi</span>
+              <span data-fam="ma"><i></i>Maths</span>
+              <span data-fam="sc"><i></i>Science</span>
+              <span data-fam="ss"><i></i>SST</span>
+              <span data-fam="ev"><i></i>EVS</span>
+              <span data-fam="it"><i></i>IT</span>
+              <span data-fam="la"><i></i>Lang</span>
+              <span data-fam="gk"><i></i>GK</span>
+              <span data-fam="ar"><i></i>Arts</span>
+              <span data-fam="li"><i></i>Other</span>
+            </figcaption>
+          </figure>
         </div>
-        <a class="lx-cue" href="#lx-story" aria-label="Scroll to see how it works"><i></i></a>
         <div class="studio-drop" aria-hidden="true">Drop your timetable<span>XML or HAR</span></div>
       </section>
 
       <section id="lx-story" class="chrx-landing-demo" aria-labelledby="landing-demo-title">
         <div id="chrx-proof" class="lx-wrap lx-proof">
           <div class="lx-proof__copy">
-            <p class="lx-eyebrow">How it works</p>
-            <h2 id="landing-demo-title">A week <em>in motion.</em></h2>
-            <p>Watch Chronexa find a clash and move one lesson into a free period.</p>
+            <h2 id="landing-demo-title">Watch a clash resolve.</h2>
+            <p>Step through how Chronexa spots an overlap and moves one lesson into a free period.</p>
             <div class="lx-steps" role="group" aria-label="Timetable walkthrough">
               <button type="button" aria-pressed="true" data-stage="lessons"><strong>Lessons</strong><small>Start with the fixed periods.</small></button>
               <button type="button" aria-pressed="false" data-stage="solve"><strong>Solve</strong><small>Fill the remaining slots.</small></button>
@@ -329,52 +419,119 @@
               <button type="button" aria-pressed="false" data-stage="reassign"><strong>Move</strong><small>Move Maths to Thursday, period 3.</small></button>
               <button type="button" aria-pressed="false" data-stage="ready"><strong>Ready</strong><small>Check the full week before printing.</small></button>
             </div>
+            <button id="start-sample-info" type="button" class="lx-link">About the demo school</button>
           </div>
           <div class="lx-window">
             <div class="lx-window__bar">
-              <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 10h18M8 15h2m4 0h2"/></svg>
               <strong>Class 8A</strong><span>Weekly timetable</span>
               <button type="button" data-demo-mode>Pause</button>
             </div>
             <div id="landing-demo-mount" class="chrx-landing-demo__mount"></div>
             <div class="lx-window__foot"><span data-landing-demo-status>Preparing preview…</span></div>
           </div>
-          <button id="start-sample-info" type="button" class="lx-link">About the demo school <span aria-hidden="true">→</span></button>
         </div>
       </section>
 
-      <section id="lx-features" class="lx-wrap lx-features" aria-labelledby="lx-features-title">
-        <div class="lx-library" aria-hidden="true">
-          <img src="./src/images/library.webp" loading="lazy" decoding="async" alt="" width="940" height="940">
-        </div>
-        <div class="lx-details">
-          <p class="lx-eyebrow">Features</p>
-          <h2 id="lx-features-title">One timetable.<br><em>Three views.</em></h2>
-          <div class="lx-feature">
-            <svg viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>
-            <h3>Keep everyone in sync</h3>
-            <p>Move a lesson once. The class, teacher and room timetables update together.</p>
-          </div>
-          <div class="lx-feature">
-            <svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg>
-            <h3>Plan privately in your browser</h3>
-            <p>Generate a week on your device. Your timetable stays there unless you choose cloud solving.</p>
-          </div>
-          <div class="lx-feature">
-            <svg viewBox="0 0 24 24"><path d="M4 7h16l-4-4m4 14H4l4 4M20 7l-4 4M4 17l4-4"/></svg>
-            <h3>Work with your existing files</h3>
-            <p>Open aSc or GP-Untis XML. Export to Excel, PDF or a calendar, or print a staff room copy.</p>
-          </div>
-        </div>
-      </section>
-
-      <section class="lx-close" aria-labelledby="lx-close-title">
+      <section id="lx-features" class="wv-inside" aria-labelledby="lx-features-title">
         <div class="lx-wrap">
-          <h2 id="lx-close-title">Plan <em>your week.</em></h2>
-          <p>Open your timetable or explore the demo school.</p>
-          <div class="lx-actions lx-actions--center">
-            <button type="button" id="start-open-card-2" class="lx-btn lx-btn--primary lx-btn--lg">Import timetable file</button>
-            <button id="cta-footer-demo" type="button" data-closing-demo class="lx-btn lx-btn--ghost lx-btn--lg">Try the demo</button>
+          <div class="wv-inside-hd">
+            <h2 id="lx-features-title">Built from the real timetable.</h2>
+            <p>Move a lesson once. Class, teacher and room views update together.</p>
+          </div>
+
+          <div class="wv-piece">
+            <div class="wv-piece-copy">
+              <h3>A teacher's thread across a week</h3>
+              <p>Pick any teacher to highlight every class they teach and see free periods, back-to-back runs and full days at a glance.</p>
+            </div>
+            <div class="wv-piece-view wv-mock-teacher" aria-label="Example teacher thread for Ms. Rao showing Maths periods across six days">
+              <div class="wv-mt-row">
+                <span class="woven-av" data-fam="ma" aria-hidden="true">Ra</span>
+                <div class="wv-mt-who"><b>Ms. Rao</b><small>Maths, 6A, 7B, 8A · 24 periods</small></div>
+                <span class="wv-mt-strip" aria-hidden="true">
+                  <i style="background:linear-gradient(90deg,#f2a900 0 14%,#e3e5f3 14% 28%,#f2a900 28% 42%,#f2a900 42% 56%,#e3e5f3 56% 70%,#f2a900 70% 84%,#e3e5f3 84%)"></i>
+                  <i style="background:linear-gradient(90deg,#e3e5f3 0 14%,#f2a900 14% 28%,#e3e5f3 28% 42%,#f2a900 42% 56%,#f2a900 56% 70%,#e3e5f3 70% 84%,#f2a900 84%)"></i>
+                  <i style="background:linear-gradient(90deg,#f2a900 0 14%,#f2a900 14% 28%,#e3e5f3 28% 42%,#f2a900 42% 56%,#e3e5f3 56% 70%,#f2a900 70% 84%,#e3e5f3 84%)"></i>
+                  <i style="background:linear-gradient(90deg,#e3e5f3 0 14%,#f2a900 14% 28%,#f2a900 28% 42%,#e3e5f3 42% 56%,#f2a900 56% 70%,#e3e5f3 70% 84%,#e3e5f3 84%)"></i>
+                  <i style="background:linear-gradient(90deg,#f2a900 0 14%,#e3e5f3 14% 28%,#f2a900 28% 42%,#e3e5f3 42% 56%,#f2a900 56% 70%,#f2a900 70% 84%,#e3e5f3 84%)"></i>
+                  <i style="background:linear-gradient(90deg,#e3e5f3 0 14%,#f2a900 14% 28%,#e3e5f3 28% 42%,#f2a900 42% 56%,#e3e5f3 56% 70%,#e3e5f3 70% 84%,#e3e5f3 84%)"></i>
+                </span>
+              </div>
+              <div class="wv-mt-week" aria-hidden="true">
+                <div class="wv-mt-grid">
+                  <span></span><b>Mon</b><b>Tue</b><b>Wed</b><b>Thu</b><b>Fri</b><b>Sat</b>
+                  <b>1</b><em data-fam="ma">8A</em><em class="is-dim" data-fam="en">8A</em><em data-fam="ma">6A</em><em class="is-dim" data-fam="hi">8A</em><em data-fam="ma">8A</em><em class="is-dim" data-fam="en">8A</em>
+                  <b>2</b><em class="is-dim" data-fam="sc">8A</em><em data-fam="ma">8A</em><em data-fam="ma">7B</em><em data-fam="ma">6A</em><em class="is-dim" data-fam="ss">8A</em><em data-fam="ma">8A</em>
+                  <b>3</b><em data-fam="ma">7B</em><em class="is-dim" data-fam="it">8A</em><em class="is-dim" data-fam="ss">8A</em><em data-fam="ma">7B</em><em data-fam="ma">6A</em><em class="is-dim" data-fam="ev">8A</em>
+                  <b>4</b><em class="is-dim" data-fam="hi">8A</em><em data-fam="ma">6A</em><em data-fam="ma">8A</em><em class="is-dim" data-fam="sc">8A</em><em class="is-dim" data-fam="ar">8A</em><em data-fam="ma">7B</em>
+                </div>
+                <svg class="wv-mt-line" viewBox="0 0 600 160" preserveAspectRatio="none"><path d="M92 22 L175 62 L258 62 L341 102 L424 62 L507 142" /></svg>
+              </div>
+            </div>
+          </div>
+
+          <div class="wv-piece is-flip">
+            <div class="wv-piece-copy">
+              <h3>Lights that show where a lesson can go</h3>
+              <p>Select any card to see all 42 periods light up before you move it: open, soft note, blocked or current slot.</p>
+            </div>
+            <div class="wv-piece-view wv-mock-dock" aria-label="Example 42-light dock showing open, caution, blocked and current slots">
+              <div class="wv-md-top">
+                <div><strong>Maths · 8A</strong><span>Ms. Rao · Room 101</span></div>
+                <div class="wv-md-key" aria-hidden="true">
+                  <span><i class="is-green"></i>Free</span>
+                  <span><i class="is-yellow"></i>Note</span>
+                  <span><i class="is-grey"></i>Busy</span>
+                  <span><i class="is-here"></i>Here</span>
+                </div>
+              </div>
+              <div class="wv-md-pads" aria-hidden="true">
+                <div><b>Mon</b><span><i class="is-here"></i><i class="is-green"></i><i class="is-grey"></i><i class="is-green"></i><i class="is-yellow"></i><i class="is-grey"></i><i class="is-green"></i></span></div>
+                <div><b>Tue</b><span><i class="is-green"></i><i class="is-grey"></i><i class="is-green"></i><i class="is-grey"></i><i class="is-green"></i><i class="is-yellow"></i><i class="is-grey"></i></span></div>
+                <div><b>Wed</b><span><i class="is-grey"></i><i class="is-grey"></i><i class="is-green"></i><i class="is-yellow"></i><i class="is-green"></i><i class="is-green"></i><i class="is-grey"></i></span></div>
+                <div><b>Thu</b><span><i class="is-green"></i><i class="is-grey"></i><i class="is-green"></i><i class="is-green"></i><i class="is-grey"></i><i class="is-green"></i><i class="is-yellow"></i></span></div>
+                <div><b>Fri</b><span><i class="is-grey"></i><i class="is-green"></i><i class="is-grey"></i><i class="is-green"></i><i class="is-yellow"></i><i class="is-green"></i><i class="is-grey"></i></span></div>
+                <div><b>Sat</b><span><i class="is-green"></i><i class="is-grey"></i><i class="is-green"></i><i class="is-green"></i><i class="is-yellow"></i><i class="is-grey"></i><i class="is-grey"></i></span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="wv-piece">
+            <div class="wv-piece-copy">
+              <h3>One clean printed sheet</h3>
+              <p>Print a tidy page for each class, teacher or room. Export Excel, PDF, calendar files or aSc XML whenever you need to share.</p>
+            </div>
+            <div class="wv-piece-view wv-mock-sheet" aria-label="Example printed A4 timetable sheet for Class 8A">
+              <div class="wv-ms-head">
+                <div><small>Timetable · 2026/27</small><strong>Class 8A</strong></div>
+                <span>Class teacher: Ms. Rao</span>
+              </div>
+              <table aria-hidden="true">
+                <thead><tr><th>Day</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr></thead>
+                <tbody>
+                  <tr><th>Mon</th><td>Maths</td><td>Eng</td><td>Sci</td><td>Hindi</td><td>SST</td><td>IT</td></tr>
+                  <tr><th>Tue</th><td>Eng</td><td>Maths</td><td>SST</td><td>IT</td><td>EVS</td><td>Sans</td></tr>
+                  <tr><th>Wed</th><td>Sci</td><td>Hindi</td><td>SST</td><td>Eng</td><td>IT</td><td>GK</td></tr>
+                  <tr><th>Thu</th><td>Hindi</td><td>Sci</td><td>Eng</td><td>SST</td><td>Maths</td><td>EVS</td></tr>
+                  <tr><th>Fri</th><td>Maths</td><td>SST</td><td>Hindi</td><td>Sci</td><td>Sans</td><td>Art</td></tr>
+                  <tr><th>Sat</th><td>Eng</td><td>Maths</td><td>EVS</td><td>Sans</td><td>GK</td><td>Sport</td></tr>
+                </tbody>
+              </table>
+              <div class="wv-ms-foot"><span>Printed from Chronexa</span><span>Signature: __________</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="lx-close wv-privacy" aria-labelledby="lx-close-title">
+        <div class="lx-wrap wv-close-in">
+          <div>
+            <h2 id="lx-close-title">Your timetable stays in this browser.</h2>
+            <p>Nothing leaves your device unless you choose the cloud solver.</p>
+          </div>
+          <div class="lx-actions">
+            <button type="button" id="start-open-card-2" class="lx-btn lx-btn--primary">Open a timetable file</button>
+            <button id="cta-footer-demo" type="button" data-closing-demo class="lx-btn lx-btn--ghost">Try demo</button>
           </div>
         </div>
       </section>

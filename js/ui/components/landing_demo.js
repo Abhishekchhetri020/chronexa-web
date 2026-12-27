@@ -1,25 +1,137 @@
 // Illustrative school, independent of the visitor's file. A lesson keeps its
 // identity across all five frames, including the move from Wed P2 to Thu P3.
+// Also plays the one-shot hero loom weave animation once on load.
 const STAGES = ["lessons", "solve", "conflict", "reassign", "ready"];
 const captions = [
   "Placing fixed lessons", "Filling available periods", "Clash · Wed, period 2",
   "Maths moved to Thu, period 3", "Week complete · No clashes",
 ];
 const subjects = [
-  ["Maths", "101", "#b5acff"], ["Science", "Lab", "#81dfcf"],
-  ["English", "204", "#f6bd91"], ["History", "108", "#efa8c6"], ["Art", "Studio", "#99c9ff"],
+  ["Maths", "101", "ma"], ["Science", "Lab", "sc"],
+  ["English", "204", "en"], ["History", "108", "ss"], ["Art", "Studio", "ar"],
 ];
 const fixed = new Set([0, 2, 4, 6, 7, 9, 10, 12, 15, 18, 20, 21, 24]);
 const source = 7, target = 13;
 const active = new WeakMap();
+const wovenPlayed = new WeakSet();
 
 function makeCard(index) {
-  const [name, room, color] = subjects[(index % 5 + Math.floor(index / 5)) % 5];
+  const [name, room, fam] = subjects[(index % 5 + Math.floor(index / 5)) % 5];
   const card = document.createElement("span");
   card.className = "chrx-landing-demo__card";
-  card.style.setProperty("--subject", color);
+  card.dataset.fam = fam;
   card.innerHTML = `<b>${name}</b><small>${room}</small>`;
   return card;
+}
+
+function playHeroWeave() {
+  const loom = document.getElementById("wv-loom");
+  if (!loom || wovenPlayed.has(loom)) return;
+  wovenPlayed.add(loom);
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const status = loom.querySelector("[data-loom-status]");
+  const mover = loom.querySelector("[data-loom-mover]");
+  const clashCell = loom.querySelector("[data-loom-clash]");
+  const cells = [...loom.querySelectorAll(".wv-cell")];
+  const threads = loom.querySelector(".wv-loom-threads");
+  if (reduced || !mover || !clashCell || !cells.length) {
+    loom.classList.add("is-settled");
+    if (status) status.textContent = "42 of 42 periods placed · No clashes";
+    return;
+  }
+
+  loom.classList.add("is-weaving");
+  if (status) status.textContent = "Weaving 42 periods…";
+
+  // Draw warp/weft & accent threads in once.
+  const paths = threads ? [...threads.querySelectorAll("path")] : [];
+  for (const p of paths) {
+    const len = typeof p.getTotalLength === "function" ? p.getTotalLength() : 400;
+    p.style.strokeDasharray = `${len}`;
+    p.style.strokeDashoffset = `${len}`;
+    p.animate([{ strokeDashoffset: len }, { strokeDashoffset: 0 }], {
+      duration: 950,
+      easing: "cubic-bezier(.22,.8,.2,1)",
+      fill: "forwards",
+    });
+  }
+
+  // Weave all cells row by row (mover arrives at the clash cell first).
+  cells.forEach((cell, i) => {
+    const row = Math.floor(i / 6);
+    const col = i % 6;
+    const delay = row * 70 + col * 24;
+    if (cell === mover) return;
+    cell.animate([
+      { opacity: 0, transform: "translateY(8px) scale(.92)" },
+      { opacity: 1, transform: "none" },
+    ], { duration: 280, delay, easing: "cubic-bezier(.22,.8,.2,1)", fill: "backwards" });
+  });
+
+  // Measure the move delta between clash spot (Wed P3) and final spot (Thu P5).
+  const toRect = mover.getBoundingClientRect();
+  const fromRect = clashCell.getBoundingClientRect();
+  const dx = fromRect.left - toRect.left;
+  const dy = fromRect.top - toRect.top;
+
+  mover.style.opacity = "0";
+  const t1 = setTimeout(() => {
+    if (!loom.isConnected) return;
+    mover.style.opacity = "1";
+    mover.style.zIndex = "8";
+    mover.style.transform = `translate(${dx}px, ${dy}px) translate(-4px, -4px)`;
+    mover.classList.add("is-clash");
+    clashCell.classList.add("is-clash");
+    loom.classList.add("is-clashing");
+    if (status) {
+      status.textContent = "Clash · Wed, period 3";
+      status.dataset.tone = "clash";
+    }
+  }, 1050);
+
+  const t2 = setTimeout(() => {
+    if (!loom.isConnected) return;
+    mover.classList.remove("is-clash");
+    clashCell.classList.remove("is-clash");
+    loom.classList.remove("is-clashing");
+    mover.classList.add("is-moving");
+    if (status) {
+      status.textContent = "Moving Maths to Thu, period 5";
+      status.dataset.tone = "move";
+    }
+    mover.animate([
+      { transform: `translate(${dx}px, ${dy}px) translate(-4px, -4px) scale(1.04)` },
+      { transform: `translate(${dx * 0.4}px, ${dy * 0.4 - 16}px) scale(1.06)` },
+      { transform: "translate(0, 0) scale(1)" },
+    ], { duration: 640, easing: "cubic-bezier(.22,.8,.2,1)", fill: "forwards" });
+    mover.style.transform = "";
+  }, 1780);
+
+  const t3 = setTimeout(() => {
+    if (!loom.isConnected) return;
+    mover.classList.remove("is-moving");
+    mover.style.zIndex = "";
+    mover.style.opacity = "";
+    mover.getAnimations().forEach(a => a.cancel());
+    loom.classList.remove("is-weaving");
+    loom.classList.add("is-settled");
+    if (status) {
+      status.textContent = "42 of 42 periods placed · No clashes";
+      status.dataset.tone = "done";
+    }
+    for (const p of paths) {
+      p.style.strokeDasharray = "";
+      p.style.strokeDashoffset = "";
+    }
+  }, 2500);
+
+  document.addEventListener("step:changed", e => {
+    if (e.detail?.step !== 1) {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      clearTimeout(t3);
+    }
+  }, { once: true });
 }
 
 function render(container, state, step) {
@@ -71,6 +183,7 @@ function play(container, state, step = 0) {
 }
 
 function mount(container) {
+  playHeroWeave();
   if (!container || active.has(container)) return;
   container.innerHTML = `
     <div class="chrx-landing-demo__days" aria-hidden="true">
@@ -126,5 +239,11 @@ function resume(container) {
   play(container, state, state.step ?? 0);
 }
 
-export const LandingDemo = { mount, destroy, setStage, resume, isFrozen: c => !!active.get(c)?.frozen, STAGES };
+export const LandingDemo = { mount, destroy, setStage, resume, isFrozen: c => !!active.get(c)?.frozen, STAGES, playHeroWeave };
 window.LandingDemo = LandingDemo;
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", playHeroWeave, { once: true });
+} else {
+  requestAnimationFrame(playHeroWeave);
+}
