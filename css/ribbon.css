@@ -158,18 +158,16 @@
 /* ───── Dropdown panel (menus' fly-out) — floating, blurred, rounded ───── */
 .chrx-menu-panel {
   position: absolute; min-width: 240px; max-width: 360px;
-  background: var(--chrx-bg-modal, var(--chrx-bg-elev));
-  -webkit-backdrop-filter: blur(28px) saturate(1.6);
-  backdrop-filter: blur(28px) saturate(1.6);
-  color: var(--chrx-fg);
-  border: 1px solid var(--chrx-line);
-  border-radius: var(--chrx-radius-xl);
-  box-shadow: var(--chrx-shadow-sheet);
+  background: var(--surface, var(--chrx-bg-elev));
+  color: var(--ink, var(--chrx-fg));
+  border: 1px solid var(--line, var(--chrx-line));
+  border-radius: 14px;
+  box-shadow: 0 14px 36px rgba(26, 16, 19, 0.16);
   padding: 6px;
   z-index: 1000;
   font-size: var(--chrx-font-body);
-  /* Open animation — small rise + fade. */
-  animation: chrx-menu-rise 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Open animation: small rise + fade, transform and opacity only. */
+  animation: chrx-menu-rise 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
   transform-origin: top left;
 }
 .chrx-menu-panel[hidden] { display: none; }
@@ -207,12 +205,10 @@
 .chrx-menu-item__sub {
   position: absolute; left: 100%; top: -5px;
   min-width: 240px;
-  background: var(--chrx-bg-modal, var(--chrx-bg-elev));
-  -webkit-backdrop-filter: blur(28px) saturate(1.6);
-  backdrop-filter: blur(28px) saturate(1.6);
-  border: 1px solid var(--chrx-line);
-  border-radius: var(--chrx-radius-xl);
-  box-shadow: var(--chrx-shadow-sheet);
+  background: var(--surface, var(--chrx-bg-elev));
+  border: 1px solid var(--line, var(--chrx-line));
+  border-radius: 14px;
+  box-shadow: 0 14px 36px rgba(26, 16, 19, 0.16);
   padding: 6px;
   animation: chrx-menu-rise 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -221,9 +217,9 @@
   background: var(--chrx-line-soft);
 }
 .chrx-menu-section {
-  padding: 6px 10px 2px; font-size: var(--chrx-font-eye);
-  text-transform: uppercase; letter-spacing: 0.04em;
-  color: var(--chrx-fg-tertiary); font-weight: var(--chrx-fw-medium);
+  padding: 6px 10px 4px; font-size: 12px;
+  text-transform: none; letter-spacing: 0;
+  color: var(--mut, var(--chrx-fg-tertiary)); font-weight: 650;
 }
 .chrx-menu-item--soon {
   opacity: 0.6;
@@ -445,9 +441,9 @@
    cascade; just make sure scroll-under-shadow stays subtle in dark. */
 :root[data-theme="dark"] .chrx-dropdown,
 :root[data-theme="dark"] .chrx-menu-panel {
-  background: var(--chrx-bg-elev);
-  color: var(--chrx-fg);
-  border: 1px solid var(--chrx-line);
+  background: var(--surface, var(--chrx-bg-elev));
+  color: var(--ink, var(--chrx-fg));
+  border: 1px solid var(--line, var(--chrx-line));
 }
 
 /* While the print preview is open, app chrome that floats (onboarding tour,

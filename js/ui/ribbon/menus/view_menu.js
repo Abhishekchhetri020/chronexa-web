@@ -84,6 +84,7 @@ import "../topbar.js";
       const z = APP.ribbon.getZoom();
       const th = curTheme();
       return [
+        { section: "Actions" },
         { icon: "lesson", label: "Quick add…", disabled: !APP.school, run: () => window.EditorActivator.openQuickAdd() },
         { icon: tick(!document.getElementById("related-timetables")?.hidden), label: "Related timetables", disabled: !APP.school, run: toggleRelated },
         { icon:"calendar",label:"Reset saved row and card filters",disabled:!APP.school,run:()=>window.SavedViews.apply({...window.SavedViews.capture(),display:undefined,name:"All rows · default card layout"}) },
@@ -96,29 +97,13 @@ import "../topbar.js";
         { icon: tick(p==="student"), label: "Students", run: () => APP.ribbon.setPerspective("student") },
         { icon: tick(p==="supervision"), label: "Supervision", run: () => APP.ribbon.setPerspective("supervision") },
         { sep: true },
-        { section: "Zoom" },
-        { icon: "plus", label: "Zoom in", run: () => {
-          const steps = [25, 50, 75, 100, 125, 150, 200];
-          const next = steps.find(v => v > z) || 200;
-          APP.ribbon.setZoom(next);
-        } },
-        { icon: "minus", label: "Zoom out", run: () => {
-          const steps = [25, 50, 75, 100, 125, 150, 200];
-          const prev = [...steps].reverse().find(v => v < z) || 25;
-          APP.ribbon.setZoom(prev);
-        } },
-        { icon: "maximize", label: "Fit rows (100%)", run: () => APP.ribbon.setZoom(100) },
-        ...[25,50,75,100,125,150,200].map(v => ({
-          icon: tick(v===z), label: v + "%", run: () => APP.ribbon.setZoom(v),
-        })),
-        { sep: true },
-        { section: "Color by" },
+        { section: "Colour by" },
         { icon: tick(APP.editor.colorBy==="subject"), label: "Subject",  run: () => setColorBy("subject") },
         { icon: tick(APP.editor.colorBy==="teacher"), label: "Teacher",  run: () => setColorBy("teacher") },
         { icon: tick(APP.editor.colorBy==="class"),   label: "Class",    run: () => setColorBy("class") },
         { icon: tick(APP.editor.colorBy==="room"),    label: "Room",     run: () => setColorBy("room") },
-        { sep: true },
         { icon: tick(APP.editor.colorBy==="building"), label: "Building", run: () => setColorBy("building") },
+        { sep: true },
         { section: "Saved views" },
         { icon: "save", label: "Save current view…", run: saveCurrentView },
         { icon: "layers", label: "Manage saved views…", run: () => { if (window.SavedViews && window.SavedViews.openManager) window.SavedViews.openManager(); } },
@@ -137,9 +122,21 @@ import "../topbar.js";
         { icon: tick(th==="light"), label: "Light", run: () => setTheme("light") },
         { icon: tick(th==="dark"),  label: "Dark",  run: () => setTheme("dark")  },
         { sep: true },
-        { section: "One at a time" },
-        { icon: "search", label: "Focus mode…",
-          run: () => { if (window.FocusMode) window.FocusMode.openPicker(); } },
+        { section: "Zoom" },
+        { icon: "plus", label: "Zoom in", run: () => {
+          const steps = [25, 50, 75, 100, 125, 150, 200];
+          const next = steps.find(v => v > z) || 200;
+          APP.ribbon.setZoom(next);
+        } },
+        { icon: "minus", label: "Zoom out", run: () => {
+          const steps = [25, 50, 75, 100, 125, 150, 200];
+          const prev = [...steps].reverse().find(v => v < z) || 25;
+          APP.ribbon.setZoom(prev);
+        } },
+        { icon: "maximize", label: "Fit rows (100%)", run: () => APP.ribbon.setZoom(100) },
+        ...[25,50,75,100,125,150,200].map(v => ({
+          icon: tick(v===z), label: v + "%", run: () => APP.ribbon.setZoom(v),
+        })),
       ];
     },
   });

@@ -174,9 +174,24 @@ import { goHome } from "../way_home.js";
     for (const node of [...panel.children]) {
       const heading = node.classList.contains("chrx-menu-section");
       if (!node.matches('[role="menuitem"]') && !heading) { node.remove(); group = null; continue; }
-      if (!group || heading) panel.appendChild(group = el("div", { class: "chrx-menu-group" }));
+      if (!group || heading) {
+        group = el("div", { class: "chrx-menu-group" });
+        if (heading) group.dataset.section = node.textContent.trim().toLowerCase();
+        panel.appendChild(group);
+      }
       if (/^\d+%$/.test(node.textContent.trim())) node.classList.add("is-number");
       group.appendChild(node);
+    }
+    const zoomGroup = panel.querySelector('.chrx-menu-group[data-section="zoom"]');
+    if (zoomGroup) {
+      zoomGroup.classList.add("is-zoom-group");
+      const row = el("div", { class: "chrx-menu-zoom-row" });
+      const nums = el("div", { class: "chrx-menu-zoom-pills" });
+      for (const item of [...zoomGroup.querySelectorAll('[role="menuitem"]')]) {
+        if (item.classList.contains("is-number")) nums.appendChild(item);
+        else row.appendChild(item);
+      }
+      zoomGroup.append(row, nums);
     }
     return panel;
   }
@@ -199,6 +214,25 @@ import { goHome } from "../way_home.js";
     }
     const focus = document.querySelector("[data-focus-nav=focus]");
     if (focus) tools.prepend(el("button", { type: "button", onclick: () => focus.click() }, "Focus board"));
+    const dateIn = tools.querySelector("#editor-date-input");
+    if (dateIn && !dateIn.parentElement.classList.contains("chrx-date-dmy-wrap")) {
+      dateIn.setAttribute("lang", "en-GB");
+      const fmt = v => {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || "");
+        return m ? `${m[3]}/${m[2]}/${m[1]}` : "dd/mm/yyyy";
+      };
+      const wrap = el("span", { class: "chrx-date-dmy-wrap" });
+      const face = el("span", { class: "chrx-date-dmy-face" + (dateIn.value ? "" : " is-empty"), "aria-hidden": "true" }, fmt(dateIn.value));
+      const syncDate = () => {
+        face.textContent = fmt(dateIn.value);
+        face.classList.toggle("is-empty", !dateIn.value);
+      };
+      dateIn.addEventListener("change", syncDate);
+      dateIn.addEventListener("input", syncDate);
+      tools.querySelector("#editor-date-clear")?.addEventListener("click", () => setTimeout(syncDate, 0));
+      dateIn.before(wrap);
+      wrap.append(dateIn, face);
+    }
     tools.addEventListener("click", e => {
       const btn = e.target.closest("button");
       // Wait for both the legend's direct listener and the delegated week
@@ -209,7 +243,14 @@ import { goHome } from "../way_home.js";
     }, true);
   }
   function closeAllMenus() {
-    for (const [node, marker] of parked) marker.replaceWith(node);
+    for (const [node, marker] of parked) {
+      if (node.id === "editor-dated-view") {
+        const w = node.querySelector(".chrx-date-dmy-wrap");
+        const inp = w?.querySelector("#editor-date-input");
+        if (inp) { w.replaceWith(inp); }
+      }
+      marker.replaceWith(node);
+    }
     parked.clear();
     if (activePanel) activePanel.remove();
     if (activeMenu) activeMenu.setAttribute("aria-expanded", "false");
