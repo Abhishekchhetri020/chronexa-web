@@ -111,7 +111,9 @@ test("M3: cloud generation stops after repeated polling failures and cancels the
   await expect(progress.locator("#csu-stat-iter")).toHaveText("369");
   await expect(progress.getByRole("button", { name: "Use what we have so far" })).toBeDisabled();
   const stopped = page.getByRole("dialog", { name: "Online search stopped" });
-  await expect(stopped.getByRole("button", { name: "Pause", exact: true })).toBeHidden({ timeout: 20_000 });
+  // A hidden button also passes before the window has stopped, so wait for that first.
+  await expect(stopped).toBeVisible({ timeout: 20_000 });
+  await expect(stopped.getByRole("button", { name: "Pause", exact: true })).toBeHidden();
   await expect(stopped.getByText("The online search is unavailable right now.")).toBeVisible();
   await expect(stopped.getByText(/\bHTTP\s*\d{3}\b/i)).toHaveCount(0);
   await expect(stopped.getByRole("button", { name: "Search on this computer instead", exact: true })).toBeVisible();
