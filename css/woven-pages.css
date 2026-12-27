@@ -1561,9 +1561,9 @@ html body .pg-tabs button.is-on {
 
 html[data-theme="dark"] body .pg-tabs button[aria-current="page"],
 html[data-theme="dark"] body .pg-tabs button.is-on {
-  background: var(--mar) !important;
-  border-color: var(--mar) !important;
-  color: var(--mar-ink) !important;
+  background: var(--ind2) !important;
+  border-color: var(--ind3) !important;
+  color: #ffffff !important;
 }
 
 /* Every page h1 matches Teachers page: big condensed Anek Latin */
