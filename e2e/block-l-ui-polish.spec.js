@@ -29,7 +29,7 @@ test.describe("Block L — UI polish, L0/L1b early-click race, dark mode & multi
       await expect(panel).toBeVisible({ timeout: 25_000 });
 
       // Pick Blank -> must land on the light Start page, never a black screen
-      await panel.getByRole("button", { name: /Blank — I'll set up everything/i }).click();
+      await panel.getByRole("button", { name: /Blank: I will set up everything/i }).click();
       await expect(page.getByRole("heading", { name: "Start a timetable" })).toBeVisible({ timeout: 20_000 });
       const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
       expect(bg).not.toBe("rgb(0, 0, 0)");
@@ -100,7 +100,7 @@ test.describe("Block L — UI polish, L0/L1b early-click race, dark mode & multi
     await page.waitForFunction(() => window.__CHRX_READY__ && window.APP);
 
     await page.locator("#cta-build-new").click();
-    await page.getByRole("button", { name: /Blank — I'll set up everything/i }).click();
+    await page.getByRole("button", { name: /Blank: I will set up everything/i }).click();
 
     await page.getByRole("button", { name: "Timetable", exact: true }).first().click();
     await expect(page.locator(".chrx-empty")).toContainText("This timetable is empty");

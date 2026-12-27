@@ -14,7 +14,7 @@ test("J1: a stranger starting from an empty school reaches a printed timetable w
 
     // 1. "New timetable", then an empty one: the Start page says what is left.
     await page.locator("#cta-build-new").click();
-    await page.getByRole("button", { name: /Blank — I'll set up everything/i }).first().click();
+    await page.getByRole("button", { name: /Blank: I will set up everything/i }).first().click();
     const start = page.locator('#chrx-page[data-page="start"]');
     await expect(start.locator(".pg-steps button")).toHaveCount(7);
     await expect(start.locator(".pg-steps .is-done")).toHaveCount(1);
@@ -72,7 +72,7 @@ test("J1: a stranger starting from an empty school reaches a printed timetable w
     await page.waitForFunction(() => window.APP && window.SolverUI && window.Editor);
 
     await page.locator("#cta-build-new").click();
-    await page.getByRole("button", { name: /Blank — I'll set up everything/i }).first().click();
+    await page.getByRole("button", { name: /Blank: I will set up everything/i }).first().click();
 
     await page.locator('#chrx-page[data-page="start"]').getByRole("button", { name: "Open sample" }).click();
     await page.locator("#editor-root .chrx-vkarta").first().waitFor({ timeout: 30_000 });
@@ -104,7 +104,7 @@ test("J1: a stranger starting from an empty school reaches a printed timetable w
     await page.screenshot({ path: path.join(shotDir, "1-templates-after.png") });
 
     // 2. Pick Blank: the Start page, and nothing else on top of it.
-    await panel.getByRole("button", { name: /Blank — I'll set up everything/i }).click();
+    await panel.getByRole("button", { name: /Blank: I will set up everything/i }).click();
     await expect(page.getByRole("heading", { name: "Start a timetable" })).toBeVisible();
     await expect(page.locator("#chrx-autosave-pill, .chrx-sidebar")).toHaveCount(0);
     await expect(page.locator("#chrx-tab-bar")).toBeHidden();
