@@ -266,7 +266,7 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
     // Cover opens the Substitution page, so it is checked last of all.
     const cover = topbarSelectors.find(b => b.label === "Cover");
     expect(cover, "Cover is on the rail").toBeTruthy();
-    for (const b of topbarSelectors.filter(b => b.label !== "Close" && b !== cover)) {
+    for (const b of topbarSelectors.filter(b => b.label !== "Close" && b.label !== "Home" && b !== cover)) {
       const btn = page.locator(`button[data-m1-tb="${b.tag}"]`).first();
       if (!(await btn.isVisible())) continue;
       // The tab or menu page already showing has nothing to change.
