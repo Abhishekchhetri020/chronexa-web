@@ -2,7 +2,7 @@
  * change both together. This page loads none of the timetable editor's CSS. */
 @font-face {
   font-family: "Anek Latin";
-  src: url("../src/fonts/anek-latin-variable.woff2") format("woff2");
+  src: url("../../src/fonts/anek-latin-variable.woff2") format("woff2");
   font-weight: 100 800;
   font-stretch: 75% 125%;
   font-style: normal;

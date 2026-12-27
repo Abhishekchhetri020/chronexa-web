@@ -1,1 +1,53 @@
-/* notice */
+/* Notice: choices on the left, the paper on the right. The paper is always
+ * black on white, in the dark theme too, and is the only thing that prints. */
+.nt-page { display: grid; grid-template-columns: minmax(340px, 430px) minmax(0, 1fr); gap: 26px 40px; align-items: start; max-width: 1400px; }
+.nt-head { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: end; gap: 20px; flex-wrap: wrap; }
+.nt-warn { display: flex; align-items: center; gap: 10px; color: var(--bad); }
+.nt-warn span { color: var(--ink); }
+.nt-side { display: grid; gap: 30px; }
+.nt-block { display: grid; gap: 14px; }
+.nt-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nt-final { flex: 1 1 180px; }
+.nt-field { display: grid; gap: 5px; font-weight: 600; } .nt-field .sb-input { width: 100%; font-weight: 500; resize: vertical; }
+.nt-layouts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.nt-layouts button { display: grid; gap: 2px; justify-items: start; align-content: start; padding: 10px; border: 2px solid transparent; border-radius: 13px; background: var(--surface-2); text-align: left; cursor: pointer; color: var(--ink); }
+.nt-layouts button[aria-checked="true"] { border-color: var(--ind); background: var(--surface); } [data-theme="dark"] .nt-layouts button[aria-checked="true"] { border-color: var(--mar); }
+.nt-layouts small { color: var(--mut); line-height: 1.25; }
+.nt-mini { width: 100%; height: 58px; margin-bottom: 7px; padding: 7px; border-radius: 6px; background: #fff; display: grid; gap: 4px; } .nt-mini i { background: #d9b8c3; border-radius: 2px; } .nt-mini i:first-child { background: #5b1230; }
+.nt-mini.is-class { grid-template-columns: 1fr 1fr; } .nt-mini.is-class i { background: #ffbfa8; border-top: 4px solid #5b1230; }
+.nt-mini.is-slips i { background: none; border: 1.5px dashed #a34a6a; } .nt-mini.is-slips { grid-template-columns: 1fr 1fr; }
+.nt-people { list-style: none; margin: 0; padding: 0; display: grid; }
+.nt-people li { display: grid; grid-template-columns: auto auto minmax(120px, 1fr); gap: 6px 8px; align-items: center; padding: 11px 0; border-top: 1px solid var(--line); }
+.nt-people li > div { grid-column: 1 / -1; order: -1; display: flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline; } .nt-people small { color: var(--mut); font-size: 13.5px; }
+.nt-people .sb-btn, .nt-people .sb-input { min-height: 36px; padding: 0 14px; } .nt-people select { width: 100%; order: 0; }
+.nt-people select.is-confirmed { background: #e3f3e6; color: #1d5b32; } .nt-people select.is-declined { background: #ffe1e1; color: #a50f24; }
+
+.nt-desk { position: sticky; top: 84px; max-height: calc(100dvh - 108px); overflow: auto; border-radius: 14px; background: var(--surface-2); padding: 26px; }
+.nt-paper { width: 100%; max-width: 794px; min-height: 620px; margin: 0 auto; padding: 38px 42px; background: #fff; color: #1d1216; border-radius: 3px; box-shadow: 0 4px 22px rgba(91,18,48,.14); font-size: 14.5px; line-height: 1.35; color-scheme: light; }
+.nt-paper header { display: flex; justify-content: space-between; align-items: end; gap: 20px; padding-bottom: 14px; border-bottom: 5px solid #5b1230; margin-bottom: 20px; }
+.nt-paper header h2 { font: 800 42px/.95 var(--woven-font); font-stretch: 76%; color: #5b1230; } .nt-paper header p { font-weight: 600; }
+.nt-paper .nt-date { text-align: right; } .nt-date b { display: block; font: 800 24px/1 var(--woven-font); font-stretch: 80%; }
+.nt-paper section { margin: 0 0 18px; break-inside: avoid; } .nt-paper h3 { font: 700 17px/1.2 var(--woven-font); margin: 0 0 5px; break-after: avoid; }
+.nt-paper table { width: 100%; border-collapse: collapse; } .nt-paper th { text-align: left; font-size: 12.5px; font-weight: 600; color: #6b5560; padding: 3px 8px 3px 0; }
+.nt-paper td { padding: 6px 8px 6px 0; border-top: 1px solid #d9c9c0; vertical-align: top; } .nt-paper small { display: block; color: #5f4a54; font-size: 12.5px; }
+.nt-paper.is-staff :is(th, td):nth-child(1) { width: 11%; } .nt-paper.is-staff :is(th, td):nth-child(2) { width: 19%; } .nt-paper.is-staff :is(th, td):nth-child(3) { width: 14%; } .nt-paper.is-staff :is(th, td):nth-child(4) { width: 26%; }
+.nt-paper :is(.nt-cols, .nt-slips) table { table-layout: fixed; }
+.nt-cols :is(th, td):nth-child(1) { width: 18%; } .nt-cols :is(th, td):nth-child(2) { width: 44%; }
+.nt-slips :is(th, td):nth-child(1) { width: 10%; } .nt-slips :is(th, td):nth-child(2) { width: 18%; } .nt-slips :is(th, td):nth-child(3) { width: 26%; } .nt-slips :is(th, td):nth-child(4) { width: 24%; }
+.nt-p { font-weight: 700; } .nt-sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 7px; background: var(--c); print-color-adjust: exact; -webkit-print-color-adjust: exact; } .nt-open { color: #b00f2a; }
+.nt-cols { columns: 2; column-gap: 30px; } .nt-acting { display: flex; flex-wrap: wrap; gap: 4px 26px; } .nt-note { white-space: pre-wrap; } .nt-by { margin-top: 34px; text-align: right; font-weight: 600; white-space: pre-wrap; }
+.nt-paper.is-dense { font-size: 12.5px; } .nt-paper.is-dense td { padding-block: 3px; } .nt-paper.is-dense section { margin-bottom: 11px; }
+.nt-slip { padding: 0 0 16px; border-bottom: 1.5px dashed #8d7680; } .nt-slip > p { margin-bottom: 5px; } .nt-paper .nt-sign { margin: 22px 0 0; text-align: right; } .nt-sign span { display: inline-block; width: 210px; border-top: 1px solid #1d1216; padding-top: 3px; text-align: center; font-size: 12.5px; }
+.nt-none { display: grid; gap: 14px; justify-items: start; padding-top: 72px; }
+
+@media (max-width: 1020px) { .nt-page { grid-template-columns: minmax(0, 1fr); } .nt-desk { position: static; max-height: none; grid-row: 3; } }
+@media (max-width: 767px) {
+  .nt-desk { padding: 0; background: none; border-radius: 0; } .nt-paper { padding: 20px 16px; min-height: 0; font-size: 13.5px; } .nt-cols { columns: 1; } .nt-paper header h2 { font-size: 32px; } .nt-paper td, .nt-paper th { padding-right: 5px; }
+  .nt-paper.is-staff :is(th, td):nth-child(2) { display: none; }
+  .nt-row .sb-btn { flex: 1 1 40%; } .nt-row .is-main { flex-basis: 100%; }
+}
+@page { size: A4 portrait; margin: 12mm; }
+@media print {
+  .nt-head, .nt-side { display: none; } .sb-page.nt-page { display: block; padding: 0; max-width: none; } .nt-desk { position: static; max-height: none; overflow: visible; padding: 0; background: none; }
+  .nt-paper { max-width: none; min-height: 0; padding: 0; box-shadow: none; } .nt-cols { columns: 2; } .nt-paper.is-staff :is(th, td):nth-child(2) { display: table-cell; }
+}
