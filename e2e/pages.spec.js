@@ -66,7 +66,7 @@ test("a lesson is added by typing one line, and a wrong name is explained", asyn
   const count = await page.evaluate(() => APP.school.lessons.length);
   await box.press("Enter");
   expect(await page.evaluate(() => APP.school.lessons.length)).toBe(count);
-  await box.fill("Library, Ms. Tresha, 1");
+  await box.fill("Library, Ms. Bhavna, 1");
   await expect(page.locator(".pg-say")).toContainText("no free period");
   await box.press("Enter");
   await expect(page.locator(".is-lessons")).toContainText("Library");
@@ -84,9 +84,9 @@ test("red on the Classrooms page is a real clash, and more room clears it", asyn
 
 test("details open alone, and Escape closes one thing at a time", async ({ page }) => {
   await go(page, "teachers");
-  await page.locator(".pg-tr", { hasText: "Ms. Anuja" }).click();
+  await page.locator(".pg-tr", { hasText: "Ms. Aditi" }).click();
   await page.getByRole("button", { name: "Edit details" }).click();
-  await expect(page.getByRole("dialog", { name: /Edit teacher — Ms. Anuja/ })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: /Edit teacher — Ms. Aditi/ })).toBeVisible();
   await expect(page.locator(".chrx-ent-dialog")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: /Edit teacher/ })).toHaveCount(0);
@@ -97,7 +97,7 @@ test("details open alone, and Escape closes one thing at a time", async ({ page 
 
 test("several rows can be picked and changed together", async ({ page }) => {
   await go(page, "teachers");
-  await page.locator(".pg-tr", { hasText: "Ms. Anuja" }).click();
+  await page.locator(".pg-tr", { hasText: "Ms. Aditi" }).click();
   await page.locator(".pg-tr", { hasText: "Ms. Ruchi" }).click({ modifiers: ["ControlOrMeta"] });
   await expect(page.locator(".pg-side h2")).toHaveText("2 teachers selected");
   await page.getByRole("button", { name: "Change together" }).click();
@@ -108,9 +108,9 @@ test("search lists every tool, and a name offers what can be done with it", asyn
   await page.locator(".chrx-kbd-search").click();
   await expect(page.getByRole("heading", { name: "Everything Chronexa can do" })).toBeVisible();
   await page.keyboard.type("anuja");
-  await expect(page.locator(".pg-about h2")).toHaveText("Ms. Anuja");
+  await expect(page.locator(".pg-about h2")).toHaveText("Ms. Aditi");
   await page.keyboard.press("Enter");
-  await expect(page.locator(".pg-side h2")).toHaveText("Ms. Anuja");
+  await expect(page.locator(".pg-side h2")).toHaveText("Ms. Aditi");
   await expect(page.locator("#chrx-palette")).toHaveCount(0);
 });
 
