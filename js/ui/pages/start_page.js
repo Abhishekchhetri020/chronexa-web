@@ -65,6 +65,7 @@ export function startPage(m, view, ctx) {
   const done = steps.filter(s => s[1]).length;
   const required = steps.filter(s => s[3] !== "rules");
   const reqDone = required.filter(s => s[1]).length;
+  const totalSteps = steps.length;
   const nextStep = required.find(s => !s[1]) || steps[6];
   const nextPaste = nextStep[6] ? btn("Paste a list instead", "pasteNext", { kind: nextStep[6] }, "pg-next-paste") : "";
   const nextTitle = placed ? "Your timetable is built" : `Next step: ${nextStep[0]}`;
@@ -73,8 +74,8 @@ export function startPage(m, view, ctx) {
     ? `${btn("Open timetable", "close", {}, "is-main")}${btn("Generate again", "step", { id: "generate" })}`
     : `${btn(nextStep[5], "step", { id: nextStep[3] }, "is-main")}${nextPaste}`;
   if (!recent) findRecent(ctx);
-  const main = `<div class="pg-narrow"><div class="pg-head"><div><h1 tabindex="-1">Start a timetable</h1><p class="pg-mute">${reqDone} of ${required.length} core steps ready${S.schoolName ? ` in ${esc(S.schoolName)}` : ""}. You can change everything later.</p></div></div>
-  <section class="pg-next" aria-label="Next step"><div class="pg-next-copy"><div class="pg-next-meta">${placed ? "All 6 steps complete" : `Step ${required.indexOf(nextStep) + 1} of ${required.length}`}</div><h2>${esc(nextTitle)}</h2><p>${nextText}</p></div><div class="pg-next-actions">${nextActions}</div></section>
+  const main = `<div class="pg-narrow"><div class="pg-head"><div><h1 tabindex="-1">Start a timetable</h1><p class="pg-mute">${reqDone} of ${totalSteps} core steps ready${S.schoolName ? ` in ${esc(S.schoolName)}` : ""}. You can change everything later.</p></div></div>
+  <section class="pg-next" aria-label="Next step"><div class="pg-next-copy"><div class="pg-next-meta">${placed ? `All ${totalSteps} steps complete` : `Step ${steps.indexOf(nextStep) + 1} of ${totalSteps}`}</div><h2>${esc(nextTitle)}</h2><p>${nextText}</p></div><div class="pg-next-actions">${nextActions}</div></section>
   <div class="pg-dayline-h pg-steps-h"><h2>Steps to your timetable</h2><p class="pg-mute">${done} of ${steps.length} ticked. Rules are optional; do steps in any order.</p></div>
   <ol class="pg-steps">${steps.map(([name, ok, text, go, open]) => {
     const isNext = !placed && nextStep[3] === go;
