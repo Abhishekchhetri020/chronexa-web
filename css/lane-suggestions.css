@@ -12,7 +12,7 @@
  * explanation — the badge is the whole surface. Scoped to .chrx-shell so it
  * matches the cascade specificity of the other editor skins. */
 .chrx-shell .chrx-slot--suggest-best {
-  outline: 2px solid var(--chrx-accent, #0d4f54);
+  outline: 2px solid var(--chrx-accent, #5b1230);
   outline-offset: -2px;
   position: relative;
 }
@@ -25,7 +25,7 @@
   z-index: 3;
   padding: 0 5px;
   border-radius: 999px;
-  background: var(--chrx-accent, #0d4f54);
+  background: var(--chrx-accent, #5b1230);
   color: var(--chrx-accent-on, #fff);
   font-size: 9px;
   font-weight: 700;

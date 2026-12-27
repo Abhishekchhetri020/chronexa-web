@@ -17,8 +17,7 @@
    0 · TOKENS  — cool neutral system palette (light + dark)
    ──────────────────────────────────────────────────────────────────────── */
 :root {
-  --e3-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
-    "Inter Tight", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --e3-font: var(--woven-font, "Anek Latin", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
   --e3-mono: ui-monospace, "SF Mono", Menlo, "JetBrains Mono", Consolas, monospace;
 
   --e3-ease: cubic-bezier(0.2, 0.8, 0.2, 1);

@@ -249,7 +249,7 @@ window.Editor = (function () {
   function refitWhenFontsArrive(rootEl) {
     if (fontsAsked || !document.fonts?.load) return;
     fontsAsked = true;
-    Promise.all(["600 12px 'IBM Plex Sans Condensed'", "500 10px 'IBM Plex Sans Condensed'", "600 13px 'IBM Plex Sans'"]
+    Promise.all(["600 12px 'Anek Latin'", "500 10px 'Anek Latin'", "600 13px 'Anek Latin'"]
       .map(f => document.fonts.load(f))).then(() => { _boxes.clear(); fitRowsToHeight(rootEl); autoFitSubjectCodes(rootEl); }, () => {});
   }
 
