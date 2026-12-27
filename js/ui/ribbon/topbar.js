@@ -332,13 +332,68 @@ import { goHome } from "../way_home.js";
       group(cmd("flask", "Test", "app:test", null, "Test the timetable before you generate"), genSlot,
         cmd("cloud", "Cloud", "app:generate-cloud", null, "Generate in cloud")),
       group(job("substitutions", "swap"), job("reports", "chart"), job("print", "print"), cmd("info", "Help", "app:help-center")));
-    const markJob = () => {
-      const now = !page() ? "timetable" : JOBS.some(j => j[0] === page()) ? page() : isData() ? "data" : "";
-      clash.toggleAttribute("data-here", page() === "check");
-      for (const b of jobs.querySelectorAll("button")) b.dataset.job === now ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
+    const activeOverlayKey = () => {
+      if (document.getElementById("chrx-no-lessons-overlay")) return "app:generate";
+      const openBackdrops = [...document.querySelectorAll("body > .csu-backdrop.is-open")];
+      for (let i = openBackdrops.length - 1; i >= 0; i--) {
+        const bd = openBackdrops[i];
+        if (bd.querySelector("#csu-test-confirm-title")) return "app:test";
+        const pre = bd.querySelector(".csu-prelaunch");
+        if (pre) {
+          const title = pre.querySelector("#csu-prelaunch-title")?.textContent || "";
+          return /cloud/i.test(title) ? "app:generate-cloud" : "app:generate";
+        }
+        if (bd.querySelector(".csu-progress, .csu-result")) return "app:generate";
+      }
+      const ent = [...document.querySelectorAll('.chrx-ent-dialog[data-entity="students"], .chrx-ent-standalone[data-entity="students"]')]
+        .find(n => n.offsetParent !== null || getComputedStyle(n).display !== "none");
+      if (ent) return "students";
+      return "";
     };
-    markJob();
+    const markJob = () => {
+      const p = page();
+      const overlay = activeOverlayKey();
+      const checkBtn = document.querySelector(".chrx-slim-check");
+      clash.toggleAttribute("data-here", p === "check");
+      if (checkBtn) {
+        if (p === "check") checkBtn.setAttribute("aria-current", "page");
+        else checkBtn.removeAttribute("aria-current");
+      }
+      const targetJob = overlay ? "" : !p ? "timetable" : p === "bells" ? "data" : JOBS.some(j => j[0] === p) ? p : "";
+      const targetEntity = overlay === "students" ? "students" : (!overlay && /^(teachers|classes|subjects|classrooms|lessons)$/.test(p || "")) ? p : "";
+      const targetDesk = overlay || (p === "help" ? "app:help-center" : "");
+      for (const b of jobs.querySelectorAll("button")) {
+        const isOn = (targetJob && b.dataset.job === targetJob)
+          || (targetEntity && b.dataset.openEntity === targetEntity)
+          || (targetDesk && (b.dataset.desk === targetDesk || b.dataset.entbarAction === targetDesk));
+        if (isOn) b.setAttribute("aria-current", "page");
+        else b.removeAttribute("aria-current");
+      }
+      if (typeof genBtn !== "undefined" && genBtn) {
+        if (targetDesk === "app:generate") genBtn.setAttribute("aria-current", "page");
+        else genBtn.removeAttribute("aria-current");
+      }
+    };
+    const observedBackdrops = new WeakSet();
+    const bdClassObs = new MutationObserver(markJob);
+    const bodyOverlayObs = new MutationObserver(() => {
+      for (const node of document.body.children) {
+        if (node.classList?.contains("csu-backdrop") && !observedBackdrops.has(node)) {
+          observedBackdrops.add(node);
+          bdClassObs.observe(node, { attributes: true, attributeFilter: ["class"] });
+        }
+      }
+      markJob();
+    });
+    for (const node of document.body.children) {
+      if (node.classList?.contains("csu-backdrop")) {
+        observedBackdrops.add(node);
+        bdClassObs.observe(node, { attributes: true, attributeFilter: ["class"] });
+      }
+    }
+    bodyOverlayObs.observe(document.body, { childList: true });
     window.addEventListener("page:changed", markJob);
+    requestAnimationFrame(markJob);
 
     const histSlot = el("span", { class: "woven-tb-hist-slot", id: "woven-tb-hist-slot" });
     const adoptHistoryBtns = () => {
