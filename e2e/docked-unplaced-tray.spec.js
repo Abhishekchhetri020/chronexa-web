@@ -107,17 +107,22 @@ test.describe("UI_SPEC 1.6 & GAPS #12 · docked unplaced tray", () => {
     await loadDemoSchool(page);
 
     const bar = page.locator("#chrx-bottom-entities");
-    await expect(bar).toBeVisible();
+    await expect(bar).toBeHidden();
     const metrics = await page.evaluate(() => {
       const curtain = document.getElementById("chrx-curtain");
-      const barEl = document.getElementById("chrx-bottom-entities");
+      const toggle = document.getElementById("chrx-curtain-toggle");
+      const add = curtain.querySelector(".cx-add-lesson");
       return {
         curtainH: Math.round(curtain.getBoundingClientRect().height),
-        barRight: Math.round(barEl.getBoundingClientRect().right),
+        barRight: Math.round(toggle.getBoundingClientRect().right),
+        toggleH: Math.round(toggle.getBoundingClientRect().height),
+        addH: Math.round(add.getBoundingClientRect().height),
         vw: window.innerWidth,
       };
     });
     expect(metrics.curtainH).toBeLessThan(60);
+    expect(metrics.toggleH).toBeGreaterThanOrEqual(44);
+    expect(metrics.addH).toBeGreaterThanOrEqual(44);
     expect(metrics.barRight).toBeLessThanOrEqual(metrics.vw);
   });
 });

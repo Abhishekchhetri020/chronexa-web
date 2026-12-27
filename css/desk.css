@@ -151,22 +151,132 @@ body.chrx-landing-active #chrx-shell { --ft: 0px; grid-template: minmax(0, 1fr) 
 body.chrx-landing-active #chrx-shell > #chrx-main { grid-area: 1 / 1; }
 
 /* ── Phone: the jobs become the bottom bar ── */
-.desk-home-small { display: none; }
+.desk-home-small, .desk-phone-more { display: none; }
 @media (max-width: 720px) {
-  html body #chrx-shell .chrx-topbar .desk-home-small { display: grid; place-items: center; flex: none; order: -1; width: 38px; height: 44px; margin-left: -4px; padding: 0; border: 0; background: transparent; color: var(--icon); --command-detail: var(--icon-2); } .desk-home-small svg { width: 25px; height: 25px; stroke-width: 1.7; }
-  #chrx-shell .chrx-topbar .chrx-slim-main.chrx-slim-main svg { display: none; } #chrx-shell .chrx-topbar :is(.woven-school-head, .woven-school-name) { min-width: 0 !important; }
   :root { --ft: 56px; --fl: 0px; }
-  #chrx-shell > .chrx-topbar { height: 56px !important; min-height: 56px !important; padding: 0 10px !important; }
-  .chrx-topbar .chrx-slim-main.chrx-slim-main { background: var(--mar) !important; color: var(--mar-ink) !important; order: 10; } .chrx-topbar .chrx-slim-main svg { width: 18px; height: 18px; }
-  .woven-school-head { flex: 1 1 0; margin: 0; } #chrx-shell .woven-school-name { font-size: 15.5px !important; }
-  #chrx-shell > .chrx-topbar { gap: 4px; } #chrx-shell .chrx-topbar .chrx-slim-main.chrx-slim-main { flex: none; padding: 0 12px !important; gap: 5px; font-size: 14px !important; margin: 0 !important; }
+  html, body { overflow-x: hidden; }
+  #chrx-shell.chrx-shell,
+  #chrx-shell.is-fullscreen,
+  #chrx-shell.is-side-hidden,
+  #chrx-shell.is-rail-hidden {
+    grid-template: 56px 0 minmax(0, 1fr) 62px / minmax(0, 1fr) !important;
+  }
+  #chrx-shell > .chrx-topbar {
+    height: 56px !important;
+    min-height: 56px !important;
+    max-height: 56px !important;
+    padding: 0 6px !important;
+    gap: 4px !important;
+  }
+  html body #chrx-shell .chrx-topbar .desk-home-small {
+    display: grid; place-items: center; flex: none; order: -1;
+    width: 36px; height: 44px; margin-left: 0; padding: 0;
+    border: 0; border-radius: 10px; background: transparent;
+    color: var(--icon); --command-detail: var(--icon-2);
+  }
+  .desk-home-small svg { width: 23px; height: 23px; stroke-width: 1.7; }
+  .woven-school-head { flex: 1 1 0 !important; min-width: 76px !important; margin: 0 !important; }
+  #chrx-shell .woven-school-name { font-size: 15px !important; max-width: none !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chrx-topbar :is(.woven-saved, .chrx-kbd-search) { display: none !important; }
+  .chrx-topbar #woven-tb-hist-slot { order: 2; gap: 2px !important; }
+  html body #chrx-shell .chrx-topbar #woven-tb-hist-slot .woven-tb-hist {
+    width: 34px !important; min-width: 34px !important; height: 44px !important; min-height: 44px !important;
+    border-radius: 10px !important;
+  }
+  html body #chrx-shell .chrx-topbar .desk-phone-more {
+    display: grid; place-items: center; flex: none; order: 8;
+    width: 38px; height: 44px; min-height: 44px; padding: 0;
+    border: 0; border-radius: 10px; background: var(--surface-2); color: var(--ink);
+  }
+  .chrx-topbar.chrx-topbar.chrx-topbar :is(#chrx-clash, #woven-clean-pill) {
+    order: 9 !important; height: 44px !important; min-height: 44px !important;
+    min-width: 40px !important; padding: 0 9px !important; margin-left: 0 !important;
+    border-radius: 12px !important; font-size: 13px !important;
+  }
+  #chrx-shell .chrx-topbar .chrx-slim-main.chrx-slim-main {
+    order: 10; flex: none; height: 44px !important; min-height: 44px !important;
+    padding: 0 12px !important; margin: 0 !important; gap: 4px;
+    border-radius: 12px !important; background: var(--mar) !important; color: var(--mar-ink) !important;
+    font-size: 13.5px !important; font-weight: 750 !important;
+  }
+  #chrx-shell .chrx-topbar .chrx-slim-main.chrx-slim-main svg { display: none; }
+
+  /* Phone view tabs strip: 44px touch targets, 13px text, smooth sideways scroll with edge fade */
+  html body .chrx-topbar .woven-week-bar {
+    top: 56px !important; left: 0 !important; right: 0 !important;
+    height: 48px !important; min-height: 48px !important;
+    padding: 2px 24px 2px 8px !important;
+    display: flex !important; align-items: center !important; gap: 6px !important;
+    overflow-x: auto !important; overflow-y: hidden !important; scrollbar-width: none;
+    background: var(--sheet) !important; border-bottom: 1px solid var(--line) !important;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  }
+  .woven-week-bar .chrx-slim-tabs.chrx-slim-tabs {
+    height: 44px !important; gap: 6px !important; padding: 0 !important;
+    background: transparent !important; flex-wrap: nowrap !important;
+  }
+  .woven-week-bar.woven-week-bar .chrx-slim-tabs button,
+  html body .woven-week-bar .chrx-slim-matrix.chrx-slim-matrix {
+    min-height: 44px !important; height: 44px !important;
+    padding: 0 14px !important; border-radius: 999px !important;
+    font-size: 13px !important; font-weight: 650 !important;
+    flex: 0 0 auto !important; white-space: nowrap !important;
+  }
+
+  /* Quick status row: 40-44px readable targets */
+  #chrx-shell.editing > .chrx-topbar > #chrx-topbar-editor-slot {
+    top: 104px !important; left: 0 !important; right: 0 !important;
+    height: 44px !important; min-height: 44px !important;
+    padding: 0 8px !important; max-width: 100vw !important;
+    justify-content: space-between !important;
+    background: var(--sheet) !important; border-bottom: 1px solid var(--line) !important;
+  }
+  #chrx-topbar-editor-slot #editor-quick-tools {
+    height: 44px !important; width: 100%; justify-content: space-between !important; gap: 6px !important;
+  }
+  #chrx-topbar-editor-slot #editor-quick-tools > :is(#editor-unplaced-count, #editor-tools-more) {
+    min-height: 36px !important; height: 36px !important;
+    padding: 0 12px !important; font-size: 12.5px !important;
+    border-radius: 999px !important;
+  }
+  #chrx-topbar-editor-slot #editor-tools-more { min-width: 44px !important; }
+  #chrx-topbar-editor-slot #editor-quick-tools.is-tools-expanded { top: 148px !important; }
+
+  /* Room for top bars (48 + 44 = 92) and bottom nav + collapsed tray (62 + 48 + 16 = 126) */
+  #chrx-shell.editing #editor-root { margin-top: 92px !important; }
+  #chrx-shell.editing > #chrx-main { padding-bottom: 126px !important; }
+  .chrx-shell.chrx-shell .chrx-focus-boardbar :is(.chrx-focus-boardbar__nav, .chrx-focus-boardbar__picker select, .chrx-focus-boardbar__overview) {
+    min-height: 44px !important; font-size: 14px !important;
+  }
+  .chrx-shell.chrx-shell .chrx-focus-boardbar__nav { width: 44px !important; height: 44px !important; }
   .chrx-shell.chrx-shell .chrx-focus-board .chrx-focus-slot { min-height: 0 !important; height: auto !important; }
-  #editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vkarta { height: auto !important; min-height: 0 !important; inset: 0 !important; } .chrx-topbar :is(.woven-saved) { display: none; }
-  .desk-menus, .desk-quick, .desk-scope, #woven-rail .desk-cmd, .desk-save-split, .desk-gen { display: none; }
-  #woven-rail.woven-rail { grid-row: 4; height: 60px; padding: 0 4px; border-block: 1px solid var(--ribbon-line) 0; }
+  #editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vkarta { height: auto !important; min-height: 0 !important; inset: 0 !important; }
+  .chrx-shell.chrx-shell .chrx-editor--focus { padding-bottom: 16px !important; }
+
+  /* Tray on phone: drop duplicate 5 mini icons, size + and ^ to 44x44, sit above bottom nav */
+  #chrx-curtain { bottom: 62px !important; min-height: 48px !important; }
+  #chrx-curtain #chrx-bottom-entities { display: none !important; }
+  #chrx-curtain .chrx-curtain__head { min-height: 48px !important; padding: 2px 6px 2px 12px !important; gap: 6px !important; }
+  #chrx-curtain .chrx-curtain__handle { height: 44px !important; }
+  #chrx-curtain .chrx-curtain__handle h3 { font-size: 12.5px !important; }
+  #chrx-curtain .chrx-curtain__handle h3 #pending-count { font-size: 12px !important; }
+  html body #chrx-shell.editing #chrx-curtain :is(.cx-add-lesson, #chrx-curtain-toggle) {
+    width: 44px !important; min-width: 44px !important; height: 44px !important; min-height: 44px !important;
+    padding: 0 !important; border-radius: 10px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important;
+  }
+  html body #chrx-shell.editing #chrx-curtain .cx-add-lesson span { display: none; }
+
+  /* Bottom navigation: 6 clear tabs at 12px, light/dark toggle lives in More sheet */
+  .desk-menus, .desk-quick, .desk-scope, #woven-rail .desk-cmd, .desk-save-split, .desk-gen, #woven-rail .woven-theme-btn { display: none !important; }
+  #woven-rail.woven-rail { grid-row: 4; height: 62px !important; padding: 0 2px !important; border-top: 1px solid var(--ribbon-line); border-bottom: 0; }
   .desk-group { padding: 0; } .desk-group + .desk-group { border: 0; }
   .desk-group:nth-child(1) { flex: 1; } .desk-group:nth-child(2) { flex: 2; } .desk-group:nth-child(3) { display: none; } .desk-group:nth-child(4) { flex: 3; }
-  html body #chrx-shell #woven-rail .woven-nav-item { flex: 1 1 0; min-width: 0; height: 52px !important; font-size: 11px !important; font-stretch: 92%; } #woven-rail .woven-nav-item svg { width: 23px; height: 23px; }
+  html body #chrx-shell #woven-rail .woven-nav-item {
+    flex: 1 1 0; min-width: 0; height: 54px !important; padding: 0 2px !important;
+    font-size: 12px !important; font-stretch: 86% !important; gap: 3px !important;
+  }
+  #woven-rail .woven-nav-item svg { width: 22px; height: 22px; }
 }
 @media (max-width: 379px) { #chrx-shell .chrx-topbar .woven-school-head { visibility: hidden; } #chrx-shell .chrx-topbar .woven-school-name { width: 0; } }
 }

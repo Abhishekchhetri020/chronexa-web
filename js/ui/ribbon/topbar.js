@@ -355,6 +355,27 @@ import { goHome } from "../way_home.js";
     homeCmd.innerHTML = face("home", "Home");
     const homeSmall = el("button", { type: "button", class: "desk-home-small", "aria-label": "Home", title: "Back to the front page", onclick: () => { closeAllMenus(); goHome(); } });
     homeSmall.innerHTML = ChrxIcons.commandSvg("home");
+    const phoneMore = el("button", { type: "button", class: "desk-phone-more", id: "desk-phone-more",
+      "aria-label": "More actions", title: "Save, Check, Help and all tools",
+      "aria-haspopup": "menu", "aria-expanded": "false",
+      onclick: e => {
+        e.stopPropagation();
+        const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+        openCustomMenu([
+          { icon: "save", label: "Save", hint: "⌘S", run: () => dispatch("app:save"), disabled: !APP.school },
+          { icon: "save", label: "Save a copy with a new name", run: () => dispatch("app:save-as"), disabled: !APP.school },
+          { icon: "export", label: "Download project", run: () => dispatch("app:download-project"), disabled: !APP.school },
+          { icon: "clock", label: "Earlier versions", run: () => dispatch("app:open-version-history"), disabled: !APP.school },
+          { sep: true },
+          { icon: "check", label: "Check", run: () => dispatch("app:verify"), disabled: !APP.school },
+          { icon: "search", label: "Search", run: () => window.ChrxShell.openPalette(false) },
+          { icon: "grid", label: "All tools", run: () => window.ChrxShell.openPalette(true) },
+          { icon: "info", label: "Help", run: () => dispatch("app:help-center") },
+          { sep: true },
+          { icon: isDark ? "sun" : "moon", label: isDark ? "Switch to light" : "Switch to dark", run: () => document.getElementById("woven-theme-toggle")?.click() },
+        ], phoneMore, "More actions");
+      } });
+    phoneMore.innerHTML = ChrxIcons.svg("menu", 20);
     jobs.append(group(homeCmd, saveSplit, job("timetable", "lesson")),
       group(job("data", "school"), cmd("subject", "Subjects", "app:open-entity", "subjects"), cmd("class", "Classes", "app:open-entity", "classes"),
         cmd("room", "Rooms", "app:open-entity", "classrooms"), cmd("teacher", "Teachers", "app:open-entity", "teachers"),
@@ -471,7 +492,7 @@ import { goHome } from "../way_home.js";
     const menus = el("div", { class: "desk-menus" }, menuButton, viewSlot,
       act("Check", "Check the timetable for clashes and broken rules", "app:verify", "chrx-slim-check"));
 
-    bar.append(homeSmall, el("b", { class: "chrx-slim-brand" }, "Chronexa"), weekTools, histSlot, menus, scope, quick, cleanPill, clash);
+    bar.append(homeSmall, el("b", { class: "chrx-slim-brand" }, "Chronexa"), weekTools, histSlot, phoneMore, menus, scope, quick, cleanPill, clash);
     // Generate stands in the toolbar on a computer and on the bar on a phone.
     const wide = matchMedia("(min-width: 721px)");
     const placeGen = () => (wide.matches && railHost ? genSlot : bar).append(genBtn);

@@ -148,30 +148,31 @@ test.describe("p327 print preview & 390px tray parity (items 1, 3, 5, 8)", () =>
     await page.setViewportSize({ width: 390, height: 844 });
     await loadDemoSchool(page);
 
-    // 1) Collapsed bottom bar with 0 unplaced must show full heading & count alongside entity icons
+    // 1) Collapsed bottom bar with 0 unplaced shows full heading & count with 44px + and toggle (duplicate entity mini-icons removed on phone)
     const collapsed = await page.evaluate(() => {
       const h3 = document.querySelector("#chrx-curtain-handle h3");
       const count = document.getElementById("pending-count");
       const ents = document.getElementById("chrx-bottom-entities");
+      const add = document.querySelector("#chrx-curtain .cx-add-lesson");
       const toggle = document.getElementById("chrx-curtain-toggle");
       const hr = h3.getBoundingClientRect();
       const cr = count.getBoundingClientRect();
-      const er = ents.getBoundingClientRect();
+      const ar = add.getBoundingClientRect();
       const tr = toggle.getBoundingClientRect();
       return {
         text: h3.textContent.replace(/\s+/g, " ").trim(),
+        entsHidden: getComputedStyle(ents).display === "none",
         h3ScrollW: h3.scrollWidth,
         h3ClientW: h3.clientWidth,
         countScrollW: count.scrollWidth,
         countClientW: count.clientWidth,
         countRight: cr.right,
-        entsLeft: er.left,
-        entsRight: er.right,
         toggleLeft: tr.left,
         toggleRight: tr.right,
-        headOverlap: hr.right > er.left + 1 || er.right > tr.left + 1,
+        headOverlap: hr.right > ar.left + 1 || ar.right > tr.left + 1,
       };
     });
+    expect(collapsed.entsHidden).toBe(true);
 
     expect(collapsed.h3ScrollW).toBeLessThanOrEqual(collapsed.h3ClientW + 1);
     expect(collapsed.countScrollW).toBeLessThanOrEqual(collapsed.countClientW + 1);
@@ -219,7 +220,7 @@ test.describe("p327 print preview & 390px tray parity (items 1, 3, 5, 8)", () =>
         h3ClientW: h3.clientWidth,
         countScrollW: count.scrollWidth,
         countClientW: count.clientWidth,
-        headOverlap: h3.getBoundingClientRect().right > ents.getBoundingClientRect().left + 1,
+        headOverlap: h3.getBoundingClientRect().right > document.querySelector("#chrx-curtain .cx-add-lesson").getBoundingClientRect().left + 1,
         tbRight: tbRect.right,
         tabs,
         cardCount: cards.length,
