@@ -3688,12 +3688,12 @@ window.Editor = (function () {
       ? curtainActualH
       : (window.Curtain?.collapsedHeight?.() ?? restingFloor);
     // Room for the grid above the resting tray; a raised tray takes its share in CSS.
-    rootEl.style.setProperty("--grid-room", Math.floor(window.innerHeight - reserve - top) + "px");
+    setSize(rootEl, "--grid-room", Math.floor(window.innerHeight - reserve - top) + "px");
     const denseRows = rows.length > 26;
     grid.toggleAttribute("data-dense-rows", denseRows);
     const gradeGapPx = denseRows ? 2 : 4;
     const tallLinePx = denseRows ? 11.5 : TALL_LINE;
-    grid.style.setProperty("--tall-line", tallLinePx + "px");
+    setSize(grid, "--tall-line", tallLinePx + "px");
     const gradeGaps = gradeGapPx * grid.querySelectorAll(".chrx-row--grade").length;
     // One subject runs in several classes at once. Its row grows until every
     // class in its busiest period has a line of its own.
@@ -3748,7 +3748,8 @@ window.Editor = (function () {
     }
     applyLabels?.();
     _fits.set(fitKey(rows.length), { row: fitted ? rowH.toFixed(2) + "px" : "", label: grid.style.getPropertyValue("--chrx-rowlabel-w"),
-      wrap: grid.hasAttribute("data-label-wrap"), overflows });
+      wrap: grid.hasAttribute("data-label-wrap"), overflows, tall: tallLinePx, stacked, dense: denseRows, compact: !stacked && compactSplit });
+    try { localStorage.setItem(FITS_KEY, JSON.stringify({ ver: window.APP_VER, fits: [..._fits].slice(-24) })); } catch (_e) {}
   }
 
   function setSize(el, name, value) {
@@ -3758,7 +3759,11 @@ window.Editor = (function () {
 
   // The sizes each view was last fitted to. A view opens at those sizes, so
   // the fit that follows normally finds nothing to change.
-  const _fits = new Map();
+  // Kept between visits too, for this version of the stylesheet only.
+  const FITS_KEY = "chronexa.editor.fits";
+  const _fits = new Map((() => {
+    try { const kept = JSON.parse(localStorage.getItem(FITS_KEY)); return kept?.ver === window.APP_VER ? kept.fits : []; } catch (_e) { return []; }
+  })());
   const _boxes = new Map(); // the cell sizes names were last fitted to, by view
   function fitKey(rowCount) {
     const ed = window.APP.editor;
@@ -3767,8 +3772,9 @@ window.Editor = (function () {
   function lastFit(rowCount) {
     const fit = _fits.get(fitKey(rowCount));
     if (!fit) return "";
-    return `${fit.row ? `;--chrx-fit-row-h:${fit.row}` : ""}${fit.label ? `;--chrx-rowlabel-w:${fit.label}` : ""}"`
-      + `${fit.row ? ' data-fit-rows=""' : ""}${fit.wrap ? ' data-label-wrap=""' : ""}`;
+    const on = { "data-fit-rows": fit.row, "data-label-wrap": fit.wrap, "data-stacked": fit.stacked, "data-dense-rows": fit.dense, "data-compact-split": fit.compact };
+    return `;--tall-line:${fit.tall}px${fit.row ? `;--chrx-fit-row-h:${fit.row}` : ""}${fit.label ? `;--chrx-rowlabel-w:${fit.label}` : ""}"`
+      + Object.keys(on).filter(k => on[k]).map(k => ` ${k}=""`).join("");
   }
 
   /** Measure now, write when the returned function is called. */
