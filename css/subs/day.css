@@ -331,3 +331,4 @@ button.dy-cand:hover .dy-do, button.dy-cand:focus-visible .dy-do { background: v
 .dy-ways b { display: block; font-size: 15px; line-height: 1.3; } .dy-ways small { display: block; font-size: 13.5px; color: var(--mut); line-height: 1.35; }
 .dy-ways .sb-btn { flex: none; min-height: 36px; padding: 0 14px; font-size: 14px; }
 @media (max-width: 767px) { .dy-ways .sb-btn { min-height: 44px; } }
+.dy-standing { font-size: 14px; } .dy-standing li { padding: 3px 0; border-top: 1px solid var(--line); }

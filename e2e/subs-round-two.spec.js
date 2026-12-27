@@ -195,4 +195,52 @@ for (const [name, viewport, touch] of SIZES) test.describe(name, () => {
     const links = await page.locator(".nt-people a").evaluateAll(a => a.map(x => decodeURIComponent(x.href)));
     expect(links.join("\n")).toContain("Class work: Read page 12 aloud");
   });
+
+  const staffPart = async (page, part) => {
+    await page.locator('.sb-nav [data-nav="staff"]').click();
+    await page.getByRole("button", { name: part, exact: true }).click();
+  };
+
+  test("a time a teacher cannot be asked holds, and standing duty is asked first", async ({ page }) => {
+    await open(page);
+    const lesson = await lessonOn(page);
+    await page.getByRole("combobox", { name: "Who is away" }).fill(lesson.teacher);
+    await page.getByRole("combobox", { name: "Who is away" }).press("Enter");
+    const first = await page.evaluate(() => { const s = window.Subs.plan().slots.find(x => x.substituteTeacherId); return { period: s.period, id: s.substituteTeacherId, name: window.Subs.school._idx.teacherById[s.substituteTeacherId].name }; });
+    await page.getByRole("button", { name: "Undo" }).first().click();
+    await staffPart(page, "Times and duty");
+    await page.getByLabel("Teacher", { exact: true }).selectOption(first.id);
+    const cell = page.getByRole("button", { name: new RegExp(`^Monday period ${first.period}($|,)`) });
+    await cell.click();
+    await expect(cell).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".st-list")).toContainText(`Mon ${first.period}`);
+    expect(await noSideways(page)).toBe(true);
+    await page.getByLabel("Teacher on duty").selectOption(lesson.teacherId === first.id ? { index: 1 } : first.id);
+    const other = first.period === 1 ? 2 : 1;
+    await page.getByRole("button", { name: new RegExp(`^Duty, Monday period ${other}($|,)`) }).click();
+    await toDay(page);
+    await expect(page.getByRole("list", { name: "Standing duty" })).toContainText(first.name);
+    await page.getByRole("combobox", { name: "Who is away" }).fill(lesson.teacher);
+    await page.getByRole("combobox", { name: "Who is away" }).press("Enter");
+    await notice(page);
+    await expect(paper(page).locator("tr", { has: page.locator(`td.nt-p:text-is("${first.period}")`) })).not.toContainText(first.name);
+  });
+
+  test("a new timetable can be used until a date, and then the earlier one returns", async ({ page }) => {
+    await open(page);
+    const xml = await (await page.request.get("/sample-school.xml")).text(), last = xml.lastIndexOf("<card ");
+    const less = xml.slice(0, last) + xml.slice(xml.indexOf(">", last) + 1);
+    const cards = d => page.evaluate(d => { window.Subs.setDate(d, "day"); return window.Subs.school.cards.length; }, d);
+    const all = await cards(MONDAY);
+    await staffPart(page, "Timetable");
+    await page.locator('[data-in="timetable"]').setInputFiles({ name: "new.xml", mimeType: "application/xml", buffer: Buffer.from(less) });
+    await page.getByLabel("Use it from").fill("2027-01-04");
+    await page.getByRole("button", { name: "Use this timetable" }).click();
+    await expect(page.locator(".sb-toast")).toContainText("The new timetable starts");
+    await page.getByLabel("Used until").fill("2027-01-09");
+    await page.getByLabel("Used until").press("Tab");
+    await expect(page.locator(".sb-toast")).toContainText("Used until");
+    expect(await cards("2027-01-04")).toBeLessThan(all);
+    expect(await cards("2027-01-11")).toBe(all);
+  });
 });

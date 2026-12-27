@@ -1,13 +1,17 @@
 /* Staff and rules: who may be asked and how much, lessons to protect, how the
  * best teacher is found, holidays, the timetable in use, and a copy to keep. */
-import { esc, plural, icon, longDate, teacherName, className, subject, todayYmd, nextSchoolDay } from "../core/kit.js";
+import { esc, plural, icon, longDate, teacherName, className, subject, todayYmd, nextSchoolDay, dateToDay, DAYS, teachingPeriods } from "../core/kit.js";
+import { weekdaysTaught } from "../day/add.js";
+import { listDayRuns, recordDayRun, removeDayRun } from "../../ui/substitution/date_rules.js";
 import { compareTimetables, addTimetable } from "../core/timetable_update.js";
 import { tidyName } from "../../ui/editor/card_labels.js";
 
-const PARTS = [["people", "Who can be asked"], ["keep", "Lessons to protect"], ["points", "How people are chosen"], ["holidays", "Holidays"], ["timetable", "Timetable"], ["copy", "Schools and copies"]];
+const PARTS = [["people", "Who can be asked"], ["times", "Times and duty"], ["keep", "Lessons to protect"], ["points", "How people are chosen"], ["holidays", "Holidays"], ["timetable", "Timetable"], ["copy", "Schools and copies"]];
 const byName = new Intl.Collator("en", { numeric: true }).compare;
 const ONE = { teachers: "teacher", classes: "class", subjects: "subject" };
 let ctx = null, root = null, part = "people", find = "", incoming = null, problem = "";
+const picked = { cant: "", duty: "" };
+const Sub = () => window.Substitution;
 
 const rules = () => ctx.school.coverRules || {};
 const setRules = (label, change) => ctx.edit(label, s => { s.coverRules = { ...s.coverRules, ...change({ ...s.coverRules }) }; });
@@ -42,6 +46,42 @@ function people() {
     <p class="sb-mute">Numbers stay in this browser and in the copies you download. They only open WhatsApp from the notice.</p>`;
 }
 
+/* ── Times and duty ── */
+/** One week as buttons: periods down, weekdays across. */
+function grid(kind, label, state) {
+  const S = ctx.school, days = weekdaysTaught(S);
+  return `<table class="st-week" aria-label="${esc(label)}"><thead><tr><th scope="col"><span class="sb-sr">Period</span></th>${days.map(d => `<th scope="col">${DAYS[d].slice(0, 3)}</th>`).join("")}</tr></thead><tbody>${teachingPeriods(S).map(p => `<tr><th scope="row">${p}</th>${days.map(d => {
+    const cell = state(d, p);
+    return `<td><button type="button" data-do="cell" data-kind="${kind}" data-id="${kind}-${d}-${p}" data-day="${d}" data-period="${p}" aria-pressed="${cell.on}" aria-label="${esc(`${kind === "duty" ? "Duty, " : ""}${DAYS[d]} period ${p}${cell.say ? `, ${cell.say}` : ""}`)}">${esc(cell.text)}</button></td>`;
+  }).join("")}</tr>`).join("")}</tbody></table>`;
+}
+const whenText = list => weekdaysTaught(ctx.school).flatMap(d => { const ps = list.filter(x => x.day === d).map(x => x.period); return ps.length ? [`${DAYS[d].slice(0, 3)} ${ps.join(", ")}`] : []; }).join("; ");
+const chooser = (kind, label) => `<label class="st-who">${label}<select class="sb-input" aria-label="${label}" data-in="who-${kind}" data-id="${kind}">${options(names(ctx.school.teachers), "Choose a teacher", picked[kind])}</select></label>`;
+
+function times() {
+  const S = ctx.school, cant = Sub().listCannotAsk(S), duty = Sub().listStandingDuty(S);
+  const by = new Map();
+  for (const x of cant) by.set(x.teacherId, [...by.get(x.teacherId) || [], x]);
+  const who = picked.cant, mine = new Set((by.get(who) || []).map(x => `${x.day}-${x.period}`));
+  const dutyOf = picked.duty, at = (d, p) => duty.find(x => x.day === d && x.period === p)?.teacherIds || [];
+  return `<h2>Times a teacher cannot be asked</h2><p class="sb-mute">For a meeting, a part-time day or a duty elsewhere. Chronexa will not choose them then; you still can by hand.</p>
+    ${chooser("cant", "Teacher")}
+    ${who ? `<p>Press the periods when ${esc(teacherName(S, who))} cannot be asked.</p>${grid("cant", `When ${teacherName(S, who)} cannot be asked`, (d, p) => ({ on: mine.has(`${d}-${p}`), text: mine.has(`${d}-${p}`) ? "No" : "", say: mine.has(`${d}-${p}`) ? "cannot be asked" : "" }))}` : ""}
+    ${by.size ? `<ul class="st-list">${[...by].map(([id, list]) => `<li><div><b>${esc(teacherName(S, id))}</b><small>${esc(whenText(list))}</small></div><button type="button" class="sb-btn" data-do="times-of" data-id="${esc(id)}" aria-label="Change ${esc(teacherName(S, id))}">Change</button></li>`).join("")}</ul>` : ""}
+    <h2 class="st-next">Standing duty</h2><p class="sb-mute">Teachers who are on duty at the same time every week. They are asked first.</p>
+    ${chooser("duty", "Teacher on duty")}
+    ${dutyOf ? `<p>Press the periods when ${esc(teacherName(S, dutyOf))} is on duty. The number is everyone on duty then.</p>${grid("duty", `When ${teacherName(S, dutyOf)} is on duty`, (d, p) => { const ids = at(d, p); return { on: ids.includes(dutyOf), text: ids.length ? String(ids.length) : "", say: ids.length ? `on duty: ${ids.map(i => teacherName(S, i)).join(", ")}` : "" }; })}` : ""}
+    ${duty.length ? `<ul class="st-list">${weekdaysTaught(S).filter(d => duty.some(x => x.day === d)).map(d => `<li><div><b>${DAYS[d]}</b><small>${duty.filter(x => x.day === d).map(x => `Period ${x.period}: ${esc(x.teacherIds.map(i => teacherName(S, i)).join(", "))}`).join("<br>")}</small></div></li>`).join("")}</ul>` : ""}`;
+}
+function toggleCell(b) {
+  const kind = b.dataset.kind, teacherId = picked[kind], day = Number(b.dataset.day), period = Number(b.dataset.period), on = b.getAttribute("aria-pressed") === "true";
+  if (kind === "cant") ctx.edit("Change when a teacher can be asked", s => { (on ? Sub().removeCannotAsk : Sub().recordCannotAsk)(s, { teacherId, day, period }); });
+  else ctx.edit("Change standing duty", s => {
+    const now = Sub().listStandingDuty(s).find(x => x.day === day && x.period === period)?.teacherIds || [];
+    Sub().recordStandingDuty(s, { day, period, teacherIds: on ? now.filter(i => i !== teacherId) : [...now, teacherId] });
+  });
+}
+
 /* ── Lessons to protect ── */
 function keep() {
   const s = ctx.school, list = rules().keep || [], say = k => [k.classId && className(s, k.classId), k.subjectId && tidyName(subject(s, k.subjectId)?.name || ""), k.teacherId && `with ${teacherName(s, k.teacherId)}`].filter(Boolean).join(", ") || "Every lesson";
@@ -64,20 +104,27 @@ function holidays() {
   const list = (ctx.school.holidays || []).map((h, i) => ({ ...h, i })).filter(h => h.startDate).sort((a, b) => a.startDate < b.startDate ? -1 : 1);
   return `<h2>Holidays</h2><p class="sb-mute">These days need no substitutions and are left out of the register.</p>
     ${list.length ? `<ul class="st-list">${list.map(h => `<li><div><b>${esc(h.name || "Holiday")}</b><small>${longDate(h.startDate)}${h.endDate && h.endDate !== h.startDate ? ` to ${longDate(h.endDate)}` : ""}</small></div><button type="button" class="sb-btn" data-do="unholiday" data-id="${h.i}" aria-label="Remove ${esc(h.name || "holiday")}">Remove</button></li>`).join("")}</ul>` : ""}
-    <form class="st-form" data-form="holiday"><label>First day<input class="sb-input" type="date" name="startDate" required></label><label>Last day<input class="sb-input" type="date" name="endDate"></label><label>Name<input class="sb-input" name="name" maxlength="60" placeholder="Holi"></label><button class="sb-btn is-dark">Add holiday</button></form>`;
+    <form class="st-form" data-form="holiday"><label>First day<input class="sb-input" type="date" name="startDate" required></label><label>Last day<input class="sb-input" type="date" name="endDate"></label><label>Name<input class="sb-input" name="name" maxlength="60" placeholder="Holi"></label><button class="sb-btn is-dark">Add holiday</button></form>
+    ${dayRuns()}`;
+}
+function dayRuns() {
+  const runs = listDayRuns(ctx.school);
+  return `<h2 class="st-next">Days that follow another weekday</h2><p class="sb-mute">When a Saturday works as Monday, say. That date then uses Monday's lessons.</p>
+    ${runs.length ? `<ul class="st-list">${runs.map(r => `<li><div><b>${longDate(r.date)}</b><small>Follows ${DAYS[r.day]}</small></div><button type="button" class="sb-btn" data-do="unrun" data-id="${r.date}" aria-label="Remove ${longDate(r.date)}">Remove</button></li>`).join("")}</ul>` : ""}
+    <form class="st-form" data-form="run"><label>Date<input class="sb-input" type="date" name="date" required></label><label>Follows<select class="sb-input" name="day">${weekdaysTaught(ctx.school).map(d => `<option value="${d}">${DAYS[d]}</option>`).join("")}</select></label><button class="sb-btn is-dark">Add this day</button></form>`;
 }
 
 /* ── The timetable in use ── */
 function timetable() {
   const list = ctx.ws.timetables, now = ctx.store.timetableOn(ctx.ws, todayYmd()) || list[0], s = now.school;
-  const rows = [...list].reverse().map(t => `<li${t === now ? ' class="is-now"' : ""}><div><b>${t.from <= "2000-01-01" ? "First timetable" : `From ${longDate(t.from)}`}</b><small>${esc(t.fileName || "Brought from Chronexa")}, ${plural(t.school.teachers.length, "teacher")}, ${plural(t.school.classes.length, "class", "classes")}</small></div>${t === now ? '<span class="st-tag">In use today</span>' : ""}</li>`).join("");
+  const rows = [...list].reverse().map(t => `<li${t === now ? ' class="is-now"' : ""}><div><b>${t.from <= "2000-01-01" ? "First timetable" : `From ${longDate(t.from)}`}</b><small>${esc(t.fileName || "Brought from Chronexa")}, ${plural(t.school.teachers.length, "teacher")}, ${plural(t.school.classes.length, "class", "classes")}</small></div><span class="st-used">${t === now ? '<span class="st-tag">In use today</span>' : ""}${t === list[0] ? "" : `<label>Used until<input class="sb-input" type="date" data-in="until" data-id="${t.from}" min="${t.from}" value="${esc(t.until || "")}"></label>`}</span></li>`).join("");
   if (!incoming) return `<h2>Timetable</h2><p class="sb-mute">When the school timetable changes, bring the new file. Past days keep the old one, and everyone's record carries on.</p>
-    <ul class="st-list">${rows}</ul><div class="st-row"><label class="sb-btn is-dark st-file">${icon("upload", 20)}Bring a changed timetable<input type="file" class="sb-sr" data-in="timetable" accept=".xml,.chronexa,.json"></label></div>${problem ? `<p class="st-bad" role="alert">${esc(problem)}</p>` : ""}`;
+    <ul class="st-list">${rows}</ul>${list.length > 1 ? '<p class="sb-mute">After its last date, the timetable before it is used again. Leave it empty to keep it until the next change.</p>' : ""}<div class="st-row"><label class="sb-btn is-dark st-file">${icon("upload", 20)}Bring a changed timetable<input type="file" class="sb-sr" data-in="timetable" accept=".xml,.chronexa,.json"></label></div>${problem ? `<p class="st-bad" role="alert">${esc(problem)}</p>` : ""}`;
   const d = incoming.diff, change = (title, x) => x.added.length || x.removed.length ? `<div><h3>${title}</h3>${x.added.length ? `<p><b>New:</b> ${x.added.map(t => esc(t.name)).join(", ")}</p>` : ""}${x.removed.length ? `<p><b>No longer there:</b> ${x.removed.map(t => esc(t.name)).join(", ")}</p>` : ""}</div>` : "";
   const unsure = [["teachers", d.teachers], ["classes", d.classes], ["subjects", d.subjects]].flatMap(([kind, x]) => (x.maybeSame || []).map((p, i) => ({ kind, p, i })));
   return `<h2>What changes in ${esc(incoming.fileName)}</h2><p>${[...d.teachers.notes || [], ...d.classes.notes || [], ...d.subjects.notes || [], d.summary.at(-1)].map(esc).join(" ")}</p><div class="st-diff">${change("Teachers", d.teachers)}${change("Classes", d.classes)}${change("Subjects", d.subjects)}</div>
     <form class="st-update" data-form="update">${unsure.length ? `<fieldset><legend>Is this the same?</legend><p class="sb-mute">Tick it to carry the old record on. Leave it empty for a different person.</p>${unsure.map(({ kind, p, i }) => `<label class="st-same"><input type="checkbox" name="same" value="${kind}:${i}"><span><b>${esc(p.old.name)}</b> is now <b>${esc(p.new.name)}</b></span></label>`).join("")}</fieldset>` : ""}
-      <label class="st-from">Use it from<input class="sb-input" type="date" name="from" required value="${nextSchoolDay(ctx.school, todayYmd()) || todayYmd()}"></label><div class="st-row"><button class="sb-btn is-main">Use this timetable</button><button type="button" class="sb-btn" data-do="forget">Not now</button></div>${problem ? `<p class="st-bad" role="alert">${esc(problem)}</p>` : ""}</form>`;
+      <label class="st-from">Use it from<input class="sb-input" type="date" name="from" required value="${nextSchoolDay(ctx.school, todayYmd()) || todayYmd()}"></label><label class="st-from">Used until (optional)<input class="sb-input" type="date" name="until"></label><div class="st-row"><button class="sb-btn is-main">Use this timetable</button><button type="button" class="sb-btn" data-do="forget">Not now</button></div>${problem ? `<p class="st-bad" role="alert">${esc(problem)}</p>` : ""}</form>`;
 }
 
 /* ── Schools and copies ── */
@@ -86,7 +133,7 @@ function copies() {
     <form class="st-form is-short" data-form="name"><label>School name<input class="sb-input" name="name" required maxlength="90" value="${esc(ctx.ws.name)}"></label><button class="sb-btn">Rename</button></form>
     <div class="st-row"><button type="button" class="sb-btn is-dark" data-do="download">Download a copy</button><button type="button" class="sb-btn" data-do="other">Open another school or a copy</button></div>`;
 }
-const BODY = { people, keep, points, holidays, timetable, copy: copies };
+const BODY = { people, times, keep, points, holidays, timetable, copy: copies };
 
 function filter() {
   const q = find.trim().toLowerCase(); let n = 0;
@@ -115,6 +162,9 @@ function wire(el) {
     else if (what === "ask") setTeacher("Change who can be asked", id, { never: b.getAttribute("aria-checked") === "true" });
     else if (what === "idle") { const load = loads(ctx.school), ids = ctx.school.teachers.filter(t => !load(t.id)).map(t => t.id); setRules("Do not ask teachers without lessons", r => ({ teachers: { ...r.teachers, ...Object.fromEntries(ids.map(i => [i, { ...r.teachers?.[i], never: true }])) } })); ctx.toast(`${plural(ids.length, "teacher")} will not be asked.`, { undo: true }); }
     else if (what === "unkeep") setRules("Stop protecting lessons", r => ({ keep: (r.keep || []).filter((_, i) => i !== Number(id)) }));
+    else if (what === "cell") toggleCell(b);
+    else if (what === "times-of") { picked.cant = id; ctx.render(); root.querySelector(".st-week button")?.focus(); }
+    else if (what === "unrun") { ctx.edit("Back to its own weekday", s => { removeDayRun(s, { date: id }); }); ctx.toast("Removed.", { undo: true }); }
     else if (what === "unholiday") ctx.edit("Remove a holiday", s => { s.holidays = s.holidays.filter((_, i) => i !== Number(id)); });
     else if (what === "normal") { ctx.edit("Normal points", s => { delete s.substitutionWeights; }); ctx.toast("Normal points are back.", { undo: true }); }
     else if (what === "forget") { incoming = null; problem = ""; ctx.render(); }
@@ -135,7 +185,14 @@ function wire(el) {
   el.addEventListener("input", e => { if (e.target.dataset.in === "find") { find = e.target.value; filter(); } });
   el.addEventListener("change", async e => {
     const t = e.target, what = t.dataset.in;
-    if (what === "limit") {
+    if (what === "who-cant" || what === "who-duty") { picked[what.slice(4)] = t.value; ctx.render(); }
+    else if (what === "until") {
+      const from = t.dataset.id, value = t.value;
+      settled(async () => {
+        try { ctx.store.setTimetableUntil(ctx.ws, from, value); await ctx.store.saveWorkspace(ctx.ws); ctx.setDate(ctx.date, "staff"); ctx.toast(value ? `Used until ${longDate(value)}.` : "No last date."); }
+        catch (error) { ctx.toast(error.message, { tone: "bad" }); ctx.render(); }
+      });
+    } else if (what === "limit") {
       const n = t.value.trim() === "" ? null : Math.max(0, Math.round(Number(t.value)));
       const id = t.dataset.id, change = { [t.dataset.key]: Number.isFinite(n) ? n : null };
       settled(() => setTeacher("Change a limit", id, change));
@@ -167,6 +224,12 @@ function wire(el) {
       const endDate = data.endDate || data.startDate;
       if (endDate < data.startDate) return ctx.toast("The last day is before the first.", { tone: "bad" });
       ctx.edit("Add a holiday", s => { s.holidays = [...s.holidays || [], { startDate: data.startDate, endDate, name: data.name.trim() || "Holiday" }]; });
+    } else if (what === "run") {
+      try {
+        if (Number(data.day) === dateToDay(data.date)) return ctx.toast(`That date is already a ${DAYS[Number(data.day)]}.`, { tone: "bad" });
+        ctx.edit("Follow another weekday", s => { recordDayRun(s, { date: data.date, day: Number(data.day) }); });
+        ctx.toast(`${longDate(data.date)} follows ${DAYS[Number(data.day)]}.`, { undo: true });
+      } catch (error) { ctx.toast(error.message, { tone: "bad" }); }
     } else if (what === "points") {
       const D = window.SmartPlanner.POLICY, out = {};
       for (const [k, v] of Object.entries(data)) if (Number(v) !== D[k]) out[k] = Number(v);
@@ -181,8 +244,10 @@ function wire(el) {
     else if (what === "update") {
       const same = [...f.querySelectorAll('[name="same"]:checked')].map(x => { const [kind, i] = x.value.split(":"), p = incoming.diff[kind].maybeSame[i]; return { kind: ONE[kind], oldId: p.old.id, newId: p.new.id }; });
       for (const kind of Object.keys(ONE)) for (const p of incoming.diff[kind].same) same.push({ kind: ONE[kind], ...p });
+      if (data.until && data.until < data.from) { problem = "The last date is before the first."; return ctx.render(); }
       try {
         const done = addTimetable(ctx.ws, incoming.school, { from: data.from, fileName: incoming.fileName, same });
+        if (data.until) ctx.store.setTimetableUntil(ctx.ws, data.from, data.until);
         await ctx.store.saveWorkspace(ctx.ws);
         const lost = done?.orphans?.length || 0;
         incoming = null; problem = "";
@@ -207,5 +272,5 @@ export const staffView = {
     bar.scrollLeft = now.offsetLeft - (bar.clientWidth - now.offsetWidth) / 2;
     if (key) { root.querySelector(key)?.focus({ preventScroll: true }); window.scrollTo(0, y); }
   },
-  leave() { incoming = null; problem = ""; find = ""; },
+  leave() { incoming = null; problem = ""; find = ""; picked.cant = picked.duty = ""; },
 };
