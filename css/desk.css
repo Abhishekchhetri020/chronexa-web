@@ -372,20 +372,27 @@ html body #chrx-shell.editing #chrx-curtain .chrx-vk-pending:hover {
   z-index: 4;
 }
 html body #chrx-shell.editing #chrx-curtain .chrx-pending-scroll {
-  padding-top: 4px !important;
-  padding-bottom: 4px !important;
+  padding-top: 3px !important;
+  padding-bottom: 3px !important;
+}
+html body #chrx-shell.editing #chrx-curtain[data-state="peek"] .chrx-curtain__body {
+  padding: 3px 12px 4px !important;
 }
 html body #chrx-shell.editing #chrx-curtain .chrx-pending-group {
   gap: 2px !important;
 }
 html body #chrx-shell.editing #chrx-curtain .chrx-pending-why-link {
-  margin-top: 2px !important;
-  line-height: 1.2 !important;
+  margin-top: 0 !important;
+  line-height: 1.15 !important;
 }
-html body #chrx-shell.editing #chrx-curtain .chrx-vk-pending {
-  min-height: 46px !important;
-  padding-top: 3px !important;
-  padding-bottom: 3px !important;
+html body #chrx-shell.editing #chrx-curtain[data-state="peek"] .chrx-vk-pending {
+  height: 40px !important;
+  min-height: 40px !important;
+  padding-top: 2px !important;
+  padding-bottom: 2px !important;
+}
+html body #chrx-shell.editing #chrx-curtain .chrx-pending-grouplabel {
+  line-height: 1 !important;
 }
 html body #chrx-shell.editing #chrx-curtain .chrx-vk-badge {
   background: #ffffff !important;
