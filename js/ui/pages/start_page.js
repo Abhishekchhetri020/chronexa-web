@@ -3,6 +3,7 @@ import { rows as ruleRows } from "./rules_page.js";
 import { nameOf } from "./model.js";
 import { esc, plural, btn } from "./parts.js";
 import { attachHistory, historyKey, get, list, record } from "../components/version_history.js";
+import { subjectFamily } from "../woven/palette.js";
 import "../start_screen.js";
 import "../onboarding/school_templates.js";
 import "../onboarding/bulk_add_wizard.js";
@@ -30,10 +31,10 @@ async function findRecent(ctx) {
 function glance(S) {
   const lessons = new Map((S.lessons || []).map(l => [l.id, l])), first = (S.classes || []).find(c => (S.lessons || []).some(l => l.classIds?.includes(c.id)));
   if (!first) return "";
-  const days = Math.min(7, S.daysPerWeek || 6), hue = new Map((S.subjects || []).map((s, i) => [s.id, i * 47 % 360]));
+  const days = Math.min(7, S.daysPerWeek || 6), bySubj = new Map((S.subjects || []).map(s => [s.id, subjectFamily(s).c]));
   const week = Array.from({ length: days }, () => new Map());
-  for (const c of S.cards || []) { const l = lessons.get(c.lessonId); if (l?.classIds?.includes(first.id)) week[c.day]?.set(c.period, hue.get(l.subjectId) || 0); }
-  return `<span class="pg-glance" aria-hidden="true">${week.map(d => `<span>${[...d].sort((a, b) => a[0] - b[0]).map(([, h]) => `<i style="--h:${h}"></i>`).join("")}</span>`).join("")}</span>`;
+  for (const c of S.cards || []) { const l = lessons.get(c.lessonId); if (l?.classIds?.includes(first.id)) week[c.day]?.set(c.period, bySubj.get(l.subjectId) || "#77706a"); }
+  return `<span class="pg-glance" aria-hidden="true">${week.map(d => `<span>${[...d].sort((a, b) => a[0] - b[0]).map(([, c]) => `<i style="background:${c}"></i>`).join("")}</span>`).join("")}</span>`;
 }
 const when = ts => { const d = new Date(ts), today = new Date().toDateString() === d.toDateString(); return today ? `today, ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : d.toLocaleDateString([], { day: "numeric", month: "long" }); };
 

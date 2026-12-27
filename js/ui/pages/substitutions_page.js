@@ -7,6 +7,7 @@ import "../substitution/candidate_ranker.js";
 import { coverDates, dateToDay, describeAssignment, describePeriod, getPublication, publicationContent, publicationIsCurrent, teachingPeriods } from "../substitution/lifecycle_model.js";
 import { periodClockInterval } from "../../solver/weekday_bells.js";
 import { clockText } from "../../solver/resource_clock.js";
+import { subjectFamily } from "../woven/palette.js";
 import "../entities/dialog_shell.js";
 
 const MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -76,8 +77,10 @@ function slotRow(m, view, plan, slot, ranked) {
   const act = (label, id) => `<button type="button" data-go="do" data-act="${id}" data-id="${esc(slot.slotKey)}">${label}</button>`;
   const tools = slot.status === "CANCELLED" ? "" : more([filled && act(slot.status === "SUPERVISED" ? "Teaches the lesson" : "Only watches the class", "watch"), act("Move to another period", "move"),
     slot.status !== "SHIFTED" && act(slot.mergedWithKey ? "Separate the two classes" : "Join with another class", slot.mergedWithKey ? "split" : "join"), act("Cancel the lesson", "cancel"), filled && act("Take this name off", "clear")]);
+  const fam = subjectFamily(subject);
+  const famStyle = fam.custom ? ` style="--c:${fam.c};--l:${fam.l};--t:${fam.t}"` : "";
   return `<li class="pg-sub ${isOpen(slot) ? "is-open" : ""}"><span class="pg-sub-p"><b>${slot.period}</b><small>${clock ? clockText(clock[0]) : ""}</small></span>
-  <span class="pg-cell is-left" style="--h:${lesson ? m.hue(lesson) : 170}"><b>${esc(slot.classSection || "No class")}</b><span>${esc(cellName(S, subject))}</span></span>
+  <span class="pg-cell is-left" data-fam="${fam.key}"${famStyle}><b>${esc(slot.classSection || "No class")}</b><span>${esc(cellName(S, subject))}</span></span>
   <span class="pg-sub-who">${what}</span>${picker}${tools}${view.doing?.id === slot.slotKey ? doing(m, view, plan, slot) : ""}</li>`;
 }
 
@@ -135,6 +138,53 @@ function extras(m, view, plan) {
   return acting + duty + other;
 }
 
+function coverEmptyState(m, plan, day) {
+  const allTeachers = [...m.map.teachers.values()];
+  const active = allTeachers.filter(t => m.load("teachers", t.id) > 0);
+  const staff = active.length ? active : allTeachers;
+  const anyClassId = [...m.map.classes.keys()][0];
+  const periods = Array.from({ length: m.nPeriods }, (_, p) => {
+    const free = staff.filter(t => m.closed(t, plan.day, p) !== 2 && !m.week("teachers", t.id)[plan.day]?.[p]?.length).length;
+    const taught = [...m.map.classes.keys()].some(cid => m.week("classes", cid)[plan.day]?.[p]?.length);
+    const clock = anyClassId ? periodClockInterval(m.S, anyClassId, plan.day, p + 1) : null;
+    return { p: p + 1, free, taught, clock: clock ? clockText(clock[0]) : "" };
+  });
+  const maxFree = Math.max(1, ...periods.map(x => x.free));
+  const taughtPeriods = periods.filter(x => x.taught);
+  const pool = taughtPeriods.length ? taughtPeriods : periods;
+  const minFree = Math.min(...pool.map(x => x.free));
+  const tightList = minFree < maxFree ? pool.filter(x => x.free === minFree) : [];
+  const tightSet = new Set(tightList.map(x => x.p));
+  const tightText = tightList.length
+    ? ` · Fewest free: ${tightList.length === 1 ? `period ${tightList[0].p}` : `periods ${tightList.map(x => x.p).join(", ")}`} (${minFree})`
+    : "";
+  const cols = periods.map(x => {
+    const pct = Math.max(8, Math.round((x.free / maxFree) * 100));
+    const isTight = tightSet.has(x.p);
+    return `<div class="wv-cov-col${isTight ? " is-tight" : ""}" role="listitem" aria-label="${esc(`Period ${x.p}: ${x.free} teachers free`)}">
+      <b class="wv-cov-n">${x.free}</b>
+      <div class="wv-cov-track"><i style="height:${pct}%"></i></div>
+      <span class="wv-cov-p">P${x.p}</span>
+      ${x.clock ? `<small>${esc(x.clock)}</small>` : ""}
+    </div>`;
+  }).join("");
+  return `<div class="wv-cover-empty">
+    <div class="wv-cov-head">
+      <div>
+        <h2>Everyone is in on ${esc(day)}</h2>
+        <p class="pg-mute">Add a teacher who is away above. Chronexa finds someone free for every period and writes the notice on the right.</p>
+      </div>
+      ${btn("Pick a teacher", "focus-away", {}, "is-main")}
+    </div>
+    <div class="wv-cov-chart-head">
+      <b>Free teachers by period</b>
+      <span>${plural(staff.length, "teacher")}${tightText}</span>
+    </div>
+    <div class="wv-cov-bars" role="list" style="--n:${periods.length}">${cols}</div>
+    <p class="wv-cov-foot">Use the bar above to type a name, or pick another day in the week strip.</p>
+  </div>`;
+}
+
 export function substitutionsPage(m, view) {
   const date = startDate(m.S, view), plan = view.plan = Sub().loadPlan(m.S, date);
   plan.assignments = window.APP.substitution.assignments;
@@ -149,7 +199,7 @@ export function substitutionsPage(m, view) {
     tool("Show this day in the timetable", "show-day"), tool("Free teachers list (Excel)", "free-list"), tool("How substitutes are chosen", "weights")]);
   const main = `<div class="pg-head"><h1 tabindex="-1">Who is away on ${day}?</h1>${weekPicker(m, view)}</div>
   ${school ? `${people(m, view, plan, `<span class="pg-sub-tools">${plan.slots.some(s => s.status === "PENDING") ? btn("Choose for me", "fill", {}, "is-main") : ""}${undo()}${tools}</span>`)}
-  ${plan.slots.length || view.extra ? `<ul class="pg-subs">${plan.slots.map(s => slotRow(m, view, plan, s, ranked.get(s.slotKey) || [])).join("")}${view.extra ? slotRow(m, view, plan, view.extra, []) : ""}</ul>` : plan.absent.length ? "" : `<p class="pg-empty">Add who is away. Chronexa then finds someone free for every period, and says why.</p>`}
+  ${plan.slots.length || view.extra ? `<ul class="pg-subs">${plan.slots.map(s => slotRow(m, view, plan, s, ranked.get(s.slotKey) || [])).join("")}${view.extra ? slotRow(m, view, plan, view.extra, []) : ""}</ul>` : plan.absent.length ? "" : coverEmptyState(m, plan, day)}
   <div class="pg-extras">${extras(m, view, plan)}</div>`
     : `<p class="pg-empty">${Sub().isDatedHoliday(m.S, date) ? `${longDate(date)} is a holiday.` : `There are no lessons on ${longDate(date)}.`} ${nextSchoolDay(m.S, date) ? btn(`Go to ${longDate(nextSchoolDay(m.S, date)).replace(/ \d{4}$/, "")}`, "date", { id: nextSchoolDay(m.S, date) }) : ""}</p>`}`;
   return { main, panel: school ? share(m, view, plan) : "" };
@@ -212,6 +262,7 @@ function weights(ctx) {
 }
 
 export const substitutionsGo = {
+  "focus-away": (d, view, ctx) => ctx.focus('[data-in="add-away"]'),
   date: (d, view, ctx) => { Object.assign(view, { date: d.id, away: null, doing: null, miss: "", note: "", longer: false }); ctx.render(); },
   away: (d, view, ctx) => { view.away = view.away === d.id ? null : d.id; ctx.render(); },
   back: (d, view, ctx) => later(ctx, () => Sub().removeAbsence(S(), { date: view.date, teacherId: d.id })),

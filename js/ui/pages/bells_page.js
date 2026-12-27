@@ -81,7 +81,9 @@ function block(s, it, i, at) {
   const wide = 1300 * n / (at.to - at.from), text = off && wide < 62 ? `<span class="is-tall">${n} min</span>`
     : off ? `<b>${esc(nameOf(it))}</b><small>${n ? `${n} min` : ""}</small>`
     : `<strong>${esc(nameOf(it))}</strong><b>${it.start == null ? "No time" : toClock(it.start)}</b>${big && n ? `<small>${n} min</small>` : ""}`;
-  return `<div class="pg-slot ${off ? "is-off" : ""}" style="${place}"><button type="button" data-go="slot" data-s="${esc(s.id)}" data-i="${i}" aria-pressed="${s.id === sel.s && i === sel.i}"><span class="pg-sr">${esc(say(it))}</span>${text.replace(/<(span|b|small|strong)\b/g, '<$1 aria-hidden="true"')}</button>${n > 0 ? `<i data-edge="${i}" data-s="${esc(s.id)}" aria-hidden="true"></i>` : ""}</div>`;
+  const bKind = it.kind === "b" ? "break" : !it.teaching ? "free" : "period";
+  const alt = it.kind === "p" ? Math.max(0, s.periods.indexOf(it)) % 2 : 0;
+  return `<div class="pg-slot ${off ? "is-off" : ""}" data-kind="${bKind}" data-alt="${alt}" style="${place}"><button type="button" data-go="slot" data-s="${esc(s.id)}" data-i="${i}" aria-pressed="${s.id === sel.s && i === sel.i}"><span class="pg-sr">${esc(say(it))}</span>${text.replace(/<(span|b|small|strong)\b/g, '<$1 aria-hidden="true"')}</button>${n > 0 ? `<i data-edge="${i}" data-s="${esc(s.id)}" aria-hidden="true"></i>` : ""}</div>`;
 }
 function day(s, S, at) {
   const list = line(s), last = list.findLast(it => it.end != null), breaks = list.filter(it => it.kind === "b" || !it.teaching).length;
