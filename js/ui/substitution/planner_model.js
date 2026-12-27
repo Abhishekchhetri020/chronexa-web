@@ -284,7 +284,7 @@ function busySets(school, day, rows) {
 export function classTeacherMap(school) {
   const out = Object.create(null);
   for (const c of school.classes || []) {
-    const tid = c.classTeacherId || c._teacherId || c.classTeacher || null;
+    const tid = c._teacherId || c.teacherId || c.classTeacherId || c.teacherid || c.classteacher || c.classTeacher || null;
     if (tid) out[c.id] = tid;
   }
   return out;

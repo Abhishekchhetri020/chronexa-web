@@ -161,7 +161,7 @@ import {
       // day) must not keep publishing: only load rows whose class teacher
       // is actually absent.
       const cls = idx.classById?.[row.classId];
-      const ctId = cls && (cls.classTeacherId || cls.teacherid || cls.classteacher);
+      const ctId = cls && (cls._teacherId || cls.teacherId || cls.classTeacherId || cls.teacherid || cls.classteacher || cls.classTeacher);
       if (ctId && !absentIds.includes(ctId)) continue;
       plan.actingCT[row.classId] = row.teacherId;
     }

@@ -12,7 +12,9 @@ import "../state.js";
  */
 const APP = (typeof window !== "undefined" ? window.APP : null) || {};
 const notify = (typeof window !== "undefined" && window._chrxNotify) || console.log;
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+/** A seven-day school keeps its Sunday; five and six day schools are unchanged. */
+const daysOf = (school) => DAYS.slice(0, Number(school && school.daysPerWeek) >= 7 ? 7 : 6);
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, c =>
@@ -20,6 +22,7 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   }
 
   function buildClassGrid(school, classRow) {
+    const dayNames = daysOf(school);
     const periods = (school.bell && school.bell.periods) || [];
     const cards = periodCards(school);
     const lessonById = (school._idx && school._idx.lessonById) ||
@@ -31,7 +34,7 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     const roomById = (school._idx && school._idx.classroomById) ||
       Object.fromEntries((school.classrooms || []).map(r => [r.id, r]));
 
-    const grid = Array.from({ length: 6 }, () => Array.from(periods, () => []));
+    const grid = Array.from({ length: dayNames.length }, () => Array.from(periods, () => []));
     for (const c of cards) {
       const lesson = lessonById[c.lessonId];
       if (!lesson) continue;
@@ -40,7 +43,7 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
       // grid columns are 0-based. Without this -1 the first period rendered
       // as the second column and the last period was silently dropped.
       const pIdx = (c.period | 0) - 1;
-      if (c.day >= 6 || pIdx < 0 || pIdx >= periods.length) continue;
+      if (c.day >= dayNames.length || pIdx < 0 || pIdx >= periods.length) continue;
       const subj = subjectById[lesson.subjectId] || {};
       const teachers = (lesson.teacherIds || []).map(t => teacherById[t]?.short || teacherById[t]?.name || "—").join(", ");
       const room = c.classroomId ? (roomById[c.classroomId]?.short || roomById[c.classroomId]?.name || "") : "";
@@ -49,8 +52,8 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
     let html = `<h2>${esc(classRow.name || classRow.short)}</h2><table class="tt">`;
     html += `<thead><tr><th>Day</th>${periods.map((p, i) => `<th>P${i + 1}</th>`).join("")}</tr></thead><tbody>`;
-    for (let d = 0; d < 6; d++) {
-      html += `<tr><th class="day">${DAYS[d]}</th>`;
+    for (let d = 0; d < dayNames.length; d++) {
+      html += `<tr><th class="day">${dayNames[d]}</th>`;
       for (let p = 0; p < periods.length; p++) {
         const list = grid[d][p];
         if (list.length) {
@@ -67,6 +70,7 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   }
 
   function buildTeacherGrid(school, teacherRow) {
+    const dayNames = daysOf(school);
     const periods = (school.bell && school.bell.periods) || [];
     const cards = periodCards(school);
     const lessonById = (school._idx && school._idx.lessonById) ||
@@ -78,13 +82,13 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     const roomById = (school._idx && school._idx.classroomById) ||
       Object.fromEntries((school.classrooms || []).map(r => [r.id, r]));
 
-    const grid = Array.from({ length: 6 }, () => Array.from(periods, () => []));
+    const grid = Array.from({ length: dayNames.length }, () => Array.from(periods, () => []));
     for (const c of cards) {
       const lesson = lessonById[c.lessonId];
       if (!lesson) continue;
       if (!(lesson.teacherIds || []).includes(teacherRow.id)) continue;
       const pIdx = (c.period | 0) - 1;
-      if (c.day >= 6 || pIdx < 0 || pIdx >= periods.length) continue;
+      if (c.day >= dayNames.length || pIdx < 0 || pIdx >= periods.length) continue;
       const subj = subjectById[lesson.subjectId] || {};
       const classes = (lesson.classIds || []).map(cid => classById[cid]?.short || classById[cid]?.name || "—").join(", ");
       const room = c.classroomId ? (roomById[c.classroomId]?.short || roomById[c.classroomId]?.name || "") : "";
@@ -93,8 +97,8 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
     let html = `<h2>${esc(teacherRow.name || teacherRow.short)}</h2><table class="tt">`;
     html += `<thead><tr><th>Day</th>${periods.map((p, i) => `<th>P${i + 1}</th>`).join("")}</tr></thead><tbody>`;
-    for (let d = 0; d < 6; d++) {
-      html += `<tr><th class="day">${DAYS[d]}</th>`;
+    for (let d = 0; d < dayNames.length; d++) {
+      html += `<tr><th class="day">${dayNames[d]}</th>`;
       for (let p = 0; p < periods.length; p++) {
         const list = grid[d][p];
         if (list.length) {

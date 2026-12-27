@@ -11,7 +11,7 @@ import "../../state.js";
   "use strict";
   const U = window.APP.printTemplateUtils;
   if (!U) return;
-  const { el, page, header, footer, emptyPage, DAYS, cardsAtFor, subjectLabel } = U;
+  const { el, page, header, footer, emptyPage, daysFor, cardsAtFor, subjectLabel } = U;
 
   function periodCell(list, day, period) {
     const cards = cardsAtFor(list, day, period);
@@ -20,6 +20,7 @@ import "../../state.js";
   }
 
   function render(school /*, cards */) {
+    const DAYS = daysFor(school);
     if (!school || !school.classes || !school.classes.length) return [emptyPage("No classes")];
     const periods = school.bell?.periods || [];
     const byClass = school._idx?.cardsByClass || {};

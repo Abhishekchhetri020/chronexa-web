@@ -4,6 +4,7 @@
  * the derived lookups per timetable so a month stays quick. */
 import { schoolOn } from "./store.js";
 import { addDays, dateToDay, isDatedHoliday } from "./kit.js";
+import { cardPeriods } from "../../solver/card_patterns.js";
 
 const isYmd = (value) =>
   typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
@@ -36,11 +37,12 @@ function derivedOf(school) {
   const cardsByDay = new Map();       // weekday → [{ card, lesson, cardId, period }]
   const teacherDay = new Map();       // "teacherId|weekday" → rows
   const teacherRows = new Map();      // teacherId → rows
-  for (const card of school.cards || []) {
+  // Expand spans to one row per period, the same helper the day board uses,
+  // so a double lesson counts for both of its periods here too.
+  const lessonOf = (card) => lessonById.get(card.lessonId) ||
+    lessonById.get(String(card.lessonId || "").replace(/#\d+$/, ""));
+  for (const { card, lesson } of cardPeriods(school.cards || [], lessonOf)) {
     if (!card || card.day == null || card.period == null) continue;
-    const lesson = lessonById.get(card.lessonId) ||
-      lessonById.get(String(card.lessonId || "").replace(/#\d+$/, ""));
-    if (!lesson) continue;
     const day = Number(card.day);
     const period = Number(card.period);
     if (!Number.isFinite(day) || !Number.isFinite(period)) continue;
@@ -137,17 +139,22 @@ function cardMatchesRecord(rec, teacherId, card) {
   return Number(rec.period) === card.period;
 }
 
-/** "covered" | "cancelled" | "open" for one lesson of an absent teacher. */
+/** "covered" | "cancelled" | "shifted" | "open" for one lesson of an absent
+ *  teacher. A moved (SHIFTED) lesson is not open and nobody covered it: the
+ *  day board says it needs no cover any more, and so does this. */
 function lessonState(records, teacherId, card) {
   let cancelled = false;
   let covered = false;
+  let shifted = false;
   for (const rec of records) {
     if (!cardMatchesRecord(rec, teacherId, card)) continue;
     if (rec.status === "CANCELLED") cancelled = true;
+    else if (rec.status === "SHIFTED") shifted = true;
     else if (isFilledRecord(rec)) covered = true;
   }
   if (cancelled) return "cancelled";
   if (covered) return "covered";
+  if (shifted) return "shifted";
   return "open";
 }
 
@@ -379,7 +386,7 @@ export function dayTotals(ws, from, to) {
         const state = lessonState(subs, tid, card);
         if (state === "covered") row.covered += 1;
         else if (state === "cancelled") row.cancelled += 1;
-        else row.open += 1;
+        else if (state === "open") row.open += 1;
       }
     }
     row.away = away.size;

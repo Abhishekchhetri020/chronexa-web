@@ -11,9 +11,10 @@ import "../../state.js";
   "use strict";
   const U = window.APP.printTemplateUtils;
   if (!U) { console.warn("[timetable_for_student] helpers missing"); return; }
-  const { el, page, header, footer, emptyPage, DAYS, cardsAtFor, subjectLabel, teacherList } = U;
+  const { el, page, header, footer, emptyPage, daysFor, cardsAtFor, subjectLabel, teacherList } = U;
 
   function render(school /*, cards */) {
+    const DAYS = daysFor(school);
     if (!school || !school.classes || !school.classes.length) return [emptyPage("No classes")];
     const periods = school.bell?.periods || [];
     const byClass = school._idx?.cardsByClass || {};

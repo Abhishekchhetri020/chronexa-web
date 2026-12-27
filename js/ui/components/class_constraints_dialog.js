@@ -260,6 +260,11 @@ const help = (key) => enforcementHelp("class", key) || undefined;
 
   function open(classRow, onSave) {
     if (!classRow) return;
+    // Any spelling of the class teacher counts; the rest of this dialog reads _teacherId.
+    if (!classRow._teacherId) {
+      const ct = classRow.teacherId || classRow.classTeacherId || classRow.teacherid || classRow.classteacher || classRow.classTeacher;
+      if (ct) classRow = { ...classRow, _teacherId: ct };
+    }
     const c = Object.assign(defaultConstraints(), classRow.constraints || {});
     if (c.maxperiodsday === "*" && classRow.maxPerDay != null && classRow.maxPerDay !== "") c.maxperiodsday = classRow.maxPerDay;
     if (c.minperiodsday === "*" && classRow.minPerDay != null && classRow.minPerDay !== "") c.minperiodsday = classRow.minPerDay;

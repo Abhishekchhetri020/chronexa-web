@@ -12,6 +12,11 @@ const notify = (typeof window !== "undefined" && window._chrxNotify) || console.
 const A4_LANDSCAPE_W = 1123; // 297mm @ 96dpi
 const A4_LANDSCAPE_H = 794;  // 210mm @ 96dpi
 
+function escapeHtml(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
 const PREVIEW_CSS = `
   * { box-sizing: border-box; }
   body, div, table, th, td, p, h1, h2, h3, span {
@@ -267,7 +272,7 @@ export async function exportPng(scope = { type: "all" }) {
       : scopeType === "teacher"
       ? (school.teachers?.find(t => t.id === scopeId)?.name || "Teacher Timetable")
       : (school.schoolName || "Timetable");
-    pageEl.innerHTML = `<h2>${title}</h2><p>Exported timetable</p>`;
+    pageEl.innerHTML = `<h2>${escapeHtml(title)}</h2><p>Exported timetable</p>`;
   }
 
   // Attach temporarily to measure if needed

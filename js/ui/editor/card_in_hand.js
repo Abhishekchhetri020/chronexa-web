@@ -1637,7 +1637,7 @@ import { subjectTone } from "./card_tone.js";
       <span class="chrx-hand-chip__dot"></span>
       <span class="chrx-hand-chip__label">Carrying</span>
       <span class="chrx-hand-chip__name">${esc(subjShort)}</span>
-      <span class="chrx-hand-chip__meta">${[classShort, teacherShort].filter(Boolean).join(" · ")}</span>
+      <span class="chrx-hand-chip__meta">${esc([classShort, teacherShort].filter(Boolean).join(" · "))}</span>
     `;
     const host = document.getElementById("editor-inspector-root");
     if (host) host.insertBefore(chip, host.firstChild);

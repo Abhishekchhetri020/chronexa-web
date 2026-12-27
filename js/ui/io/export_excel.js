@@ -9,7 +9,9 @@ import "../ribbon/topbar.js";
  */
 const APP = (typeof window !== "undefined" ? window.APP : null) || {};
 const notify = (typeof window !== "undefined" && window._chrxNotify) || console.log;
-const DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat"];
+const DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+/** A seven-day school keeps its Sunday; five and six day schools are unchanged. */
+const daysOf = (school) => DAYS.slice(0, Number(school && school.daysPerWeek) >= 7 ? 7 : 6);
 
     function __chrxEnsureXlsx(fn, args) {
     if (typeof window !== "undefined" && typeof window.XLSX === "undefined" && window.APP && typeof window.APP.ensureXlsx === "function") {
@@ -103,14 +105,15 @@ function need(name) {
   function exportSupervision() {
     if (!need("Room supervision")) return;
     const s = APP.school;
+    const dayNames = daysOf(s);
     const periods = s.bell?.periods || [];
     const head = ["Room", "Day"];
     periods.forEach(p => head.push("P" + p.index));
     const rows = [head];
     const cardsByRoom = s._idx?.cardsByRoom || {};
     for (const r of s.classrooms) {
-      for (let d = 0; d < DAYS.length; d++) {
-        const row = [r.name, DAYS[d]];
+      for (let d = 0; d < dayNames.length; d++) {
+        const row = [r.name, dayNames[d]];
         periods.forEach(p => {
           row.push((cardsByRoom[r.id] || []).filter(c => c.day === d && c.period === p.index).flatMap(c => c.teachers || []).join(", "));
         });
@@ -140,9 +143,10 @@ function need(name) {
   export function buildExcelWorkbook(s, scope = { type: "all" }) {
     if (!s) return null;
     const periods = s.bell?.periods || [];
+    const dayNames = daysOf(s);
     const xlsx = (typeof window !== "undefined" && window.XLSX) || XLSX_FALLBACK;
     const wb = xlsx.utils.book_new();
-    const totalSlots = DAYS.length * periods.length;
+    const totalSlots = dayNames.length * periods.length;
     const append = xlsx.utils.book_append_sheet;
     const toSheet = xlsx.utils.aoa_to_sheet;
 
@@ -173,8 +177,8 @@ function need(name) {
           const l = (s.lessons || []).find(x => x.id === cd.lessonId);
           return (l?.classIds || []).includes(c.id);
         });
-        for (let d = 0; d < DAYS.length; d++) {
-          const row = [c.name, DAYS[d]];
+        for (let d = 0; d < dayNames.length; d++) {
+          const row = [c.name, dayNames[d]];
           for (const p of periods) {
             row.push(list.filter(x => x.day === d && x.period === p.index).map(card =>
               `${card.subjectAbbr || card.subject || ""}\n${(card.teachers || []).join(", ")}\n${card.classroom || ""}`.trim()).join("\n"));
@@ -196,8 +200,8 @@ function need(name) {
           const l = (s.lessons || []).find(x => x.id === cd.lessonId);
           return (l?.teacherIds || []).includes(t.id);
         });
-        for (let d = 0; d < DAYS.length; d++) {
-          const row = [t.name + (t.abbr ? " (" + t.abbr + ")" : ""), DAYS[d]];
+        for (let d = 0; d < dayNames.length; d++) {
+          const row = [t.name + (t.abbr ? " (" + t.abbr + ")" : ""), dayNames[d]];
           for (const p of periods) {
             row.push(list.filter(x => x.day === d && x.period === p.index).map(card =>
               `${card.subjectAbbr || card.subject || ""}\n${(card.classes || []).join(",")}\n${card.classroom || ""}`.trim()).join("\n"));
@@ -216,8 +220,8 @@ function need(name) {
       const byRoom = s._idx?.cardsByRoom || {};
       for (const r of targetRooms) {
         const list = byRoom[r.id] || (s.cards || []).filter(cd => cd.classroomId === r.id);
-        for (let d = 0; d < DAYS.length; d++) {
-          const row = [r.name, DAYS[d]];
+        for (let d = 0; d < dayNames.length; d++) {
+          const row = [r.name, dayNames[d]];
           for (const p of periods) {
             row.push(list.filter(x => x.day === d && x.period === p.index).map(card =>
               `${card.subjectAbbr || card.subject || ""}\n${(card.teachers || []).join(",")}\n${(card.classes || []).join(",")}`.trim()).join("\n"));
@@ -264,7 +268,7 @@ function need(name) {
       rows.push(["Chronexa — Statistics", "", "", "", ""]);
       rows.push(["School", s.schoolName || "(unnamed)", "", "", ""]);
       rows.push(["Generated", new Date().toISOString(), "", "", ""]);
-      rows.push(["Days × Periods", DAYS.length + " × " + periods.length,
+      rows.push(["Days × Periods", dayNames.length + " × " + periods.length,
         "Total weekly slots", totalSlots, ""]);
       rows.push([]);
 
@@ -275,7 +279,7 @@ function need(name) {
       for (const t of (s.teachers || [])) {
         const list = byTeacher[t.id] || [];
         let gaps = 0;
-        for (let d = 0; d < DAYS.length; d++) {
+        for (let d = 0; d < dayNames.length; d++) {
           const ps = list.filter(x => x.day === d).map(x => x.period).sort((a, b) => a - b);
           for (let i = 1; i < ps.length; i++) gaps += (ps[i] - ps[i - 1] - 1);
         }

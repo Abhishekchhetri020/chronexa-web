@@ -33,6 +33,8 @@ import { continuationRows } from "../../solver/card_patterns.js";
  *   (that is what "what does Week A look like" means for work still to place).
  */
 
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g,
+  c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const doc = typeof document !== "undefined" ? document : null;
 const win = typeof window !== "undefined" ? window : globalThis;
 
@@ -351,7 +353,7 @@ function closePanel() {
 }
 
 function optionHtml(id, text, selected) {
-  return `<option value="${id}"${selected ? " selected" : ""}>${text}</option>`;
+  return `<option value="${esc(id)}"${selected ? " selected" : ""}>${esc(text)}</option>`;
 }
 
 function selectHtml(axis, current) {
@@ -372,7 +374,7 @@ function renderPanel() {
   body.innerHTML = `
     <label class="block mb-2"><span class="text-xs text-slate-500">Weeks</span>${selectHtml("week", d.week)}</label>
     <label class="block mb-2"><span class="text-xs text-slate-500">Terms</span>${selectHtml("term", d.term)}</label>
-    <p id="chrx-vf-summary" class="text-xs text-slate-500 m-0 mb-2" aria-live="polite">${d.summary}</p>
+    <p id="chrx-vf-summary" class="text-xs text-slate-500 m-0 mb-2" aria-live="polite">${esc(d.summary)}</p>
     ${anyPatterns ? "" : `<p id="chrx-vf-hint" class="text-xs text-slate-500 m-0 mb-2">This timetable defines only "All weeks" / "Whole year". Add week or term patterns in the ribbon's Weeks / Terms lists to scope lessons.</p>`}
     <div class="flex items-center justify-between gap-2">
       <button type="button" id="chrx-vf-reset" class="px-2 py-1 border border-slate-300 rounded text-xs text-slate-700 hover:bg-slate-50">Show all weeks &amp; terms</button>

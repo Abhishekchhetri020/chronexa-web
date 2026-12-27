@@ -8,7 +8,7 @@ const RELATION_LISTS = {
 };
 const LESSON_ROOMS = ["requiredRoomIds", "_lessonRoomIds", "classroomIds", "classroomIdsExpanded"];
 const HOME_ROOMS = ["classroomIds", "_classroomIds"];
-const CLASS_TEACHER = ["teacherId", "_teacherId", "classTeacherId", "teacherid"];
+const CLASS_TEACHER = ["teacherId", "_teacherId", "classTeacherId", "teacherid", "classteacher", "classTeacher"];
 
 const keep = (list, test) => { for (let i = (list || []).length - 1; i >= 0; i--) if (!test(list[i])) list.splice(i, 1); };
 const names = (list, gone) => Array.isArray(list) && list.some((id) => gone.has(id));

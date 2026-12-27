@@ -9,7 +9,9 @@ import "../state.js";
  */
 const APP = (typeof window !== "undefined" ? window.APP : null) || {};
 const notify = (typeof window !== "undefined" && window._chrxNotify) || console.log;
-const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+/** A seven-day school keeps its Sunday; five and six day schools are unchanged. */
+const daysOf = (school) => DAYS.slice(0, Number(school && school.daysPerWeek) >= 7 ? 7 : 6);
 
 function escCsv(s) {
   if (s == null) return "";
@@ -80,6 +82,7 @@ export function buildCsvExport(school, scope = { type: "all" }) {
 
   const scopeType = typeof scope === "string" ? scope : (scope.type || "all");
   const scopeId = typeof scope === "object" ? scope.id : arguments[2];
+  const dayNames = daysOf(school);
 
   const lines = [];
 
@@ -96,8 +99,8 @@ export function buildCsvExport(school, scope = { type: "all" }) {
     lines.push(gridHeader.map(escCsv).join(","));
 
     const classCards = resolvedCards.filter(rc => (rc.lesson.classIds || []).includes(scopeId));
-    for (let d = 0; d < 6; d++) {
-      const row = [DAYS[d]];
+    for (let d = 0; d < dayNames.length; d++) {
+      const row = [dayNames[d]];
       for (const p of periods) {
         row.push(gridText(classCards, d, p.index, "teachers", "room"));
       }
@@ -120,8 +123,8 @@ export function buildCsvExport(school, scope = { type: "all" }) {
     lines.push(gridHeader.map(escCsv).join(","));
 
     const teacherCards = resolvedCards.filter(rc => (rc.lesson.teacherIds || []).includes(scopeId));
-    for (let d = 0; d < 6; d++) {
-      const row = [DAYS[d]];
+    for (let d = 0; d < dayNames.length; d++) {
+      const row = [dayNames[d]];
       for (const p of periods) {
         row.push(gridText(teacherCards, d, p.index, "classes", "room"));
       }
@@ -144,8 +147,8 @@ export function buildCsvExport(school, scope = { type: "all" }) {
     lines.push(gridHeader.map(escCsv).join(","));
 
     const roomCards = resolvedCards.filter(rc => rc.card.classroomId === scopeId || rc.lesson.preferredRoomId === scopeId);
-    for (let d = 0; d < 6; d++) {
-      const row = [DAYS[d]];
+    for (let d = 0; d < dayNames.length; d++) {
+      const row = [dayNames[d]];
       for (const p of periods) {
         row.push(gridText(roomCards, d, p.index, "teachers", "classes"));
       }

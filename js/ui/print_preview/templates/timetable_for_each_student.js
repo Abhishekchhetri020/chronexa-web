@@ -16,7 +16,7 @@ import "../../state.js";
   "use strict";
   const U = window.APP && window.APP.printTemplateUtils;
   if (!U || !window.APP.printTemplates) return;
-  const { el, page, header, footer, emptyPage, DAYS } = U;
+  const { el, page, header, footer, emptyPage, daysFor } = U;
 
   function studentCards(school, student) {
     const cardsByClass = school._idx?.cardsByClass || {};
@@ -58,6 +58,7 @@ import "../../state.js";
   }
 
   function render(school) {
+    const DAYS = daysFor(school);
     if (!school || !Array.isArray(school.students) || !school.students.length) {
       return [emptyPage("No students enrolled — add via Specification → Students…")];
     }
