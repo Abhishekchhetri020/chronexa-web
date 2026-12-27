@@ -37,7 +37,7 @@ import "./data_library.js";
     { id: "india_govt",        label: "Govt school (India)",          subj: "india_govt",
       classes: "Indian primary",  bell: "Indian 6-day 8-period",       names: "indian",
       subtitle: "8+ subjects · 6 days × 8 periods" },
-    { id: "blank",             label: "Blank — I'll set up everything", subj: null, classes: null, bell: null, names: null,
+    { id: "blank",             label: "Blank: I will set up everything", subj: null, classes: null, bell: null, names: null,
       subtitle: "Start empty and add your own subjects, teachers, and classes" },
   ];
 
@@ -47,7 +47,7 @@ import "./data_library.js";
     if (!choice) return { error: "no such template: " + id };
     const APP = global.APP || (global.APP = {});
     if (!global.CreateNew?.createBlank) return { error: "CreateNew not loaded" };
-    // Do NOT use the picker label as the school name: it turned "Blank — I'll set
+    // Do NOT use the picker label as the school name: it turned "Blank: I will set
     // up everything" (and "CBSE school (India)") into the school's name, which
     // then printed on every report. Only an explicit name is passed through;
     // otherwise createBlank's neutral default applies and the user sets it in

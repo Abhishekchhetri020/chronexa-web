@@ -11,6 +11,7 @@ import { startPage, startGo, startWire, forgetStart } from "./start_page.js";
 import { helpPage, helpGo, openHelp, forgetHelp } from "./help_page.js";
 import { mount as mountVersions, unmount as unmountVersions } from "../components/version_history.js";
 import { esc, plural, undo } from "./parts.js";
+import { realClassCount } from "../../util/class_rows.js";
 import "../entities/dialog_shell.js";
 import "../state.js";
 
@@ -134,7 +135,7 @@ function render(moved) {
   model ||= buildModel(S);
   shown = JOBS[kind] ? JOBS[kind].render(model, v, ctx) : RENDER[kind](model, v);
   if (RENDER[kind] && kind !== "lessons" && !shown.wide && !(v.chosen && model.map[kind].has(v.chosen))) v.chosen = shown.first;
-  const n = k => (S[k] || []).length;
+  const n = k => k === "classes" ? realClassCount(S) : (S[k] || []).length;
   root.setAttribute("aria-label", JOBS[kind]?.label || TABS.find(t => t[0] === kind)[1]);
   root.dataset.page = kind;
   root.innerHTML = `${shown.rail ? `<aside class="pg-rail">${shown.rail}</aside>` : ""}<div class="pg-main"><div class="pg-top"><button type="button" class="pg-back" data-go="timetable">Timetable</button>
