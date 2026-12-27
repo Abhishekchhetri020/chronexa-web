@@ -110,9 +110,11 @@ test("M3: cloud generation stops after repeated polling failures and cancels the
   const progress = page.getByRole("dialog", { name: "Building your timetable…" });
   await expect(progress.locator("#csu-stat-iter")).toHaveText("369");
   await expect(progress.getByRole("button", { name: "Use what we have so far" })).toBeDisabled();
-  await expect(progress.getByRole("button", { name: "Pause", exact: true })).toBeHidden({ timeout: 20_000 });
-  await expect(progress.getByText("The online search is unavailable right now.")).toBeVisible();
-  await expect(progress.getByRole("button", { name: "Search on this computer instead", exact: true })).toBeVisible();
+  const stopped = page.getByRole("dialog", { name: "Online search stopped" });
+  await expect(stopped.getByRole("button", { name: "Pause", exact: true })).toBeHidden({ timeout: 20_000 });
+  await expect(stopped.getByText("The online search is unavailable right now.")).toBeVisible();
+  await expect(stopped.getByText(/\bHTTP\s*\d{3}\b/i)).toHaveCount(0);
+  await expect(stopped.getByRole("button", { name: "Search on this computer instead", exact: true })).toBeVisible();
   await expect(page.locator("#csu-result-apply")).toBeHidden();
   expect(await page.evaluate(() => JSON.stringify(APP.school.cards))).toBe(before);
   expect(polls).toBe(progressByPoll.length + 5);
