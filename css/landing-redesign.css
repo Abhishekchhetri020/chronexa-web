@@ -743,7 +743,7 @@ html body.chrx-landing-active #step-1 .chrx-landing.cx-home {
 #cx-how, #cx-tt, #cx-sub, #cx-print, #cx-privacy, #cx-faq {
   scroll-margin-top: var(--cx-bar-h);
 }
-.cx-wrap--wide { width: min(1340px, calc(100% - 40px)); }
+.cx-wrap--wide { width: min(1240px, calc(100% - 40px)); }
 
 .cx-band,
 .cx-section,
@@ -971,15 +971,15 @@ html[data-theme="dark"] .cx-mock--subs {
 .cx-desk-clash {
   padding: 4px 10px;
   border-radius: 99px;
-  background: #ffe1e1;
-  color: #a50f24;
+  background: #d3efe2;
+  color: #0b5a3e;
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
 }
 html[data-theme="dark"] .cx-desk-clash {
-  background: #5c1a26;
-  color: #ffd9dc;
+  background: #123c2f;
+  color: #9fe3c6;
 }
 .cx-desk-pill-ok {
   padding: 4px 10px;
@@ -1095,7 +1095,7 @@ html[data-theme="dark"] .cx-desk-ribbon {
   color: var(--ind);
   white-space: nowrap;
 }
-html[data-theme="dark"] .cx-ds-list em { color: #f6b7ca; }
+html[data-theme="dark"] .cx-ds-list li:not(.is-next) em { color: #f6b7ca; }
 .cx-ds-list .is-next em {
   background: var(--mar);
   color: var(--mar-ink);
@@ -1218,7 +1218,9 @@ html[data-theme="dark"] .cx-ds-list em { color: #f6b7ca; }
   overflow: hidden;
 }
 .cx-dg-daygroup i b {
-  font-size: 12px;
+  font-family: var(--woven-font);
+  font-stretch: 78%;
+  font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
@@ -1639,13 +1641,6 @@ html body #step-1 .cx-home .cx-sub-link:hover { background: var(--ind2); }
 }
 .cx-sb-freecards small { font-size: 12px; font-weight: 700; color: var(--mut); }
 .cx-sb-freecards b { font: 800 24px/1 var(--woven-font); font-stretch: 76%; color: var(--ink); }
-.cx-sb-freecards span {
-  font-size: 12px;
-  color: var(--mut);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 
 /* Substitution Step 2: Real Today board */
 .cx-sb-sum {

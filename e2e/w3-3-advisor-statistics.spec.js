@@ -76,10 +76,10 @@ test.describe("Lane W3-3: Model Advisor & Statistics with Gap Windows and Exhaus
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("app:statistics")));
     const reports = page.locator('#chrx-page[data-page="reports"]');
     const load = await page.evaluate(() => {
-      const S = window.APP.school, t = S.teachers.find(x => x.name === "Mr. Santu");
+      const S = window.APP.school, t = S.teachers.find(x => x.name === "Mr. Parth");
       return S.lessons.filter(l => l.teacherIds.includes(t.id)).reduce((n, l) => n + l.periodsPerWeek, 0);
     });
-    await expect(reports.getByRole("button", { name: `Mr. Santu, ${load} periods a week` })).toBeVisible();
+    await expect(reports.getByRole("button", { name: `Mr. Parth, ${load} periods a week` })).toBeVisible();
     for (const name of ["Who waits between lessons", "Teachers free in each period", "Full days with no free period"]) {
       await expect(reports.getByRole("heading", { name })).toBeVisible();
     }

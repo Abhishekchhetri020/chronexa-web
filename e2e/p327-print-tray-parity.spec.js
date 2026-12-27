@@ -99,7 +99,7 @@ test.describe("p327 print preview & 390px tray parity (items 1, 3, 5, 8)", () =>
 
     const layoutCheck = await page.evaluate(() => {
       const cells = [...document.querySelectorAll(".chrx-pivot-datacell")];
-      const monP1 = cells.find((td) => td.textContent.includes("Maths") && td.textContent.includes("Sushmita"));
+      const monP1 = cells.find((td) => td.textContent.includes("Maths") && td.textContent.includes("Barkha"));
       const anyOutline = cells.filter((td) => {
         const cs = getComputedStyle(td);
         return cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) > 0;
@@ -138,7 +138,7 @@ test.describe("p327 print preview & 390px tray parity (items 1, 3, 5, 8)", () =>
     expect(layoutCheck.subjInfo.weight).toBeGreaterThanOrEqual(600);
     expect(layoutCheck.subjInfo.centerOffset).toBeLessThanOrEqual(6);
     expect(layoutCheck.subjInfo.overlapWithTeacher).toBe(false);
-    expect(layoutCheck.teachInfo.text).toBe("Ms. Sushmita");
+    expect(layoutCheck.teachInfo.text).toBe("Ms. Barkha");
     expect(layoutCheck.teachInfo.sw).toBeLessThanOrEqual(layoutCheck.teachInfo.cw + 1);
     expect(layoutCheck.teachInfo.centerOffsetRight).toBeGreaterThan(0);
     expect(layoutCheck.teachInfo.belowSubject).toBe(true);

@@ -98,7 +98,7 @@ test("details open alone, and Escape closes one thing at a time", async ({ page 
 test("several rows can be picked and changed together", async ({ page }) => {
   await go(page, "teachers");
   await page.locator(".pg-tr", { hasText: "Ms. Aditi" }).click();
-  await page.locator(".pg-tr", { hasText: "Ms. Ruchi" }).click({ modifiers: ["ControlOrMeta"] });
+  await page.locator(".pg-tr", { hasText: "Ms. Esha" }).click({ modifiers: ["ControlOrMeta"] });
   await expect(page.locator(".pg-side h2")).toHaveText("2 teachers selected");
   await page.getByRole("button", { name: "Change together" }).click();
   await expect(page.getByRole("dialog", { name: /Batch edit/ })).toBeVisible();
@@ -107,7 +107,7 @@ test("several rows can be picked and changed together", async ({ page }) => {
 test("search lists every tool, and a name offers what can be done with it", async ({ page }) => {
   await page.locator(".chrx-kbd-search").click();
   await expect(page.getByRole("heading", { name: "Everything Chronexa can do" })).toBeVisible();
-  await page.keyboard.type("anuja");
+  await page.keyboard.type("aditi");
   await expect(page.locator(".pg-about h2")).toHaveText("Ms. Aditi");
   await page.keyboard.press("Enter");
   await expect(page.locator(".pg-side h2")).toHaveText("Ms. Aditi");
