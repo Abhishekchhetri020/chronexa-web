@@ -72,36 +72,84 @@ import "../ribbon/topbar.js";
     return u8;
   }
 
+  function formatSavedTime(ts) {
+    return new Date(ts || Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+  function isUnnamedSchool(school) {
+    const raw = String(school?.schoolName || "").trim();
+    return !raw || /^(untitled|unnamed)$/i.test(raw);
+  }
+  function resolvedSaveName(school) {
+    const raw = String(school?.schoolName || "").trim();
+    if (/^(classic timetable|asc timetables)/i.test(raw)) return school?._isDemo ? "Sample school" : "My school";
+    return raw || "Untitled";
+  }
+  function announceSaved(ts, name) {
+    const time = formatSavedTime(ts);
+    window.dispatchEvent(new CustomEvent("app:saved", { detail: { ts, name, time } }));
+    return time;
+  }
+
   // ─── Save / Save as ──────────────────────────────────────────────────────
+  function commitSnapshot(name, list, found) {
+    const enc = encode(APP.school);
+    const ts = Date.now();
+    const sizeKB = Math.round(enc.bytes / 1024);
+    if (found) {
+      found.payload = enc.payload;
+      found.ts = ts;
+      found.sizeKB = sizeKB;
+      found.historyKey = historyKey(APP.school);
+      if (!writeSnapshots(list)) return null;
+      return found;
+    }
+    const id = "snap_" + ts.toString(36) + Math.random().toString(36).slice(2, 6);
+    const item = { id, name, historyKey: historyKey(APP.school), ts, sizeKB, payload: enc.payload };
+    list.push(item);
+    if (!writeSnapshots(list)) return null;
+    setCurrent(id);
+    return item;
+  }
   function save() {
     if (!APP.school) { notify("Open a timetable first.", "error"); return; }
     const cur = getCurrent();
     const list = listSnapshots();
     const found = list.find(s => s.id === cur);
     if (found) {
-      const enc = encode(APP.school);
-      found.payload = enc.payload;
-      found.ts = Date.now();
-      found.sizeKB = Math.round(enc.bytes / 1024);
-      found.historyKey = historyKey(APP.school);
-      if (!writeSnapshots(list)) return;
-      notify("Saved · " + found.name + " · " + found.sizeKB + " KB");
-    } else {
-      saveAs();
+      const saved = commitSnapshot(found.name, list, found);
+      if (!saved) return;
+      const time = announceSaved(saved.ts, saved.name);
+      notify("Saved · " + time);
+      return;
     }
+    if (isUnnamedSchool(APP.school)) {
+      promptName("", (name) => {
+        if (!name) return;
+        APP.school.schoolName = name;
+        const freshList = listSnapshots();
+        const saved = commitSnapshot(name, freshList, null);
+        if (!saved) return;
+        const time = announceSaved(saved.ts, name);
+        window.ChrxShell?.refresh?.();
+        notify("Saved · " + time);
+      }, { title: "Name this timetable", note: "Give this timetable a name once. After this, Save updates it right away in this browser." });
+      return;
+    }
+    const name = resolvedSaveName(APP.school);
+    const saved = commitSnapshot(name, list, null);
+    if (!saved) return;
+    const time = announceSaved(saved.ts, saved.name);
+    notify("Saved · " + time);
   }
   function saveAs() {
     if (!APP.school) { notify("Open a timetable first.", "error"); return; }
     promptName(APP.school.schoolName || "Untitled", (name) => {
       if (!name) return;
       const list = listSnapshots();
-      const enc = encode(APP.school);
-      const id = "snap_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-      const item = { id, name, historyKey: historyKey(APP.school), ts: Date.now(), sizeKB: Math.round(enc.bytes / 1024), payload: enc.payload };
-      list.push(item);
-      if (!writeSnapshots(list)) return;
-      setCurrent(id);
-      notify("Saved as · " + name + " · " + item.sizeKB + " KB");
+      const saved = commitSnapshot(name, list, null);
+      if (!saved) return;
+      announceSaved(saved.ts, name);
+      notify("Saved as · " + name + " · " + saved.sizeKB + " KB");
     });
   }
   function open(snapId) {
@@ -148,7 +196,12 @@ import "../ribbon/topbar.js";
   function modal(title, body, actions) {
     const scrim = el("div", { class: "chrx-dlg-scrim is-open" });
     const dlg = el("div", { class: "chrx-dlg" });
-    dlg.appendChild(el("h2", null, title));
+    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); closeScrim(); } };
+    const closeScrim = () => { document.removeEventListener("keydown", onKey, true); scrim.remove(); };
+    const head = el("div", { class: "chrx-dlg__head" },
+      el("h2", null, title),
+      el("button", { type: "button", class: "chrx-dlg__x", "aria-label": "Close", onclick: closeScrim }, "×"));
+    dlg.appendChild(head);
     body.forEach(b => dlg.appendChild(b));
     const act = el("div", { class: "chrx-dlg__actions" });
     actions.forEach(a => act.appendChild(a));
@@ -156,8 +209,7 @@ import "../ribbon/topbar.js";
     dlg.setAttribute("role", "dialog");
     dlg.setAttribute("aria-modal", "true");
     scrim.appendChild(dlg); document.body.appendChild(scrim);
-    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); closeScrim(); } };
-    const closeScrim = () => { document.removeEventListener("keydown", onKey, true); scrim.remove(); };
+    scrim._closeScrim = closeScrim;
     document.addEventListener("keydown", onKey, true);
     scrim.addEventListener("click", (e) => { if (e.target === scrim) closeScrim(); });
     return scrim;
@@ -173,28 +225,30 @@ import "../ribbon/topbar.js";
     downloadProject(APP.school).catch(err => notify("Download failed: " + err.message, "error"));
   });
 
-  function promptName(suggest, cb) {
-    const inp = el("input", { type: "text", value: suggest });
+  function promptName(suggest, cb, opts) {
+    opts = opts || {};
+    const inp = el("input", { type: "text", value: suggest, placeholder: "e.g. Term 1 timetable" });
     setTimeout(() => { inp.focus(); inp.select(); }, 50);
-    const ok = el("button", { class: "chrx-tb-btn chrx-tb-btn--primary", type: "button" }, "Save");
-    const cancel = el("button", { class: "chrx-tb-btn", type: "button" }, "Cancel");
-    const download = el("button", { class: "chrx-tb-btn", type: "button" }, "Download project");
-    const wrap = modal("Save as…",
-      [el("p", null, "Save a named snapshot in this browser or download a .chronexa file with this project’s version history."),
+    const ok = el("button", { class: "chrx-tb-btn chrx-tb-btn--primary chrx-btn chrx-btn--primary", type: "button" }, "Save");
+    const cancel = el("button", { class: "chrx-tb-btn chrx-btn", type: "button" }, "Cancel");
+    const download = el("button", { class: "chrx-tb-btn chrx-btn", type: "button" }, "Download project");
+    const wrap = modal(opts.title || "Save as…",
+      [el("p", null, opts.note || "Save a named copy in this browser, or download a .chronexa file with earlier versions."),
        el("label", null, "Name", inp)],
       [cancel, download, ok]);
+    const close = () => wrap._closeScrim ? wrap._closeScrim() : wrap.remove();
     download.onclick = async () => {
       download.disabled = true;
       try {
-        await downloadProject({ schoolName: inp.value });
-        wrap.remove();
+        await downloadProject({ schoolName: inp.value || suggest });
+        close();
       } catch (err) {
         notify("Download failed: " + err.message, "error");
       } finally { download.disabled = false; }
     };
     inp.addEventListener("keydown", (e) => { if (e.key === "Enter") ok.click(); });
-    ok.onclick     = () => { const v = inp.value.trim(); wrap.remove(); cb(v); };
-    cancel.onclick = () => { wrap.remove(); cb(null); };
+    ok.onclick     = () => { const v = inp.value.trim(); if (!v) { inp.focus(); return; } close(); cb(v); };
+    cancel.onclick = () => { close(); cb(null); };
   }
   function openVersionHistory() {
     const list = listSnapshots().slice().sort((a, b) => b.ts - a.ts);

@@ -43,6 +43,12 @@ html body #chrx-shell #woven-rail .woven-nav-item[aria-current="page"]::after { 
 html body #chrx-shell #woven-rail .woven-nav-item[aria-current="page"] :is(svg, span) { color: #fff !important; }
 html body #chrx-shell #woven-rail .woven-nav-item { color: var(--ink) !important; height: 62px !important; }
 .desk-gen { display: flex; }
+.desk-save-split { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; border-radius: 12px; }
+.desk-save-split > .woven-nav-item { flex: 1 1 auto; border-radius: 12px 0 0 12px; }
+.desk-save-more { display: grid; place-items: center; width: 20px; height: 62px; flex: none; padding: 0; border: 0; border-radius: 0 12px 12px 0; background: transparent; color: var(--mut); cursor: pointer; transition: background-color 140ms ease, color 140ms ease; }
+.desk-save-more:hover, .desk-save-more[aria-expanded="true"] { background: var(--surface); color: var(--ink); }
+.desk-save-split:hover > .woven-nav-item, .desk-save-split:hover > .desk-save-more { background: color-mix(in srgb, var(--surface) 65%, transparent); }
+.desk-save-split > .woven-nav-item:hover, .desk-save-split > .desk-save-more:hover { background: var(--surface); }
 .chrx-shell .desk-gen .chrx-slim-main.chrx-slim-main { flex: none; width: 96px !important; max-width: none; height: 62px !important; min-height: 62px !important; margin: 0 4px !important; border-radius: 14px !important; background: var(--mar) !important; color: var(--mar-ink) !important; font: 750 15px/1 var(--woven-font) !important; box-shadow: none !important; }
 .desk-gen .chrx-slim-main svg { width: 27px; height: 27px; stroke-width: 1.8; }
 .desk-gen .chrx-slim-main:hover { filter: brightness(1.06); }
@@ -156,7 +162,7 @@ body.chrx-landing-active #chrx-shell > #chrx-main { grid-area: 1 / 1; }
   #chrx-shell > .chrx-topbar { gap: 4px; } #chrx-shell .chrx-topbar .chrx-slim-main.chrx-slim-main { flex: none; padding: 0 12px !important; gap: 5px; font-size: 14px !important; margin: 0 !important; }
   .chrx-shell.chrx-shell .chrx-focus-board .chrx-focus-slot { min-height: 0 !important; height: auto !important; }
   #editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vkarta { height: auto !important; min-height: 0 !important; inset: 0 !important; } .chrx-topbar :is(.woven-saved) { display: none; }
-  .desk-menus, .desk-quick, .desk-scope, #woven-rail .desk-cmd, .desk-gen { display: none; }
+  .desk-menus, .desk-quick, .desk-scope, #woven-rail .desk-cmd, .desk-save-split, .desk-gen { display: none; }
   #woven-rail.woven-rail { grid-row: 4; height: 60px; padding: 0 4px; border-block: 1px solid var(--ribbon-line) 0; }
   .desk-group { padding: 0; } .desk-group + .desk-group { border: 0; }
   .desk-group:nth-child(1) { flex: 1; } .desk-group:nth-child(2) { flex: 2; } .desk-group:nth-child(3) { display: none; } .desk-group:nth-child(4) { flex: 3; }

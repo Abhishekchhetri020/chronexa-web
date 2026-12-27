@@ -215,6 +215,22 @@ import { goHome } from "../way_home.js";
     if (activeMenu) activeMenu.setAttribute("aria-expanded", "false");
     activePanel = null; activeMenu = null;
   }
+  function openCustomMenu(entries, anchor, label) {
+    const wasSame = activeMenu === anchor;
+    closeAllMenus();
+    if (wasSame) return;
+    const panel = buildMenuPanel(entries, false);
+    panel.setAttribute("aria-label", label || "Menu");
+    panel.classList.add("chrx-menu-panel--compact");
+    const r = anchor.getBoundingClientRect();
+    Object.assign(panel.style, { position: "fixed", left: Math.max(8, r.left) + "px", top: (r.bottom + 4) + "px" });
+    document.body.appendChild(panel);
+    if (r.left + panel.offsetWidth > innerWidth) panel.style.left = Math.max(8, innerWidth - panel.offsetWidth - 8) + "px";
+    if (r.bottom + panel.offsetHeight > innerHeight - 8) panel.style.top = Math.max(8, r.top - panel.offsetHeight - 4) + "px";
+    anchor.setAttribute("aria-expanded", "true");
+    activeMenu = anchor; activePanel = panel;
+    panel.querySelector('[role="menuitem"][tabindex]')?.focus();
+  }
   function openMenu(key, anchor) {
     closeAllMenus();
     const def = MENUS.find(m => m.key === key); if (!def) return;
@@ -254,7 +270,7 @@ import { goHome } from "../way_home.js";
     closeAllMenus();
   }, true);
   document.addEventListener("keydown", (e) => {
-    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key === "s") { e.preventDefault(); dispatch("app:save"); }
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key === "s" || e.key === "S")) { e.preventDefault(); dispatch("app:save"); }
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === "S" || e.key === "s")) { e.preventDefault(); dispatch("app:save-as"); }
     if ((e.metaKey || e.ctrlKey) && (e.key === "z" || e.key === "Z") && !e.shiftKey) { e.preventDefault(); dispatch("app:undo"); }
     if ((e.metaKey || e.ctrlKey) && ((e.key === "y" || e.key === "Y") || (e.shiftKey && (e.key === "Z" || e.key === "z")))) {
@@ -320,12 +336,26 @@ import { goHome } from "../way_home.js";
       b.innerHTML = face(icon, label); return b; };
     const group = (...items) => el("div", { class: "desk-group" }, ...items);
     const save = cmd("save", "Save", "app:save"); save.setAttribute("aria-label", "Save project");
+    save.title = "Save in this browser (Ctrl+S)";
+    const saveMore = el("button", { type: "button", class: "desk-save-more", "aria-label": "More save options",
+      title: "Save a copy, download or earlier versions", "aria-haspopup": "menu", "aria-expanded": "false",
+      onclick: e => {
+        e.stopPropagation();
+        openCustomMenu([
+          { icon: "save", label: "Save a copy with a new name", hint: "⇧⌘S", run: () => dispatch("app:save-as"), disabled: !APP.school },
+          { icon: "export", label: "Download project", run: () => dispatch("app:download-project"), disabled: !APP.school },
+          { sep: true },
+          { icon: "clock", label: "Earlier versions", run: () => dispatch("app:open-version-history"), disabled: !APP.school },
+        ], saveMore, "Save options");
+      } });
+    saveMore.innerHTML = ChrxIcons.svg("chevD", 14);
+    const saveSplit = el("div", { class: "desk-save-split" }, save, saveMore);
     const genSlot = el("span", { class: "desk-gen" });
     const homeCmd = el("button", { type: "button", class: "woven-nav-item desk-cmd", id: "desk-home", title: "Back to the front page. This timetable stays saved.", onclick: () => { closeAllMenus(); goHome(); } });
     homeCmd.innerHTML = face("home", "Home");
     const homeSmall = el("button", { type: "button", class: "desk-home-small", "aria-label": "Home", title: "Back to the front page", onclick: () => { closeAllMenus(); goHome(); } });
     homeSmall.innerHTML = ChrxIcons.commandSvg("home");
-    jobs.append(group(homeCmd, save, job("timetable", "lesson")),
+    jobs.append(group(homeCmd, saveSplit, job("timetable", "lesson")),
       group(job("data", "school"), cmd("subject", "Subjects", "app:open-entity", "subjects"), cmd("class", "Classes", "app:open-entity", "classes"),
         cmd("room", "Rooms", "app:open-entity", "classrooms"), cmd("teacher", "Teachers", "app:open-entity", "teachers"),
         cmd("lesson", "Lessons", "app:open-entity", "lessons"), cmd("users", "Students", "app:open-entity", "students", "Students and seminars"), job("rules", "link")),
@@ -480,7 +510,7 @@ import { goHome } from "../way_home.js";
   }
 
   APP.ribbon = {
-    mount, registerMenu, openMenu, closeMenu: closeAllMenus,
+    mount, registerMenu, openMenu, openCustomMenu, closeMenu: closeAllMenus,
     setPerspective, getPerspective: () => APP.editor?.perspective || "class",
     setZoom, getZoom: () => _zoom, notify,
     // Read-only accessor for command palette / cross-module consumers.
