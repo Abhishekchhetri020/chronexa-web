@@ -15,7 +15,7 @@
 .chrx-topbar #woven-tb-hist-slot { order: 2; }
 html body #chrx-shell .chrx-topbar #woven-tb-hist-slot .woven-tb-hist { font-size: 0 !important; width: 34px !important; height: 32px; padding: 0; justify-content: center; border-radius: 9px; border: 0 !important; background: transparent !important; color: var(--ink) !important; }
 .chrx-topbar .woven-tb-hist:hover:not(:disabled) { background: var(--surface-2) !important; }
-.chrx-topbar .chrx-kbd-search { order: 3; flex: 0 1 230px; min-width: 38px; width: 230px; height: 34px; border-radius: 10px; background: var(--surface-2) !important; color: var(--mut) !important; }
+.chrx-topbar .chrx-kbd-search { order: 3; flex-shrink: 1; min-width: 32px; width: 230px; height: 34px; border-radius: 10px; background: var(--surface-2) !important; color: var(--mut) !important; }
 .chrx-topbar .chrx-kbd-search * { color: var(--mut) !important; }
 .chrx-topbar .chrx-kbd-search__kbd { background: var(--surface) !important; }
 .desk-menus, .desk-scope, .desk-quick { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
