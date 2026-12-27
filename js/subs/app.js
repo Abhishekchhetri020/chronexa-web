@@ -116,6 +116,7 @@ function frame() {
   root.addEventListener("click", e => {
     const what = e.target.closest("[data-frame]")?.dataset.frame;
     if (what === "undo") ctx.undo();
+    else if (what === "reload") location.reload();
     else if (what === "redo") ctx.redo();
     else if (what === "schools") go("staff", { part: "timetable" });
     else if (what === "theme") {
@@ -146,13 +147,13 @@ function paint() {
   active.render(host, ctx, params);
   if (fresh) { window.scrollTo(0, 0); host.querySelector("h1")?.focus?.({ preventScroll: true }); }
 }
-function toast(text, { undo = false, tone = "" } = {}) {
+function toast(text, { undo = false, tone = "", action = undo ? ["undo", "Undo"] : null } = {}) {
   const el = root.querySelector(".sb-toast");
   clearTimeout(toastTimer);
   el.className = `sb-toast ${tone ? `is-${tone}` : ""}`;
-  el.innerHTML = `<span>${esc(text)}</span>${undo ? '<button type="button" data-frame="undo">Undo</button>' : ""}`;
+  el.innerHTML = `<span>${esc(text)}</span>${action ? `<button type="button" data-frame="${action[0]}">${action[1]}</button>` : ""}`;
   el.hidden = false;
-  toastTimer = setTimeout(() => { el.hidden = true; }, 6000);
+  if (action?.[0] !== "reload") toastTimer = setTimeout(() => { el.hidden = true; }, 6000);
 }
 
 /* ── Opening and saving ── */
@@ -173,8 +174,9 @@ async function save() {
     await store.saveWorkspace(ws);
     if (mine === saving) label.textContent = "Saved";
   } catch (error) {
-    console.error(error);
     label.textContent = "Not saved";
+    if (error.code === "STALE") return toast(error.message, { tone: "bad", action: ["reload", "Reload"] });
+    console.error(error);
     toast("This browser could not save the change. Download a copy from Staff and rules.", { tone: "bad" });
   }
 }
@@ -190,7 +192,16 @@ document.addEventListener("keydown", e => {
   const asked = new URLSearchParams(location.search);
   try {
     if (asked.has("demo")) await open(await store.demoWorkspace());
-    else if (asked.has("from")) { await store.takeHandoff().then(w => w ? open(w) : paint()); }
+    else if (asked.has("from")) { 
+      const got = await store.takeHandoff();
+      if (!got) paint();
+      else {
+        // This school is here already and its timetable has changed: ask from which day to use it.
+        ctx.incoming = got.incoming ? { school: got.incoming, fileName: "the timetable from Chronexa" } : null;
+        await open(got.workspace);
+        if (ctx.incoming) go("staff", { part: "timetable" });
+      }
+     }
     else {
       const last = await store.lastWorkspace();
       if (last && !location.hash.startsWith("#start")) {

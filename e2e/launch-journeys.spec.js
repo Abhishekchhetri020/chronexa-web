@@ -215,7 +215,7 @@ test("cover today's absence, mark it final and print the notice", async ({ page 
   // Today is a teaching Monday even when CI runs on Sunday.
   await page.clock.setFixedTime(new Date(2026, 8, 7, 10));
   await loadDemoSchool(page, { view: null });
-  await page.locator('[data-job="substitutions"]').click();
+  await page.evaluate(() => window.ChrxPages.open("substitutions"));
   const day = page.locator('#chrx-page[data-page="substitutions"]');
   await expect(day.getByRole("heading", { name: "Who is away on Monday?" })).toBeVisible();
   const teacher = await page.evaluate(() => {

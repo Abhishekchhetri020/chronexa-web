@@ -302,7 +302,8 @@ import { ChrxIcons } from "../components/icons.js";
       ["timetable", "Timetable", "week", () => window.ChrxPages.close()],
       ["data", "School", "people", () => { if (!isData()) window.ChrxPages.openLast(); }],
       ["rules", "Rules", "rules", () => dispatch("app:list-constraints")],
-      ["substitutions", "Cover", "swap", () => dispatch("app:substitutions")],
+      // Cover opens the Substitution module with this timetable; the page here is the fallback.
+      ["substitutions", "Cover", "swap", () => import("../../subs/open_from_timetable.js").then(m => m.openSubstitution()).catch(() => dispatch("app:substitutions"))],
       ["reports", "Reports", "chart", () => dispatch("app:statistics")],
       ["print", "Print", "print", () => dispatch("app:print-preview")],
     ];

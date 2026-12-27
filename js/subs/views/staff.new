@@ -181,6 +181,7 @@ export const staffView = {
   render(host, c, params = {}) {
     ctx = c;
     if (params.part && BODY[params.part]) part = params.part;
+    if (ctx.incoming) { incoming = { ...ctx.incoming, diff: compareTimetables(ctx.ws.timetables.at(-1).school, ctx.incoming.school) }; ctx.incoming = null; part = "timetable"; }
     if (!root?.isConnected) { root = document.createElement("div"); root.className = "sb-page st"; host.append(root); wire(root); }
     const had = document.activeElement, d = root.contains(had) ? had.dataset : null, y = window.scrollY;
     const key = d && (d.do || d.in) ? `[data-${d.do ? "do" : "in"}="${d.do || d.in}"]${d.id ? `[data-id="${CSS.escape(d.id)}"]` : ""}${d.key ? `[data-key="${d.key}"]` : ""}` : "";

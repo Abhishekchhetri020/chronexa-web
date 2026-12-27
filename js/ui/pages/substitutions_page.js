@@ -198,6 +198,7 @@ export function substitutionsPage(m, view) {
   const tools = more([tool("Same teachers as the last school day", "copy-last"), tool("Who is on duty", "duty"), tool("Change another lesson", "other"), plan.slots.some(s => window.SmartPlanner.isFilled(s)) && tool("Take every name off", "clear-all"),
     tool("Show this day in the timetable", "show-day"), tool("Free teachers list (Excel)", "free-list"), tool("How substitutes are chosen", "weights")]);
   const main = `<div class="pg-head"><h1 tabindex="-1">Who is away on ${day}?</h1>${weekPicker(m, view)}</div>
+  <p class="pg-mute pg-row">The Substitution module adds a register, limits for each teacher, and slips to sign. ${btn("Open Substitution", "module")}</p>
   ${school ? `${people(m, view, plan, `<span class="pg-sub-tools">${plan.slots.some(s => s.status === "PENDING") ? btn("Choose for me", "fill", {}, "is-main") : ""}${undo()}${tools}</span>`)}
   ${plan.slots.length || view.extra ? `<ul class="pg-subs">${plan.slots.map(s => slotRow(m, view, plan, s, ranked.get(s.slotKey) || [])).join("")}${view.extra ? slotRow(m, view, plan, view.extra, []) : ""}</ul>` : plan.absent.length ? "" : coverEmptyState(m, plan, day)}
   <div class="pg-extras">${extras(m, view, plan)}</div>`
@@ -262,6 +263,7 @@ function weights(ctx) {
 }
 
 export const substitutionsGo = {
+  module: (d, view, ctx) => import("../../subs/open_from_timetable.js").then(m => m.openSubstitution()).catch(e => ctx.say(e.message, "warn")),
   "focus-away": (d, view, ctx) => ctx.focus('[data-in="add-away"]'),
   date: (d, view, ctx) => { Object.assign(view, { date: d.id, away: null, doing: null, miss: "", note: "", longer: false }); ctx.render(); },
   away: (d, view, ctx) => { view.away = view.away === d.id ? null : d.id; ctx.render(); },
