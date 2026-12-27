@@ -235,7 +235,7 @@ body.chrx-landing-active #step-1 { width: 100%; }
   width:100%; min-width:0; grid-template-columns:repeat(5,minmax(0,1fr)); gap:7px;
 }
 #step-1 .chrx-landing-demo__days { margin-bottom:12px; }
-#step-1 .chrx-landing-demo__days span { color:#c0c5e2; font-size:12px; }
+#step-1 .chrx-landing-demo__days span { color:#745f67; font-size:12px; }
 #step-1 .chrx-landing-demo__cell {
   height:clamp(54px,5.1vw,72px); border-radius:9px; border:1px solid #ffffff0c; background:#ffffff07;
 }

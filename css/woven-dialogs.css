@@ -1697,3 +1697,4 @@ body > .chrx-ent-sheet-scrim {
   .csu-backdrop > .csu-prelaunch #csu-algo-section .csu-radio-row { grid-template-columns: minmax(0, 1fr) !important; }
   :is(.chrx-ent-dialog, .chrx-ent-standalone) button > .chrx-kbd { display: none; }
 }
+.csu-backdrop > .csu-prelaunch :is(.csu-radio, .chrx-genmode-card, .chrx-preset-card, .csu-modebtn):hover:not(:has(input:checked), .is-selected) :is(.csu-radio__hint, .chrx-genmode-sub, .chrx-preset-sub, .csu-modebtn__hint) { color: var(--ink) !important; }

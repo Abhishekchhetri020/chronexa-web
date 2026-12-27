@@ -53,8 +53,10 @@ html body #chrx-shell #woven-rail .woven-nav-item { color: var(--ink) !important
 /* ── Upright tabs ── */
 @media (min-width: 721px) {
   .chrx-topbar .woven-week-bar { top: var(--ft) !important; bottom: 0; left: 0; right: auto; width: var(--fl); height: auto; padding: 10px 0 0 !important; border: 0 !important; flex-direction: column; align-items: stretch; gap: 6px !important; overflow: hidden; z-index: 26; }
-  .woven-week-bar .chrx-slim-tabs.chrx-slim-tabs { flex-direction: column; gap: 6px; padding: 0 !important; background: none !important; border-radius: 0; }
-  .woven-week-bar.woven-week-bar .chrx-slim-tabs button, html body .woven-week-bar .chrx-slim-matrix.chrx-slim-matrix { writing-mode: vertical-rl; transform: rotate(180deg); width: 32px !important; height: 104px !important; min-height: 0 !important; margin: 0; padding: 0 !important; display: grid; place-items: center; border: 0 !important; border-radius: 10px 0 0 10px !important; background: var(--surface-2) !important; color: var(--ink) !important; font: 650 14px/1 var(--woven-font) !important; }
+  :root { --tab-h: clamp(74px, calc((100dvh - var(--ft) - 92px) / 5), 104px); }
+  /* The height is written out because Safari measures upright text too short. */
+  .woven-week-bar .chrx-slim-tabs.chrx-slim-tabs { flex: none; height: calc(4 * var(--tab-h) + 18px); flex-direction: column; gap: 6px; padding: 0 !important; background: none !important; border-radius: 0; }
+  .woven-week-bar.woven-week-bar .chrx-slim-tabs button, html body .woven-week-bar .chrx-slim-matrix.chrx-slim-matrix { writing-mode: vertical-rl; transform: rotate(180deg); width: 32px !important; height: var(--tab-h) !important; min-height: 0 !important; flex: none; margin: 0; padding: 0 !important; display: grid; place-items: center; border: 0 !important; border-radius: 10px 0 0 10px !important; background: var(--surface-2) !important; color: var(--ink) !important; font: 650 14px/1 var(--woven-font) !important; }
   .woven-week-bar.woven-week-bar .chrx-slim-tabs button[aria-selected="true"], html body .woven-week-bar .chrx-slim-matrix.is-on.is-on { background: var(--ind) !important; color: #fff !important; }
   #chrx-shell.editing > .chrx-topbar > #chrx-topbar-editor-slot { position: static !important; order: 7; height: 32px; margin-left: auto; padding: 0 !important; background: none !important; border: 0 !important; }
   .chrx-topbar #chrx-clash, .chrx-topbar #woven-clean-pill { margin-left: 0; }
@@ -142,3 +144,13 @@ body.chrx-landing-active #chrx-shell > #chrx-main { grid-area: 1 / 1; }
 }
 }
 @media print { #woven-rail, .woven-brand { display: none !important; } }
+@media screen {
+  /* Safari cuts off the view tabs when a parent of theirs blurs or clips. */
+  html body #chrx-shell .chrx-topbar .chrx-ribbon, html body #chrx-shell #chrx-ribbon { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  html body #chrx-shell > .chrx-topbar { overflow: visible !important; }
+}
+@media screen {
+  /* Beside the assistant two lessons share a very narrow period: use all of it. */
+  html body.chrx-copilot-open #editor-root .chrx-grid[data-compact-split] .chrx-slot--split2 > .chrx-vkarta { padding: 0 !important; border-left-width: 1px !important; }
+  html body.chrx-copilot-open #editor-root .chrx-grid[data-compact-split] .chrx-slot--split2 > .chrx-vkarta .chrx-vk-line1 { font-size: 7px !important; }
+}

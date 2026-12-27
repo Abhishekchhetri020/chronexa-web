@@ -3089,3 +3089,4 @@ html body #chrx-palette .pg-acts button:hover {
 }
 
 }
+:is(.dk-cell, .chrx-landing-demo__card)[data-fam] > small { opacity: 1 !important; color: inherit !important; }

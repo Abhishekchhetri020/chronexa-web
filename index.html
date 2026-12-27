@@ -3,7 +3,6 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="preload" as="image" href="./src/images/campus.webp" fetchpriority="high">
 <link rel="preload" as="font" type="font/woff2" href="./src/fonts/dm-sans.woff2" crossorigin>
 <title>Chronexa — Free School Timetable Maker &amp; Editor</title>
 <meta name="description" content="Free, local-first school timetable maker. Generate clash-free schedules, manage daily substitutions, print clean reports, and export to Excel, PDF, or aSc XML — privately in your browser.">
@@ -35,7 +34,7 @@
 
 <!-- PWA: installable + offline-capable. Solver runs on the user's CPU via Web Workers. -->
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#491828">
+<meta name="theme-color" content="#5b1230">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Chronexa">
@@ -303,7 +302,7 @@
               <input type="file" id="xml-file" accept=".xml,.har,.chronexa" tabindex="-1" class="lx-file" aria-hidden="true">
               <button type="button" id="start-open-card" class="lx-btn lx-btn--primary">Open a timetable file</button>
               <button id="cta-landing-demo" type="button" class="lx-btn lx-btn--ghost">Try demo</button>
-              <button id="cta-build-new" type="button" class="lx-btn lx-btn--quiet">Start new</button>
+              <button id="cta-build-new" type="button" class="lx-btn lx-btn--quiet">New timetable</button>
             </div>
             <p class="dk-hero-note">Works offline in your browser. Opens aSc XML, Untis XML, HAR and Chronexa files.</p>
           </div>

@@ -87,7 +87,7 @@ test.describe("Block M2 — Ship polish (items 2, 3, 4, 6)", () => {
 
     expect(meta.title).toContain("Chronexa");
     expect(meta.description.length).toBeGreaterThan(40);
-    expect(meta.themeColor).toBe("#0d4f54");
+    expect(meta.themeColor).toBe("#5b1230");
     expect(meta.ogTitle).toContain("Chronexa");
     expect(meta.ogDesc.length).toBeGreaterThan(30);
     expect(meta.ogImage).toContain("icon-512.png");
@@ -99,7 +99,7 @@ test.describe("Block M2 — Ship polish (items 2, 3, 4, 6)", () => {
     const manResp = await request.get("/manifest.json");
     expect(manResp.status()).toBe(200);
     const man = await manResp.json();
-    expect(man.theme_color).toBe("#0d4f54");
+    expect(man.theme_color).toBe("#5b1230");
 
     const nfResp = await request.get("/404.html");
     expect(nfResp.status()).toBe(200);
