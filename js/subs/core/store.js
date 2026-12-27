@@ -111,7 +111,7 @@ export async function readTimetable(file) {
     if (raw?.format === FORMAT) throw new Error("That is a saved copy of Substitution. Choose Restore a saved copy to open it.");
     school = raw?.school || raw;
     if (!isSchool(school)) throw new Error("That file has no timetable in it.");
-  } else throw new Error("Choose the timetable as an XML file from aSc or Untis, or a file saved from Chronexa.");
+  } else throw new Error("Choose a timetable XML file, or a file saved from Chronexa.");
   if (!(school.cards || []).some(c => c.day != null && c.period)) throw new Error("No lessons are placed in that timetable yet. Finish the timetable first, then bring it here.");
   return school;
 }

@@ -115,7 +115,7 @@ function renderPickHtml(ctx) {
           ${canRestore ? '<input type="file" id="sb-restore-file" class="sb-st-file" accept=".json" aria-label="Choose a backup file">' : ""}
           <div class="sb-st-drop-ic" aria-hidden="true">${icon("upload", 28)}</div>
           <h2 class="sb-st-drop-title">${state.busy === "read" ? "Reading your timetable." : "Drop your timetable file here"}</h2>
-          <p class="sb-st-drop-sub">Works with aSc Timetables, Untis XML, or a file saved from Chronexa. Nothing leaves your browser.</p>
+          <p class="sb-st-drop-sub">Works with a timetable XML file, or a file saved from Chronexa. Nothing leaves your browser.</p>
           <div class="sb-st-drop-actions">
             <button type="button" class="sb-btn is-main" data-act="pick-file" ${state.busy ? "disabled" : ""}>${state.busy === "read" ? "Reading file" : "Choose a timetable file"}</button>
             <button type="button" class="sb-btn" data-act="demo" ${state.busy ? "disabled" : ""}>${state.busy === "demo" ? "Opening sample" : "Try the sample"}</button>
@@ -127,8 +127,7 @@ function renderPickHtml(ctx) {
         <div class="sb-st-guide">
           <h2>Where to get the file</h2>
           <dl class="sb-st-sources">
-            <div><dt>aSc Timetables</dt><dd>File, Export, aSc Timetables XML</dd></div>
-            <div><dt>Untis</dt><dd>Export your timetable as Untis XML</dd></div>
+            <div><dt>Your timetable software</dt><dd>Look for File, Export, XML</dd></div>
             <div><dt>Chronexa</dt><dd>A timetable file saved from Chronexa (.chronexa or .json)</dd></div>
           </dl>
         </div>
@@ -214,7 +213,7 @@ async function handleFile(file) {
   if (!file) return;
   state.error = "";
   if (file.size === 0) {
-    state.error = "That file is empty. Export your timetable again as aSc XML, Untis XML, or a Chronexa file.";
+    state.error = "That file is empty. Export your timetable again as an XML or Chronexa file.";
     paintView();
     return;
   }
@@ -237,7 +236,7 @@ async function handleFile(file) {
     paintView("name");
   } catch (err) {
     state.busy = "";
-    state.error = plainError(err, "That file could not be read. Choose an aSc or Untis XML file, or a file saved from Chronexa.");
+    state.error = plainError(err, "That file could not be read. Choose a timetable XML file, or a file saved from Chronexa.");
     paintView();
   }
 }

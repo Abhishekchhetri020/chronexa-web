@@ -52,7 +52,7 @@ export const TOPICS = [
   { id: "version-history", q: "Go back to an earlier version", words: "version history compare diff snapshots before after what changed backup restore undo", go: "versions",
     a: "Chronexa keeps the last 20 versions by itself. Compare shows what changed for each class or teacher. Going back can be undone." },
   { id: "import-export", q: "Share it with staff, or save as Excel", words: "export import xml classic excel ics calendar powerschool untis publish web page html", go: "print", at: ".chrx-pp-share",
-    a: "Open Print. The Share part makes an Excel file, a PDF, a picture, a calendar file or a web page for staff. Files for aSc, Untis and PowerSchool are there too." },
+    a: "Open Print. The Share part makes an Excel file, a PDF, a picture, a calendar file or a web page for staff. Files for other school software are there too." },
   { id: "offline", q: "Work without internet", words: "offline install pwa zip download private data", go: null,
     a: "After the first visit Chronexa works without internet, and your timetable stays in this browser. Only the cloud solver sends it anywhere, and only when you choose it. To have Chronexa as an app, choose Install in the browser’s address bar." },
 ];

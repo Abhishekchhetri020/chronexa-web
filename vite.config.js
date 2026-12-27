@@ -18,6 +18,7 @@ import { build as viteBuild, defineConfig } from "vite";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { minifySync } from "rolldown/utils";
 
 // Paths copied untouched into dist/ at the SAME relative path.
 const VERBATIM = [
@@ -87,7 +88,15 @@ function chronexaSwAndCopy() {
       for (const src of VERBATIM) {
         const from = path.join(root, src);
         if (!fs.existsSync(from)) { console.warn(`[copy] missing ${src}`); continue; }
-        fs.cpSync(from, path.join(root, outDir, src), { recursive: true });
+        const to = path.join(root, outDir, src);
+        fs.cpSync(from, to, { recursive: true });
+        // Our own solver files go out without their working notes. Third-party
+        // files under wasm/ are not touched: their licence notices must stay.
+        if (/\.m?js$/.test(src)) {
+          const { code, errors } = minifySync(src, fs.readFileSync(from, "utf8"), { module: true, compress: false, mangle: false, codegen: { removeWhitespace: true } });
+          if (errors?.length) throw new Error(`Could not tidy ${src}: ${errors[0].message}`);
+          fs.writeFileSync(to, code);
+        }
       }
       console.log("[copy] verbatim assets → " + outDir);
       // Vite hashes <link rel="manifest"> into assets/, which breaks the
@@ -97,7 +106,7 @@ function chronexaSwAndCopy() {
         const page = path.join(root, outDir, name);
         if (!fs.existsSync(page)) continue;
         const html = fs.readFileSync(page, "utf8");
-        fs.writeFileSync(page, html.replace(/<link rel="manifest" href="[^"]*manifest[^"]*\.json">/, '<link rel="manifest" href="./manifest.json">'));
+        fs.writeFileSync(page, html.replace(/<!--[\s\S]*?-->/g, "").replace(/<link rel="manifest" href="[^"]*manifest[^"]*\.json">/, '<link rel="manifest" href="./manifest.json">'));
       }
     },
   };
@@ -261,7 +270,8 @@ export default defineConfig({
   },
   build: {
     outDir: "dist",
-    sourcemap: true,
+    // Source maps would publish the whole commented source with the site.
+    sourcemap: false,
     target: "baseline-widely-available",
     rolldownOptions: {
       // Two pages: the timetable app, and Substitution as a module of its own.

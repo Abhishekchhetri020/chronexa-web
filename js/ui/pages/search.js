@@ -40,7 +40,7 @@ const ALSO = {
 /* Menu entries under a name that says what they do. */
 const NAMED = {
   "available teachers (.xlsx)": "Free teachers list in Excel", "import students csv": "Students from a file", "solver parameters": "Solver settings",
-  "relations": "Lessons that go together", "export xml": "Timetable file for aSc", "optimise classrooms (lessons stay put)": "Better rooms, same periods", "add missing classrooms": "Rooms for lessons without one",
+  "relations": "Lessons that go together", "export xml": "Timetable file as XML", "optimise classrooms (lessons stay put)": "Better rooms, same periods", "add missing classrooms": "Rooms for lessons without one",
   "suggest placements (beta)": "Suggest a place for a lesson", "cleanup last card move": "Tidy up after the last move", "import from clipboard": "Paste from the clipboard",
   "class": "See classes", "teacher": "See teachers", "subject": "See subjects", "room": "See classrooms", "light": "Light theme", "dark": "Dark theme", "fit rows (100%)": "Normal zoom",
   "reset saved row and card filters": "Show every row and card again", "manage saved views": "Saved views", "course groups": "Course groups", "test": "Test the timetable",

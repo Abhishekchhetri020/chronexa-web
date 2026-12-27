@@ -675,7 +675,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       onchange:(e)=>{ draft.conditional = e.target.checked; } });
     const fConditionalLabel = D.el("label", {
       style:"display:inline-flex;gap:6px;align-items:center;cursor:pointer",
-      title:"aSc question-marked card: the solver may leave it unplaced, and each teacher has a cap on how many such lessons are placed" },
+      title:"Optional lesson: the solver may leave it unplaced, and each teacher has a cap on how many such lessons are placed" },
       fConditional, D.el("span", null, "Question-marked (may stay unplaced)"));
 
     // ══════════════════════════════════════════════════════════════════════════

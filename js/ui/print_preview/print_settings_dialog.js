@@ -307,7 +307,7 @@ import "./cell_style_dialog.js";
       row("Fit to page (shrink if too big)", bool("fitToPage")),
       row("Preview as printed sheets", bool("previewSheets")),
       el("p", { style: "color:var(--chrx-fg-secondary,#475569);font-size:11px;margin:10px 0 4px" },
-        "Also print (appended to the same job — aSc only offers the classroom timetable, ours takes any report):"),
+        "Also print, in the same job (any report):"),
       (function () {
         const list = (APP.printTemplates && APP.printTemplates.list && APP.printTemplates.list()) || [];
         if (!D.buildIdMultiPicker) return el("div");

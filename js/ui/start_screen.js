@@ -290,7 +290,7 @@ window.StartScreen = (function () {
   async function importToSubstitution(file) {
     if (!file) return;
     if (file.size === 0) {
-      setSubDoorState({ error: "That file is empty. Export your timetable as aSc XML, Untis XML, or a Chronexa file and try again." });
+      setSubDoorState({ error: "That file is empty. Export your timetable as an XML or Chronexa file and try again." });
       return;
     }
     setSubDoorState({ status: "Reading your timetable.", busy: true });
@@ -304,13 +304,13 @@ window.StartScreen = (function () {
     } catch (err) {
       const raw = String((err && err.message) || "").replace(/[—–]/g, ", ").trim();
       setSubDoorState({
-        error: raw || "That file could not be read. Choose an aSc or Untis XML file, or a file saved from Chronexa.",
+        error: raw || "That file could not be read. Choose a timetable XML file, or a file saved from Chronexa.",
       });
     }
   }
 
-  const INPUT_FORMATS = "Opens .xml (Classic/ASC, GP-Untis), .har and .chronexa files.";
-  const EXPORT_FORMATS = "GP-Untis DIF, Excel, HTML, ICS, PowerSchool, and Atlantis ROZ are export formats.";
+  const INPUT_FORMATS = "Opens .xml and .chronexa timetable files.";
+  const EXPORT_FORMATS = "Saves as Excel, PDF, web page, calendar and XML.";
 
   let sampleInfoDialog = null;
   let pickerDialog = null;

@@ -5,21 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="preload" as="font" type="font/woff2" href="./src/fonts/anek-latin-variable.woff2" crossorigin>
 <title>Chronexa: School Timetable and Daily Substitution</title>
-<meta name="description" content="Two free, browser-only tools for schools: build and edit your weekly timetable, or cover absent teachers each morning from any aSc or Untis XML file. No account, no upload.">
+<meta name="description" content="Two free, browser-only tools for schools: build and edit your weekly timetable, or cover absent teachers each morning from the timetable file you already have. No account, no upload.">
 <link rel="canonical" href="https://abhishekchhetri020.github.io/chronexa-web/">
 
 <!-- Open Graph & Twitter -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Chronexa">
 <meta property="og:title" content="Chronexa: School Timetable and Daily Substitution">
-<meta property="og:description" content="Build and edit your weekly school timetable, or cover absent teachers each morning from any aSc or Untis XML file. Free and private in your browser.">
+<meta property="og:description" content="Build and edit your weekly school timetable, or cover absent teachers each morning from the timetable file you already have. Free and private in your browser.">
 <meta property="og:url" content="https://abhishekchhetri020.github.io/chronexa-web/">
 <meta property="og:image" content="https://abhishekchhetri020.github.io/chronexa-web/assets/icon-512.png">
 <meta property="og:image:width" content="512">
 <meta property="og:image:height" content="512">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Chronexa: School Timetable and Daily Substitution">
-<meta name="twitter:description" content="Build and edit your weekly school timetable, or cover absent teachers each morning from any aSc or Untis XML file. Free and private in your browser.">
+<meta name="twitter:description" content="Build and edit your weekly school timetable, or cover absent teachers each morning from the timetable file you already have. Free and private in your browser.">
 <meta name="twitter:image" content="https://abhishekchhetri020.github.io/chronexa-web/assets/icon-512.png">
 
 <!-- PWA: installable + offline-capable. Solver runs on the user's CPU via Web Workers. -->
@@ -282,6 +282,9 @@
           </nav>
           <div class="cx-bar__actions">
             <button id="cta-nav-demo" type="button" data-closing-demo class="cx-bar-demo">Try the sample</button>
+            <button id="cx-motion-toggle" type="button" class="cx-theme-btn" aria-pressed="false" aria-label="Pause the moving pictures" title="Pause the moving pictures" hidden>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="cx-ic-pause" d="M9 6v12M15 6v12"/><path class="cx-ic-play" d="M8 5.5v13l10.5-6.5z"/></svg>
+            </button>
             <button id="cx-theme-toggle" type="button" class="cx-theme-btn" aria-label="Switch light or dark theme" title="Light or dark theme">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
             </button>
@@ -323,7 +326,7 @@
               <div class="cx-week-pic" aria-hidden="true">
                 <div class="cx-week-pic__bar">
                   <strong>Class 8A</strong>
-                  <span>Mon to Sat</span>
+                  <span data-week-say>Mon to Sat</span>
                 </div>
                 <div class="cx-week-days">
                   <b>Mon</b><b>Tue</b><b>Wed</b><b>Thu</b><b>Fri</b><b>Sat</b>
@@ -373,15 +376,15 @@
                   <button type="button" id="start-open-card" class="cx-btn cx-btn--plum-ghost">Open a file</button>
                   <button id="cta-landing-demo" type="button" class="cx-btn cx-btn--plum-link">Try the sample</button>
                 </div>
-                <p class="cx-door__note">Drop or open aSc XML, Untis XML, HAR or Chronexa files.</p>
+                <p class="cx-door__note">Drop a timetable file here, or open one. XML and Chronexa files work.</p>
               </div>
-              <div class="cx-drop-veil" aria-hidden="true"><strong>Drop to open in Timetable</strong><span>aSc XML, Untis XML, HAR or Chronexa</span></div>
+              <div class="cx-drop-veil" aria-hidden="true"><strong>Drop to open in Timetable</strong><span>An XML or Chronexa file</span></div>
             </article>
 
             <article id="door-substitution" class="cx-door cx-door--sub" aria-labelledby="door-sub-title">
               <div class="cx-door__head">
                 <h2 id="door-sub-title">Substitution</h2>
-                <p>Cover absent teachers each morning from any aSc or Untis timetable file.</p>
+                <p>Cover absent teachers each morning, using the timetable you already have.</p>
               </div>
 
               <div class="cx-morning-pic" aria-hidden="true">
@@ -422,7 +425,7 @@
                 </div>
                 <p class="cx-door__note">Drop your timetable file here. No editing required.</p>
               </div>
-              <div class="cx-drop-veil cx-drop-veil--peach" aria-hidden="true"><strong>Drop to start Substitution</strong><span>aSc XML, Untis XML or Chronexa file</span></div>
+              <div class="cx-drop-veil cx-drop-veil--peach" aria-hidden="true"><strong>Drop to start Substitution</strong><span>An XML or Chronexa file</span></div>
             </article>
           </div>
         </div>
@@ -431,7 +434,7 @@
       <div id="cx-how" class="cx-how" aria-label="How Timetable and Substitution work">
         <section id="cx-tt" class="cx-band cx-band--tt" aria-labelledby="cx-tt-title">
           <div class="cx-wrap cx-wrap--wide cx-tt-grid">
-            <div class="cx-tt-rail">
+            <div class="cx-tt-rail" data-arrive>
               <div class="cx-band-hd">
                 <h2 id="cx-tt-title">Making the timetable</h2>
                 <p>Build a week from scratch or open your existing XML file.</p>
@@ -442,7 +445,7 @@
                   <span class="cx-step-btn__idx" aria-hidden="true">1</span>
                   <span class="cx-step-btn__txt">
                     <strong>Bring your school</strong>
-                    <small>Open aSc or Untis XML, paste Excel lists, or follow the 7&#8209;step setup.</small>
+                    <small>Open an XML file, paste Excel lists, or follow the 7&#8209;step setup.</small>
                   </span>
                 </button>
                 <button type="button" role="tab" id="tt-tab-move" class="cx-step-btn" aria-selected="false" aria-controls="tt-panel-move" tabindex="-1">
@@ -465,7 +468,7 @@
               <button id="start-sample-info" type="button" class="cx-tt-link">About the sample school</button>
             </div>
 
-            <div class="cx-tt-stage">
+            <div class="cx-tt-stage" data-arrive="lean">
               <div role="tabpanel" id="tt-panel-bring" class="cx-stage-panel" aria-labelledby="tt-tab-bring">
                 <div class="cx-mock cx-mock--desk" aria-hidden="true">
                   <div class="cx-desk-bar">
@@ -504,7 +507,7 @@
                     <div class="cx-ds-side">
                       <div class="cx-ds-card is-accent">
                         <strong>Open a file</strong>
-                        <p>aSc or Untis XML, or a Chronexa file. Teachers, classes and rules come in together.</p>
+                        <p>A timetable XML or a Chronexa file. Teachers, classes and rules come in together.</p>
                         <span class="cx-ds-chip">Choose a file</span>
                       </div>
                       <div class="cx-ds-card">
@@ -631,7 +634,7 @@
 
         <section id="cx-sub" class="cx-band cx-band--sub" aria-labelledby="cx-sub-title">
           <div class="cx-wrap cx-sub-grid">
-            <div class="cx-sub-stage">
+            <div class="cx-sub-stage" data-arrive="lean">
               <div role="tabpanel" id="sub-panel-away" class="cx-stage-panel" aria-labelledby="sub-tab-away">
                 <div class="cx-mock cx-mock--subs" aria-hidden="true">
                   <div class="cx-sb-bar">
@@ -802,7 +805,7 @@
               </div>
             </div>
 
-            <div class="cx-sub-rail">
+            <div class="cx-sub-rail" data-arrive>
               <div class="cx-band-hd">
                 <h2 id="cx-sub-title">Covering absent teachers</h2>
                 <p>Keep your existing XML file. Run morning cover on a laptop or phone.</p>
@@ -841,11 +844,11 @@
 
       <section id="cx-print" class="cx-section cx-print" aria-labelledby="cx-print-title">
         <div class="cx-wrap">
-          <div class="cx-print-hd">
+          <div class="cx-print-hd" data-arrive>
             <h2 id="cx-print-title">Print sheets and exports</h2>
-            <p>Print straight to A4, or export Excel, CSV, PDF, HTML, ICS calendar, PNG, aSc XML and GP-Untis DIF.</p>
+            <p>Print straight to A4, or export Excel, CSV, PDF, HTML, ICS calendar, PNG and XML.</p>
           </div>
-          <div class="cx-sheets">
+          <div class="cx-sheets" data-arrive="fan">
             <figure class="cx-sheet">
               <div class="cx-sheet__head">
                 <div><small>Weekly timetable</small><strong>Class 8A</strong></div>
@@ -884,7 +887,7 @@
       </section>
 
       <section id="cx-privacy" class="cx-privacy" aria-labelledby="lx-close-title">
-        <div class="cx-wrap cx-privacy__in">
+        <div class="cx-wrap cx-privacy__in" data-arrive>
           <div>
             <h2 id="lx-close-title">Stays in this browser.</h2>
             <p>Your timetables and substitution records are kept in this browser, not on our server. A copy is sent out only if you choose the cloud solver.</p>
@@ -899,14 +902,14 @@
 
       <section id="cx-faq" class="cx-section cx-faq" aria-labelledby="cx-faq-title">
         <div class="cx-wrap cx-faq__in">
-          <div class="cx-faq__hd">
+          <div class="cx-faq__hd" data-arrive>
             <h2 id="cx-faq-title">Common questions</h2>
             <p>Straight answers before you open a file.</p>
           </div>
-          <div class="cx-faq__list">
+          <div class="cx-faq__list" data-arrive="list">
             <details>
-              <summary>Does it open aSc files?</summary>
-              <p>Yes. Both tools open aSc Timetables XML, Untis XML, and Chronexa files. Timetable also reads HAR card relationships.</p>
+              <summary>Can I bring the timetable I already have?</summary>
+              <p>Yes. Export it from your present timetable software as an XML file, then open that file here. Teachers, classes, rooms and lessons come in together. Chronexa files open too.</p>
             </details>
             <details>
               <summary>Does it cost anything?</summary>
@@ -914,7 +917,7 @@
             </details>
             <details>
               <summary>Can I use only Substitution?</summary>
-              <p>Yes. Upload your aSc or Untis XML directly into Substitution without rebuilding or editing your timetable.</p>
+              <p>Yes. Upload your timetable XML directly into Substitution without rebuilding or editing your timetable.</p>
             </details>
             <details>
               <summary>Does it work on a phone?</summary>
@@ -934,7 +937,6 @@
           <span class="cx-foot__note">Free school timetable and substitution tools.</span>
           <button id="cta-load-demo" type="button" style="display:none;">Demo</button>
           <a href="./substitution.html">Substitution</a>
-          <a href="https://github.com/Abhishekchhetri020/chronexa-web/blob/main/README.md" target="_blank" rel="noopener">Docs</a>
           <a href="#step-1">Back to top</a>
         </nav>
       </footer>
@@ -1032,25 +1034,25 @@
 
 <!-- ─────────────────────── SCRIPTS ─────────────────────── -->
 <!-- Bump APP_VER on every deploy so the browser refetches the JS bundle -->
-<script>window.APP_VER = "20261227-p416-home";</script>
+<script>window.APP_VER = "20261227-p417-front";</script>
 <!-- Nuclear SW migration: if an old cache-first SW is still controlling,
      unregister it and reload to pick up the new network-first SW. -->
 <script>
 (function () {
   if (!("serviceWorker" in navigator) || !navigator.serviceWorker.controller) return;
-  // A previous GitHub Pages branch deployment could cache this unbuilt source
+  // A previous branch deployment could cache this unbuilt source
   // shell. It has no compiled stylesheet: CSS is imported by the Vite entry
   // module and therefore only works after `vite build`. If that shell is ever
   // served on Pages, remove its controller before the module request so the
   // next navigation reaches the Actions-built artifact.
-  var ON_GITHUB_PAGES = /\.github\.io$/i.test(location.hostname);
+  var ON_STATIC_HOST = /\.github\.io$/i.test(location.hostname);
   var HAS_BUILT_CSS = !!document.querySelector(
     'link[rel="stylesheet"][href*="assets/index-"]'
   );
   var HAS_BUILT_JS = !!document.querySelector(
     'script[type="module"][src*="assets/index-"]'
   );
-  var IS_RAW_PAGES_SHELL = ON_GITHUB_PAGES && !(HAS_BUILT_CSS && HAS_BUILT_JS);
+  var IS_RAW_PAGES_SHELL = ON_STATIC_HOST && !(HAS_BUILT_CSS && HAS_BUILT_JS);
   // Guard: only attempt migration once per session to avoid reload loops.
   var GUARD = "chronexa-sw-migrated-" + window.APP_VER
     + (IS_RAW_PAGES_SHELL ? "-raw-shell" : "-cache");

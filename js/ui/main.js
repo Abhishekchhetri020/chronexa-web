@@ -760,7 +760,7 @@ import { schoolColours, setSchoolColours } from "./editor/card_tone.js";
       const ZOOM_ORDER = ["far", "mid", "near"];
       const ZOOM_LABEL = { far: "Compact", mid: "Standard", near: "Detail" };
       const ZOOM_HINT = {
-        far: "Zoom: 26px compact — full school view (aSc density)",
+        far: "Zoom: 26px compact — full school view",
         mid: "Zoom: standard — one subject code per cell; click for teacher and room",
         near: "Zoom: code, teacher and room — click to zoom back out",
       };

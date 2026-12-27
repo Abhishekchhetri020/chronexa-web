@@ -120,7 +120,7 @@ export const CONSTRAINT_KEYS = Object.freeze([
     entity: "teacher", key: "maxquestionmarkedinterval", label: "Question-marked interval",
     kind: "object", weight: "none", dialog: null,
     solvers: { js: null, wasm: null, cloud: null },
-    uiOnly: "Imported from aSc; the conditional-card concept is not implemented.",
+    uiOnly: "Imported from a file; the conditional-card concept is not implemented.",
   },
 
   // ── Classes ─────────────────────────────────────────────────────────────
