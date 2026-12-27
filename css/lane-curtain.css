@@ -449,7 +449,7 @@ body.chrx-landing-active .chrx-curtain { display: none; }
   border-left: 3px solid var(--chrx-card-solid, #94bcd6);
 }
 #chrx-curtain .chrx-vk-pending :is(.chrx-vk-line1,.chrx-vk-line2) { color: #142538; }
-#chrx-curtain .chrx-vk-badge { background: #28465a; color: white; }
+#chrx-curtain .chrx-vk-badge { background: var(--surface, #fff); color: var(--ind, #5b1230); }
 #chrx-curtain[data-state="peek"] {
   .chrx-curtain__body { padding: 5px 12px 7px; }
   .chrx-pending-item { flex-direction: column; gap: 2px; }

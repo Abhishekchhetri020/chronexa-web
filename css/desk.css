@@ -177,17 +177,129 @@ body.chrx-landing-active #chrx-shell > #chrx-main { grid-area: 1 / 1; }
 }
 
 /* ── A lesson in hand: the tray says what it is, on the tray's own plum ── */
-#chrx-curtain .chrx-hand-chip { padding: 8px 12px; border: 0; border-radius: 10px; background: color-mix(in srgb, #fff 12%, transparent); font-family: var(--woven-font); }
-#chrx-curtain .chrx-hand-chip :is(.chrx-hand-chip__label, .chrx-hand-chip__name, .chrx-hand-chip__meta) { color: #fff !important; font-size: 13px; }
-#chrx-curtain .chrx-hand-chip__label { letter-spacing: 0; text-transform: none; font-weight: 500; }
-#chrx-curtain .chrx-curtain__head::after { color: #fff !important; background: color-mix(in srgb, #fff 14%, transparent) !important; border-color: color-mix(in srgb, #fff 55%, transparent) !important; font-size: 13px; }
-#chrx-curtain[data-unplace-hover="1"] .chrx-curtain__head::after { color: #2a0f18 !important; background: var(--act, #ff6a3d) !important; border-color: var(--act, #ff6a3d) !important; }
-#chrx-curtain .chrx-availability-legend, #chrx-curtain .chrx-availability-legend * { color: #fff !important; }
-#chrx-curtain .chrx-availability-legend { background: color-mix(in srgb, #fff 10%, transparent) !important; border: 0 !important; border-radius: 10px; }
+#chrx-curtain .chrx-hand-chip { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 10px; background: rgba(255, 255, 255, 0.11); font-family: var(--woven-font); min-width: 0; }
+#chrx-curtain .chrx-hand-chip__dot { width: 10px; height: 10px; border-radius: 3px; flex: none; background: hsl(var(--chrx-hand-hue, 20) 78% 62%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45); }
+#chrx-curtain .chrx-hand-chip :is(.chrx-hand-chip__label, .chrx-hand-chip__name, .chrx-hand-chip__meta) { color: #fff !important; font-size: 12.5px; line-height: 1.2; white-space: nowrap; }
+#chrx-curtain .chrx-hand-chip__meta { overflow: hidden; text-overflow: ellipsis; opacity: 0.9; }
+#chrx-curtain .chrx-hand-chip__label { letter-spacing: 0; text-transform: none; font-weight: 500; opacity: 0.85; }
+#chrx-curtain .chrx-hand-chip__name { font-weight: 700; }
+#chrx-curtain .chrx-curtain__head { min-height: 36px !important; padding-top: 6px !important; }
+#chrx-curtain .chrx-curtain__head::after { color: #fff !important; background: rgba(255, 255, 255, 0.14) !important; border-color: rgba(255, 255, 255, 0.52) !important; font-size: 12.5px; }
+#chrx-curtain[data-unplace-hover="1"] .chrx-curtain__head::after { color: var(--mar-ink) !important; background: var(--mar) !important; border-color: var(--mar) !important; }
+
+/* Availability legend: crisp 10px swatches, sentence case, readable in light & dark */
+#chrx-curtain .chrx-availability-legend, #chrx-curtain .chrx-availability-legend * { color: #fff !important; font-family: var(--woven-font); }
+#chrx-curtain .chrx-availability-legend {
+  margin-top: 6px;
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.10) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 10px;
+}
+#chrx-curtain .chrx-avail-legend-title {
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  font-size: 12px !important;
+  font-weight: 650 !important;
+  color: #f3cbd6 !important;
+  margin-bottom: 5px !important;
+}
+#chrx-curtain .chrx-avail-legend-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 12px !important;
+}
+#chrx-curtain .chrx-avail-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px !important;
+  font-size: 12px !important;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+#chrx-curtain .chrx-avail-dot {
+  width: 10px !important;
+  height: 10px !important;
+  border-radius: 3px !important;
+  flex: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34);
+}
+#chrx-curtain .chrx-avail-dot.is-ok { background: #45d483 !important; }
+#chrx-curtain .chrx-avail-dot.is-soft { background: #ffad3b !important; }
+#chrx-curtain .chrx-avail-dot.is-hard { background: #ff6e82 !important; }
+
+/* Small unplaced lessons: clean Desk hover border and badge (no slate/teal border) */
+html body #chrx-shell.editing #chrx-curtain .chrx-vk-pending {
+  border-radius: 7px !important;
+  border: 0 !important;
+  border-left: 4px solid var(--chrx-card-solid, var(--mar)) !important;
+  box-shadow: 0 1px 3px rgba(26, 16, 19, 0.22);
+  transition: transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html body #chrx-shell.editing #chrx-curtain .chrx-vk-pending:hover {
+  transform: translateY(-2px) !important;
+  outline: 2px solid var(--mar) !important;
+  outline-offset: 1px !important;
+  box-shadow: 0 6px 14px rgba(26, 16, 19, 0.30) !important;
+  z-index: 4;
+}
+html body #chrx-shell.editing #chrx-curtain .chrx-pending-scroll {
+  padding-top: 8px !important;
+  padding-bottom: 8px !important;
+}
+html body #chrx-shell.editing #chrx-curtain .chrx-vk-badge {
+  background: #ffffff !important;
+  color: #5b1230 !important;
+  border: 1.5px solid #5b1230 !important;
+  box-shadow: 0 1px 3px rgba(26, 16, 19, 0.25) !important;
+  font: 750 10.5px/14px var(--woven-font) !important;
+}
+html body #chrx-shell.editing #chrx-curtain .chrx-pending-why-link {
+  color: #ffcdb9 !important;
+  font-size: 12px !important;
+}
 
 /* While a lesson is in hand, the whole tray header takes it back. */
 body.chrx-card-in-hand #chrx-curtain #editor-unplaced-count { pointer-events: none; }
-/* The lesson in hand reads light on the plum tray; a low tray keeps only its first line. */
+/* The lesson in hand reads light on the plum tray; a tight tray stacks two slim rows so nothing clips. */
 #chrx-shell #chrx-curtain .chrx-carry-panel :is(.chrx-carry-panel__title, dd) { color: #fff; }
 #chrx-shell #chrx-curtain .chrx-carry-panel :is(.chrx-carry-panel__eyebrow, dt) { color: #f3cbd6; }
 #chrx-shell #chrx-curtain.is-tight .chrx-carry-panel { display: none; }
+@media (min-width: 901px) {
+  html body #chrx-shell.editing #chrx-curtain.is-tight .chrx-curtain__body {
+    grid-template-columns: minmax(380px, auto) minmax(0, 1fr) !important;
+    padding: 5px 12px 7px !important;
+    gap: 14px !important;
+    align-items: center;
+  }
+  html body #chrx-shell.editing #chrx-curtain.is-tight .chrx-curtain__inspector #editor-inspector-root {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    gap: 5px !important;
+    overflow: hidden !important;
+  }
+  html body #chrx-shell.editing #chrx-curtain.is-tight .chrx-hand-chip {
+    padding: 4px 10px !important;
+    min-height: 28px !important;
+  }
+  html body #chrx-shell.editing #chrx-curtain.is-tight .chrx-availability-legend {
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    margin-top: 0 !important;
+    padding: 4px 10px !important;
+    min-height: 28px !important;
+  }
+  html body #chrx-shell.editing #chrx-curtain.is-tight .chrx-avail-legend-title {
+    margin: 0 !important;
+    padding-right: 4px;
+    border-right: 1px solid rgba(255, 255, 255, 0.22);
+    white-space: nowrap;
+  }
+  html body #chrx-shell.editing #chrx-curtain.is-tight .chrx-avail-legend-items {
+    flex-wrap: nowrap !important;
+    gap: 10px !important;
+  }
+}
