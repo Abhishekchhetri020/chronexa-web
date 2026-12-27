@@ -83,3 +83,17 @@ test("in dark, a lesson in a subject's own colour stays readable", async ({ page
   });
   expect(ink - paper).toBeGreaterThan(0.4);
 });
+
+test("a cut-off project file says so in plain words, and a good file opens after it", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => window.APP && window.Editor);
+  const open = async (name, text) => {
+    const chooser = page.waitForEvent("filechooser");
+    await page.locator("#start-open-card").click();
+    await (await chooser).setFiles({ name, mimeType: "text/plain", buffer: Buffer.from(text) });
+  };
+  await open("broken.chronexa", '{"format":"chron');
+  await expect(page.locator(".chrx-toast")).toHaveText(/This project file is damaged or cut off/);
+  await open("good.xml", '<?xml version="1.0"?><timetable><teachers><teacher id="t1" name="Asha Rao"/></teachers></timetable>');
+  await page.waitForFunction(() => window.APP.school?.teachers.length === 1);
+});
