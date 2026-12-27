@@ -243,3 +243,61 @@ read back by `buildPlan`, which adds them as plan slots:
 `describeAssignment(row)` says `"Extra lesson: Chetan Das"` for an extra and
 `changeText` (e.g. `"Teacher changed to Chetan Das, Moved to period 4"`) for a
 changed lesson.
+
+---
+
+## F3 Chain cover: B takes A's lesson while C takes B's lesson
+
+Rows: a chain is saved as two substitution rows. A's row (the absent teacher)
+has `chain: true` and `chainTo: "<B slotKey>"`. B's row has
+`absentTeacherId: B`, `substituteTeacherId: C`, `chain: true`,
+`chainFrom: "<A slotKey>"`, `chainTeacherId: A`. B is not marked away. After
+`persistPlan`, `buildPlan` shows both slots; `effectiveDayRows` shows B in
+front of A's class and C in front of B's class. `removeAbsence` for A drops
+both rows (and their slots after the reload).
+
+### `chainOptions(school, plan, slot)`
+- **Call:** `chainOptions(school, plan, slot)` for a slot of an absent teacher
+  that is still open.
+- **Result:** at most 5 options, best first:
+  `[{ teacherId, teacher, otherTeacherId, otherTeacher, score, bScore, cScore,
+  directScore, period, lesson: { cardId, period, classId, classIds,
+  classSection, subjectId, subject }, why }]`.
+  `teacherId` is B (takes A's lesson), `otherTeacherId` is C (takes B's
+  lesson). `score` is `bScore + cScore`, sorted high to low.
+  Offered only when B knows the class or the subject, B teaches a lesson at
+  that period, C is free then and may take B's lesson, and B's score for A's
+  lesson is strictly above the best direct choice (`directScore`, or the
+  minimum score when nobody direct qualifies). `why` is short plain sentences.
+- **Example:** `chainOptions(school, plan, slot)[0]` → `{ teacherId: "t2",
+  teacher: "Bala Iyer", otherTeacherId: "t3", otherTeacher: "Chetan Das",
+  score: 300, bScore: 155, cScore: 145, directScore: 130, period: 1, lesson:
+  { cardId: "cardB", ... }, why: ["Bala Iyer knows this class", "Chetan Das is
+  free in period 1", "better than the direct choice"] }`.
+- **Screen:** in the slot's chooser, a "Chain cover" section showing B and C
+  with `why`; each option is one button. Show nothing when the list is empty.
+
+### `applyChain(school, plan, slotOrKey, option)`
+- **Call:** inside `ctx.change("Chain cover", plan => { const done =
+  applyChain(ctx.school, plan, slotKey, option); if (!done.ok) { ...; return
+  false; } })`. It checks the option still fits, fills A's slot with B and
+  adds B's lesson slot filled with C, both `chain: true` (one step, one Undo).
+- **Result:** `{ ok: true, slot, chained }` (A's slot and B's lesson slot) or
+  `{ ok: false, reason }` with one plain sentence.
+- **Example:** `applyChain(school, plan, aSlot.slotKey, option)` → A's
+  `substituteTeacherId` is `"t2"`, `chainTo` is `"cardB::t2"`; the new slot for
+  `cardB` has `absentTeacherId: "t2"`, `substituteTeacherId: "t3"`,
+  `chainFrom` A's slotKey.
+- **Screen:** "Give them the chain" button on a chain option, then save the
+  plan.
+
+### `undoChain(plan, slotOrKey)`
+- **Call:** inside `ctx.change("Take back the chain", ...)`; `slotOrKey` may be
+  either half.
+- **Result:** `true` when the slot was part of a chain: A's substitute is
+  cleared, B's lesson slot is removed and both chain links are cleared. `false`
+  otherwise.
+- **Example:** `undoChain(plan, aSlot.slotKey)` → `true`; after `persistPlan`
+  A's lesson is open again and B's lesson is back with its own teacher.
+- **Screen:** "Take back the chain" on either half and on the notice/days
+  where a chain is shown.

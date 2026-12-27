@@ -9,6 +9,8 @@ import { roomOutAt, roomCandidates, listRoomOut, recordRoomOut, removeRoomOut } 
 import {
   lessonChangesOn, extraLessonsOn, extraCardId, lessonChangeProblem, extraLessonProblem, changeTextOf,
 } from "../../subs/core/day_edits.js";
+import { chainOptions } from "../../subs/core/chain.js";
+import { effectiveDayRows } from "./planner_model.js";
 
 /**
  * Substitutions: the day's plan and everything that changes it. The page that
@@ -164,6 +166,16 @@ import {
         markLessonChange(slot, change, rawRow, s);
         plan.slots.push(slot);
       }
+      // A chain row: B's own lesson covered by C while B takes a lesson of an
+      // absent teacher. B is not away; the row is linked to that absence.
+      for (const sub of savedForCard) {
+        if (!sub || !sub.chain || !sub.substituteTeacherId) continue;
+        const bId = sub.absentTeacherId;
+        if (!bId || plan.absent.includes(bId) || !(row.teacherIds || []).includes(bId)) continue;
+        const slot = makeSlot(s, row, bId, sub);
+        slot.chain = true;
+        plan.slots.push(slot);
+      }
       // A room out of use turns this lesson into a room change. It can need a
       // teacher as well: the same slot carries both.
       const out = roomOutAt(s, date, shifted ? shifted.period : row.card.period, row.card.classroomId);
@@ -258,6 +270,10 @@ import {
       changeText: "",
       extra: false,
       extraId: null,
+      chain: !!saved?.chain,
+      chainFrom: saved?.chainFrom || null,
+      chainTeacherId: saved?.chainTeacherId || null,
+      chainTo: saved?.chainTo || null,
     };
   }
 
@@ -394,6 +410,7 @@ import {
           changeText: slot.changeText || "Lesson changed",
           original: slot.original || null,
         } : {}),
+        ...(slot.chain ? { chain: true, chainFrom: slot.chainFrom || null, chainTo: slot.chainTo || null } : {}),
       };
     });
   }
@@ -488,6 +505,10 @@ import {
         smartReason: slot.smartReason || "",
         roomId: slot.classroomId || undefined,
         newRoomId: slot.newRoomId || undefined,
+        chain: slot.chain || undefined,
+        chainFrom: slot.chainFrom || undefined,
+        chainTeacherId: slot.chainTeacherId || undefined,
+        chainTo: slot.chainTo || undefined,
         note: slot.note || "",
         createdAt: new Date().toISOString(),
       });
@@ -734,6 +755,113 @@ import {
     if (!slot || !slot.extra) return false;
     const at = plan.slots.indexOf(slot);
     if (at >= 0) plan.slots.splice(at, 1);
+    return true;
+  }
+
+  function chainSlotFor(school, row, plan, option, aSlot) {
+    const idx = school._idx || {};
+    const card = row.card;
+    const cardId = card.cardId || timetableCardId(card);
+    const classIds = row.classIds || [];
+    const bId = option.teacherId;
+    return {
+      slotKey: `${cardId}::${bId}`,
+      cardId,
+      day: plan.day,
+      period: Number(option.period),
+      classId: classIds[0] || "",
+      classIds,
+      classSection: classIds.map((id) => idx.classById?.[id]?.name || id).join(", "),
+      subjectId: row.subjectId || "",
+      subject: idx.subjectById?.[row.subjectId]?.name || row.subjectId || "",
+      teacherIds: row.teacherIds || [],
+      absentTeacherId: bId,
+      absentTeacher: idx.teacherById?.[bId]?.name || bId,
+      classroomId: card.classroomId,
+      lessonId: card.lessonId || "",
+      lessonAction: false,
+      status: "FILLED",
+      type: "SUB",
+      substituteTeacherId: option.otherTeacherId,
+      substituteTeacher: idx.teacherById?.[option.otherTeacherId]?.name || option.otherTeacherId,
+      mergedWithKey: null,
+      movedFrom: null,
+      cancellationReason: "",
+      smartScore: option.cScore,
+      smartReason: "chain cover",
+      note: "",
+      newRoomId: null,
+      newRoom: "",
+      roomChange: false,
+      roomReason: "",
+      lessonChange: false,
+      changed: null,
+      original: null,
+      changeText: "",
+      extra: false,
+      extraId: null,
+      chain: true,
+      chainFrom: aSlot.slotKey,
+      chainTeacherId: aSlot.absentTeacherId,
+      chainTo: null,
+    };
+  }
+
+  /**
+   * Apply a chain: B takes A's lesson and C takes B's lesson, together.
+   * Returns { ok: true, slot, chained } or { ok: false, reason }.
+   */
+  function applyChain(school, plan, slotOrKey, option) {
+    const s = school || window.APP?.school;
+    if (!s || !plan) return { ok: false, reason: "There is no day to change." };
+    const slot = findPlanSlot(plan, slotOrKey);
+    if (!slot || !option) return { ok: false, reason: "That lesson is not open for a chain." };
+    const live = chainOptions(s, plan, slot).find((o) =>
+      o.teacherId === option.teacherId && o.otherTeacherId === option.otherTeacherId &&
+      o.lesson.cardId === option.lesson?.cardId);
+    if (!live) return { ok: false, reason: "This chain no longer fits." };
+    const rows = effectiveDayRows(s, plan);
+    const row = rows.find((r) => (r.card.cardId || timetableCardId(r.card)) === live.lesson.cardId &&
+      Number(r.card.period) === live.period);
+    if (!row) return { ok: false, reason: "This chain no longer fits." };
+    const bSlotKey = `${live.lesson.cardId}::${live.teacherId}`;
+    if ((plan.slots || []).some((x) => x !== slot && x.cardId === live.lesson.cardId && x.absentTeacherId === live.teacherId)) {
+      return { ok: false, reason: "That lesson already has someone chosen." };
+    }
+    if (!setSubstitute(plan, slot.slotKey, live.teacherId, { score: live.bScore, reason: "chain cover" })) {
+      return { ok: false, reason: "This chain no longer fits." };
+    }
+    slot.chain = true;
+    slot.chainTo = bSlotKey;
+    const chained = chainSlotFor(s, row, plan, live, slot);
+    plan.slots.push(chained);
+    sortSlots(plan);
+    return { ok: true, slot, chained };
+  }
+
+  /** Take back both halves of a chain. */
+  function undoChain(plan, slotOrKey) {
+    const slot = findPlanSlot(plan, slotOrKey);
+    if (!slot || !slot.chain) return false;
+    let a = slot;
+    let b = null;
+    if (slot.chainFrom) {
+      a = (plan.slots || []).find((s) => s.slotKey === slot.chainFrom) || null;
+      b = slot;
+    } else if (slot.chainTo) {
+      b = (plan.slots || []).find((s) => s.slotKey === slot.chainTo) || null;
+    }
+    if (a) {
+      if (a.chainTo || a.substituteTeacherId) setSubstitute(plan, a.slotKey, null);
+      delete a.chain;
+      delete a.chainTo;
+      delete a.chainFrom;
+      delete a.chainTeacherId;
+    }
+    if (b) {
+      const at = plan.slots.indexOf(b);
+      if (at >= 0) plan.slots.splice(at, 1);
+    }
     return true;
   }
 
@@ -994,7 +1122,8 @@ import {
       const sc = targetSchool || s;
       sc.absences = (sc.absences || []).filter((a) => !(a.date === date && a.teacherId === teacherId));
       sc.substitutions = (sc.substitutions || []).filter(
-        (sub) => sub.date !== date || sub.absentTeacherId !== teacherId ||
+        (sub) => sub.date !== date ||
+          (sub.absentTeacherId !== teacherId && !(sub.chain && sub.chainTeacherId === teacherId)) ||
           sub.status === "CANCELLED" || sub.movedFrom != null
       );
       // Keep cover ranges honest: drop the date from ranges covering this
@@ -1203,7 +1332,7 @@ import {
     buildPlan, loadPlan, persistPlan, projectAssignments,
     setSubstitute, setCancelled, setRoom, movePeriod, mergeSlots, unmergeSlots,
     changeLesson, takeBackLessonChange, addExtraLesson, takeBackExtraLesson,
-    lessonChangeProblem, extraLessonProblem,
+    lessonChangeProblem, extraLessonProblem, chainOptions, applyChain, undoChain,
     recordRoomOut, removeRoomOut, listRoomOut, roomCandidates,
     planSmartFill, applySmartFill, undoSmartFill,
     shiftConflict, lessonOptions, generateCoverRange, publishDay, respondToDay, isDatedHoliday,
