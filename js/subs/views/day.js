@@ -17,6 +17,20 @@ const fresh = () => ({ date: "", open: null, ask: "", q: "", all: false, why: ""
 let state = null;
 state = fresh();
 
+/* The open sheet is one step in the browser's history, so Back closes it instead
+ * of leaving the page. `dropping` covers the moment between asking to go back and arriving. */
+let dropping = false;
+function syncHistory(open) {
+  if (dropping) return;
+  if (open && !history.state?.dySheet) history.pushState({ dySheet: true }, "");
+  else if (!open && history.state?.dySheet) { dropping = true; history.back(); }
+}
+addEventListener("popstate", () => {
+  if (dropping) { dropping = false; if (root?.isConnected) syncHistory(!!state.open); }
+  else if (history.state?.dySheet) { if (!state.open || !root?.isConnected) { dropping = true; history.back(); } }
+  else if (state.open && root?.isConnected) close();
+});
+
 const el = name => root.querySelector(`[data-region="${name}"]`);
 /** Replace a region only when it changed, and keep the focus and the caret where they were. */
 function put(name, html) {
@@ -48,7 +62,7 @@ function headHtml() {
   return `<div class="dy-title${date === today ? "" : " has-today"}">${step(prev, "left", "Previous school day")}<div class="dy-date"><input class="dy-pick" type="date" data-in="date" data-k="date" value="${date}" aria-label="Any date" title="Choose a date"><h1 tabindex="-1">${name.slice(0, 3)}<span class="dy-rest">${name.slice(3)}</span>${esc(title.slice(name.length))}</h1></div>${step(next, "right", "Next school day")}</div>
     <div class="dy-week" role="group" aria-label="This week">${Array.from({ length: span }, (_, i) => addDays(monday, i)).map(day => {
       const n = count.get(day) || 0, off = !isSchoolDay(S, day), name = DAYS[dateToDay(day)];
-      return `<button type="button" data-act="date" data-id="${day}" data-k="day:${dateToDay(day)}" aria-pressed="${day === date}"${off ? ' class="is-off"' : ""} aria-label="${esc(`${longDate(day)}${off ? ", no lessons" : n ? `, ${n} away` : ", nobody away"}`)}"><span aria-hidden="true">${name.slice(0, 3)} <b>${Number(day.slice(8))}</b></span><small aria-hidden="true">${off ? "off" : n ? `${n} away` : ""}</small></button>`;
+      return `<button type="button" data-act="date" data-id="${day}" data-k="day:${dateToDay(day)}" aria-pressed="${day === date}"${off ? ' class="is-off"' : ""} aria-label="${esc(`${name.slice(0, 3)} ${Number(day.slice(8))}${off ? " off" : n ? ` ${n} away` : ""}, ${longDate(day)}${off ? ", no lessons" : n ? `, ${n} away` : ", nobody away"}`)}"><span aria-hidden="true">${name.slice(0, 3)} <b>${Number(day.slice(8))}</b></span><small aria-hidden="true">${off ? "off" : n ? `${n} away` : ""}</small></button>`;
     }).join("")}</div>
     <div class="dy-jump${date === today ? " is-today" : ""}"><button type="button" class="sb-btn" data-act="date" data-id="${today}" data-k="today">Today</button></div>`;
 }
@@ -82,6 +96,7 @@ function paint() {
     put("off", `<div class="dy-calm"><h2>${isDatedHoliday(S, ctx.date) ? `${esc(longDate(ctx.date))} is a holiday` : `No lessons on ${esc(longDate(ctx.date))}`}</h2>${next ? `<button type="button" class="sb-btn is-dark" data-act="date" data-id="${next}" data-k="nextday">Go to ${esc(longDate(next).replace(/ \d{4}$/, ""))}</button>` : "<p>The timetable has no more school days.</p>"}</div>`);
     for (const r of ["sum", "board", "free", "extras", "panel", "tools", "picker"]) put(r, "");
     el("panel").hidden = true; root.classList.remove("has-panel");
+    syncHistory(false);
     return;
   }
   put("off", "");
@@ -108,6 +123,7 @@ function paint() {
   // Set here, not in the markup: saving a note must not redraw the panel under the next press.
   const note = el("panel").querySelector("[data-note]");
   if (note && note !== document.activeElement) note.value = side.slotOf(d, note.dataset.note)?.note || "";
+  syncHistory(!!html);
 }
 
 /* ── Changes ── */
@@ -164,6 +180,7 @@ function assign(key, teacherId, { advance = false } = {}) {
   });
   ctx.toast(`${d.name(teacherId)} takes ${slot.classSection}, period ${slot.period}.`, { undo: true });
   if (advance) nextOpen(key);
+  return true;
 }
 /** After one is chosen, show the next lesson that still needs someone. */
 function nextOpen(key) {
@@ -275,7 +292,8 @@ const ACTS = {
     if (!root.contains(document.activeElement)) focusKey(left ? "fill" : "notice");
   },
   notice: () => ctx.go("notice", { date: ctx.date }),
-  assign: id => assign(state.open.key, id, { advance: true }),
+  // On a phone the sheet covers the board: close it, so the new name is in sight.
+  assign: id => phone.matches ? assign(state.open.key, id) && close() : assign(state.open.key, id, { advance: true }),
   give: (id, button) => { assign(button.dataset.slotKey, id); focusKey("ptitle"); },
   watch: () => onSlot("Change substitute", state.open.key, (plan, s) => {
     Sub().setSubstitute(plan, s.slotKey, s.substituteTeacherId, { supervision: s.status !== "SUPERVISED", score: s.smartScore, reason: s.smartReason });
@@ -453,7 +471,7 @@ function build() {
       <div class="dy-free" data-region="free"></div>
       <div data-region="extras"></div>
     </div>
-    <aside class="dy-panel" data-region="panel" role="dialog" aria-labelledby="dy-panel-title" hidden></aside>`;
+    <div class="dy-panel" data-region="panel" role="dialog" aria-labelledby="dy-panel-title" hidden></div>`;
   root.addEventListener("click", e => {
     if (e.target.matches(".dy-pick")) return openCalendar(e.target);
     const option = e.target.closest('#dy-list [role="option"][data-id]');
@@ -484,6 +502,8 @@ export const dayView = {
     if (first) {
       host.replaceChildren(root);
       document.addEventListener("keydown", onEscape);
+      // A reload keeps the sheet's history step but not the sheet.
+      if (history.state?.dySheet && !dropping) history.replaceState(null, "");
       phone.addEventListener("change", onSize);
       state.open = null; state.picker = false;
     }
@@ -492,6 +512,7 @@ export const dayView = {
     if (first && d && !d.away.length && matchMedia("(pointer: fine)").matches) setTimeout(() => root.querySelector("#dy-who")?.focus({ preventScroll: true }));
   },
   leave() {
+    state.open = null;
     document.removeEventListener("keydown", onEscape);
     phone.removeEventListener("change", onSize);
     stopDrag?.();

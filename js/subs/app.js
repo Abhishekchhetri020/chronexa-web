@@ -102,7 +102,7 @@ function route() {
 }
 function frame() {
   root.innerHTML = `<header class="sb-bar">
-    <a class="sb-brand" href="./" aria-label="Chronexa home">${LOGO}<span>Substitution</span></a>
+    <a class="sb-brand" href="./" aria-label="Substitution, Chronexa home">${LOGO}<span>Substitution</span></a>
     <button type="button" class="sb-school" data-frame="schools" hidden></button>
     <nav class="sb-nav" aria-label="Substitution">${NAV.map(([id, label, ic]) => `<a href="#${id}" data-nav="${id}">${icon(ic)}<span>${label}</span></a>`).join("")}</nav>
     <div class="sb-tools">
