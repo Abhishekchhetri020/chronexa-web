@@ -1034,7 +1034,7 @@
 
 <!-- ─────────────────────── SCRIPTS ─────────────────────── -->
 <!-- Bump APP_VER on every deploy so the browser refetches the JS bundle -->
-<script>window.APP_VER = "20261227-p417-front";</script>
+<script>window.APP_VER = "20261228-p419-round-two";</script>
 <!-- Nuclear SW migration: if an old cache-first SW is still controlling,
      unregister it and reload to pick up the new network-first SW. -->
 <script>
@@ -1200,6 +1200,8 @@
               showReport: cfg.showReport,
               onDone: function (result) {
                 if (!result) return;
+                // "Add unplaced only" promises that placed lessons stay put.
+                if (!isAddUnplaced) result.assignment = window.SolverUI.startDaysOnTime(window.APP.school, result.assignment);
                 // Stash for ConstraintExplainer tooltip (P1-w4): lesson-level
                 // violations let the tooltip flag unplaced-by-solver cards.
                 result.reviewPolicy = cfg.conditions;

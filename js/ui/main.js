@@ -346,7 +346,7 @@ import { schoolColours, setSchoolColours } from "./editor/card_tone.js";
     // reserved for the overlaying curtain — subtract it so rows are sized
     // against the height that is genuinely visible.
     let avail = 0;
-    if (root) {
+    if (root?.querySelector(".chrx-focus-board")) { // the overview has no use for it
       const pad = parseFloat(getComputedStyle(root).paddingBottom) || 0;
       avail = Math.max(0, root.clientHeight - pad);
       // The board bar sits inside the scroller above the board, so the rows
@@ -523,7 +523,9 @@ import { schoolColours, setSchoolColours } from "./editor/card_tone.js";
         }, 250);
       } catch (err) {
         console.error(err);
-        const msg = (err && err.message) ? err.message : "Could not read XML file.";
+        // The browser's own wording for a damaged project ("Expected property name…") helps nobody.
+        const msg = err instanceof SyntaxError ? "This project file is damaged or cut off. Download it again."
+          : (err && err.message) ? err.message : "Could not read XML file.";
         if (status) {
           status.innerHTML = `<span class="text-rose-700 font-semibold">${escapeHtml(t("parseFail"))} ${escapeHtml(msg)}</span> <span class="text-slate-600">${escapeHtml(window.StartScreen.INPUT_FORMATS)}</span>`;
         }

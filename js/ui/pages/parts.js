@@ -56,7 +56,7 @@ export function week(m, kind, entity) {
     const text = lines.length > 1 ? lines.map(l => `<b>${esc(l[0])}</b>`).join(" ") : `<b>${esc(lines[0][0])}</b> ${lines[0][1] ? `<span>${esc(lines[0][1])}</span>` : ""}`;
     const long = lines.flat().some(t => t.split(" ").some(w => w.length > 7)) || lines.flat().join(" ").split(" ").length > 3;
     const fam = subjectFamily(m.map.subjects.get(slot[0].lesson.subjectId));
-    const famStyle = fam.custom ? `;--c:${fam.c};--l:${fam.l};--t:${fam.t}` : "";
+    const famStyle = fam.custom ? `;--c:${fam.c};--l:${fam.l};--dl:${fam.dl};--t:${fam.t}` : "";
     return `<button type="button" class="pg-cell ${bad ? "is-clash" : ""} ${lines.length > 1 || long ? "is-small" : ""} ${kind === "classes" && lines.length === 1 ? "is-wrap" : ""}" data-fam="${fam.key}" style="--h:${m.hue(slot[0].lesson)}${famStyle}" data-go="lesson" data-id="${esc(slot[0].lesson.id)}" aria-label="${esc(`${say}: ${lines.map(l => l.join(" ")).join(" ")}${bad ? ", clash" : ""}`)}">${text}</button>`;
   };
   return `<div class="pg-week" style="--n:${m.nPeriods}"><span></span>${Array.from({ length: m.nPeriods }, (_, p) => `<span class="pg-week-h">${p + 1}</span>`).join("")}${

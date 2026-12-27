@@ -197,10 +197,10 @@ window.ConstraintExplainer = (function () {
   }
 
   function onMouseOver(ev) {
-    if (isTouchOrModalBlocked()) { forceHideTooltip(); return; }
     if (window.APP && window.APP.editor && window.APP.editor.cardInHand) return;
     const vk = ev.target.closest && ev.target.closest(".chrx-vkarta");
-    if (!vk) return;
+    if (!vk || (vk === currentTarget && vk.contains(ev.relatedTarget))) return;
+    if (isTouchOrModalBlocked()) { forceHideTooltip(); return; }
     currentTarget = vk;
     clearTimeout(hideTimer); hideTimer = null;
     clearTimeout(showTimer);

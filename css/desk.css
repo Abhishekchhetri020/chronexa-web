@@ -9,7 +9,8 @@
 .woven-brand { width: 46px; height: 48px; background: transparent; grid-column: 1; grid-row: 1; z-index: 42; position: relative; left: 4px; }
 .woven-brand:hover { background: transparent; }
 .woven-brand svg { width: 28px; height: 28px; }
-.woven-school-head { gap: 10px; margin-right: 6px; flex: 0 1 auto; }
+.woven-school-head { order: 0; gap: 10px; margin-right: 6px; flex: 0 1 auto; }
+body.chrx-page-open .chrx-topbar .chrx-kbd-search { margin: 0 auto 0 8px !important; }
 .woven-school-name { font-size: 20px; color: var(--ink); max-width: 260px; }
 .woven-saved { color: var(--mut); font-size: 13px; }
 .chrx-topbar #woven-tb-hist-slot { order: 2; }
@@ -43,6 +44,12 @@ html body #chrx-shell #woven-rail .woven-nav-item[aria-current="page"]::after { 
 html body #chrx-shell #woven-rail .woven-nav-item[aria-current="page"] :is(svg, span) { color: #fff !important; }
 html body #chrx-shell #woven-rail .woven-nav-item { color: var(--ink) !important; height: 62px !important; }
 .desk-gen { display: flex; }
+.desk-save-split { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; border-radius: 12px; }
+.desk-save-split > .woven-nav-item { flex: 1 1 auto; border-radius: 12px 0 0 12px; }
+.desk-save-more { display: grid; place-items: center; width: 20px; height: 62px; flex: none; padding: 0; border: 0; border-radius: 0 12px 12px 0; background: transparent; color: var(--mut); cursor: pointer; transition: background-color 140ms ease, color 140ms ease; }
+.desk-save-more:hover, .desk-save-more[aria-expanded="true"] { background: var(--surface); color: var(--ink); }
+.desk-save-split:hover > .woven-nav-item, .desk-save-split:hover > .desk-save-more { background: color-mix(in srgb, var(--surface) 65%, transparent); }
+.desk-save-split > .woven-nav-item:hover, .desk-save-split > .desk-save-more:hover { background: var(--surface); }
 .chrx-shell .desk-gen .chrx-slim-main.chrx-slim-main { flex: none; width: 96px !important; max-width: none; height: 62px !important; min-height: 62px !important; margin: 0 4px !important; border-radius: 14px !important; background: var(--mar) !important; color: var(--mar-ink) !important; font: 750 15px/1 var(--woven-font) !important; box-shadow: none !important; }
 .desk-gen .chrx-slim-main svg { width: 27px; height: 27px; stroke-width: 1.8; }
 .desk-gen .chrx-slim-main:hover { filter: brightness(1.06); }
@@ -50,18 +57,25 @@ html body #chrx-shell #woven-rail .woven-nav-item { color: var(--ink) !important
 [data-theme="dark"] .chrx-shell .desk-gen .chrx-slim-main[aria-current="page"] { box-shadow: 0 0 0 2.5px var(--ink) !important; }
 .desk-menus .chrx-slim-check[aria-current="page"] { background: var(--ind) !important; color: #fff !important; }
 body:is(.chrx-page-open, .chrx-lesson-grid-inline) :is(.desk-scope, .desk-quick) { display: none !important; }
+body.chrx-lesson-grid-inline .woven-brand { z-index: 75 !important; }
+body.chrx-lesson-grid-inline #chrx-curtain { display: none !important; }
 #woven-rail .woven-theme-btn { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border: 0; border-radius: 10px; background: transparent; color: var(--ink); cursor: pointer; }
 #woven-rail .woven-theme-btn:hover { background: var(--surface); }
 #chrx-shell :focus-visible { outline-color: var(--ind); } [data-theme="dark"] #chrx-shell :focus-visible { outline-color: var(--mar); }
 
 /* ── Upright tabs ── */
 @media (min-width: 721px) {
-  .chrx-topbar .woven-week-bar { top: var(--ft) !important; bottom: 0; left: 0; right: auto; width: var(--fl); height: auto; padding: 10px 0 0 !important; border: 0 !important; flex-direction: column; align-items: stretch; gap: 6px !important; overflow: hidden; z-index: 26; }
+  .chrx-topbar .woven-week-bar { top: var(--ft) !important; bottom: 0; left: 0; right: auto; width: var(--fl); height: auto; padding: 10px 0 0 !important; border: 0 !important; flex-direction: column; align-items: stretch; gap: 6px !important; overflow: visible; z-index: 26; }
   :root { --tab-h: clamp(74px, calc((100dvh - var(--ft) - 92px) / 5), 104px); }
   /* The height is written out because Safari measures upright text too short. */
   .woven-week-bar .chrx-slim-tabs.chrx-slim-tabs { flex: none; height: calc(4 * var(--tab-h) + 18px); flex-direction: column; gap: 6px; padding: 0 !important; background: none !important; border-radius: 0; }
-  .woven-week-bar.woven-week-bar .chrx-slim-tabs button, html body .woven-week-bar .chrx-slim-matrix.chrx-slim-matrix { writing-mode: vertical-rl; transform: rotate(180deg); width: 32px !important; height: var(--tab-h) !important; min-height: 0 !important; flex: none; margin: 0; padding: 0 !important; display: grid; place-items: center; border: 0 !important; border-radius: 10px 0 0 10px !important; background: var(--surface-2) !important; color: var(--ink) !important; font: 650 14px/1 var(--woven-font) !important; }
+  .woven-week-bar.woven-week-bar .chrx-slim-tabs button, html body .woven-week-bar .chrx-slim-matrix.chrx-slim-matrix { writing-mode: vertical-rl; transform: rotate(180deg); width: 34px !important; height: var(--tab-h) !important; min-height: 0 !important; flex: none; margin: 0 0 0 2px; padding: 0 !important; display: grid; place-items: center; border: 0 !important; border-radius: 10px 0 0 10px !important; background: var(--surface-2) !important; color: var(--ink) !important; font: 650 13.5px/1 var(--woven-font) !important; transition: background-color 140ms ease, color 140ms ease, transform 120ms ease; }
+  .woven-week-bar.woven-week-bar .chrx-slim-tabs button:hover:not([aria-selected="true"]), html body .woven-week-bar .chrx-slim-matrix.chrx-slim-matrix:hover:not(.is-on) { background: color-mix(in srgb, var(--surface-2) 65%, var(--ind) 14%) !important; color: var(--ind) !important; }
+  [data-theme="dark"] .woven-week-bar.woven-week-bar .chrx-slim-tabs button:hover:not([aria-selected="true"]), [data-theme="dark"] html body .woven-week-bar .chrx-slim-matrix.chrx-slim-matrix:hover:not(.is-on) { background: color-mix(in srgb, var(--surface-2) 70%, var(--mar) 18%) !important; color: var(--ink) !important; }
+  .woven-week-bar.woven-week-bar .chrx-slim-tabs button:active, html body .woven-week-bar .chrx-slim-matrix.chrx-slim-matrix:active { transform: rotate(180deg) scale(0.96); }
+  .woven-week-bar.woven-week-bar .chrx-slim-tabs button:focus-visible, html body .woven-week-bar .chrx-slim-matrix.chrx-slim-matrix:focus-visible { outline: 2.5px solid var(--mar) !important; outline-offset: -3px !important; z-index: 3; }
   .woven-week-bar.woven-week-bar .chrx-slim-tabs button[aria-selected="true"], html body .woven-week-bar .chrx-slim-matrix.is-on.is-on { background: var(--ind) !important; color: #fff !important; }
+  [data-theme="dark"] .woven-week-bar.woven-week-bar .chrx-slim-tabs button[aria-selected="true"], [data-theme="dark"] html body .woven-week-bar .chrx-slim-matrix.is-on.is-on { background: var(--ind2) !important; color: #fff !important; }
   #chrx-shell.editing > .chrx-topbar > #chrx-topbar-editor-slot { position: static !important; order: 7; height: 32px; margin-left: auto; padding: 0 !important; background: none !important; border: 0 !important; }
   .chrx-topbar #chrx-clash, .chrx-topbar #woven-clean-pill { margin-left: 0; }
   html body #chrx-shell.editing .woven-week-bar .chrx-slim-matrix { display: grid; }
@@ -109,11 +123,16 @@ html body #chrx-shell#chrx-shell { --swap: #13813f; --swap-on: #fff; }
 [data-theme="dark"] .chrx-shell.chrx-shell .chrx-focus-boardbar__nav { color: var(--ink); }
 .chrx-shell.chrx-shell .chrx-focus-boardbar__overview { margin-left: auto; font: 650 14px/1 var(--woven-font); }
 #chrx-shell .chrx-focus-workspace { gap: 12px; background: none; }
-#chrx-shell .chrx-class-rail { border: 0; background: none; box-shadow: none; }
-#chrx-shell .chrx-class-rail__list { padding-bottom: 64px; }
-#chrx-shell .chrx-class-rail__item { border: 0; border-radius: 9px; font: 600 14px/1 var(--woven-font); color: var(--ink); }
+#chrx-shell .chrx-class-rail { flex: 0 0 104px; width: 104px; border: 0; background: none; box-shadow: none; }
+#chrx-shell .chrx-class-rail__list { max-height: calc(100dvh - var(--ft) - 102px - var(--chrx-tray-space, 0px)) !important; padding: 4px 4px 72px !important; gap: 3px !important; overscroll-behavior: contain; }
+#chrx-shell .chrx-class-rail__item { min-height: 32px; padding: 6px 10px; border: 0; border-radius: 9px; font: 600 13.5px/1.2 var(--woven-font); color: var(--ink); transition: background-color 140ms ease, color 140ms ease, transform 120ms ease; }
 #chrx-shell .chrx-class-rail__item:hover { background: var(--surface-2); }
-#chrx-shell .chrx-class-rail__item.is-active { background: var(--ind); color: #fff; } #chrx-shell .chrx-class-rail__item.is-active .chrx-class-rail__count { color: #ffd0be; }
+#chrx-shell .chrx-class-rail__item:active { transform: scale(0.97); }
+#chrx-shell .chrx-class-rail__item:focus-visible { outline: 2.5px solid var(--ind); outline-offset: -2px; }
+[data-theme="dark"] #chrx-shell .chrx-class-rail__item:focus-visible { outline-color: var(--mar); }
+#chrx-shell .chrx-class-rail__item.is-active { background: var(--ind); color: #fff; }
+[data-theme="dark"] #chrx-shell .chrx-class-rail__item.is-active { background: var(--ind2); color: #fff; }
+#chrx-shell .chrx-class-rail__item.is-active .chrx-class-rail__count { color: #ffd0be; }
 .chrx-shell.chrx-shell .chrx-focus-board { border: 0; border-radius: 0; background: none; box-shadow: none; gap: 4px; }
 .chrx-shell.chrx-shell :is(.chrx-focus-corner, .chrx-focus-day, .chrx-focus-period, .chrx-focus-slot) { background: none; border: 0; box-shadow: none; outline: 0; font-family: var(--woven-font); }
 .chrx-shell.chrx-shell .chrx-focus-corner { color: transparent; }
@@ -143,24 +162,142 @@ body.chrx-landing-active #chrx-shell { --ft: 0px; grid-template: minmax(0, 1fr) 
 body.chrx-landing-active #chrx-shell > #chrx-main { grid-area: 1 / 1; }
 
 /* ── Phone: the jobs become the bottom bar ── */
-.desk-home-small { display: none; }
+.desk-home-small, .desk-phone-more { display: none; }
 @media (max-width: 720px) {
-  html body #chrx-shell .chrx-topbar .desk-home-small { display: grid; place-items: center; flex: none; order: -1; width: 38px; height: 44px; margin-left: -4px; padding: 0; border: 0; background: transparent; color: var(--icon); --command-detail: var(--icon-2); } .desk-home-small svg { width: 25px; height: 25px; stroke-width: 1.7; }
-  #chrx-shell .chrx-topbar .chrx-slim-main.chrx-slim-main svg { display: none; } #chrx-shell .chrx-topbar :is(.woven-school-head, .woven-school-name) { min-width: 0 !important; }
   :root { --ft: 56px; --fl: 0px; }
-  #chrx-shell > .chrx-topbar { height: 56px !important; min-height: 56px !important; padding: 0 10px !important; }
-  .chrx-topbar .chrx-slim-main.chrx-slim-main { background: var(--mar) !important; color: var(--mar-ink) !important; order: 10; } .chrx-topbar .chrx-slim-main svg { width: 18px; height: 18px; }
-  .woven-school-head { flex: 1 1 0; margin: 0; } #chrx-shell .woven-school-name { font-size: 15.5px !important; }
-  #chrx-shell > .chrx-topbar { gap: 4px; } #chrx-shell .chrx-topbar .chrx-slim-main.chrx-slim-main { flex: none; padding: 0 12px !important; gap: 5px; font-size: 14px !important; margin: 0 !important; }
+  html, body { overflow-x: hidden; }
+  #chrx-shell.chrx-shell,
+  #chrx-shell.is-fullscreen,
+  #chrx-shell.is-side-hidden,
+  #chrx-shell.is-rail-hidden {
+    grid-template: 56px 0 minmax(0, 1fr) 62px / minmax(0, 1fr) !important;
+  }
+  #chrx-shell > .chrx-topbar {
+    height: 56px !important;
+    min-height: 56px !important;
+    max-height: 56px !important;
+    padding: 0 6px !important;
+    gap: 4px !important;
+  }
+  html body #chrx-shell .chrx-topbar .desk-home-small {
+    display: grid; place-items: center; flex: none; order: -1;
+    width: 36px; height: 44px; margin-left: 0; padding: 0;
+    border: 0; border-radius: 10px; background: transparent;
+    color: var(--icon); --command-detail: var(--icon-2);
+  }
+  .desk-home-small svg { width: 23px; height: 23px; stroke-width: 1.7; }
+  .woven-school-head { flex: 1 1 0 !important; min-width: 76px !important; margin: 0 !important; }
+  #chrx-shell .woven-school-name { font-size: 15px !important; max-width: none !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chrx-topbar :is(.woven-saved, .chrx-kbd-search) { display: none !important; }
+  .chrx-topbar #woven-tb-hist-slot { order: 2; gap: 2px !important; }
+  html body #chrx-shell .chrx-topbar #woven-tb-hist-slot .woven-tb-hist {
+    width: 34px !important; min-width: 34px !important; height: 44px !important; min-height: 44px !important;
+    border-radius: 10px !important;
+  }
+  html body #chrx-shell .chrx-topbar .desk-phone-more {
+    display: grid; place-items: center; flex: none; order: 8;
+    width: 38px; height: 44px; min-height: 44px; padding: 0;
+    border: 0; border-radius: 10px; background: var(--surface-2); color: var(--ink);
+  }
+  .chrx-topbar.chrx-topbar.chrx-topbar :is(#chrx-clash, #woven-clean-pill) {
+    order: 9 !important; height: 44px !important; min-height: 44px !important;
+    min-width: 40px !important; padding: 0 9px !important; margin-left: 0 !important;
+    border-radius: 12px !important; font-size: 13px !important;
+  }
+  #chrx-shell .chrx-topbar .chrx-slim-main.chrx-slim-main {
+    order: 10; flex: none; height: 44px !important; min-height: 44px !important;
+    padding: 0 12px !important; margin: 0 !important; gap: 4px;
+    border-radius: 12px !important; background: var(--mar) !important; color: var(--mar-ink) !important;
+    font-size: 13.5px !important; font-weight: 750 !important;
+  }
+  #chrx-shell .chrx-topbar .chrx-slim-main.chrx-slim-main svg { display: none; }
+
+  /* Phone view tabs strip: 44px touch targets, 13px text, smooth sideways scroll with edge fade */
+  html body .chrx-topbar .woven-week-bar {
+    top: 56px !important; left: 0 !important; right: 0 !important;
+    height: 48px !important; min-height: 48px !important;
+    padding: 2px 24px 2px 8px !important;
+    display: flex !important; align-items: center !important; gap: 6px !important;
+    overflow-x: auto !important; overflow-y: hidden !important; scrollbar-width: none;
+    background: var(--sheet) !important; border-bottom: 1px solid var(--line) !important;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  }
+  .woven-week-bar .chrx-slim-tabs.chrx-slim-tabs {
+    height: 44px !important; gap: 6px !important; padding: 0 !important;
+    background: transparent !important; flex-wrap: nowrap !important;
+  }
+  .woven-week-bar.woven-week-bar .chrx-slim-tabs button,
+  html body .woven-week-bar .chrx-slim-matrix.chrx-slim-matrix {
+    min-height: 44px !important; height: 44px !important;
+    padding: 0 14px !important; border-radius: 999px !important;
+    font-size: 13px !important; font-weight: 650 !important;
+    flex: 0 0 auto !important; white-space: nowrap !important;
+  }
+
+  /* Quick status row: 44px readable targets */
+  #chrx-shell.editing > .chrx-topbar > #chrx-topbar-editor-slot {
+    top: 104px !important; left: 0 !important; right: 0 !important;
+    height: 48px !important; min-height: 48px !important;
+    padding: 0 8px !important; max-width: 100vw !important;
+    justify-content: space-between !important;
+    background: var(--sheet) !important; border-bottom: 1px solid var(--line) !important;
+  }
+  #chrx-topbar-editor-slot #editor-quick-tools {
+    height: 48px !important; width: 100%; justify-content: space-between !important; gap: 6px !important;
+  }
+  #chrx-topbar-editor-slot #editor-quick-tools > :is(#editor-unplaced-count, #editor-tools-more) {
+    min-height: 44px !important; height: 44px !important;
+    padding: 0 12px !important; font-size: 12.5px !important;
+    border-radius: 999px !important;
+  }
+  #chrx-topbar-editor-slot #editor-tools-more { min-width: 44px !important; }
+  #chrx-topbar-editor-slot #editor-quick-tools.is-tools-expanded { top: 152px !important; }
+
+  /* Room for the top bars (48 + 48) and the closed tray (48 + 4); the bottom tabs have their own row.
+     The timetable scrolls in what is left, so the last period can always be reached. */
+  #chrx-shell.editing #editor-root { margin-top: 96px !important; }
+  #chrx-shell.editing > #chrx-main { padding-bottom: 52px !important; }
+  #chrx-shell.editing > #chrx-main > main { overflow: auto !important; overscroll-behavior: contain; }
+  .chrx-shell.chrx-shell .chrx-focus-boardbar :is(.chrx-focus-boardbar__nav, .chrx-focus-boardbar__picker select, .chrx-focus-boardbar__overview) {
+    min-height: 44px !important; font-size: 14px !important;
+  }
+  .chrx-shell.chrx-shell .chrx-focus-boardbar__nav { width: 44px !important; height: 44px !important; }
   .chrx-shell.chrx-shell .chrx-focus-board .chrx-focus-slot { min-height: 0 !important; height: auto !important; }
-  #editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vkarta { height: auto !important; min-height: 0 !important; inset: 0 !important; } .chrx-topbar :is(.woven-saved) { display: none; }
-  .desk-menus, .desk-quick, .desk-scope, #woven-rail .desk-cmd, .desk-gen { display: none; }
-  #woven-rail.woven-rail { grid-row: 4; height: 60px; padding: 0 4px; border-block: 1px solid var(--ribbon-line) 0; }
+  #editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vkarta { height: auto !important; min-height: 0 !important; inset: 0 !important; }
+  .chrx-shell.chrx-shell .chrx-editor--focus { padding-bottom: 16px !important; }
+
+  /* The whole school on a phone: its name, its size and the way back to one class. */
+  #chrx-shell.editing .chrx-overview-bar.chrx-overview-bar { display: flex !important; flex-wrap: nowrap; align-items: center; gap: 10px; margin: 0 0 10px; padding: 10px 4px 0 !important; border: 0 !important; border-radius: 0; background: transparent !important; box-shadow: none !important; }
+  .chrx-overview-bar .chrx-entbar, .chrx-overview-bar .chrx-ob-stats { display: none !important; }
+  #chrx-shell .chrx-overview-bar .chrx-ob-lockup .chrx-ob-title { font: 700 17px/1.2 var(--woven-font); color: var(--ink); }
+  #chrx-shell .chrx-overview-bar.chrx-overview-bar button[data-focus-nav="focus"] { margin-left: auto; min-height: 44px; padding: 0 16px; border-radius: 12px; background: var(--surface-2) !important; color: var(--ink) !important; border: 0; font: 650 13.5px/1 var(--woven-font); }
+
+  /* Tray on phone: drop duplicate 5 mini icons, size + and ^ to 44x44, sit above bottom nav */
+  #chrx-curtain { bottom: 62px !important; min-height: 48px !important; }
+  #chrx-curtain #chrx-bottom-entities { display: none !important; }
+  #chrx-curtain .chrx-curtain__head { min-height: 48px !important; padding: 2px 6px 2px 12px !important; gap: 6px !important; }
+  #chrx-curtain .chrx-curtain__handle { height: 44px !important; }
+  #chrx-curtain .chrx-curtain__handle h3 { font-size: 12.5px !important; }
+  #chrx-curtain .chrx-curtain__handle h3 #pending-count { font-size: 12px !important; }
+  html body #chrx-shell.editing #chrx-curtain :is(.cx-add-lesson, #chrx-curtain-toggle) {
+    width: 44px !important; min-width: 44px !important; height: 44px !important; min-height: 44px !important;
+    padding: 0 !important; border-radius: 10px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important;
+  }
+  html body #chrx-shell.editing #chrx-curtain .cx-add-lesson span { display: none; }
+
+  /* Bottom navigation: 6 clear tabs at 12px, light/dark toggle lives in More sheet */
+  .desk-menus, .desk-quick, .desk-scope, #woven-rail .desk-cmd, .desk-save-split, .desk-gen, #woven-rail .woven-theme-btn { display: none !important; }
+  #woven-rail.woven-rail { grid-row: 4; height: 62px !important; padding: 0 2px !important; border-top: 1px solid var(--ribbon-line); border-bottom: 0; }
   .desk-group { padding: 0; } .desk-group + .desk-group { border: 0; }
   .desk-group:nth-child(1) { flex: 1; } .desk-group:nth-child(2) { flex: 2; } .desk-group:nth-child(3) { display: none; } .desk-group:nth-child(4) { flex: 3; }
-  html body #chrx-shell #woven-rail .woven-nav-item { flex: 1 1 0; min-width: 0; height: 52px !important; font-size: 11px !important; font-stretch: 92%; } #woven-rail .woven-nav-item svg { width: 23px; height: 23px; }
+  html body #chrx-shell #woven-rail .woven-nav-item {
+    flex: 1 1 0; min-width: 0; height: 54px !important; padding: 0 2px !important;
+    font-size: 12px !important; font-stretch: 86% !important; gap: 3px !important;
+  }
+  #woven-rail .woven-nav-item svg { width: 22px; height: 22px; }
 }
-@media (max-width: 379px) { #chrx-shell .chrx-topbar .woven-school-head { visibility: hidden; } #chrx-shell .chrx-topbar .woven-school-name { width: 0; } }
+@media (max-width: 379px) { #chrx-shell .chrx-topbar .woven-school-head { visibility: hidden; min-width: 0 !important; } #chrx-shell .chrx-topbar .woven-school-name { width: 0; } }
 }
 @media print { #woven-rail, .woven-brand { display: none !important; } }
 @media screen {
@@ -175,15 +312,172 @@ body.chrx-landing-active #chrx-shell > #chrx-main { grid-area: 1 / 1; }
 }
 
 /* ── A lesson in hand: the tray says what it is, on the tray's own plum ── */
-#chrx-curtain .chrx-hand-chip { padding: 8px 12px; border: 0; border-radius: 10px; background: color-mix(in srgb, #fff 12%, transparent); font-family: var(--woven-font); }
-#chrx-curtain .chrx-hand-chip :is(.chrx-hand-chip__label, .chrx-hand-chip__name, .chrx-hand-chip__meta) { color: #fff !important; font-size: 13px; }
-#chrx-curtain .chrx-hand-chip__label { letter-spacing: 0; text-transform: none; font-weight: 500; }
-#chrx-curtain .chrx-curtain__head::after { color: #fff !important; background: color-mix(in srgb, #fff 14%, transparent) !important; border-color: color-mix(in srgb, #fff 55%, transparent) !important; font-size: 13px; }
-#chrx-curtain[data-unplace-hover="1"] .chrx-curtain__head::after { color: #2a0f18 !important; background: var(--act, #ff6a3d) !important; border-color: var(--act, #ff6a3d) !important; }
-#chrx-curtain .chrx-availability-legend, #chrx-curtain .chrx-availability-legend * { color: #fff !important; }
-#chrx-curtain .chrx-availability-legend { background: color-mix(in srgb, #fff 10%, transparent) !important; border: 0 !important; border-radius: 10px; }
+#chrx-curtain .chrx-hand-chip { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 10px; background: rgba(255, 255, 255, 0.11); font-family: var(--woven-font); min-width: 0; }
+#chrx-curtain .chrx-hand-chip__dot { width: 10px; height: 10px; border-radius: 3px; flex: none; background: hsl(var(--chrx-hand-hue, 20) 78% 62%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45); }
+#chrx-curtain .chrx-hand-chip :is(.chrx-hand-chip__label, .chrx-hand-chip__name, .chrx-hand-chip__meta) { color: #fff !important; font-size: 12.5px; line-height: 1.2; white-space: nowrap; }
+#chrx-curtain .chrx-hand-chip__meta { overflow: hidden; text-overflow: ellipsis; opacity: 0.9; }
+#chrx-curtain .chrx-hand-chip__label { letter-spacing: 0; text-transform: none; font-weight: 500; opacity: 0.85; }
+#chrx-curtain .chrx-hand-chip__name { font-weight: 700; }
+#chrx-curtain .chrx-curtain__head { min-height: 36px !important; padding-top: 6px !important; }
+#chrx-curtain .chrx-curtain__head::after { color: #fff !important; background: rgba(255, 255, 255, 0.14) !important; border-color: rgba(255, 255, 255, 0.52) !important; font-size: 12.5px; }
+#chrx-curtain[data-unplace-hover="1"] .chrx-curtain__head::after { color: var(--mar-ink) !important; background: var(--mar) !important; border-color: var(--mar) !important; }
+
+/* Availability legend: crisp 10px swatches, sentence case, readable in light & dark */
+#chrx-curtain .chrx-availability-legend, #chrx-curtain .chrx-availability-legend * { color: #fff !important; font-family: var(--woven-font); }
+#chrx-curtain .chrx-availability-legend {
+  margin-top: 6px;
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.10) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 10px;
+}
+#chrx-curtain .chrx-avail-legend-title {
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  font-size: 12px !important;
+  font-weight: 650 !important;
+  color: #f3cbd6 !important;
+  margin-bottom: 5px !important;
+}
+#chrx-curtain .chrx-avail-legend-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 12px !important;
+}
+#chrx-curtain .chrx-avail-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px !important;
+  font-size: 12px !important;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+#chrx-curtain .chrx-avail-dot {
+  width: 10px !important;
+  height: 10px !important;
+  border-radius: 3px !important;
+  flex: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34);
+}
+#chrx-curtain .chrx-avail-dot.is-ok { background: #45d483 !important; }
+#chrx-curtain .chrx-avail-dot.is-soft { background: #ffad3b !important; }
+#chrx-curtain .chrx-avail-dot.is-hard { background: #ff6e82 !important; }
+
+/* Small unplaced lessons: clean Desk hover border and badge (no slate/teal border) */
+html body #chrx-shell.editing #chrx-curtain .chrx-vk-pending {
+  border-radius: 7px !important;
+  border: 0 !important;
+  border-left: 4px solid var(--chrx-card-solid, var(--mar)) !important;
+  box-shadow: 0 1px 3px rgba(26, 16, 19, 0.22);
+  transition: transform var(--chrx-duration-fast, 140ms) var(--chrx-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
+html body #chrx-shell.editing #chrx-curtain .chrx-vk-pending:hover {
+  transform: translateY(-2px) !important;
+  outline: 2px solid var(--mar) !important;
+  outline-offset: 1px !important;
+  box-shadow: 0 6px 14px rgba(26, 16, 19, 0.30) !important;
+  z-index: 4;
+}
+html body #chrx-shell.editing #chrx-curtain .chrx-pending-scroll {
+  padding-top: 3px !important;
+  padding-bottom: 3px !important;
+}
+html body #chrx-shell.editing #chrx-curtain[data-state="peek"] .chrx-curtain__body {
+  padding: 3px 12px 4px !important;
+}
+html body #chrx-shell.editing #chrx-curtain .chrx-pending-group {
+  gap: 2px !important;
+}
+html body #chrx-shell.editing #chrx-curtain .chrx-pending-why-link {
+  margin-top: 0 !important;
+  line-height: 1.15 !important;
+}
+html body #chrx-shell.editing #chrx-curtain[data-state="peek"] .chrx-vk-pending {
+  height: 40px !important;
+  min-height: 40px !important;
+  padding-top: 2px !important;
+  padding-bottom: 2px !important;
+}
+html body #chrx-shell.editing #chrx-curtain .chrx-pending-grouplabel {
+  line-height: 1 !important;
+}
+html body #chrx-shell.editing #chrx-curtain .chrx-vk-badge {
+  background: #ffffff !important;
+  color: #5b1230 !important;
+  border: 1.5px solid #5b1230 !important;
+  box-shadow: 0 1px 3px rgba(26, 16, 19, 0.25) !important;
+  font: 750 10.5px/14px var(--woven-font) !important;
+}
+html body #chrx-shell.editing #chrx-curtain .chrx-pending-why-link {
+  color: #ffcdb9 !important;
+  font-size: 12px !important;
+}
 
 /* The lesson in hand reads light on the plum tray; a low tray keeps only its first line. */
 #chrx-shell #chrx-curtain .chrx-carry-panel :is(.chrx-carry-panel__title, dd) { color: #fff; }
 #chrx-shell #chrx-curtain .chrx-carry-panel :is(.chrx-carry-panel__eyebrow, dt) { color: #f3cbd6; }
 #chrx-shell #chrx-curtain.is-tight .chrx-carry-panel { display: none; }
+@media (min-width: 901px) {
+  html body #chrx-shell.editing #chrx-curtain.is-tight .chrx-curtain__body {
+    grid-template-columns: minmax(380px, auto) minmax(0, 1fr) !important;
+    padding: 5px 12px 7px !important;
+    gap: 14px !important;
+    align-items: center;
+  }
+  html body #chrx-shell.editing #chrx-curtain.is-tight .chrx-curtain__inspector #editor-inspector-root {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    gap: 5px !important;
+    overflow: hidden !important;
+  }
+  html body #chrx-shell.editing #chrx-curtain.is-tight .chrx-hand-chip {
+    padding: 4px 10px !important;
+    min-height: 28px !important;
+  }
+  html body #chrx-shell.editing #chrx-curtain.is-tight .chrx-availability-legend {
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    margin-top: 0 !important;
+    padding: 4px 10px !important;
+    min-height: 28px !important;
+  }
+  html body #chrx-shell.editing #chrx-curtain.is-tight .chrx-avail-legend-title {
+    margin: 0 !important;
+    padding-right: 4px;
+    border-right: 1px solid rgba(255, 255, 255, 0.22);
+    white-space: nowrap;
+  }
+  html body #chrx-shell.editing #chrx-curtain.is-tight .chrx-avail-legend-items {
+    flex-wrap: nowrap !important;
+    gap: 10px !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #woven-rail .woven-nav-item,
+  .desk-gen .chrx-slim-main,
+  .desk-save-more,
+  .woven-week-bar .chrx-slim-tabs button,
+  .woven-week-bar .chrx-slim-matrix,
+  #chrx-shell .chrx-class-rail__item,
+  #chrx-curtain .chrx-vk-pending {
+    transition: none !important;
+    animation: none !important;
+  }
+  .woven-week-bar .chrx-slim-tabs button:active,
+  .woven-week-bar .chrx-slim-matrix:active { transform: rotate(180deg) !important; }
+  #chrx-curtain .chrx-vk-pending:hover { transform: none !important; }
+}
+
+/* "Install Chronexa", offered once in the corner. */
+#chrx-pwa-banner { position: fixed; right: 16px; bottom: 72px; z-index: 9999; width: min(330px, calc(100vw - 32px)); padding: 16px 18px; border-radius: 16px; background: var(--sheet); color: var(--ink); box-shadow: 0 18px 50px rgba(60, 14, 34, .24); font: 400 13.5px/1.45 var(--woven-font); }
+#chrx-pwa-banner b { font-size: 16px; } #chrx-pwa-banner p { margin: 4px 0 12px; }
+#chrx-pwa-banner div { display: flex; gap: 8px; }
+#chrx-pwa-banner button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--surface-2); color: var(--ink); font: 650 13.5px/1 var(--woven-font); cursor: pointer; }
+#chrx-pwa-banner #chrx-pwa-install { background: var(--mar); color: var(--mar-ink); }
+
+/* The room a raised tray takes, written by js/ui/core/tray_room.js. Never inherited. */
+@property --chrx-tray-space { syntax: "<length>"; inherits: false; initial-value: 0px; }

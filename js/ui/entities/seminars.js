@@ -30,7 +30,7 @@ export function openSeminars(D) {
   }
   setup.append(grid, el("p", null, el("label", null, "Max gaps per day ", gaps)));
   const run = el("button", { class: "chrx-btn chrx-btn--primary", type: "submit" }, "Assign sections");
-  body.append(el("p", null, "Run after generation and again after editing choices, cards or seminar relations. Assignment keeps lesson times fixed."),
+  body.append(el("p", null, "Run after generation and again after editing choices, lessons or seminar rules. Assignment keeps lesson times fixed."),
     setup, run, results);
   if (!choices.size) {
     run.disabled = true;

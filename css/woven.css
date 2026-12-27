@@ -90,6 +90,8 @@
 [data-fam="ar"] { --c: #c2188f; --l: #f7d0ea; --t: #ffffff; }
 [data-fam="li"] { --c: #77706a; --l: #e9e5e0; --t: #ffffff; }
 
+/* A subject's own colour arrives inline with its light tint; dark takes its dark one. */
+[data-theme="dark"] [style*="--dl:"] { --l: var(--dl) !important; }
 [data-theme="dark"] [data-fam="en"] { --l: #4a1b38; }
 [data-theme="dark"] [data-fam="hi"] { --l: #4d271c; }
 [data-theme="dark"] [data-fam="ma"] { --l: #463818; }
@@ -3544,3 +3546,8 @@ html body #woven-dock .woven-dock-mini-acts :is(.woven-gh.is-sm, #chrx-held-tile
   font-size: 12px !important;
 }
 
+
+/* A phone holding a card shows "Move to tray" here; the count would be cut to "(0 unp". */
+@media (max-width: 599px) {
+  body.chrx-card-in-hand #chrx-curtain #pending-count { display: none; }
+}

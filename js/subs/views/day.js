@@ -6,6 +6,8 @@ import * as side from "../day/panel.js";
 import { combo, options, match, picker } from "../day/away.js";
 import { extras } from "../day/extras.js";
 import { dragging } from "../day/drag.js";
+import * as addToday from "../day/add.js";
+import * as other from "../day/ways.js";
 
 const phone = matchMedia("(max-width: 767px)");
 const Sub = () => window.Substitution;
@@ -13,7 +15,7 @@ const LIST = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke
 /** The whole date heading opens the calendar. */
 const openCalendar = input => { try { input.showPicker(); } catch { /* typing still works */ } };
 let ctx = null, d = null, root = null, stopDrag = null, found = [], index = 0;
-const fresh = () => ({ date: "", open: null, ask: "", q: "", all: false, why: "", part: "", until: "", picker: false, ticked: new Set(), pickwhy: "Sick", trip: "", tripwhy: "", listBy: state?.listBy || "period" });
+const fresh = () => ({ date: "", open: null, ask: "", q: "", all: false, why: "", part: "", until: "", picker: false, ticked: new Set(), pickwhy: "Sick", trip: "", tripwhy: "", listBy: state?.listBy || "period", form: {} });
 let state = null;
 state = fresh();
 
@@ -49,6 +51,11 @@ function put(name, html) {
     if (next && caret) try { next.setSelectionRange(...caret); } catch { /* not a text field */ }
   }
 }
+/** The side panel is open: the board makes room, and on a phone messages move to the top. */
+function sheet(open) {
+  root.classList.toggle("has-panel", open);
+  document.getElementById("subs").classList.toggle("has-sheet", open);
+}
 const focusKey = key => root.querySelector(`[data-k="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
 
 function headHtml() {
@@ -64,7 +71,8 @@ function headHtml() {
       const n = count.get(day) || 0, off = !isSchoolDay(S, day), name = DAYS[dateToDay(day)];
       return `<button type="button" data-act="date" data-id="${day}" data-k="day:${dateToDay(day)}" aria-pressed="${day === date}"${off ? ' class="is-off"' : ""} aria-label="${esc(`${name.slice(0, 3)} ${Number(day.slice(8))}${off ? " off" : n ? ` ${n} away` : ""}, ${longDate(day)}${off ? ", no lessons" : n ? `, ${n} away` : ", nobody away"}`)}"><span aria-hidden="true">${name.slice(0, 3)} <b>${Number(day.slice(8))}</b></span><small aria-hidden="true">${off ? "off" : n ? `${n} away` : ""}</small></button>`;
     }).join("")}</div>
-    <div class="dy-jump${date === today ? " is-today" : ""}"><button type="button" class="sb-btn" data-act="date" data-id="${today}" data-k="today">Today</button></div>`;
+    <div class="dy-jump${date === today ? " is-today" : ""}"><button type="button" class="sb-btn" data-act="date" data-id="${today}" data-k="today">Today</button></div>
+    ${addToday.runsAs(S, date) ? `<p class="dy-runs"><button type="button" data-act="add" data-id="weekday" data-k="runs">${icon("move", 16)}Runs as ${addToday.runsAs(S, date)}</button></p>` : ""}`;
 }
 
 function lastRows() {
@@ -75,6 +83,7 @@ function lastRows() {
 function panelHtml() {
   const o = state.open;
   if (!o) return "";
+  if (o.type === "add") return addToday.panel(ctx, d, state);
   if (o.type === "teacher") return d.away.includes(o.id) ? side.teacherPanel(d, state, o.id) : "";
   if (o.type === "free") return side.freePanel(d, state, o.period);
   const slot = side.slotOf(d, o.key);
@@ -87,16 +96,22 @@ function paint() {
     const who = root.querySelector("#dy-who");
     if (who) { who.value = ""; closeList(); }
   }
+  put("sample", ctx.ws.demo ? `<div class="dy-sample"><p><b>This is a sample school.</b> <span>The teachers and this morning are made up.</span></p><button type="button" class="sb-btn" data-act="own" data-k="own">Start with my own timetable</button></div>` : "");
+  document.getElementById("subs").classList.toggle("has-sample", !!ctx.ws.demo);
   put("head", headHtml());
   const S = ctx.school, school = isSchoolDay(S, ctx.date);
   root.classList.toggle("is-closed", !school);
   if (!school) {
-    d = null; state.open = null;
+    d = null;
+    if (state.open?.type !== "add") state.open = null;
     const next = nextSchoolDay(S, addDays(ctx.date, 1));
-    put("off", `<div class="dy-calm"><h2>${isDatedHoliday(S, ctx.date) ? `${esc(longDate(ctx.date))} is a holiday` : `No lessons on ${esc(longDate(ctx.date))}`}</h2>${next ? `<button type="button" class="sb-btn is-dark" data-act="date" data-id="${next}" data-k="nextday">Go to ${esc(longDate(next).replace(/ \d{4}$/, ""))}</button>` : "<p>The timetable has no more school days.</p>"}</div>`);
-    for (const r of ["sum", "board", "free", "extras", "panel", "tools", "picker"]) put(r, "");
-    el("panel").hidden = true; root.classList.remove("has-panel");
-    syncHistory(false);
+    const holiday = isDatedHoliday(S, ctx.date);
+    put("off", `<div class="dy-calm"><h2>${holiday ? `${esc(longDate(ctx.date))} is a holiday` : `No lessons on ${esc(longDate(ctx.date))}`}</h2>${next ? `<button type="button" class="sb-btn is-dark" data-act="date" data-id="${next}" data-k="nextday">Go to ${esc(longDate(next).replace(/ \d{4}$/, ""))}</button>` : "<p>The timetable has no more school days.</p>"}${holiday ? "" : ` <button type="button" class="sb-btn" data-act="add" data-id="weekday" data-k="runday">School is open: follow another weekday</button>`}</div>`);
+    for (const r of ["sum", "board", "free", "extras", "tools", "picker"]) put(r, "");
+    const open = state.open?.type === "add" ? addToday.panel(ctx, null, state) : "";
+    el("panel").hidden = !open; sheet(!!open);
+    put("panel", open);
+    syncHistory(!!open);
     return;
   }
   put("off", "");
@@ -104,12 +119,13 @@ function paint() {
   const html = panelHtml();
   if (!html) state.open = null;
   const who = root.querySelector("#dy-who");
-  who.placeholder = d.away.length ? "Add another: type a name" : "Who is away? Type a name";
+  who.placeholder = phone.matches ? (d.away.length ? "Who else?" : "Who is away?") : d.away.length ? "Add another: type a name" : "Who is away? Type a name";
   const { rows } = lastRows();
   const copy = rows.length ? `<button type="button" class="sb-link" data-act="copy" data-k="copy">Same teachers as the last school day (${rows.length})</button>` : "";
   // On a phone, once someone is marked, this moves under the board: the first lesson comes first.
   const below = phone.matches && d.away.length > 0;
   put("tools", `<button type="button" class="sb-btn dy-listbtn" data-act="picker" data-k="picker" aria-expanded="${state.picker}" title="Pick from the list">${LIST}<span>Pick from the list</span></button>
+    <button type="button" class="sb-btn dy-addbtn" data-act="add" data-id="" data-k="add" aria-expanded="${state.open?.type === "add"}">${icon("plus", 18)}<span>Add<i> to today</i></span></button>
     ${below ? "" : copy}`);
   put("picker", state.picker ? picker(d, state) : "");
   const any = d.away.length || d.slots.length;
@@ -118,11 +134,13 @@ function paint() {
   put("free", any ? board.freeRow(d, state) : "");
   put("extras", (below && copy ? `<p class="dy-again">${copy}</p>` : "") + extras(d, state));
   el("panel").hidden = !html;
-  root.classList.toggle("has-panel", !!html);
+  sheet(!!html);
   put("panel", html);
   // Set here, not in the markup: saving a note must not redraw the panel under the next press.
   const note = el("panel").querySelector("[data-note]");
   if (note && note !== document.activeElement) note.value = side.slotOf(d, note.dataset.note)?.note || "";
+  const work = el("panel").querySelector("[data-work]");
+  if (work && work !== document.activeElement) work.value = Sub().classWorkFor(S, ctx.date, work.dataset.work) || "";
   syncHistory(!!html);
 }
 
@@ -222,7 +240,7 @@ function classOut(id, why) {
 
 /* ── The panel ── */
 function show(open) {
-  Object.assign(state, { open, ask: "", q: "", all: false, why: "", part: "", until: "" });
+  Object.assign(state, { open, ask: "", q: "", all: false, why: "", part: "", until: "", form: {} });
   paint();
   focusKey("ptitle");
   reveal();
@@ -242,7 +260,7 @@ function close() {
   if (!o) return;
   state.open = null; state.ask = "";
   paint();
-  focusKey(o.type === "slot" ? `slot:${o.key}` : o.type === "teacher" ? `teacher:${o.id}` : `free:${o.period}`);
+  focusKey(o.type === "add" ? "add" : o.type === "slot" ? `slot:${o.key}` : o.type === "teacher" ? `teacher:${o.id}` : `free:${o.period}`);
 }
 
 /* ── Type-ahead ── */
@@ -267,8 +285,26 @@ function add(id) {
   input.focus({ preventScroll: true });
 }
 
+/* ── Add to today ── */
+const added = addToday.actions({
+  ctx: () => ctx, state: () => state, show: o => show(o), close: () => close(), paint: () => paint(), focus: key => focusKey(key),
+  toast: (text, o) => ctx.toast(text, o),
+  teacherAway: () => {
+    state.open = null;
+    if (phone.matches) { state.picker = true; state.ticked.clear(); paint(); return; }
+    paint(); root.querySelector("#dy-who").focus();
+  },
+});
+
 /* ── Events ── */
+const chains = other.actions({
+  ctx: () => ctx, state: () => state, onSlot: (label, key, fn) => onSlot(label, key, fn), focus: key => focusKey(key),
+  toast: (text, o) => ctx.toast(text, o),
+});
 const ACTS = {
+  ...added.acts,
+  ...chains,
+  "ask-change": () => { state.ask = state.ask === "change" ? "" : "change"; state.form = {}; paint(); },
   date: id => { if (id) ctx.setDate(id); },
   picker: () => { state.picker = !state.picker; state.ticked.clear(); paint(); focusKey("picker"); },
   copy: () => {
@@ -284,6 +320,7 @@ const ACTS = {
   teacher: id => state.open?.id === id ? close() : show({ type: "teacher", id }),
   free: p => state.open?.period === Number(p) ? close() : show({ type: "free", period: Number(p) }),
   close,
+  own: () => ctx.close(),
   listby: v => { state.listBy = v; paint(); },
   all: () => { state.all = true; paint(); },
   fill: () => {
@@ -352,6 +389,8 @@ const ACTS = {
 function onChange(e) {
   const t = e.target, what = t.dataset.in, value = t.value;
   if (!what) return;
+  // Only a list changes what else the form offers; redrawing under a typed box would lose the press that left it.
+  if (what === "f") { state.form[t.dataset.f] = value; if (t.tagName === "SELECT") paint(); return; }
   if (what === "date" && value) ctx.setDate(value);
   else if (what === "tick") { if (t.checked) state.ticked.add(value); else state.ticked.delete(value); paint(); }
   else if (what === "pickwhy") state.pickwhy = value;
@@ -364,6 +403,10 @@ function onChange(e) {
   }
   else if (what === "until") state.until = value;
   else if (what === "note") onSlot("Note for the teacher", state.open.key, (plan, s) => { s.note = value.trim(); });
+  else if (what === "work") {
+    const cardId = t.dataset.work, date = ctx.date;
+    if (value.trim() !== (Sub().classWorkFor(ctx.school, date, cardId) || "")) ctx.edit("Work for the class", school => { Sub().setClassWork(school, { date, cardId, text: value }); });
+  }
   else if (what === "acting") ctx.change(value ? "Assign acting class teacher" : "Clear acting class teacher", plan => {
     plan.actingCT = { ...plan.actingCT };
     if (value) plan.actingCT[t.dataset.id] = value; else delete plan.actingCT[t.dataset.id];
@@ -377,6 +420,10 @@ function onChange(e) {
 function onSubmit(e) {
   e.preventDefault();
   const kind = e.target.dataset.form;
+  if (added.submit[kind]) {
+    for (const x of e.target.querySelectorAll("[data-f]")) state.form[x.dataset.f] = x.value;
+    return added.submit[kind]();
+  }
   if (kind === "pick") {
     const ids = [...state.ticked], type = state.pickwhy;
     state.picker = false; state.ticked.clear();
@@ -407,6 +454,7 @@ function onSubmit(e) {
 function onInput(e) {
   const what = e.target.dataset.in;
   if (what === "who") { index = 0; showList(); }
+  if (what === "f" && e.target.tagName === "INPUT") state.form[e.target.dataset.f] = e.target.value;
   if (what === "why") state.why = e.target.value;
   if (what === "tripwhy") state.tripwhy = e.target.value;
   if (what === "q") {
@@ -462,6 +510,7 @@ function build() {
   root = document.createElement("div");
   root.className = "dy";
   root.innerHTML = `<div class="dy-main">
+      <div data-region="sample"></div>
       <div class="dy-head" data-region="head"></div>
       <div data-region="off"></div>
       <div class="dy-bar">${combo()}<div class="dy-tools" data-region="tools"></div></div>
@@ -513,6 +562,7 @@ export const dayView = {
   },
   leave() {
     state.open = null;
+    sheet(false);
     document.removeEventListener("keydown", onEscape);
     phone.removeEventListener("change", onSize);
     stopDrag?.();

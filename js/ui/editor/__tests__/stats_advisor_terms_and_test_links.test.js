@@ -146,7 +146,7 @@ describe("Test outcome evidence links (analysis_dialog)", () => {
     });
     const labels = [...failRoot.querySelectorAll("button")].map(b => b.textContent);
     expect(labels).toContain("Show card");
-    expect(labels).toContain("Open relation");
+    expect(labels).toContain("Open this rule");
     expect(labels.filter(t => t === "Show on grid").length).toBeGreaterThanOrEqual(3);
 
     // Click teacher "Show on grid" -> invokes revealEntity("teacher", "TC1")
@@ -170,7 +170,7 @@ describe("Test outcome evidence links (analysis_dialog)", () => {
 
     const groupRoot = document.createElement("div");
     renderExtendedReport(groupRoot, school, { complete: false, baselineFailed: false, best: [0], checked: 4 }, false);
-    expect([...groupRoot.querySelectorAll("button")].map(b => b.textContent)).toEqual(["Open relation", "Open Check"]);
+    expect([...groupRoot.querySelectorAll("button")].map(b => b.textContent)).toEqual(["Open this rule", "Open Check"]);
 
     const okRoot = document.createElement("div");
     renderExtendedReport(okRoot, school, { complete: true }, false);

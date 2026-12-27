@@ -17,6 +17,7 @@ import { subjectTone, schoolColours } from "./card_tone.js";
 import { subjectFamily, wovenIcon, wovenShortSubject } from "../woven/palette.js";
 import { subjectLabels, classLabels, personLabels } from "./card_labels.js";
 import { whileUnchanged } from "./unchanged.js";
+import { isDutyClass } from "../../util/class_rows.js";
 
 /**
  * Editor.render(rootEl) — writable timetable grid.
@@ -175,7 +176,10 @@ window.Editor = (function () {
     // Known from last time: rows out of sight then never get styled at all.
     if (window.APP.editor.viewMode !== "focus") {
       const fit = _fits.get(fitKey(rows.length));
-      if (fit) document.documentElement.toggleAttribute("data-grid-overflows-tray", fit.overflows);
+      if (fit) {
+        document.documentElement.toggleAttribute("data-grid-overflows-tray", fit.overflows);
+        setSize(rootEl, "--grid-room", fit.room);
+      }
     }
     rootEl.innerHTML = window.APP.editor.viewMode === "focus" && focusRow
       ? focusHtml(S, allRows, focusRow, periods, cardLookup)
@@ -205,7 +209,11 @@ window.Editor = (function () {
     // if the cells turn out different, they are fitted again.
     window.CanvasGeometry?.paintHalos?.(rootEl);
     const known = _boxes.get(fitKey(rows.length));
-    if (known) autoFitSubjectCodes(rootEl, null, known);
+    if (known) {
+      // The kept sizes are filed by row height, so the rows must have grown first.
+      if (g) growRows(g, g.querySelectorAll(".chrx-row:not(.chrx-row-head)"), 0);
+      autoFitSubjectCodes(rootEl, null, known);
+    }
     fitRowsToHeight(rootEl);
     if (!known || known.cell !== cellBox(rootEl)) {
       autoFitSubjectCodes(rootEl);
@@ -249,8 +257,9 @@ window.Editor = (function () {
   function refitWhenFontsArrive(rootEl) {
     if (fontsAsked || !document.fonts?.load) return;
     fontsAsked = true;
-    Promise.all(["600 12px 'Anek Latin'", "500 10px 'Anek Latin'", "600 13px 'Anek Latin'"]
-      .map(f => document.fonts.load(f))).then(() => { _boxes.clear(); fitRowsToHeight(rootEl); autoFitSubjectCodes(rootEl); }, () => {});
+    const faces = ["600 12px 'Anek Latin'", "500 10px 'Anek Latin'", "600 13px 'Anek Latin'"];
+    if (faces.every(f => document.fonts.check(f))) return; // the names were measured in it
+    Promise.all(faces.map(f => document.fonts.load(f))).then(() => { _boxes.clear(); fitRowsToHeight(rootEl); autoFitSubjectCodes(rootEl); }, () => {});
   }
 
   /* Hook for dated substitution overrides (Lane W2-4). */
@@ -1027,6 +1036,10 @@ window.Editor = (function () {
     return `<button type="button" class="chrx-all-subjects" title="${open ? "Hide subjects that have no lessons" : "Also show subjects that have no lessons"}">${open ? "Hide empty" : `Show all ${total}`}</button>`;
   }
 
+  /** How many rows to say are shown: floor duty rows are not classes. */
+  const countRows = (rows, perspective) =>
+    (perspective === "class" && rows.filter(r => !isDutyClass(r.label)).length) || rows.length;
+
   function rowsFor(S, perspective) {
     const rows = baseRowsFor(S,perspective);
     const ids = resolveDisplayRowIds(S, displayFor(S), perspective);
@@ -1087,15 +1100,17 @@ window.Editor = (function () {
     // buttons (perspective/color/density, wired in main.js) and cost the
     // grid a full row of height. The live unplaced count syncs into the
     // header's #editor-unplaced-count span instead (see render()).
+    const persp = window.APP.editor.perspective || "class";
+    const rowCount = countRows(rows, persp);
     return `
       <div class="chrx-overview-bar">
         <div class="chrx-ob-lockup">
           <span class="chrx-ob-title">${esc(overviewTitle())}</span>
-          <span class="chrx-ob-sub">${rows.length} ${esc(PERSPECTIVE_PLURAL[window.APP.editor.perspective || "class"] || "rows")} · ${periods.length || 8} periods</span>
+          <span class="chrx-ob-sub">${rowCount} ${esc(PERSPECTIVE_PLURAL[persp] || "rows")} · ${periods.length || 8} periods</span>
         </div>
         ${entityBarHtml()}
         <div class="chrx-ob-stats" id="chrx-ob-stats" aria-live="polite"></div>
-        <button type="button" data-focus-nav="focus">Focus board</button>
+        <button type="button" data-focus-nav="focus">One at a time</button>
       </div>
       ${selectionBarHtml()}
       ${dayTabsHtml}
@@ -1337,8 +1352,9 @@ window.Editor = (function () {
         stat(sup.unassigned, "unassigned", sup.unassigned > 0)
       ];
     } else {
+      const shown = countRows(rows, perspective);
       els = [
-        stat(rows.length, PERSPECTIVE_PLURAL[perspective] || "rows"),
+        stat(shown, shown === 1 && PERSPECTIVE_PLURAL[perspective] ? perspective : PERSPECTIVE_PLURAL[perspective] || "rows"),
         stat(days, "days"),
         stat(periodCount, "periods"),
         stat(placed, "placed"),
@@ -1532,7 +1548,7 @@ window.Editor = (function () {
   const ENTITY_BAR = [
     ["school", "school", "School"], ["subjects", "subject", "Subjects"], ["classes", "class", "Classes"],
     ["classrooms", "room", "Rooms"], ["teachers", "teacher", "Teachers"], ["lessons", "lesson", "Lessons"],
-    ["relations", "link", "Relations"],
+    ["relations", "link", "Rules"],
   ];
   // aSc's Main ribbon keeps its timetable actions next to the specification
   // buttons (Test and Generate already sit in the top bar).
@@ -3688,13 +3704,44 @@ window.Editor = (function () {
       ? curtainActualH
       : (window.Curtain?.collapsedHeight?.() ?? restingFloor);
     // Room for the grid above the resting tray; a raised tray takes its share in CSS.
-    rootEl.style.setProperty("--grid-room", Math.floor(window.innerHeight - reserve - top) + "px");
+    setSize(rootEl, "--grid-room", Math.floor(window.innerHeight - reserve - top) + "px");
     const denseRows = rows.length > 26;
     grid.toggleAttribute("data-dense-rows", denseRows);
     const gradeGapPx = denseRows ? 2 : 4;
     const tallLinePx = denseRows ? 11.5 : TALL_LINE;
-    grid.style.setProperty("--tall-line", tallLinePx + "px");
+    setSize(grid, "--tall-line", tallLinePx + "px");
     const gradeGaps = gradeGapPx * grid.querySelectorAll(".chrx-row--grade").length;
+    const { stacked, tall, tallH } = growRows(grid, rows, tallLinePx);
+    const avail = Math.floor(window.innerHeight - reserve - 2 - gradeGaps - Math.max(firstTop, top + headH));
+    // Fractional heights: rounding each of ~23 rows down to whole pixels left
+    // a visible blank band under the last class.
+    const fit = Math.max(FIT_ROW_MIN, Math.min(FIT_ROW_MAX, Math.floor((avail - tallH) / Math.max(1, rows.length - tall) * 100) / 100));
+    if (!Number.isFinite(fit)) return;
+    // The fit is what 100% means; picture zoom scales it. A larger density,
+    // or a phone's touch-sized rows, is a size the user needs: those may grow
+    // to fill the window but never shrink, and scroll instead.
+    // Not needed when rows may shrink: the fit then decides alone.
+    const current = mayShrink ? 0 : rows[0].getBoundingClientRect().height;
+    const scaled = fit * (window.APP.editor.gridZoom || 1);
+    const rowH = mayShrink ? Math.max(FIT_ROW_MIN, scaled) : Math.max(current, scaled);
+    // Virtualise large grids independently of the tray position.
+    const overflows = stacked || rowH * (rows.length - tall) + tallH > avail + 1;
+    const fitted = mayShrink || rowH > current;
+    // Row height decides whether labels may wrap, so refit their column too.
+    const applyLabels = autoFitRowLabels(rootEl, fitted ? rowH : current);
+    html.toggleAttribute("data-grid-overflows-tray", overflows);
+    setSize(grid, "--chrx-fit-row-h", fitted ? rowH.toFixed(2) + "px" : "");
+    grid.toggleAttribute("data-fit-rows", fitted);
+    const compactSplit = fitted && rowH < 24;
+    grid.toggleAttribute("data-compact-split", !stacked && compactSplit);
+    applyLabels?.();
+    _fits.set(fitKey(rows.length), { row: fitted ? rowH.toFixed(2) + "px" : "", label: grid.style.getPropertyValue("--chrx-rowlabel-w"),
+      wrap: grid.hasAttribute("data-label-wrap"), overflows, room: rootEl.style.getPropertyValue("--grid-room"), tall: tallLinePx, stacked, dense: denseRows, compact: !stacked && compactSplit });
+    try { localStorage.setItem(FITS_KEY, JSON.stringify({ ver: window.APP_VER, fits: [..._fits].slice(-24) })); } catch (_e) {}
+  }
+
+  /** Rows that hold several lessons side by side say how many lines they need. */
+  function growRows(grid, rows, tallLinePx) {
     // One subject runs in several classes at once. Its row grows until every
     // class in its busiest period has a line of its own.
     const stacked = window.APP.editor.perspective === "subject";
@@ -3709,46 +3756,7 @@ window.Editor = (function () {
       if (grows) { tall++; tallH += most * tallLinePx; }
       if (stacked || grows) row.style.setProperty("--stack", most); else row.style.removeProperty("--stack");
     }
-    const avail = Math.floor(window.innerHeight - reserve - 2 - gradeGaps - Math.max(firstTop, top + headH));
-    // Fractional heights: rounding each of ~23 rows down to whole pixels left
-    // a visible blank band under the last class.
-    const fit = Math.max(FIT_ROW_MIN, Math.min(FIT_ROW_MAX, Math.floor((avail - tallH) / Math.max(1, rows.length - tall) * 100) / 100));
-    if (!Number.isFinite(fit)) return;
-    // The fit is what 100% means; picture zoom scales it. A larger density,
-    // or a phone's touch-sized rows, is a size the user needs: those may grow
-    // to fill the window but never shrink, and scroll instead.
-    const current = rows[0].getBoundingClientRect().height;
-    const scaled = fit * (window.APP.editor.gridZoom || 1);
-    const rowH = mayShrink ? Math.max(FIT_ROW_MIN, scaled) : Math.max(current, scaled);
-    // Virtualise large grids independently of the tray position.
-    const overflows = stacked || rowH * (rows.length - tall) + tallH > avail + 1;
-    const fitted = mayShrink || rowH > current;
-    // Row height decides whether labels may wrap, so refit their column too.
-    const applyLabels = autoFitRowLabels(rootEl, fitted ? rowH : current);
-    html.toggleAttribute("data-grid-overflows-tray", overflows);
-    setSize(grid, "--chrx-fit-row-h", fitted ? rowH.toFixed(2) + "px" : "");
-    grid.toggleAttribute("data-fit-rows", fitted);
-    const compactSplit = fitted && rowH < 24;
-    grid.toggleAttribute("data-compact-split", !stacked && compactSplit);
-    if (compactSplit) {
-      grid.querySelectorAll(".chrx-slot--split2 .chrx-vkarta").forEach(cardEl => {
-        const l1 = cardEl.querySelector(".chrx-vk-line1");
-        if (!l1) return;
-        if (!("origSplitText" in l1.dataset)) l1.dataset.origSplitText = l1.textContent;
-        const orig = l1.dataset.origSplitText.trim();
-        const short = orig.replace(/[^A-Za-z0-9]+/g, "").slice(0, 3);
-        if (short && l1.textContent !== short) { l1.textContent = short; nameCard(cardEl); }
-      });
-    } else {
-      grid.querySelectorAll(".chrx-vk-line1[data-orig-split-text]").forEach(l1 => {
-        l1.textContent = l1.dataset.origSplitText;
-        delete l1.dataset.origSplitText;
-        nameCard(l1.parentElement);
-      });
-    }
-    applyLabels?.();
-    _fits.set(fitKey(rows.length), { row: fitted ? rowH.toFixed(2) + "px" : "", label: grid.style.getPropertyValue("--chrx-rowlabel-w"),
-      wrap: grid.hasAttribute("data-label-wrap"), overflows });
+    return { stacked, tall, tallH };
   }
 
   function setSize(el, name, value) {
@@ -3758,7 +3766,11 @@ window.Editor = (function () {
 
   // The sizes each view was last fitted to. A view opens at those sizes, so
   // the fit that follows normally finds nothing to change.
-  const _fits = new Map();
+  // Kept between visits too, for this version of the stylesheet only.
+  const FITS_KEY = "chronexa.editor.fits";
+  const _fits = new Map((() => {
+    try { const kept = JSON.parse(localStorage.getItem(FITS_KEY)); return kept?.ver === window.APP_VER ? kept.fits : []; } catch (_e) { return []; }
+  })());
   const _boxes = new Map(); // the cell sizes names were last fitted to, by view
   function fitKey(rowCount) {
     const ed = window.APP.editor;
@@ -3767,8 +3779,9 @@ window.Editor = (function () {
   function lastFit(rowCount) {
     const fit = _fits.get(fitKey(rowCount));
     if (!fit) return "";
-    return `${fit.row ? `;--chrx-fit-row-h:${fit.row}` : ""}${fit.label ? `;--chrx-rowlabel-w:${fit.label}` : ""}"`
-      + `${fit.row ? ' data-fit-rows=""' : ""}${fit.wrap ? ' data-label-wrap=""' : ""}`;
+    const on = { "data-fit-rows": fit.row, "data-label-wrap": fit.wrap, "data-stacked": fit.stacked, "data-dense-rows": fit.dense, "data-compact-split": fit.compact };
+    return `;--tall-line:${fit.tall}px${fit.row ? `;--chrx-fit-row-h:${fit.row}` : ""}${fit.label ? `;--chrx-rowlabel-w:${fit.label}` : ""}"`
+      + Object.keys(on).filter(k => on[k]).map(k => ` ${k}=""`).join("");
   }
 
   /** Measure now, write when the returned function is called. */

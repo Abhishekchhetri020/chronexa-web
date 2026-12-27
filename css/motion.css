@@ -3,12 +3,12 @@
  * One curve, three speeds. Every state change uses ease-out so the UI
  * feels like it's settling into place rather than bouncing.
  *
- *   .chrx-fade-in    — opacity 0 → 1 (200ms)
- *   .chrx-rise       — translateY(8px) + opacity 0 → 1 (220ms)
- *   .chrx-pop        — scale(0.96) + opacity 0 → 1 (180ms)
- *   .chrx-slide-down — translateY(-8px) + opacity 0 → 1 (180ms)
+ *   .chrx-fade-in    — opacity 0 → 1 (160ms)
+ *   .chrx-rise       — translateY(8px) + opacity 0 → 1 (190ms)
+ *   .chrx-pop        — scale(0.97) + opacity 0 → 1 (160ms)
+ *   .chrx-slide-down — translateY(-6px) + opacity 0 → 1 (160ms)
  *   .chrx-press      — active scale(0.98)  (utility, not an animation)
- *   .chrx-lift       — hover translateY(-2px) + soft shadow
+ *   .chrx-lift       — hover translateY(-2px) (transform only)
  *
  * Apply via class hook from JS. Respects prefers-reduced-motion. */
 
@@ -29,35 +29,31 @@
   to   { opacity: 1; transform: translateY(0); }
 }
 
-.chrx-fade-in    { animation: chrx-fade-in    200ms var(--chrx-ease-out) both; }
-.chrx-rise       { animation: chrx-rise       220ms var(--chrx-ease-out) both; }
-.chrx-pop        { animation: chrx-pop        180ms var(--chrx-ease-out) both; }
-.chrx-slide-down { animation: chrx-slide-down 180ms var(--chrx-ease-out) both; }
+.chrx-fade-in    { animation: chrx-fade-in    var(--chrx-duration-base, 160ms) var(--chrx-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1)) both; }
+.chrx-rise       { animation: chrx-rise       var(--chrx-duration-slow, 190ms) var(--chrx-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1)) both; }
+.chrx-pop        { animation: chrx-pop        var(--chrx-duration-base, 160ms) var(--chrx-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1)) both; }
+.chrx-slide-down { animation: chrx-slide-down var(--chrx-duration-base, 160ms) var(--chrx-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1)) both; }
 
 /* Stagger helpers — apply to siblings inside a .chrx-rise container. */
-.chrx-rise-stagger > *           { opacity: 0; animation: chrx-rise 240ms var(--chrx-ease-out) both; }
-.chrx-rise-stagger > *:nth-child(1) { animation-delay:  30ms; }
-.chrx-rise-stagger > *:nth-child(2) { animation-delay:  60ms; }
-.chrx-rise-stagger > *:nth-child(3) { animation-delay:  90ms; }
-.chrx-rise-stagger > *:nth-child(4) { animation-delay: 120ms; }
-.chrx-rise-stagger > *:nth-child(5) { animation-delay: 150ms; }
-.chrx-rise-stagger > *:nth-child(6) { animation-delay: 180ms; }
-.chrx-rise-stagger > *:nth-child(7) { animation-delay: 210ms; }
-.chrx-rise-stagger > *:nth-child(8) { animation-delay: 240ms; }
+.chrx-rise-stagger > *           { opacity: 0; animation: chrx-rise var(--chrx-duration-slow, 190ms) var(--chrx-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1)) both; }
+.chrx-rise-stagger > *:nth-child(1) { animation-delay:  20ms; }
+.chrx-rise-stagger > *:nth-child(2) { animation-delay:  40ms; }
+.chrx-rise-stagger > *:nth-child(3) { animation-delay:  60ms; }
+.chrx-rise-stagger > *:nth-child(4) { animation-delay:  80ms; }
+.chrx-rise-stagger > *:nth-child(5) { animation-delay: 100ms; }
+.chrx-rise-stagger > *:nth-child(6) { animation-delay: 120ms; }
+.chrx-rise-stagger > *:nth-child(7) { animation-delay: 140ms; }
+.chrx-rise-stagger > *:nth-child(8) { animation-delay: 160ms; }
 
 /* .chrx-press — tactile pressback on buttons / interactive cards. */
 .chrx-press {
-  transition: transform 80ms var(--chrx-ease-out),
-              box-shadow 120ms var(--chrx-ease-out);
+  transition: transform var(--chrx-duration-micro, 120ms) var(--chrx-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1));
 }
 .chrx-press:active { transform: scale(0.98); }
 
-/* .chrx-lift — hover affordance for cards/tiles. */
+/* .chrx-lift — hover affordance for cards/tiles (transform only). */
 .chrx-lift {
-  transition: transform 180ms var(--chrx-ease-out),
-              box-shadow 180ms var(--chrx-ease-out),
-              border-color 180ms var(--chrx-ease-out);
-  will-change: transform;
+  transition: transform var(--chrx-duration-base, 180ms) var(--chrx-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1));
 }
 .chrx-lift:hover {
   transform: translateY(-2px);
@@ -75,6 +71,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
   .chrx-fade-in,
   .chrx-rise,
   .chrx-pop,

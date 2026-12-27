@@ -2,9 +2,21 @@
 import "../state.js";
 import { timetableCardId } from "./planner_model.js";
 import {
-  absentAt, coverDates, dateToDay, getPublication, isDatedHoliday, publicationContent,
+  absentAt, coverDates, dateToDay, dayOf, getPublication, isDatedHoliday, publicationContent,
   publicationIsCurrent, savePublication, saveResponse, shiftConflict,
 } from "./lifecycle_model.js";
+import { roomOutAt, roomCandidates, listRoomOut, recordRoomOut, removeRoomOut } from "../../subs/core/rooms.js";
+import {
+  lessonChangesOn, extraLessonsOn, extraCardId, lessonChangeProblem, extraLessonProblem, changeTextOf,
+} from "../../subs/core/day_edits.js";
+import { chainOptions } from "../../subs/core/chain.js";
+import { moveIdeas } from "../../subs/core/moves.js";
+import { listClassWork, classWorkFor, setClassWork } from "../../subs/core/classwork.js";
+import {
+  cannotAskAt, standingDutyAt, listCannotAsk, recordCannotAsk, removeCannotAsk,
+  listStandingDuty, recordStandingDuty, removeStandingDuty,
+} from "../../subs/core/staff_rules.js";
+import { effectiveDayRows } from "./planner_model.js";
 
 /**
  * Substitutions: the day's plan and everything that changes it. The page that
@@ -94,6 +106,7 @@ import {
     const plan = emptyPlan(date);
     if (!s) return plan;
     const idx = s._idx || {};
+    plan.day = dayOf(s, date);
     const day = plan.day;
 
     const absenceRows = (s.absences || []).filter((a) => a.date === date);
@@ -118,22 +131,27 @@ import {
       .flatMap((d) => d.teacherIds || []);
 
     const saved = (s.substitutions || []).filter((x) => x.date === date);
+    const changesByCard = new Map(lessonChangesOn(s, date).map((change) => [change.cardId, change]));
 
-    for (const row of dayLessonRows(s, plan)) {
-      const cardId = timetableCardId(row.card);
+    for (const rawRow of dayLessonRows(s, plan)) {
+      const cardId = timetableCardId(rawRow.card);
+      const change = changesByCard.get(cardId) || null;
+      const row = change ? changedTimetableRow(rawRow, change) : rawRow;
       const savedForCard = saved.filter((sub) => sub.cardId === cardId);
       const cancelled = savedForCard.find((sub) =>
         sub.status === "CANCELLED" || (!sub.status && !sub.substituteTeacherId));
       if (cancelled) {
-        plan.slots.push(makeSlot(s, row, cancelled.absentTeacherId, cancelled));
+        plan.slots.push(makeSlot(s, rawRow, cancelled.absentTeacherId, cancelled));
         continue;
       }
+      const first = plan.slots.length;
       const shifted = savedForCard.find((sub) => sub.movedFrom != null);
       const affected = row.teacherIds.filter((id) => absentAt(plan, id, shifted?.period ?? row.card.period));
       if (shifted && !affected.length) {
         plan.slots.push(makeSlot(s, row, null, {
           ...shifted, status: "SHIFTED", lessonAction: true, substituteTeacherId: null,
         }));
+        markLessonChange(plan.slots[plan.slots.length - 1], change, rawRow, s);
       }
       for (const teacherId of affected) {
         const sub = savedForCard.find((entry) => entry.absentTeacherId === teacherId);
@@ -151,9 +169,49 @@ import {
           delete slot.smartScore;
           slot.smartReason = "";
         }
+        markLessonChange(slot, change, rawRow, s);
+        plan.slots.push(slot);
+      }
+      // A chain row: B's own lesson covered by C while B takes a lesson of an
+      // absent teacher. B is not away; the row is linked to that absence.
+      for (const sub of savedForCard) {
+        if (!sub || !sub.chain || !sub.substituteTeacherId) continue;
+        const bId = sub.absentTeacherId;
+        if (!bId || plan.absent.includes(bId) || !(row.teacherIds || []).includes(bId)) continue;
+        const slot = makeSlot(s, row, bId, sub);
+        slot.chain = true;
+        plan.slots.push(slot);
+      }
+      // A room out of use turns this lesson into a room change. It can need a
+      // teacher as well: the same slot carries both.
+      const out = roomOutAt(s, date, shifted ? shifted.period : row.card.period, row.card.classroomId);
+      if (out) {
+        const room = (s.classrooms || []).find((r) => r && r.id === out.roomId);
+        const why = `${room?.name || room?.short || out.roomId} is out of use${out.reason ? `: ${out.reason}` : ""}`;
+        const mine = plan.slots.slice(first);
+        if (mine.length) {
+          for (const slot of mine) { slot.roomChange = true; slot.roomReason = why; }
+        } else {
+          const kept = savedForCard.find((sub) => sub.absentTeacherId == null && (sub.newRoomId || sub.lessonChange));
+          const slot = makeSlot(s, row, null, kept);
+          slot.lessonAction = true;
+          slot.roomChange = true;
+          slot.roomReason = why;
+          markLessonChange(slot, change, rawRow, s);
+          plan.slots.push(slot);
+        }
+      }
+      // A lesson changed for this date when nothing else created its slot.
+      if (change && plan.slots.length === first) {
+        const kept = savedForCard.find((sub) => sub.absentTeacherId == null && (sub.newRoomId || sub.lessonChange));
+        const slot = makeSlot(s, row, null, kept);
+        slot.lessonAction = true;
+        markLessonChange(slot, change, rawRow, s);
         plan.slots.push(slot);
       }
     }
+    for (const extra of extraLessonsOn(s, date)) plan.slots.push(extraSlot(s, extra, plan.day));
+    for (const slot of plan.slots || []) slot.classWork = slot.cardId ? classWorkFor(s, date, slot.cardId) : "";
     sortSlots(plan);
 
     for (const row of (s.actingCT || []).filter((r) => r.date === date)) {
@@ -209,6 +267,100 @@ import {
       smartScore: saved?.smartScore,
       smartReason: saved?.smartReason || "",
       note: saved?.note || "",
+      newRoomId: saved?.newRoomId || null,
+      newRoom: saved?.newRoomId ? (idx.classroomById?.[saved.newRoomId]?.name || saved.newRoomId) : "",
+      roomChange: !!saved?.roomChange,
+      roomReason: saved?.roomReason || "",
+      lessonChange: false,
+      changed: null,
+      original: null,
+      changeText: "",
+      extra: false,
+      extraId: null,
+      classWork: "",
+      chain: !!saved?.chain,
+      chainFrom: saved?.chainFrom || null,
+      chainTeacherId: saved?.chainTeacherId || null,
+      chainTo: saved?.chainTo || null,
+    };
+  }
+
+  function changedTimetableRow(row, change) {
+    if (!change) return row;
+    const card = { ...row.card, cardId: timetableCardId(row.card) };
+    if (change.period != null) card.period = change.period;
+    if (change.roomId) card.classroomId = change.roomId;
+    return {
+      ...row,
+      card,
+      ...(change.subjectId ? { subjectId: change.subjectId } : {}),
+      teacherIds: change.teacherId ? [change.teacherId] : row.teacherIds,
+    };
+  }
+
+  function markLessonChange(slot, change, rawRow, school) {
+    if (!slot || !change) return;
+    const idx = school._idx || {};
+    slot.lessonChange = true;
+    slot.changed = {};
+    for (const key of ["period", "roomId", "subjectId", "teacherId", "note"]) {
+      if (change[key] !== undefined) slot.changed[key] = change[key];
+    }
+    slot.original = {
+      period: rawRow.card.period,
+      classroomId: rawRow.card.classroomId || null,
+      subjectId: rawRow.subjectId || "",
+      subject: idx.subjectById?.[rawRow.subjectId]?.name || rawRow.subjectId || "",
+      teacherIds: (rawRow.teacherIds || []).slice(),
+    };
+    if (!slot.absentTeacherId) {
+      slot.absentTeacher = (rawRow.teacherIds || []).map((id) => idx.teacherById?.[id]?.name || id).join(", ");
+    }
+    slot.changeText = changeTextOf(school, slot.changed);
+  }
+
+  function extraSlot(school, extra, day) {
+    const idx = school._idx || {};
+    const cardId = extraCardId(extra);
+    return {
+      slotKey: cardId,
+      cardId,
+      extraId: extra.id,
+      extra: true,
+      lessonAction: true,
+      day,
+      period: extra.period,
+      classId: extra.classIds[0] || "",
+      classIds: extra.classIds.slice(),
+      classSection: extra.classIds.map((id) => idx.classById?.[id]?.name || id).join(", "),
+      subjectId: extra.subjectId || "",
+      subject: idx.subjectById?.[extra.subjectId]?.name || extra.subjectId || "",
+      teacherIds: extra.teacherIds.slice(),
+      teacherId: extra.teacherIds[0] || "",
+      teacher: extra.teacherIds.map((id) => idx.teacherById?.[id]?.name || id).join(", "),
+      absentTeacherId: null,
+      absentTeacher: "",
+      classroomId: extra.classroomId || undefined,
+      lessonId: "",
+      status: "PENDING",
+      type: "EXTRA",
+      substituteTeacherId: null,
+      substituteTeacher: "",
+      mergedWithKey: null,
+      movedFrom: null,
+      cancellationReason: "",
+      smartScore: undefined,
+      smartReason: "",
+      note: extra.note || "",
+      newRoomId: null,
+      newRoom: "",
+      roomChange: false,
+      roomReason: "",
+      lessonChange: false,
+      changed: null,
+      original: null,
+      changeText: "",
+      classWork: "",
     };
   }
 
@@ -219,7 +371,11 @@ import {
   function lessonOptions(school, plan) {
     return dayLessonRows(school, plan)
       .filter((row) => !plan.slots.some((slot) => slot.cardId === timetableCardId(row.card)))
-      .map((row) => makeSlot(school, row, null, { status: "PENDING", lessonAction: true }))
+      .map((row) => {
+        const slot = makeSlot(school, row, null, { status: "PENDING", lessonAction: true });
+        slot.classWork = classWorkFor(school, plan.date, slot.cardId);
+        return slot;
+      })
       .sort((a, b) => a.period - b.period || a.classSection.localeCompare(b.classSection));
   }
 
@@ -251,11 +407,24 @@ import {
         chosen,
         cancelled: slot.status === "CANCELLED",
         supervised: slot.status === "SUPERVISED",
-        uncovered: !chosen && slot.status !== "CANCELLED" && slot.status !== "SHIFTED",
+        uncovered: !!slot.absentTeacherId && !chosen && slot.status !== "CANCELLED" && slot.status !== "SHIFTED",
         cancellationReason: slot.cancellationReason,
         movedFrom: slot.movedFrom,
         status: slot.status,
         type: slot.type,
+        newRoomId: slot.newRoomId || null,
+        newRoom: slot.newRoom || "",
+        roomChange: !!slot.roomChange,
+        roomReason: slot.roomReason || "",
+        ...(slot.extra ? { extra: true, extraId: slot.extraId, teacher: slot.teacher || "" } : {}),
+        ...(slot.lessonChange ? {
+          lessonChange: true,
+          changed: slot.changed || null,
+          changeText: slot.changeText || "Lesson changed",
+          original: slot.original || null,
+        } : {}),
+        ...(slot.chain ? { chain: true, chainFrom: slot.chainFrom || null, chainTo: slot.chainTo || null } : {}),
+        classWork: slot.classWork || "",
       };
     });
   }
@@ -317,11 +486,14 @@ import {
     const others = (sc.substitutions || []).filter((x) => x.date !== date);
     const rows = [];
     for (const slot of plan.slots || []) {
+      // Extra lessons and lesson changes live in their own lists below.
+      if (slot.extra) continue;
+      if (slot.lessonChange && !slot.absentTeacherId && !slot.newRoomId) continue;
       // Nothing decided yet → nothing to record. A merged pair is a
       // decision even while pending: persisting mergedWithKey is the only
       // way the merge survives the reload that follows every persist.
       if (slot.movedFrom == null && (slot.status === "PENDING" || slot.status === "SHIFTED") &&
-          !slot.substituteTeacherId && !slot.mergedWithKey) continue;
+          !slot.substituteTeacherId && !slot.mergedWithKey && !slot.newRoomId) continue;
       rows.push({
         id: (sc.substitutions || []).find((row) =>
           row.date === date && row.cardId === slot.cardId && row.absentTeacherId === slot.absentTeacherId)?.id
@@ -346,11 +518,49 @@ import {
         smartScore: slot.smartScore != null ? slot.smartScore : undefined,
         smartReason: slot.smartReason || "",
         roomId: slot.classroomId || undefined,
+        newRoomId: slot.newRoomId || undefined,
+        chain: slot.chain || undefined,
+        chainFrom: slot.chainFrom || undefined,
+        chainTeacherId: slot.chainTeacherId || undefined,
+        chainTo: slot.chainTo || undefined,
         note: slot.note || "",
         createdAt: new Date().toISOString(),
       });
     }
     sc.substitutions = others.concat(rows);
+
+    const changes = [];
+    const seen = new Set();
+    for (const slot of plan.slots || []) {
+      if (!slot.lessonChange || !slot.changed || !slot.cardId || seen.has(slot.cardId)) continue;
+      seen.add(slot.cardId);
+      const prior = (Array.isArray(sc.lessonChanges) ? sc.lessonChanges : [])
+        .find((c) => c && c.date === date && c.cardId === slot.cardId);
+      const rec = { id: prior?.id || `change_${date}_${slot.cardId}`, date, cardId: slot.cardId };
+      for (const key of ["period", "roomId", "subjectId", "teacherId", "note"]) {
+        const value = slot.changed[key];
+        if (value !== undefined && value !== null && value !== "") rec[key] = value;
+      }
+      if (Object.keys(rec).length > 3) changes.push(rec);
+    }
+    sc.lessonChanges = (Array.isArray(sc.lessonChanges) ? sc.lessonChanges : []).filter((c) => c && c.date !== date).concat(changes);
+
+    const extras = [];
+    for (const slot of plan.slots || []) {
+      if (!slot.extra) continue;
+      const rec = {
+        id: slot.extraId || `extra_${date}_${extras.length + 1}`,
+        date,
+        period: slot.period,
+        classIds: slot.classIds || [],
+        subjectId: slot.subjectId || "",
+        teacherIds: slot.teacherIds || [],
+      };
+      if (slot.classroomId) rec.classroomId = slot.classroomId;
+      if (slot.note) rec.note = slot.note;
+      extras.push(rec);
+    }
+    sc.extraLessons = (Array.isArray(sc.extraLessons) ? sc.extraLessons : []).filter((e) => e && e.date !== date).concat(extras);
     return rows;
   }
 
@@ -432,6 +642,295 @@ import {
     if (opts.score != null) target.smartScore = opts.score;
     if (opts.reason) target.smartReason = opts.reason;
     syncMerge(plan, target);
+    return target;
+  }
+
+  function findPlanSlot(plan, slotOrKey) {
+    if (!slotOrKey) return null;
+    if (typeof slotOrKey === "object") return (plan?.slots || []).includes(slotOrKey) ? slotOrKey : null;
+    return (plan?.slots || []).find((s) => s.slotKey === slotOrKey || s.cardId === slotOrKey) || null;
+  }
+
+  const CHANGE_KEYS = ["teacherId", "roomId", "subjectId", "period", "note"];
+
+  /**
+   * Change a lesson for one date: teacher, room, subject, period or note.
+   * Returns { ok: true, slot } or { ok: false, reason }.
+   */
+  function changeLesson(school, plan, slotOrKey, changes = {}) {
+    const s = school || window.APP?.school;
+    if (!s || !plan) return { ok: false, reason: "There is no day to change." };
+    let slot = findPlanSlot(plan, slotOrKey);
+    if (!slot && typeof slotOrKey === "string") {
+      slot = lessonOptions(s, plan).find((o) => o.slotKey === slotOrKey || o.cardId === slotOrKey) || null;
+      if (slot) plan.slots.push(slot);
+    }
+    if (!slot) return { ok: false, reason: "That lesson is not on this day." };
+    if (slot.extra) return { ok: false, reason: "An extra lesson is taken back and added again." };
+    const problem = lessonChangeProblem(s, plan, slot, changes);
+    if (problem) return { ok: false, reason: problem };
+    const idx = s._idx || {};
+    const original = slot.original || {
+      period: slot.period,
+      classroomId: slot.classroomId || null,
+      subjectId: slot.subjectId || "",
+      subject: slot.subject || "",
+      teacherIds: (slot.teacherIds || []).slice(),
+    };
+    slot.original = original;
+    const wanted = { ...(slot.changed || {}) };
+    for (const key of CHANGE_KEYS) {
+      if (!(key in changes)) continue;
+      let value = changes[key];
+      if (value === undefined || value === null || value === "") { delete wanted[key]; continue; }
+      if (key === "period") value = Number(value);
+      const unchanged = key === "period" ? value === Number(original.period)
+        : key === "roomId" ? value === (original.classroomId || "")
+        : key === "subjectId" ? value === original.subjectId
+        : key === "teacherId" ? (original.teacherIds.length === 1 && value === original.teacherIds[0])
+        : false;
+      if (unchanged) delete wanted[key];
+      else wanted[key] = key === "note" ? String(value).trim() : value;
+    }
+    slot.lessonChange = true;
+    slot.lessonAction = true;
+    slot.changed = wanted;
+    slot.period = wanted.period ?? original.period;
+    slot.subjectId = wanted.subjectId ?? original.subjectId;
+    slot.subject = wanted.subjectId ? (idx.subjectById?.[wanted.subjectId]?.name || wanted.subjectId) : original.subject;
+    slot.teacherIds = wanted.teacherId ? [wanted.teacherId] : original.teacherIds.slice();
+    slot.classroomId = wanted.roomId ?? original.classroomId ?? undefined;
+    if (!slot.absentTeacherId) {
+      slot.absentTeacher = original.teacherIds.map((id) => idx.teacherById?.[id]?.name || id).join(", ");
+    }
+    slot.note = wanted.note || "";
+    slot.changeText = changeTextOf(s, wanted);
+    if (!Object.keys(wanted).length) {
+      takeBackLessonChange(s, plan, slot);
+      return { ok: true, slot: null, reverted: true };
+    }
+    return { ok: true, slot };
+  }
+
+  /** Take a lesson change back: the lesson is as the timetable has it again. */
+  function takeBackLessonChange(school, plan, slotOrKey) {
+    const slot = findPlanSlot(plan, slotOrKey);
+    if (!slot || !slot.lessonChange) return false;
+    const original = slot.original;
+    if (original) {
+      slot.period = original.period;
+      slot.subjectId = original.subjectId;
+      slot.subject = original.subject;
+      slot.teacherIds = (original.teacherIds || []).slice();
+      slot.classroomId = original.classroomId || undefined;
+      slot.note = "";
+    }
+    delete slot.lessonChange;
+    delete slot.changed;
+    delete slot.original;
+    delete slot.changeText;
+    if (slot.absentTeacherId == null && !slot.roomChange) {
+      const at = plan.slots.indexOf(slot);
+      if (at >= 0) plan.slots.splice(at, 1);
+    }
+    return true;
+  }
+
+  /** Add an extra lesson for one date. Returns { ok: true, slot } or { ok: false, reason }. */
+  function addExtraLesson(school, plan, input = {}) {
+    const s = school || window.APP?.school;
+    if (!s || !plan) return { ok: false, reason: "There is no day to change." };
+    const problem = extraLessonProblem(s, plan, input);
+    if (problem) return { ok: false, reason: problem };
+    const classIds = [...new Set((Array.isArray(input.classIds) ? input.classIds : [input.classId]).filter(Boolean))];
+    const teacherId = input.teacherId || (Array.isArray(input.teacherIds) ? input.teacherIds[0] : "");
+    const taken = new Set((plan.slots || []).filter((x) => x.extra).map((x) => x.extraId));
+    let n = 1;
+    while (taken.has(`extra_${plan.date}_${n}`)) n++;
+    const extra = {
+      id: `extra_${plan.date}_${n}`,
+      date: plan.date,
+      period: Number(input.period),
+      classIds,
+      subjectId: input.subjectId,
+      teacherIds: [teacherId],
+      classroomId: input.roomId || "",
+      note: String(input.note || "").trim(),
+    };
+    const slot = extraSlot(s, extra, plan.day);
+    plan.slots.push(slot);
+    sortSlots(plan);
+    return { ok: true, slot };
+  }
+
+  /** Take an extra lesson back. */
+  function takeBackExtraLesson(plan, slotOrKey) {
+    const slot = findPlanSlot(plan, slotOrKey);
+    if (!slot || !slot.extra) return false;
+    const at = plan.slots.indexOf(slot);
+    if (at >= 0) plan.slots.splice(at, 1);
+    return true;
+  }
+
+  function chainSlotFor(school, row, plan, option, aSlot) {
+    const idx = school._idx || {};
+    const card = row.card;
+    const cardId = card.cardId || timetableCardId(card);
+    const classIds = row.classIds || [];
+    const bId = option.teacherId;
+    return {
+      slotKey: `${cardId}::${bId}`,
+      cardId,
+      day: plan.day,
+      period: Number(option.period),
+      classId: classIds[0] || "",
+      classIds,
+      classSection: classIds.map((id) => idx.classById?.[id]?.name || id).join(", "),
+      subjectId: row.subjectId || "",
+      subject: idx.subjectById?.[row.subjectId]?.name || row.subjectId || "",
+      teacherIds: row.teacherIds || [],
+      absentTeacherId: bId,
+      absentTeacher: idx.teacherById?.[bId]?.name || bId,
+      classroomId: card.classroomId,
+      lessonId: card.lessonId || "",
+      lessonAction: false,
+      status: "FILLED",
+      type: "SUB",
+      substituteTeacherId: option.otherTeacherId,
+      substituteTeacher: idx.teacherById?.[option.otherTeacherId]?.name || option.otherTeacherId,
+      mergedWithKey: null,
+      movedFrom: null,
+      cancellationReason: "",
+      smartScore: option.cScore,
+      smartReason: "chain cover",
+      note: "",
+      newRoomId: null,
+      newRoom: "",
+      roomChange: false,
+      roomReason: "",
+      lessonChange: false,
+      changed: null,
+      original: null,
+      changeText: "",
+      extra: false,
+      extraId: null,
+      chain: true,
+      chainFrom: aSlot.slotKey,
+      chainTeacherId: aSlot.absentTeacherId,
+      chainTo: null,
+    };
+  }
+
+  /**
+   * Apply a chain: B takes A's lesson and C takes B's lesson, together.
+   * Returns { ok: true, slot, chained } or { ok: false, reason }.
+   */
+  function applyChain(school, plan, slotOrKey, option) {
+    const s = school || window.APP?.school;
+    if (!s || !plan) return { ok: false, reason: "There is no day to change." };
+    const slot = findPlanSlot(plan, slotOrKey);
+    if (!slot || !option) return { ok: false, reason: "That lesson is not open for a chain." };
+    const live = chainOptions(s, plan, slot).find((o) =>
+      o.teacherId === option.teacherId && o.otherTeacherId === option.otherTeacherId &&
+      o.lesson.cardId === option.lesson?.cardId);
+    if (!live) return { ok: false, reason: "This chain no longer fits." };
+    const rows = effectiveDayRows(s, plan);
+    const row = rows.find((r) => (r.card.cardId || timetableCardId(r.card)) === live.lesson.cardId &&
+      Number(r.card.period) === live.period);
+    if (!row) return { ok: false, reason: "This chain no longer fits." };
+    const bSlotKey = `${live.lesson.cardId}::${live.teacherId}`;
+    if ((plan.slots || []).some((x) => x !== slot && x.cardId === live.lesson.cardId && x.absentTeacherId === live.teacherId)) {
+      return { ok: false, reason: "That lesson already has someone chosen." };
+    }
+    if (!setSubstitute(plan, slot.slotKey, live.teacherId, { score: live.bScore, reason: "chain cover" })) {
+      return { ok: false, reason: "This chain no longer fits." };
+    }
+    slot.chain = true;
+    slot.chainTo = bSlotKey;
+    const chained = chainSlotFor(s, row, plan, live, slot);
+    plan.slots.push(chained);
+    sortSlots(plan);
+    return { ok: true, slot, chained };
+  }
+
+  /** Take back both halves of a chain. */
+  function undoChain(plan, slotOrKey) {
+    const slot = findPlanSlot(plan, slotOrKey);
+    if (!slot || !slot.chain) return false;
+    let a = slot;
+    let b = null;
+    if (slot.chainFrom) {
+      a = (plan.slots || []).find((s) => s.slotKey === slot.chainFrom) || null;
+      b = slot;
+    } else if (slot.chainTo) {
+      b = (plan.slots || []).find((s) => s.slotKey === slot.chainTo) || null;
+    }
+    if (a) {
+      if (a.chainTo || a.substituteTeacherId) setSubstitute(plan, a.slotKey, null);
+      delete a.chain;
+      delete a.chainTo;
+      delete a.chainFrom;
+      delete a.chainTeacherId;
+    }
+    if (b) {
+      const at = plan.slots.indexOf(b);
+      if (at >= 0) plan.slots.splice(at, 1);
+    }
+    return true;
+  }
+
+  /**
+   * Apply a move idea: a later lesson comes forward (the existing SHIFTED
+   * way) and the gap lesson is cancelled; or the class finishes early or
+   * starts late (the gap lesson is cancelled). Returns { ok: true, ... } or
+   * { ok: false, reason }.
+   */
+  function applyMove(school, plan, slotOrKey, idea) {
+    const s = school || window.APP?.school;
+    if (!s || !plan) return { ok: false, reason: "There is no day to change." };
+    const slot = findPlanSlot(plan, slotOrKey);
+    if (!slot || !idea) return { ok: false, reason: "That lesson cannot be moved." };
+    const period = Number(idea.period ?? slot.period);
+    const live = moveIdeas(s, plan, slot).find((o) =>
+      o.kind === idea.kind && o.period === period &&
+      (o.kind !== "bring" || (o.cardId === idea.cardId && o.fromPeriod === Number(idea.fromPeriod))));
+    if (!live) return { ok: false, reason: "That move no longer fits." };
+
+    if (live.kind === "bring") {
+      let laterSlot = (plan.slots || []).find((x) =>
+        x.cardId === live.cardId && !x.extra && !x.lessonChange) || null;
+      if (!laterSlot) {
+        laterSlot = lessonOptions(s, plan).find((o) => o.cardId === live.cardId) || null;
+        if (laterSlot) plan.slots.push(laterSlot);
+      }
+      if (!laterSlot) return { ok: false, reason: "That lesson already has a change on this day." };
+      setCancelled(plan, slot.slotKey, true, `Lesson moved from period ${live.fromPeriod}`);
+      const conflict = shiftConflict(s, plan, laterSlot, live.period);
+      if (conflict) {
+        setCancelled(plan, slot.slotKey, false);
+        return { ok: false, reason: conflict };
+      }
+      if (!movePeriod(s, plan, laterSlot, live.period)) {
+        setCancelled(plan, slot.slotKey, false);
+        return { ok: false, reason: "That move no longer fits." };
+      }
+      return { ok: true, moved: laterSlot, cancelled: slot, idea: live };
+    }
+
+    setCancelled(plan, slot.slotKey, true, live.kind === "end" ? "The class finishes early" : "The class starts late");
+    return { ok: true, cancelled: slot, idea: live };
+  }
+
+  /** Choose another room for a lesson. It never touches who teaches. */
+  function setRoom(school, plan, slotKeyValue, roomId) {
+    const s = school || window.APP?.school;
+    const target = (plan?.slots || []).find((x) => x.slotKey === slotKeyValue);
+    if (!target) return null;
+    if (!roomId) { delete target.newRoomId; target.newRoom = ""; return target; }
+    const room = s?._idx?.classroomById?.[roomId] || (s?.classrooms || []).find((r) => r && r.id === roomId);
+    if (!room) return null;
+    target.newRoomId = roomId;
+    target.newRoom = room.name || room.short || roomId;
     return target;
   }
 
@@ -679,7 +1178,8 @@ import {
       const sc = targetSchool || s;
       sc.absences = (sc.absences || []).filter((a) => !(a.date === date && a.teacherId === teacherId));
       sc.substitutions = (sc.substitutions || []).filter(
-        (sub) => sub.date !== date || sub.absentTeacherId !== teacherId ||
+        (sub) => sub.date !== date ||
+          (sub.absentTeacherId !== teacherId && !(sub.chain && sub.chainTeacherId === teacherId)) ||
           sub.status === "CANCELLED" || sub.movedFrom != null
       );
       // Keep cover ranges honest: drop the date from ranges covering this
@@ -716,7 +1216,7 @@ import {
     const selectedDate = window.APP?.editor?.date;
     if (!selectedDate) return;
 
-    const day = dateToDay(selectedDate);
+    const day = dayOf(S, selectedDate);
     if (!Number.isInteger(day)) return;
 
     const substitutions = (S.substitutions || []).filter(s => s.date === selectedDate && s.day === day);
@@ -886,7 +1386,14 @@ import {
     applyGridOverrides, wireDateControl,
     // plan lifecycle (ported from the school's standalone planner)
     buildPlan, loadPlan, persistPlan, projectAssignments,
-    setSubstitute, setCancelled, movePeriod, mergeSlots, unmergeSlots,
+    setSubstitute, setCancelled, setRoom, movePeriod, mergeSlots, unmergeSlots,
+    changeLesson, takeBackLessonChange, addExtraLesson, takeBackExtraLesson,
+    lessonChangeProblem, extraLessonProblem, chainOptions, applyChain, undoChain,
+    moveIdeas, applyMove,
+    cannotAskAt, standingDutyAt, listCannotAsk, recordCannotAsk, removeCannotAsk,
+    listStandingDuty, recordStandingDuty, removeStandingDuty,
+    listClassWork, classWorkFor, setClassWork,
+    recordRoomOut, removeRoomOut, listRoomOut, roomCandidates,
     planSmartFill, applySmartFill, undoSmartFill,
     shiftConflict, lessonOptions, generateCoverRange, publishDay, respondToDay, isDatedHoliday,
   };

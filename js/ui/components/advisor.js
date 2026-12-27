@@ -463,8 +463,8 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
     if (teacherlessActivityLessons.length > 0) {
       const sampleNames = [...new Set(teacherlessActivityLessons.map(l => displayName(subjectById[l.subjectId], "Activity")))].slice(0, 3).join(", ");
       const text = teacherlessActivityLessons.length === 1
-        ? `1 activity lesson (${describeLesson(teacherlessActivityLessons[0], school)}) has no teacher — mark teacher-optional if intentional`
-        : `${teacherlessActivityLessons.length} activity lessons (${sampleNames}) have no teacher — mark teacher-optional if intentional`;
+        ? `1 activity lesson (${describeLesson(teacherlessActivityLessons[0], school)}) has no teacher. If that is right, mark it so.`
+        : `${teacherlessActivityLessons.length} activity lessons (${sampleNames}) have no teacher. If that is right, mark them so.`;
       modelFindings.push({
         id: "teacherless-activity-group",
         section: "model",
@@ -472,7 +472,7 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
         kind: "teacherless-activity",
         lessonIds: teacherlessActivityLessons.map(l => l.id),
         text,
-        fix: "Mark these activities as teacher-optional (undoable) or assign a supervising teacher.",
+        fix: "Mark them as needing no teacher (Undo takes it back), or give them a teacher.",
         details: { count: teacherlessActivityLessons.length, sampleNames },
       });
     }
@@ -951,7 +951,7 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
         el("div", null,
           el("h2", null, ic("bulb", 18), "Advice"),
           el("small", { class: "chrx-adv-freshness" },
-            `Checked ${timeStr} · ${scoped.lessons.length} lessons · ${placementSummary({ lessons: scoped.lessons, cards: scoped.cards }).placed} placed cards${scoped.hasTermFilter ? ` · ${scoped.summaryLabel}` : ""} · Pre-generation model checks & placement summary`),
+            `Checked ${timeStr} · ${scoped.lessons.length} lessons · ${placementSummary({ lessons: scoped.lessons, cards: scoped.cards }).placed} periods placed${scoped.hasTermFilter ? ` · ${scoped.summaryLabel}` : ""}`),
         ),
         el("div", { class: "chrx-adv-headtools" },
           refreshBtn,
@@ -1080,7 +1080,7 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
                 checkedAt = new Date();
                 renderContent();
               },
-            }, "Mark teacher-optional"));
+            }, "No teacher needed"));
           }
 
           actions.appendChild(el("button", {
@@ -1252,7 +1252,7 @@ import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
 .chrx-adv-btn{border:1.5px solid var(--line);padding:8px 14px;border-radius:999px;font-family:var(--woven-font);font-size:14px;font-weight:600;cursor:pointer;line-height:1.2;flex-shrink:0;background:var(--surface);color:var(--ink)}
 .chrx-adv-btn:hover{background:var(--surface-2)}
 .chrx-adv-btn--subtle{background:var(--surface);color:var(--ink);border-color:var(--line);font-weight:600}
-.chrx-adv-btn--ghost{background:transparent;color:var(--ind);border-color:transparent;font-weight:600}
+.chrx-adv-btn--ghost{background:transparent;color:var(--ink);border-color:transparent;font-weight:600}
 .chrx-adv-btn--ghost:hover{background:var(--surface-2);color:var(--ink)}
 .chrx-adv-btn--primary{background:var(--mar);color:var(--mar-ink);border-color:var(--mar);font-weight:700}
 .chrx-adv-btn--primary:hover{filter:brightness(1.05)}

@@ -69,7 +69,7 @@ import { TYPS } from "../../solver/relation_enforcer.js";
     const off = offSet(school);
     const fams = listFamilies(school, labels());
     list.innerHTML = "";
-    if (!fams.length) list.appendChild(el("p", null, "This file has no card relationships or limits to switch."));
+    if (!fams.length) list.appendChild(el("p", null, "This file has no rules between lessons or limits to switch."));
     let group = null;
     for (const f of fams) {
       if (f.group !== group) { group = f.group; list.appendChild(el("h3", { class: "chrx-runcond__h" }, group)); }

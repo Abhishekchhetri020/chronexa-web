@@ -17,7 +17,7 @@ test("new relation is a single-screen two-column sheet with searchable condition
   await openRelations(page);
   await page.locator('[data-entity="relations"]').getByRole("button", { name: /^New\b/ }).click();
 
-  const form = page.getByRole("dialog", { name: "New relation" });
+  const form = page.getByRole("dialog", { name: "New rule" });
   await expect(form).toBeVisible({ timeout: 10_000 });
   // No wizard steps: scope + condition + importance all on one screen.
   await expect(form.getByRole("button", { name: "Next", exact: true })).toHaveCount(0);

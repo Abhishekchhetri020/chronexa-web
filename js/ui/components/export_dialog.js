@@ -21,14 +21,14 @@ import "../io/export_png.js";
   // Name, extension and one-line note. The row shows the name in bold and the
   // file type on the right in muted text.
   const FORMATS = [
-    { id: "excel", label: "Excel workbook", ext: ".xlsx", icon: "chart", desc: "Multi-sheet workbook with class, teacher and room schedules." },
+    { id: "excel", label: "Excel workbook", ext: ".xlsx", icon: "chart", desc: "One workbook with class, teacher and room timetables." },
     { id: "available-teachers", label: "Available teachers", ext: ".xlsx", icon: "chart", desc: "Daily cover sheet: teachers free in each period (not teaching, not on duty, not off)." },
-    { id: "csv",   label: "CSV spreadsheet", ext: ".csv", icon: "table", desc: "Structured timetable grid and detailed lesson records." },
-    { id: "ics",   label: "iCalendar", ext: ".ics",        icon: "calendar", desc: "Subscribable calendar feed recurring weekly for an academic year." },
-    { id: "html",  label: "Standalone web page", ext: ".html", icon: "globe", desc: "Standalone web page you can open offline or share with staff." },
+    { id: "csv",   label: "CSV spreadsheet", ext: ".csv", icon: "table", desc: "The timetable and every lesson as plain rows, for any spreadsheet." },
+    { id: "ics",   label: "Calendar file", ext: ".ics",        icon: "calendar", desc: "Lessons as weekly events for Google, Outlook or Apple Calendar." },
+    { id: "html",  label: "Web page", ext: ".html", icon: "globe", desc: "One page that opens without the internet. Easy to share with staff." },
     { id: "xml",   label: "Classic XML", ext: ".xml",      icon: "file", desc: "Timetable file you can re-open in Chronexa or classic timetable apps." },
-    { id: "png",   label: "PNG image", ext: ".png",         icon: "image", desc: "High-resolution timetable image ready to share." },
-    { id: "pdf",   label: "PDF / print", ext: ".pdf",      icon: "print", desc: "Opens your browser print dialog ready for A4 landscape." },
+    { id: "png",   label: "PNG image", ext: ".png",         icon: "image", desc: "A sharp picture of the timetable, ready to share." },
+    { id: "pdf",   label: "PDF / print", ext: ".pdf",      icon: "print", desc: "Opens the print window, set to A4 landscape." },
   ];
 
   const SCOPES = [

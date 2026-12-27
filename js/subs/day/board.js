@@ -13,7 +13,8 @@ export function summary(d) {
   const gone = d.slots.filter(s => s.status === "CANCELLED").length;
   let line = !d.away.length ? (d.slots.length ? "Nobody is away" : "") : open ? `${open} of ${need} still ${open === 1 ? "needs" : "need"} someone`
     : need ? (need === 1 ? "The 1 lesson is covered" : `All ${need} covered`) : "No lessons need cover";
-  const rest = gone ? `${plural(gone, "lesson")} cancelled` : "";
+  const rooms = d.slots.filter(s => s.roomChange && !s.newRoomId && s.status !== "CANCELLED").length;
+  const rest = [rooms ? `${plural(rooms, "lesson")} ${rooms === 1 ? "needs" : "need"} a room` : "", gone ? `${plural(gone, "lesson")} cancelled` : ""].filter(Boolean).join(", ");
   return `<p class="dy-sum${open ? " is-open" : ""}" role="status">${open ? icon("alert", 20) : need ? icon("check", 20) : ""}<span>${esc(line)}</span>${rest ? `<small>${esc(rest)}</small>` : ""}</p>
     ${open ? `<button type="button" class="sb-btn is-main dy-go" data-act="fill" data-k="fill">Fill the rest</button>`
     : d.slots.length || Object.keys(d.plan.actingCT || {}).length ? `<button type="button" class="sb-btn is-main dy-go" data-act="notice" data-k="notice">${icon("notice", 18)}Make the notice</button>` : ""}`;
@@ -51,7 +52,7 @@ export function table(d, state) {
 export function list(d, state) {
   const openKey = state.open?.type === "slot" ? state.open.key : "";
   const item = (s, lead) => `<li>${block(d, s, { open: s.slotKey === openKey, long: true, lead: `<span class="dy-for">${esc(lead)}</span>` })}</li>`;
-  const forWhom = s => s.absentTeacherId ? `for ${d.name(s.absentTeacherId)}` : "Changed";
+  const forWhom = s => s.absentTeacherId ? `for ${d.name(s.absentTeacherId)}` : s.extra ? "Extra" : s.roomChange && !s.lessonChange ? "Room" : "Changed";
   const byTeacher = state.listBy === "teacher";
   const toggle = `<div class="dy-toggle" role="group" aria-label="List by">${[["period", "By period"], ["teacher", "By teacher"]].map(([v, t]) =>
     `<button type="button" data-act="listby" data-id="${v}" data-k="by:${v}" aria-pressed="${state.listBy === v}">${t}</button>`).join("")}</div>`;

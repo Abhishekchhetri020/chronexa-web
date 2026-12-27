@@ -25,6 +25,7 @@
  *   - announce result count on filter change
  *   - return focus to opener on close
  */
+import { keyText } from "../core/keys.js";
 (function (global) {
   "use strict";
 
@@ -80,7 +81,7 @@
       oninput: onInput,
       onkeydown: onInputKey,
     });
-    const kbd = el("span", { class: "chrx-kbd" }, "⌘K");
+    const kbd = el("span", { class: "chrx-kbd" }, keyText("⌘K"));
     searchRow.append(icon, input, kbd);
 
     results = el("div", {

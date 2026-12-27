@@ -45,7 +45,7 @@ export function showTimetableImportSummary(school, status) {
       return el("li", null, `${className} · Division ${division} · ${labels.join(" / ")}`);
     });
     openSheet(el("div", null, el("p", null, summary),
-      el("p", null, "These possible sets differ by one slot. Review them in Card relationships before adding a relation."),
+      el("p", null, "These possible sets differ by one slot. Review them in Rules between lessons before adding a rule."),
       el("ul", null, ...nearMisses)), { title: "Parallel subgroups import summary" });
   } else if (report.created) {
     window._chrxNotify?.(summary);
@@ -100,6 +100,9 @@ export function showTimetableImportSummary(school, status) {
     }
     const c = school._meta?.counts || {};
     notify(`Loaded · ${c.classes || 0} classes · ${c.teachers || 0} teachers · ${c.lessons || 0} lessons`);
+    // The editor listens on document; without it the old School Info page stayed up.
+    document.dispatchEvent(new CustomEvent("app:school-loaded", { detail: { school, source: source || "upload-xml" } }));
+    window.showStep?.(6);
     showTimetableImportSummary(school);
   }
 
@@ -110,7 +113,10 @@ export function showTimetableImportSummary(school, status) {
       if (/\.chronexa$/i.test(f.name)) return await APP.io.importProject(await f.text());
       const s = await loadFromFile(f);
       await applySchool(s);
-    } catch (e) { notify("Import failed: " + e.message, "error"); console.error(e); }
+    } catch (e) {
+      notify("Could not open file: " + (e instanceof SyntaxError ? "This project file is damaged or cut off. Download it again." : e.message), "error");
+      console.error(e);
+    }
   }
 
   async function openDemoFile() {

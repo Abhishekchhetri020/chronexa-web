@@ -1561,9 +1561,9 @@ html body .pg-tabs button.is-on {
 
 html[data-theme="dark"] body .pg-tabs button[aria-current="page"],
 html[data-theme="dark"] body .pg-tabs button.is-on {
-  background: var(--mar) !important;
-  border-color: var(--mar) !important;
-  color: var(--mar-ink) !important;
+  background: var(--ind2) !important;
+  border-color: var(--ind3) !important;
+  color: #ffffff !important;
 }
 
 /* Every page h1 matches Teachers page: big condensed Anek Latin */
@@ -2380,7 +2380,7 @@ html body .pg[data-page="substitutions"] .pg-away.is-light {
   width: 100%;
   border-radius: 7px;
   background: var(--ind);
-  transition: height 200ms ease;
+  transition: none;
 }
 
 html[data-theme="dark"] .wv-cov-track i {
@@ -3091,7 +3091,7 @@ html body #chrx-palette .pg-acts button:hover {
   html body .pg[data-page="check"] .pg-rail {
     border-right: 0 !important;
     border-bottom: 1px solid var(--line) !important;
-    padding: 64px 16px 16px !important;
+    padding: 78px 16px 16px !important;
   }
   html body .pg[data-page="check"] .pg-main {
     padding: 16px 16px 32px !important;
@@ -3099,7 +3099,7 @@ html body #chrx-palette .pg-acts button:hover {
   html body .pg[data-page="lessons"] .pg-rail {
     border-right: 0 !important;
     border-bottom: 1px solid var(--line) !important;
-    padding: 112px 16px 14px !important;
+    padding: 130px 16px 14px !important;
   }
   html body .pg[data-page="substitutions"] .pg-main,
   html body .pg[data-page="reports"] .pg-main,
@@ -3115,10 +3115,12 @@ html body #chrx-palette .pg-acts button:hover {
   html body .pg-tabs {
     overflow-x: auto !important;
     scrollbar-width: none;
-    padding-right: 40px !important;
+    padding-right: 44px !important;
+    scroll-padding-right: 44px !important;
     -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
     mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
   }
+  html body .pg-tabs > :last-child { margin-right: 4px; }
   html body .pg .pg-btn,
   html body .pg .pg-chip,
   html body .pg-tabs button,

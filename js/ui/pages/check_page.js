@@ -47,7 +47,7 @@ function strips(m, classId, days, card, fix) {
     const { lesson, on, bad } = at(d, i + 1);
     if (!lesson) return `<span class="pg-cell is-free ${on ? "is-new" : ""}">Free</span>`;
     const fam = subjectFamily(m.map.subjects.get(lesson.subjectId));
-    const famStyle = fam.custom ? ` style="--c:${fam.c};--l:${fam.l};--t:${fam.t}"` : "";
+    const famStyle = fam.custom ? ` style="--c:${fam.c};--l:${fam.l};--dl:${fam.dl};--t:${fam.t}"` : "";
     return `<span class="pg-cell is-wrap ${bad ? "is-clash" : ""} ${on ? "is-new" : ""}" data-fam="${fam.key}"${famStyle}><b>${esc(cellName(m.S, m.map.subjects.get(lesson.subjectId)))}</b></span>`;
   }).join("")}</div></div>`).join("")}</div>`;
 }

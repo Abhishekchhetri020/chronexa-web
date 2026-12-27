@@ -36,9 +36,11 @@
 .chrx-card-ghost > .chrx-vkarta .chrx-vk-line3{font-size:10px;line-height:1.1;text-align:left;width:100%;}
 
 /* In-hand global cursor change. */
-body.chrx-card-in-hand{ cursor:grabbing; }
-body.chrx-card-in-hand .chrx-slot{ cursor:grabbing; }
-body.chrx-card-in-hand .chrx-slot.empty{ cursor:copy; }
+/* On the box under the pointer only: a cursor on the page is inherited, so it
+   made every box of the school restyle on pickup and again on drop. */
+.chrx-slot[data-no-drop]{ cursor:not-allowed; }
+.chrx-slot:is([data-validity], [data-no-drop]) .chrx-vkarta{ cursor:inherit !important; }
+body :where([data-drop-target]) .chrx-slot.empty, body.chrx-card-in-hand .chrx-focus-slot.empty{ cursor:copy; }
 .chrx-card-ghost-snap{
   transition:transform var(--chrx-duration-base, 180ms) var(--chrx-ease, ease-out), opacity 180ms ease-out;
   opacity:.5;
@@ -52,19 +54,19 @@ body.chrx-card-in-hand .chrx-slot.empty{ cursor:copy; }
 /* editor.css already paints a green dashed outline for every empty slot
  * while body.chrx-card-in-hand. We override that for slots specifically
  * tagged by placement_validator. */
-body.chrx-card-in-hand .chrx-slot.empty[data-validity="green"]{
+body .chrx-slot.empty[data-validity="green"][data-validity="green"]{
   outline:2px solid var(--chrx-green, #34C759);
   outline-offset:-3px;
   background:var(--chrx-green-bg, rgba(52,199,89,.18));
   cursor:copy;
 }
-body.chrx-card-in-hand .chrx-slot.empty[data-validity="amber"]{
+body .chrx-slot.empty[data-validity="amber"][data-validity="amber"]{
   outline:2px solid #FF9500;
   outline-offset:-3px;
   background:rgba(255,149,0,.16);
   cursor:copy;
 }
-body.chrx-card-in-hand .chrx-slot.empty[data-validity="red"]{
+body .chrx-slot.empty[data-validity="red"][data-validity="red"]{
   outline:2px solid var(--chrx-red, #FF3B30);
   outline-offset:-3px;
   background:var(--chrx-red-bg, rgba(255,59,48,.18));
@@ -72,7 +74,8 @@ body.chrx-card-in-hand .chrx-slot.empty[data-validity="red"]{
 }
 
 /* Keyboard focus halo (Tab between empty slots while card in hand). */
-body.chrx-card-in-hand .chrx-slot.empty:focus{
+body :where([data-drop-target]) .chrx-slot.empty:focus,
+body.chrx-card-in-hand .chrx-focus-slot.empty:focus{
   outline-width:3px;
   outline-style:dashed;
   outline-offset:-4px;
@@ -90,15 +93,9 @@ body.chrx-card-in-hand .chrx-slot.empty:focus{
   animation:chrx-slot-bump 200ms var(--chrx-ease, ease-out);
 }
 
-/* While dragging, kill body text selection so swipes don't highlight rows. */
-body.chrx-card-in-hand{
-  user-select:none;
-  -webkit-user-select:none;
-}
-
 /* Dark-mode tweak: amber a bit brighter for contrast. */
 @media (prefers-color-scheme: dark){
-  body.chrx-card-in-hand .chrx-slot.empty[data-validity="amber"]{
+  body .chrx-slot.empty[data-validity="amber"][data-validity="amber"]{
     outline-color:#FF9F0A;
     background:rgba(255,159,10,.20);
   }
@@ -167,22 +164,19 @@ body.chrx-card-in-hand{
 body.chrx-card-in-hand .chrx-editor .chrx-row{
   transition:opacity var(--chrx-duration-fast, 140ms) ease-out;
 }
-body.chrx-card-in-hand .chrx-editor .chrx-row[data-drop-dim]{
+body .chrx-editor .chrx-row[data-drop-dim][data-drop-dim]{
   opacity:.35;
-}
-body.chrx-card-in-hand .chrx-editor .chrx-row[data-drop-dim] .chrx-slot{
-  cursor:not-allowed;
 }
 
 /* Swappable occupied slots: classifySlot() checks the dragged card as if the
  * occupant were removed, so a non-red occupied slot means "drop here to swap".
  * Show the affordance — previously drag users discovered swaps only by trying. */
-body.chrx-card-in-hand .chrx-slot:not(.empty)[data-validity="green"],
-body.chrx-card-in-hand .chrx-slot:not(.empty)[data-validity="amber"]{
+body .chrx-slot:not(.empty)[data-validity="green"][data-validity="green"],
+body .chrx-slot:not(.empty)[data-validity="amber"][data-validity="amber"]{
   outline:2px dashed #FF9500;
   outline-offset:-3px;
   cursor:copy;
 }
-body.chrx-card-in-hand .chrx-slot:not(.empty)[data-validity="red"]{
+body .chrx-slot:not(.empty)[data-validity="red"][data-validity="red"]{
   cursor:not-allowed;
 }

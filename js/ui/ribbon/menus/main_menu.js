@@ -20,7 +20,7 @@ import "../../state.js";
         { icon: "save", label: "Save",         hint: "⌘S",   run: () => fire("app:save"),    disabled: !hasSchool() },
         { icon: "save", label: "Save as…",     hint: "⇧⌘S",  run: () => fire("app:save-as"), disabled: !hasSchool() },
         { icon: "camera", label: "Snapshot…",                  run: () => fire("app:save-as", { snapshotOnly: true }), disabled: !hasSchool() },
-        { icon: "clock", label: "Version history…",           run: () => fire("app:open-snapshot"),                   disabled: !hasSchool() },
+        { icon: "clock", label: "Version history…",           run: () => fire("app:open-version-history"),            disabled: !hasSchool() },
         { sep: true },
         { icon: "undo", label: "Undo", hint: "⌘Z",          run: () => fire("app:undo"), disabled: !canUndo() },
         { icon: "redo", label: "Redo", hint: "⇧⌘Z",         run: () => fire("app:redo"), disabled: !canRedo() },

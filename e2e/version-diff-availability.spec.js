@@ -33,9 +33,9 @@ test("version history diff summarises changes after an edit", async ({ page }) =
   const count = await compareBtns.count();
   expect(count).toBeGreaterThanOrEqual(2);
   await compareBtns.last().click();
-  await expect(panel.locator("[data-vh-diff-summary]")).toContainText("classes", { timeout: 15_000 });
+  await expect(panel.locator("[data-vh-diff-summary]")).toContainText(/\+1 class\b/, { timeout: 15_000 });
   const summary = await panel.locator("[data-vh-diff-summary]").textContent();
-  expect(summary).toContain("+1 classes");
+  expect(summary).toContain("+1 class,");
   // Entity detail expandable exists and grid diff renders.
   await expect(panel.locator(".chrx-vh-entity summary").first()).toBeVisible();
   await expect(panel.locator("[data-vh-grids] table")).toHaveCount(2);

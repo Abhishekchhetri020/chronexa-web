@@ -4,18 +4,42 @@
 /* ── An empty page ── */
 html body .pg .pg-guided {
   display: flex; flex-direction: column; align-items: flex-start; gap: 20px;
-  max-width: 640px; margin: 8px 0 0; padding: 36px 32px 32px;
-  border-radius: 14px; background: var(--surface-2); color: var(--ink);
+  max-width: 100%; margin: 12px 0 0; padding: 36px 32px 32px;
+  border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); color: var(--ink);
+  box-sizing: border-box;
 }
 /* Three periods of a day: the one quiet mark on the page. */
 html body .pg .pg-guided::before {
   content: ""; width: 28px; height: 10px; border-radius: 4px; background: var(--mar);
   box-shadow: 34px 0 0 color-mix(in srgb, var(--mar) 55%, var(--surface-2)), 68px 0 0 color-mix(in srgb, var(--mar) 25%, var(--surface-2));
 }
-html body .pg .pg-guided p { margin: 0; max-width: 30ch; font: 600 24px/1.3 var(--woven-font); color: var(--ink); text-wrap: balance; }
+html body .pg .pg-guided p { margin: 0; max-width: 32ch; font: 700 26px/1.24 var(--woven-font); font-stretch: 90%; color: var(--ink); text-wrap: balance; }
 html body .pg .pg-guided .pg-row { gap: 12px; flex-wrap: wrap; margin: 0; }
-html body .pg .pg-guided .pg-btn { min-height: 44px; padding-inline: 22px; }
+html body .pg .pg-guided .pg-btn { min-height: 44px; padding-inline: 24px; }
 html body .pg .pg-guided .pg-btn:not(.is-main) { background: var(--sheet); }
+@media (min-width: 900px) {
+  html body .pg .pg-guided {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 20px 44px;
+    min-height: 220px;
+    padding: 52px 56px;
+  }
+  html body .pg .pg-guided::before {
+    grid-column: 1 / -1;
+  }
+  html body .pg .pg-guided p {
+    font-size: clamp(28px, 2.5vw, 34px);
+    line-height: 1.18;
+    max-width: 28ch;
+  }
+  html body .pg .pg-guided .pg-row {
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    align-items: center;
+  }
+}
 
 html body .pg .pg-orphans {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;

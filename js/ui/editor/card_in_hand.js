@@ -27,6 +27,8 @@ import { subjectFamily } from "../woven/palette.js";
   let dx = 0, dy = 0, px = 0, py = 0, ghostW = 0, ghostH = 0;
 
   let activePointerId = null;
+  let handHue = "210";
+  const noSelection = e => e.preventDefault();
   let rafId = 0, lastValidate = 0, lastSlot = null;
   let suppressClickUntil = 0;               // swallowed click after a real drag (drop ≠ click)
   let lastExtraSlots = [];                  // block-footprint cells painted with the hovered slot
@@ -95,7 +97,9 @@ import { subjectFamily } from "../woven/palette.js";
       document.body.appendChild(ghost);
       ghostW = gw; ghostH = gh;
       ensureDragTooltip();
-      document.body.style.setProperty("--chrx-hand-hue", String(hue));
+      // Never on the page itself: an inherited value there restyles every box.
+      handHue = String(hue);
+      document.addEventListener("selectstart", noSelection);
       document.body.classList.add("chrx-card-in-hand");
 
       // Preserve the pointer's relative grab position on the (resized) ghost.
@@ -308,7 +312,7 @@ import { subjectFamily } from "../woven/palette.js";
         if (validity !== "red" && blockLen > 1 && !blockFits(byCell, d, p, blockLen)) {
           validity = "red";
         }
-        if (validity) slot.setAttribute("data-validity", validity);
+        if (validity) { slot.style.setProperty("--chrx-hand-hue", handHue); slot.setAttribute("data-validity", validity); }
       } catch (_e) { /* ignore */ }
     }
   }
@@ -464,6 +468,7 @@ import { subjectFamily } from "../woven/palette.js";
   function leaveGridForTray() {
     if (lastSlot) {
       lastSlot.removeAttribute("data-validity");
+      lastSlot.removeAttribute("data-no-drop");
       lastSlot.removeAttribute("title");
       lastSlot = null;
     }
@@ -735,10 +740,12 @@ import { subjectFamily } from "../woven/palette.js";
         showDragTooltip(["Use the highlighted row for " + label.textContent.trim()], "amber", x, y);
         dragTooltipEl.querySelector("[data-title]").firstChild.data = period;
         updateCarryPanel(slot, { validity: "red", reasons: ["Use the highlighted row"] });
+        slot.setAttribute("data-no-drop", "");
         return;
       }
     }
     const v = classifySlot(slot);
+    slot.style.setProperty("--chrx-hand-hue", handHue);
     slot.setAttribute("data-validity", v.validity);
     // Block footprint: a multi-period block covers the following cells too —
     // paint them as well so the landing area is unambiguous.
@@ -749,6 +756,7 @@ import { subjectFamily } from "../woven/palette.js";
       for (let k = 1; k < blockLen && rowEl; k++) {
         const ns = rowEl.querySelector(`.chrx-slot[data-day="${d}"][data-period="${p0 + k}"]`);
         if (!ns || ns.classList.contains("out-of-bell")) break;
+        ns.style.setProperty("--chrx-hand-hue", handHue);
         ns.setAttribute("data-validity", v.validity);
         lastExtraSlots.push(ns);
       }
@@ -791,8 +799,9 @@ import { subjectFamily } from "../woven/palette.js";
   }
 
   function setUnplaceZoneState(ready, hover) {
-    const targets = document.querySelectorAll("#chrx-curtain, #pending-strip-root");
+    const targets = [document.getElementById("chrx-curtain"), document.getElementById("pending-strip-root")];
     for (const t of targets) {
+      if (!t) continue;
       if (ready) t.setAttribute("data-unplace-ready", "1");
       else t.removeAttribute("data-unplace-ready");
       if (ready && hover) t.setAttribute("data-unplace-hover", "1");
@@ -1308,14 +1317,14 @@ import { subjectFamily } from "../woven/palette.js";
           card.style.zIndex = "8";
           card.style.transformOrigin = "0 0";
           const anim = card.animate([
-            { transform: `translate(${tx}px, ${ty}px) scale(${sx}, ${sy})`, boxShadow: "0 18px 40px rgba(0,0,0,.22)" },
-            { transform: "translate(0, 0) scale(1, 1)", boxShadow: "0 0 0 rgba(0,0,0,0)" },
-          ], { duration: 260, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "both" });
+            { transform: `translate(${tx}px, ${ty}px) scale(${sx}, ${sy})`, opacity: 0.92 },
+            { transform: "translate(0, 0) scale(1, 1)", opacity: 1 },
+          ], { duration: 190, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "both" });
           anim.onfinish = anim.oncancel = () => { anim.cancel(); card.style.zIndex = ""; card.style.transformOrigin = ""; };
         }
       } else if (card) {
         card.classList.add("chrx-vkarta--landed");
-        setTimeout(() => card.classList.remove("chrx-vkarta--landed"), 360);
+        setTimeout(() => card.classList.remove("chrx-vkarta--landed"), 220);
       }
     }
   }
@@ -1348,7 +1357,7 @@ import { subjectFamily } from "../woven/palette.js";
   }
 
   function cleanup() {
-    document.body.style.removeProperty("--chrx-hand-hue");
+    document.removeEventListener("selectstart", noSelection);
     document.removeEventListener("pointermove", onMove, true);
     document.removeEventListener("pointermove", onClickMove, true);
     document.removeEventListener("pointerdown", onCurtainPointerDown, true);
@@ -1359,7 +1368,7 @@ import { subjectFamily } from "../woven/palette.js";
     document.removeEventListener("click", swallowClick, true);
     setUnplaceZoneState(false, false);
     suppressClickUntil = 0;
-    if (lastSlot) { lastSlot.removeAttribute("data-validity"); lastSlot.removeAttribute("title"); }
+    if (lastSlot) { lastSlot.removeAttribute("data-validity"); lastSlot.removeAttribute("data-no-drop"); lastSlot.removeAttribute("title"); }
     lastSlot = null;
     hideDragTooltip();
     closeCollisionMenu();

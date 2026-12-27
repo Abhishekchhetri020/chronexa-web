@@ -43,9 +43,9 @@ test("time map cell click keeps Clear/Options and header aligns", async ({ page 
     window.dispatchEvent(new CustomEvent("app:open-entity", { detail: { kind: "relations" } }));
   });
   const list = page.locator('[data-entity="relations"]');
-  await expect(list.getByRole("heading", { name: "Card relationships", exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(list.getByRole("heading", { name: "Rules between lessons", exact: true })).toBeVisible({ timeout: 15_000 });
   await list.getByRole("row").filter({ hasText: "TM check" }).dblclick();
-  const dlg = page.getByRole("dialog", { name: "Edit relation: a_10" });
+  const dlg = page.getByRole("dialog", { name: "Edit rule: a_10" });
   await expect(dlg).toBeVisible({ timeout: 15_000 });
   await expect(dlg.getByText("Time map A")).toBeVisible();
   // Header alignment: first period header sits over the first day-row cell.
@@ -89,7 +89,7 @@ test("room-tier select appears immediately after choosing a room", async ({ page
     return room.id;
   });
   expect(changed).toBeTruthy();
-  await expect(page.getByText(/Room preference tiers/)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/Room order/)).toBeVisible({ timeout: 10_000 });
 });
 
 test("colour-by-building option exists and applies", async ({ page }) => {

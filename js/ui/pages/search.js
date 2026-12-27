@@ -46,7 +46,7 @@ const NAMED = {
   "reset saved row and card filters": "Show every row and card again", "manage saved views": "Saved views", "course groups": "Course groups", "test": "Test the timetable",
 };
 /* Menu entries that mean nothing without their menu around them, or say the same as one above. */
-const HIDDEN = new Set(["close", "days", "views", "editor", "bells", "new", "tools", "supervision", "building", "customize", "exit focus mode", "card relationships", "solver params", "students csv (choices)", "help",
+const HIDDEN = new Set(["close", "days", "views", "editor", "bells", "new", "tools", "supervision", "building", "customize", "exit focus mode", "rules between lessons", "solver params", "students csv (choices)", "help",
   "quick add", "school settings", "stop generation", "25%", "50%", "75%", "100%", "125%", "150%", "200%", ...Object.values(ALSO).flatMap(w => w.split("|"))]);
 const ONE = { teachers: "Teacher", classes: "Class", subjects: "Subject", classrooms: "Classroom" };
 

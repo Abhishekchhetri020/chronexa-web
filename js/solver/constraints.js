@@ -392,7 +392,7 @@ export function CKritTriedny(assignment, lessonsById, schoolData) {
   }
   let violations = 0;
   for (const c of classes) {
-    const ct = c.classTeacherId || c.teacherid || c.classteacher;
+    const ct = classTeacherIdOf(c);
     if (!ct) continue;
     const days = classDays.get(c.id);
     if (!days) continue;
@@ -1544,7 +1544,7 @@ const overlapping = dayCards.filter(c => {
   if (lastPeriod != null && period === lastPeriod) {
     for (const cid of (lesson.classIds || [])) {
       const cls = idx.classById[cid];
-      const ct = cls && (cls.classTeacherId || cls.teacherid || cls.classteacher);
+      const ct = classTeacherIdOf(cls);
       if (!ct) continue;
       if (!myTeachers.has(ct)) {
         const ctObj = idx.teacherById[ct];

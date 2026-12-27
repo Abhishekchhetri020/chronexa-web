@@ -3,6 +3,8 @@ import { tidyName } from "../../ui/editor/card_labels.js";
 import { esc, icon, fam, plural, REASONS, addDays, teacher } from "../core/kit.js";
 import { isDone, isOpen } from "./model.js";
 import { strip, cap } from "./parts.js";
+import { roomRow, changeForm } from "./add.js";
+import { ways } from "./ways.js";
 
 const P = () => window.SmartPlanner;
 
@@ -27,6 +29,7 @@ export function warning(d, c) {
     if (/above preferred daily/.test(w)) out.push(`Already has ${plural(c.today, "cover")} today`);
     else if (/consecutive/.test(w)) out.push(`Would be ${c.prospectiveStreak} periods in a row`);
     else if (/early-years/.test(w)) out.push(`Class teacher of ${c.motherClass}, best kept with them`);
+    else if (/cannot be asked/.test(w)) out.push("Cannot be asked at this time");
   }
   return [...new Set(out)].join(". ");
 }
@@ -69,6 +72,8 @@ export function people(d, state, slot, match) {
 }
 
 export const mates = (d, slot) => d.slots.filter(s => s !== slot && s.slotKey !== slot.slotKey && s.period === slot.period && needsMate(s));
+/** Somebody free who breaks no rule and can simply be asked. */
+const goodChoice = (d, slot) => candidates(d, slot).some(c => !c.alreadyInSlot && !c.cannotAsk && !warning(d, c) && !d.school.coverRules?.teachers?.[c.teacherId]?.never);
 const needsMate = s => !!s.absentTeacherId && !["CANCELLED", "SHIFTED"].includes(s.status);
 
 function ask(d, state, slot) {
@@ -89,6 +94,7 @@ function ask(d, state, slot) {
 
 export function lessonPanel(d, state, slot, match) {
   const done = isDone(slot), cancelled = slot.status === "CANCELLED", extra = !slot.absentTeacherId;
+  const added = !!slot.extra, changed = !!slot.lessonChange;
   const room = d.school._idx?.classroomById?.[slot.classroomId]?.name;
   const takes = !extra && !cancelled && slot.status !== "SHIFTED";
   const joined = slot.mergedWithKey && d.slots.find(s => s.slotKey === slot.mergedWithKey);
@@ -98,17 +104,22 @@ export function lessonPanel(d, state, slot, match) {
   return `${head(`${esc(d.brief(slot.classIds || [slot.classId]) || "No class")} <span>${esc(tidyName(slot.subject))}</span>`,
     `<p>Period ${slot.period}${d.time(slot.classId, slot.period) ? `, ${esc(d.time(slot.classId, slot.period))}` : ""}${room ? `, ${esc(room)}` : ""}</p>
      ${(slot.classIds || []).length > 3 ? `<p>${esc(slot.classSection)}</p>` : ""}
-     <p class="dy-away">${extra ? `${esc(slot.absentTeacher)} teaches it` : `${esc(d.name(slot.absentTeacherId))} is away`}</p>`, ` ${fam(d.school, slot.subjectId)}`)}
+     <p class="dy-away">${added ? `Extra lesson, ${esc(slot.teacher)}` : extra ? `${esc((slot.teacherIds || []).map(d.name).join(", "))} teaches it` : `${esc(d.name(slot.absentTeacherId))} is away`}</p>`, ` ${fam(d.school, slot.subjectId)}`)}
   <div class="dy-pb">
     <div class="dy-classday"><h3>${esc(d.classes([slot.classId]))}'s day</h3>${strip(d, p => d.classCell(slot.classId, p), slot.period)}</div>
+    ${cancelled ? "" : `<label class="dy-field">Work for the class<input class="sb-input" data-in="work" data-k="work" data-work="${esc(slot.cardId)}" maxlength="300" placeholder="Exercise 4.2, or read chapter 3"></label>`}
     ${done ? `<div class="dy-now">${icon("check", 18)}<p><b>${esc(d.name(slot.substituteTeacherId))}</b><span>${esc(slot.status === "SUPERVISED" ? "Only watches the class" : "Takes this lesson")}${joined ? `, joined with ${esc(joined.classSection)}` : ""}</span></p></div>
-      <div class="dy-row">${act("watch", slot.status === "SUPERVISED" ? "Teaches the lesson" : "Only watches the class")}${act("clear", "Take this name off")}</div>` : ""}
+      <div class="dy-row">${slot.chain ? act("unchain", "Take back the chain") : `${act("watch", slot.status === "SUPERVISED" ? "Teaches the lesson" : "Only watches the class")}${act("clear", "Take this name off")}`}</div>` : ""}
     ${cancelled ? `<div class="dy-now is-off"><p><b>Cancelled</b><span>${esc(slot.cancellationReason || "No reason given")}</span></p></div><div class="dy-row">${act("uncancel", "Bring the lesson back")}</div>` : ""}
     ${keep ? `<p class="dy-warn">${icon("alert", 16)}<span>Do not give this lesson to just anyone: ${esc(keep)}</span></p>` : ""}
+    ${changed && slot.changeText ? `<p class="dy-changed">${esc(slot.changeText)}</p>` : ""}
+    ${slot.roomChange && !cancelled ? `<div class="dy-roombox"><h3>${esc(slot.roomReason || "Its room is not usable")}</h3>${roomRow(d, slot, 4)}</div>` : ""}
     ${takes ? `<div class="dy-find"><label class="sb-sr" for="dy-q">Find any teacher</label>${icon("search", 18)}<input class="sb-input" id="dy-q" type="search" data-in="q" data-k="q" placeholder="Find any teacher by name" autocomplete="off" value="${esc(state.q)}"></div>
-      <h3>${done ? "Change to" : "Best free teachers"}</h3><div id="dy-people">${people(d, state, slot, match)}</div>` : ""}
-    ${cancelled ? "" : `<h3>Change the lesson</h3><div class="dy-row">${act("ask-move", "Move to another period", state.ask === "move")}
-      ${slot.status === "SHIFTED" || extra ? "" : joined ? act("split", "Separate the two classes") : act("ask-join", "Join with another class", state.ask === "join")}${act("ask-cancel", "Cancel the lesson", state.ask === "cancel")}</div>${ask(d, state, slot)}`}
+      <h3>${done ? "Change to" : "Best free teachers"}</h3><div id="dy-people">${people(d, state, slot, match)}</div>
+      ${!done && !extra && !state.q.trim() && !goodChoice(d, slot) ? ways(d, slot) : ""}` : ""}
+    ${added ? `<div class="dy-row">${act("takeback", "Take it back")}</div>` : ""}
+    ${cancelled || added ? "" : `<h3>Change the lesson</h3><div class="dy-row">${extra ? act("ask-change", "Teacher, room or subject", state.ask === "change") : ""}${changed ? act("takeback", "Take it back") : ""}${act("ask-move", "Move to another period", state.ask === "move")}
+      ${slot.status === "SHIFTED" || extra ? "" : joined ? act("split", "Separate the two classes") : act("ask-join", "Join with another class", state.ask === "join")}${act("ask-cancel", "Cancel the lesson", state.ask === "cancel")}</div>${state.ask === "change" && extra ? changeForm(d, state, slot) : ask(d, state, slot)}`}
     ${persists ? `<label class="dy-notebox">Note for the teacher<textarea class="sb-input" rows="2" data-in="note" data-k="note" data-note="${esc(slot.slotKey)}" maxlength="500" placeholder="Page 42, exercise 3"></textarea></label>` : ""}
   </div>`;
 }

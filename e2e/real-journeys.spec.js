@@ -10,7 +10,7 @@ const front = async page => {
 async function blank(page) {
   await front(page);
   await page.getByRole("button", { name: "New timetable", exact: true }).first().click();
-  await page.getByRole("button", { name: /Blank —/ }).click();
+  await page.getByRole("button", { name: /Blank:/ }).click();
   await expect(page.locator("#chrx-page")).toBeVisible();
 }
 const fire = (page, name) => page.evaluate(n => window.dispatchEvent(new CustomEvent(n)), name);

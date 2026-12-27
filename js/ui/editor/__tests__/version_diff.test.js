@@ -68,9 +68,9 @@ describe("version diff (gap #17)", () => {
     const cardDiff = diffSchools(before, after);
     const summary = entitySummary(before, after, cardDiff);
     expect(summary).toContain("+3 classes");
-    expect(summary).toContain("+1 lessons");
-    expect(summary).toContain("1 cards moved");
-    expect(summary).toContain("+2 relations");
+    expect(summary).toContain("+1 lesson,");
+    expect(summary).toContain("1 lesson moved");
+    expect(summary).toContain("+2 rules between lessons");
   });
 
   it("identical schools summarise as No changes", () => {

@@ -240,7 +240,7 @@ import { PERIODS, relationExample } from "./relation_examples.js";
       help:"The whole-cycle version of Min periods per week, skipping weeks where these lessons do not run." },
     { code:"a_36", label:"Min cards on one period (empty period is OK)", category:"Advanced — day shape",
       param1:{ label:"Min cards at once", min:2, max:20, def:2 },
-      help:"At least this many cards must share one period somewhere — the relation-wide twin of the subject minimum." },
+      help:"At least this many cards must share one period somewhere — the rule-wide twin of the subject minimum." },
     { code:"a_15", label:"Max cards on one period", category:"Advanced — day shape",
       param1:{ label:"Max cards at once", min:1, max:50, def:2 },
       help:"Caps how many of these lessons may run in the same (day, period) slot at once — lab/ground concurrency, or keeping a teacher free." },
@@ -1267,14 +1267,14 @@ import { PERIODS, relationExample } from "./relation_examples.js";
         onclick: () => saveNew(draft) }, "Save"));
 
     const form = D.el("div", { class: "chrx-ent-form" }, colsWrap, foot);
-    D.openSheet(form, { title: "New relation" });
+    D.openSheet(form, { title: "New rule" });
   }
 
   function saveNew(draft) {
     if (!validateScope(draft)) return;
     const all = ensureRelations();
     const payload = { id: D.uid("rel"), ...packPayload(draft) };
-    window.APP.mutate("Add relation", (school) => {
+    window.APP.mutate("Add rule", (school) => {
       school.relations.push(payload);
       window.APP.audit.append({ entity:"relations", op:"add", after:{...payload} });
     });
@@ -1317,7 +1317,7 @@ import { PERIODS, relationExample } from "./relation_examples.js";
       // typ is immutable in edit mode — guard against accidental change.
       next.typ = ref.typ;
       // Wipe stale optional keys so the in-memory shape matches packPayload.
-      window.APP.mutate("Edit relation", () => {
+      window.APP.mutate("Edit rule", () => {
         for (const k of Object.keys(ref)) {
           if (k !== "id" && !(k in next)) delete ref[k];
         }
@@ -1330,7 +1330,7 @@ import { PERIODS, relationExample } from "./relation_examples.js";
     }
 
     D.buildEditSheet({
-      title: `Edit relation: ${typInfo.code}`,
+      title: `Edit rule: ${typInfo.code}`,
       fields: [
         { label: null, control: typBadge },
         { label: null, control: colsWrap },
@@ -1368,7 +1368,7 @@ import { PERIODS, relationExample } from "./relation_examples.js";
     const hasPeers = sameTypOthers.length > 0;
 
     function applyOnto(targetRef) {
-      window.APP.mutate("Copy relation settings", () => {
+      window.APP.mutate("Copy rule settings", () => {
         const before = { ...targetRef };
         // Build a draft-like shape from srcRef, then packPayload to canonicalize.
         const sourceDraft = draftFromRef(srcRef);
@@ -1389,7 +1389,7 @@ import { PERIODS, relationExample } from "./relation_examples.js";
       others: sameTypOthers,
       onDuplicate: () => {
         const copy = { ...packPayload(draftFromRef(srcRef)), id: D.uid("rel") };
-        window.APP.mutate("Duplicate relation", (school) => {
+        window.APP.mutate("Duplicate rule", (school) => {
           school.relations.push(copy);
           window.APP.audit.append({ entity:"relations", op:"add", after:{...copy} });
         });
@@ -1397,7 +1397,7 @@ import { PERIODS, relationExample } from "./relation_examples.js";
       },
       onCopyToOne: hasPeers ? (targetRef) => { applyOnto(targetRef); D.refresh(rowsOf()); } : null,
       onCopyToMany: hasPeers ? (targetRefs) => {
-        window.APP.mutate("Copy relation settings", () => targetRefs.forEach(applyOnto));
+        window.APP.mutate("Copy rule settings", () => targetRefs.forEach(applyOnto));
         D.refresh(rowsOf());
       } : null,
     });
@@ -1406,7 +1406,7 @@ import { PERIODS, relationExample } from "./relation_examples.js";
   function openBatch() {
     const all = rowsOf();
     D.openBatchEditSheet({
-      title: "Batch edit — Relations",
+      title: "Change many rules",
       rows: all.map(r => ({ id:r.id,
         name: `${TYP_BY_CODE[r.typ]?.label || r.typ}${r.classes ? " · " + r.classes : ""}`,
         _ref: r._ref })),
@@ -1424,7 +1424,7 @@ import { PERIODS, relationExample } from "./relation_examples.js";
       ],
       onApply: (fieldId, value, ids) => {
         const byId = {}; all.forEach(r => byId[r.id] = r._ref);
-        window.APP.mutate("Batch edit relations", () => ids.forEach(id => {
+        window.APP.mutate("Change many rules", () => ids.forEach(id => {
           const ref = byId[id]; if (!ref) return;
           const before = { ...ref };
           if (fieldId === "importance") ref.importance = value;
@@ -1440,7 +1440,7 @@ import { PERIODS, relationExample } from "./relation_examples.js";
   function open({ focusRelationId } = {}) {
     ensureRelations();
     D.open({
-      entity:"relations", title:"Card relationships",
+      entity:"relations", title:"Rules between lessons",
       initialSelectedId: focusRelationId,
       initialAction: focusRelationId != null ? "edit" : null,
       columns: columns(), rows: rowsOf(),
@@ -1451,7 +1451,7 @@ import { PERIODS, relationExample } from "./relation_examples.js";
         { id:"make-active", label:"Make active" },
         { id:"deactivate",  label:"Deactivate" },
         { id:"test", label:"Test" },
-        { id:"test-all", label:"Test all relations one by one", needRow:false },
+        { id:"test-all", label:"Test all rules one by one", needRow:false },
         { id:"copy",  label:"Copy" },
         { id:"batch", label:"Batch edit", needRow:false },
       ],
@@ -1466,7 +1466,7 @@ import { PERIODS, relationExample } from "./relation_examples.js";
         if (cmd === "delete" && row) {
           const all = ensureRelations();
           const targets = new Set(selected.map(r => r._ref));
-          window.APP.mutate("Delete card relationships", () => {
+          window.APP.mutate("Delete rules between lessons", () => {
             for (let i = all.length - 1; i >= 0; i--) {
               if (targets.has(all[i])) {
                 const [removed] = all.splice(i, 1);
@@ -1482,7 +1482,7 @@ import { PERIODS, relationExample } from "./relation_examples.js";
           const targets = (selected && selected.length ? selected : (row ? [row] : []))
             .map(r => r._ref).filter(Boolean);
           if (!targets.length) return;
-          window.APP.mutate(off ? "Deactivate card relationships" : "Make card relationships active", () => {
+          window.APP.mutate(off ? "Switch rules off" : "Switch rules on", () => {
             for (const ref of targets) {
               if (!!ref.disabled === off) continue;
               const before = { ...ref };

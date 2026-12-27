@@ -20,7 +20,7 @@ async function openRelations(page) {
   });
   await page.evaluate(() => window.EntityRelations.open());
   const list = page.locator('[data-entity="relations"]');
-  await expect(list.getByRole("heading", { name:"Card relationships", exact:true })).toBeVisible();
+  await expect(list.getByRole("heading", { name:"Rules between lessons", exact:true })).toBeVisible();
   return { list, fixture };
 }
 
@@ -36,15 +36,15 @@ test("right-click Test uses the selected demo relationships, and one-by-one find
   await first.click({ button:"right" });
   await list.locator(".chrx-ent-context").getByRole("button", { name:"Test", exact:true }).click();
 
-  const combined = page.getByRole("dialog", { name:"Test selected relationships", exact:true });
+  const combined = page.getByRole("dialog", { name:"Test the chosen rules", exact:true });
   await expect(combined.getByRole("status")).toHaveText("The selected relationships cannot be satisfied together.");
   await expect(combined.getByText(/Subject must be first.*First edge/)).toBeVisible();
   await expect(combined.getByText(/Subject must be last.*Last edge/)).toBeVisible();
   await expect(combined.getByText("GENERAL KNOWLEDGE · VII A", { exact:false }).first()).toBeVisible();
   await combined.getByRole("button", { name:"Done" }).click();
 
-  await list.getByRole("button", { name:"Test all relations one by one" }).click();
-  const individual = page.getByRole("dialog", { name:"Test relations one by one", exact:true });
+  await list.getByRole("button", { name:"Test all rules one by one" }).click();
+  const individual = page.getByRole("dialog", { name:"Test rules one by one", exact:true });
   await expect(individual.getByRole("status")).toHaveText("2 passed · 1 cannot be satisfied alone · 1 inconclusive");
   await expect(individual.getByText(/One teacher at the same time/)).toBeVisible();
   await expect(individual.getByText(/Advanced example/)).toBeVisible();
@@ -73,7 +73,7 @@ test.describe("phone", () => {
       const listClose = list.getByRole("button", { name:"Close", exact:true });
       await expect(listClose).toBeInViewport({ ratio:1 });
       await list.getByRole("button", { name:"Test", exact:true }).tap();
-      const result = page.getByRole("dialog", { name:"Test selected relationships", exact:true });
+      const result = page.getByRole("dialog", { name:"Test the chosen rules", exact:true });
       await expect(result.getByRole("status")).toHaveText("The selected relationships cannot be satisfied together.");
       for (const locator of [result, result.getByRole("button", { name:"Done" })]) {
         await expect(locator).toBeInViewport();

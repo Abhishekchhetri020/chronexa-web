@@ -32,34 +32,20 @@ import "./state.js";
 
     const banner = document.createElement("div");
     banner.id = "chrx-pwa-banner";
-    banner.style.cssText = [
-      "position:fixed", "bottom:12px", "right:12px",
-      "background:#0f172a", "color:#f1f5f9",
-      "padding:10px 14px", "border-radius:8px",
-      "box-shadow:0 4px 14px rgba(0,0,0,0.25)",
-      "font-size:13px", "line-height:1.4",
-      "z-index:9999", "max-width:340px",
-      "display:flex", "flex-direction:column", "gap:8px"
-    ].join(";");
-
+    banner.setAttribute("role", "status");
+    const install = installable();
     banner.innerHTML = `
-      <div style="display:flex;align-items:start;gap:8px">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fde68a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:0 0 auto;margin-top:2px" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-        <div style="flex:1">
-          <div style="font-weight:600;color:#fde68a">Runs entirely on your computer</div>
-          <div style="opacity:.8;font-size:12px;margin-top:2px">
-            Solver, data, everything stays in your browser. ${installable() ? "Install as an app for offline use." : "Already cached for offline use."}
-          </div>
-        </div>
-        <button id="chrx-pwa-close" style="background:none;border:0;color:#94a3b8;cursor:pointer;font-size:18px;line-height:1;padding:0 4px">×</button>
-      </div>
-      ${installable() ? `<button id="chrx-pwa-install" style="background:var(--chrx-accent,#0d4f54);color:var(--chrx-accent-on,#fff);border:0;padding:6px 12px;border-radius:6px;font-weight:600;cursor:pointer;font-size:13px">Install Chronexa</button>` : ""}
+      <b>Works on this computer</b>
+      <p>Your timetable stays in this browser. ${install ? "Install Chronexa to open it like any other app, even offline." : "It also opens without internet."}</p>
+      <div>${install ? `<button id="chrx-pwa-install" type="button">Install Chronexa</button>` : ""}
+      <button id="chrx-pwa-close" type="button">${install ? "Not now" : "All right"}</button></div>
     `;
 
     document.body.appendChild(banner);
+    watchModalsForBanner();
 
     document.getElementById("chrx-pwa-close").onclick = () => {
-      banner.remove();
+      close();
       try { localStorage.setItem("chrx-pwa-banner-dismissed", "1"); } catch (_) {}
     };
 
@@ -72,7 +58,7 @@ import "./state.js";
         deferredPrompt.prompt();
         const { outcome } = await deferredPrompt.userChoice;
         deferredPrompt = null;
-        if (outcome === "accepted") banner.remove();
+        if (outcome === "accepted") close();
         else installBtn.textContent = "Install Chronexa";
       };
     }
@@ -109,28 +95,20 @@ import "./state.js";
     }
     return modal;
   }
+  // Only while the banner is on the page: this watches every change in it.
+  let bannerWatch = null;
   function watchModalsForBanner() {
-    if (typeof MutationObserver === "undefined") return;
-    const start = () => {
-      const body = document.body;
-      if (!body) {
-        document.addEventListener("DOMContentLoaded", start, { once: true });
-        return;
-      }
-      try {
-        new MutationObserver(() => { try { syncBannerWithModals(); } catch (_) {} })
-          .observe(body, {
-            childList: true, subtree: true,
-            attributes: true, attributeFilter: ["class", "style", "hidden", "open"],
-          });
-      } catch (_) {}
-      try { syncBannerWithModals(); } catch (_) {}
-    };
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", start, { once: true });
-    } else start();
+    bannerWatch = new MutationObserver(syncBannerWithModals);
+    bannerWatch.observe(document.body, {
+      childList: true, subtree: true,
+      attributes: true, attributeFilter: ["class", "style", "hidden", "open"],
+    });
+    syncBannerWithModals();
   }
-  watchModalsForBanner();
+  function close() {
+    bannerWatch?.disconnect();
+    document.getElementById("chrx-pwa-banner")?.remove();
+  }
 
   // ─── Service worker registration ──────────────────────────────
   function registerServiceWorker() {
@@ -163,27 +141,18 @@ import "./state.js";
       } catch (_) {}
       window.location.reload();
     }
-    let resolveSwDecision = null;
-    let swDecisionSettled = false;
-    function settleSwDecision(val) {
-      if (swDecisionSettled) return;
-      swDecisionSettled = true;
-      if (resolveSwDecision) resolveSwDecision(val);
+    // A first visit has no worker yet. Once it is in charge, one reload gives
+    // Generate its stronger solver. That reload must never cost the visitor
+    // anything: clicks are not held back for it, and it only happens in the
+    // first moments if nothing was touched, or later while the page is hidden.
+    const firstVisit = !navigator.serviceWorker.controller;
+    let touched = false;
+    if (firstVisit) {
+      for (const ev of ["pointerdown", "keydown", "wheel", "touchstart"]) {
+        window.addEventListener(ev, () => { touched = true; }, { once: true, passive: true, capture: true });
+      }
     }
-    // On a fresh visit where no SW controls the page yet, hold __CHRX_READY__
-    // briefly until either controllerchange triggers the one-time COI reload
-    // (preserving any queued early CTA click across the reload) or we know no
-    // reload will happen.
-    const needsInitialSwDecision = !navigator.serviceWorker.controller;
-    if (needsInitialSwDecision) {
-      window.__CHRX_SW_DECISION__ = new Promise((resolve) => {
-        resolveSwDecision = resolve;
-      });
-      setTimeout(() => settleSwDecision("timeout"), 1500);
-    } else {
-      window.__CHRX_SW_DECISION__ = Promise.resolve("controlled");
-      swDecisionSettled = true;
-    }
+    window.__CHRX_SW_DECISION__ = Promise.resolve(firstVisit ? "first-visit" : "controlled");
 
     let refreshing = false;
     // Show a non-destructive "New version — Reload" banner instead of silently
@@ -229,22 +198,26 @@ import "./state.js";
         // page; the banner (shown on updatefound) lets the user reload when
         // ready.
         console.info("[chronexa] new SW active — reload deferred (work open); banner offered");
-        settleSwDecision("deferred");
+        return;
+      }
+      if (firstVisit && (touched || performance.now() > 2500)) {
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden && !hasOpenWork()) window.location.reload();
+        });
         return;
       }
       refreshing = true;
       window.__CHRX_SW_RELOADING__ = true;
-      console.info("[chronexa] new SW active — reloading in 300ms…");
+      console.info("[chronexa] new SW active — reloading…");
       setTimeout(() => {
         if (hasOpenWork()) {
           refreshing = false;
           window.__CHRX_SW_RELOADING__ = false;
-          settleSwDecision("deferred-in-timer");
           console.info("[chronexa] new SW active — reload cancelled inside timer (work opened)");
           return;
         }
         reloadPreservingClick();
-      }, 300);
+      }, firstVisit ? 0 : 300);
     });
 
     // Cross-origin isolation: the COI service worker injects COOP/COEP, but the
@@ -304,7 +277,7 @@ import "./state.js";
           });
         });
       })
-      .catch((e) => { console.warn("[chronexa] SW registration failed:", e); settleSwDecision("error"); });
+      .catch((e) => { console.warn("[chronexa] SW registration failed:", e); });
   }
 
   // Capture install prompt before the browser shows its native one

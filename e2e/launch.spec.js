@@ -47,5 +47,5 @@ test("a missing link returns to the start screen with working file and new actio
   await page.locator("#start-open-card").click();
   expect(await (await chooser).element().getAttribute("id")).toBe("xml-file");
   await page.getByRole("button", { name: "New timetable", exact: true }).click();
-  await expect(page.getByRole("button", { name: /Blank — I'll set up everything/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Blank: I will set up everything/i })).toBeVisible();
 });

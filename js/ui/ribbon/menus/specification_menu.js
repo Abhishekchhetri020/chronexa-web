@@ -27,7 +27,7 @@ import "../../state.js";
           run: () => fire("app:open-entity", { kind: "classrooms" }) },
         { icon: "lesson", label: "Lessons…",         disabled: !has(),
           run: () => fire("app:open-entity", { kind: "lessons" }) },
-        { icon: "link", label: "Card relationships…", disabled: !has(),
+        { icon: "link", label: "Rules between lessons…", disabled: !has(),
           run: () => fire("app:open-entity", { kind: "relations" }) },
         { sep: true },
         { section: "Groups & roles" },

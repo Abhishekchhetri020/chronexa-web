@@ -29,7 +29,7 @@ const daysOf = (school) => (Number(school && school.daysPerWeek) >= 7 ? 7 : 6);
 
   function need() {
     if (!APP.school) { notify("Open a timetable first.", "error"); return false; }
-    if (!(APP.school.cards || []).length) { notify("No placed cards to export.", "error"); return false; }
+    if (!(APP.school.cards || []).length) { notify("Nothing is on the timetable yet, so there is nothing to save.", "error"); return false; }
     return true;
   }
 

@@ -11,7 +11,9 @@ export function extras(d, state) {
     <select class="sb-input" data-in="acting" data-id="${esc(c)}" data-k="acting:${esc(c)}" aria-label="${esc(`Class teacher of ${d.classes([c])} for the day`)}"><option value="">No one yet</option>${P.eligibleActingCTs(S, d.plan, c).map(x => `<option value="${esc(x.teacherId)}"${d.plan.actingCT?.[c] === x.teacherId ? " selected" : ""}>${esc(x.teacher)}${x.stars >= 3 ? ", teaches them today" : ""}</option>`).join("")}</select></label>`).join("")}</section>` : "";
 
   const duty = d.plan.dutyPool || [];
-  const dutySec = `<section class="dy-sec"><h2>On duty today</h2><p>Teachers on duty are asked first.</p>
+  const standing = window.Substitution.listStandingDuty(S).filter(x => x.day === d.plan.day);
+  const weekly = standing.length ? `<ul class="dy-standing" aria-label="Standing duty">${standing.map(x => `<li><b>Period ${x.period}</b> ${esc(x.teacherIds.map(d.name).join(", "))}</li>`).join("")}</ul>` : "";
+  const dutySec = `<section class="dy-sec"><h2>On duty today</h2><p>Teachers on duty are asked first.</p>${weekly}
     ${duty.length ? `<ul class="dy-chips">${duty.map(id => `<li><span>${esc(d.name(id))}</span><button type="button" data-act="offduty" data-id="${esc(id)}" data-k="offduty:${esc(id)}" aria-label="${esc(d.name(id))} is not on duty">${icon("close", 16)}</button></li>`).join("")}</ul>` : ""}
     <select class="sb-input" data-in="duty" data-k="duty" aria-label="Add a teacher on duty"><option value="">Add a teacher on duty</option>${sorted(S.teachers || []).filter(t => !duty.includes(t.id) && !d.away.includes(t.id)).map(t => `<option value="${esc(t.id)}">${esc(t.name || t.abbr)}</option>`).join("")}</select></section>`;
 
