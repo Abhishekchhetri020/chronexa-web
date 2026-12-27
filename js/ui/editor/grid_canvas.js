@@ -14,6 +14,7 @@ import { classGroupConflict, classGroupMask } from "../../solver/constraints.js"
 import * as BulkOps from "./bulk_ops.js";
 import { timeOffState, UNAVAILABLE } from "../../solver/time_off.js";
 import { subjectTone, schoolColours } from "./card_tone.js";
+import { subjectFamily, wovenIcon, wovenShortSubject } from "../woven/palette.js";
 import { subjectLabels, classLabels, personLabels } from "./card_labels.js";
 import { whileUnchanged } from "./unchanged.js";
 
@@ -1101,7 +1102,7 @@ window.Editor = (function () {
       <div class="chrx-overview-body">
         ${perspectiveTabsHtml()}
         <div class="chrx-grid-scroll">
-          <div class="chrx-grid" role="grid" aria-label="${esc(overviewTitle())}" data-perspective="${esc(window.APP.editor.perspective)}" style="--chrx-periods:${periods.length || 8}${lastFit(rows.length) || '"'}>
+          <div class="chrx-grid" role="grid" aria-label="${esc(overviewTitle())}" data-perspective="${esc(window.APP.editor.perspective)}" data-color-by="${esc(colorAxis())}" style="--chrx-periods:${periods.length || 8}${lastFit(rows.length) || '"'}>
             ${headerHtml}
             ${bodyHtml}
           </div>
@@ -1114,10 +1115,9 @@ window.Editor = (function () {
      between the class, teacher, classroom and subject timetables. */
   const PERSPECTIVE_TABS = [["class", "Classes"], ["teacher", "Teachers"], ["room", "Classrooms"], ["subject", "Subjects"]];
   function perspectiveTabsHtml() {
-    const cur = window.APP.editor.perspective || "class";
-    return `<div class="chrx-pers-rail"><div class="chrx-pers-tabs" role="tablist" aria-orientation="${window.matchMedia?.("(max-width: 767px)").matches ? "horizontal" : "vertical"}" aria-label="Show timetable for">${PERSPECTIVE_TABS.map(([p, label]) =>
-      `<button type="button" role="tab" class="chrx-pers-tab" data-pers-tab="${p}" aria-selected="${p === cur}"><span>${label}</span></button>`
-    ).join("")}</div><button type="button" class="chrx-pers-tab chrx-pers-tab--grid" data-entbar-action="app:lessons-matrix" data-inline="1" title="Lesson grid: classes by subjects"><span>Lesson grid</span></button></div>`;
+    // Perspective tabs live once in the Woven week bar (.chrx-slim-tabs);
+    // do not render a duplicate tablist here.
+    return "";
   }
 
   /* The supervision plan can legitimately be empty — the bundled demo ships no
@@ -1451,9 +1451,21 @@ window.Editor = (function () {
         });
       }
       const paintChip = () => {
+        const cleanPill = document.getElementById("woven-clean-pill");
+        const hasLessons = Boolean(S && (S.lessons || []).length);
         if (clash) {
-          clash.hidden = !_chipConflicts;
-          clash.textContent = _chipConflicts === 1 ? "1 clash" : _chipConflicts + " clashes";
+          const clean = !_chipConflicts;
+          clash.hidden = clean;
+          clash.classList.toggle("woven-btn--red", !clean);
+          clash.classList.remove("is-clean");
+          if (!clean) {
+            const word = _chipConflicts === 1 ? " clash" : " clashes";
+            clash.innerHTML = wovenIcon("alert", 18) + `<span class="woven-clash-txt"><span class="woven-clash-num">${_chipConflicts}</span><span class="woven-clash-word">${word}</span></span>`;
+            clash.setAttribute("aria-label", `${_chipConflicts}${word}`);
+          }
+        }
+        if (cleanPill) {
+          cleanPill.hidden = !hasLessons || _chipConflicts > 0;
         }
         if (!S || !(S.lessons || []).length) {
           elc.textContent = "No lessons yet";
@@ -1983,16 +1995,31 @@ window.Editor = (function () {
     return !text || words(spoken).includes(words(text)) ? spoken : `${text}: ${spoken}`;
   }
 
+  /** Whenever a card's text changes, its spoken name must follow. */
+  function nameCard(card) {
+    card._chrxSpoken ||= card.getAttribute("aria-label") || "";
+    const text = Array.from(card.querySelectorAll(".chrx-vk-line1, .chrx-vk-line2"), l => l.textContent);
+    card.setAttribute("aria-label", nameWithText(card._chrxSpoken, text.filter(Boolean).join(" ")));
+  }
+
   /** What a card may say on its two lines, fullest first. */
   function cardLabels(S, lesson, card, topics = new Map()) {
     const persp = window.APP.editor.perspective || "class";
     const named = (ids, byId) => (ids || []).map(id => byId[id]).filter(Boolean);
     const classes = () => classLabels(named(lesson.classIds, S._idx.classById).map(c => c.name), (S.classes || []).map(c => c.name));
-    const people = () => personLabels(named(lesson.teacherIds, S._idx.teacherById).map(t => t.abbr || t.name));
+    const people = () => {
+      const ts = named(lesson.teacherIds, S._idx.teacherById);
+      const totalClasses = (S.classes || []).length;
+      const isWholeSchool = totalClasses > 2 && (lesson.classIds || []).length >= totalClasses;
+      if (isWholeSchool && ts.length > 2) return ["All"];
+      return personLabels(ts.map(t => t.name || t.abbr));
+    };
     const subject = S._idx.subjectById[lesson.subjectId];
     const topic = () => {
       if (!subject) return [];
-      if (!topics.has(subject.id)) topics.set(subject.id, subjectLabels(S.subjects || [], subject, codeCandidates(subject)));
+      if (!topics.has(subject.id)) {
+        topics.set(subject.id, subjectLabels(S.subjects || [], subject, codeCandidates(subject), wovenShortSubject));
+      }
       return topics.get(subject.id);
     };
     if (persp === "teacher") return [classes().length ? classes() : topic(), topic()];
@@ -2020,12 +2047,15 @@ window.Editor = (function () {
     if (!scopeEl) rootEl._chrxFitSamples = samples;
     const sample = (el, size) => {
       const cs = getComputedStyle(el);
+      const stretchNum = parseFloat(cs.fontStretch);
+      const condensed = Number.isFinite(stretchNum) && stretchNum <= 85;
+      const stretchScale = condensed ? 0.80 : 1;
       const font = `${cs.fontWeight || 600} `, family = cs.fontFamily || "sans-serif";
       return {
         size: parseFloat(cs.fontSize) || size,
         width(text, px) {
-          const k = font + px + text;
-          if (!widths.has(k)) { ctx.font = `${font}${px}px ${family}`; widths.set(k, ctx.measureText(text).width); }
+          const k = font + px + (condensed ? "c:" : "") + text;
+          if (!widths.has(k)) { ctx.font = `${font}${px}px ${family}`; widths.set(k, ctx.measureText(text).width * stretchScale); }
           return widths.get(k);
         },
       };
@@ -2037,7 +2067,8 @@ window.Editor = (function () {
       if (!lesson || !slot) continue;
       const split = slot.classList.contains("chrx-slot--split2") || slot.classList.contains("chrx-slot--split");
       const joint = card.hasAttribute("data-join");
-      const kind = [split && slot.children.length, joint, card.dataset.blockLen, slot.dataset.day === String(wideDay)].join();
+      const preferTeacher = Boolean(document.body?.classList?.contains("chrx-app") || document.getElementById("woven-rail") || rootEl.closest?.("#chrx-shell"));
+      const kind = [split && slot.children.length, joint, card.dataset.blockLen, slot.dataset.day === String(wideDay), Math.round(card.clientHeight), preferTeacher].join();
       let box = samples.get(kind);
       if (!box) {
         const second = card.querySelector(".chrx-vk-line2");
@@ -2045,7 +2076,7 @@ window.Editor = (function () {
         el.style.fontSize = "";
         if (second) second.style.fontSize = "";
         box = { avail: Math.max(10, el.clientWidth) - 1, height: card.clientHeight, one: sample(el, 11.5),
-          two: second && !split && !joint && currentZoom() !== "near" ? sample(second, 10.5) : null, split, joint };
+          two: second && !split && !joint && currentZoom() !== "near" ? sample(second, 10.5) : null, split, joint, preferTeacher };
         el.style.fontSize = inline;
         if (second) second.style.fontSize = inline2;
         samples.set(kind, box);
@@ -2068,12 +2099,11 @@ window.Editor = (function () {
         if (under.style.fontSize !== fit.underPx) under.style.fontSize = fit.underPx;
         card.toggleAttribute("data-two", Boolean(fit.under));
       }
-      card._chrxSpoken ||= card.getAttribute("aria-label") || "";
-      card.setAttribute("aria-label", nameWithText(nameWithText(card._chrxSpoken, fit.under), fit.text));
+      nameCard(card);
     }
   }
 
-  function fitCard(first, second, { avail, height, one, two, split, joint }) {
+  function fitCard(first, second, { avail, height, one, two, split, joint, preferTeacher }) {
     const sizeOf = (text, floor) => {
       for (let px = one.size; px >= floor; px -= FIT_STEP_PX) if (one.width(text, px) <= avail) return px;
       return null;
@@ -2083,13 +2113,42 @@ window.Editor = (function () {
       under: below ? below[0] : "", underPx: below && below[1] < two.size ? below[1] + "px" : "",
     });
     const under = (px) => {
-      if (!two || (one.size + two.size) * 1.1 > height) return "";
-      for (const text of second) for (let s2 = two.size; s2 >= 9; s2 -= FIT_STEP_PX) if (two.width(text, s2) <= avail) return [text, s2];
+      if (!two || !second.length) return "";
+      const line1H = Math.min(one.size, px || one.size);
+      if ((line1H + Math.min(two.size, 7.0)) * 0.98 > height) return "";
+      for (const text of second) {
+        for (let s2 = two.size; s2 >= 6.5; s2 -= FIT_STEP_PX) {
+          if ((line1H + s2) * 0.98 <= height && two.width(text, s2) <= avail) return [text, s2];
+        }
+      }
+      if (preferTeacher) {
+        const shortest = second.at(-1);
+        for (let s2 = 6.5; s2 >= 5.5; s2 -= FIT_STEP_PX) {
+          if (two.width(shortest, s2) <= avail) return [shortest, s2];
+        }
+        const words = shortest.split(/\s+/).filter(Boolean);
+        const init = words.length > 1 ? words.map(w => w[0]).join("") : shortest.slice(0, 3);
+        if (init && two.width(init, 6.5) <= avail) return [init, 6.5];
+      }
       return "";
     };
     const full = first[0] || "?";
     const whole = sizeOf(full, one.size - 1);
     if (whole) return out(full, whole, "", under(whole));
+    // FINAL_4 Point 2: When the card has room for two lines and a teacher,
+    // keep line 1 on ONE line (longest unique form) and show the teacher on line 2
+    // instead of wrapping the subject onto 2 lines and dropping the teacher.
+    const canShowTeacher = Boolean(preferTeacher && two && second.length && under(Math.min(one.size, FIT_COMFORT_PX)));
+    if (canShowTeacher) {
+      for (const floor of [Math.min(one.size, FIT_COMFORT_PX), FIT_MIN_PX, 7.0]) {
+        for (const text of first) {
+          const px = sizeOf(text, floor);
+          if (px) return out(text, px, "", under(px));
+        }
+      }
+      const shortest = first.at(-1) || "?";
+      return out(shortest, 7.0, "shrink", under(7.0));
+    }
     // Two lines, broken between words only.
     if (!split && !joint && full.includes(" ")) {
       for (let px = one.size; px >= FIT_COMFORT_PX; px -= FIT_STEP_PX) {
@@ -2099,14 +2158,15 @@ window.Editor = (function () {
           one.width(words.slice(i).join(" "), px) <= avail)) return out(full, px, "wrap");
       }
     }
-    for (const floor of [Math.min(one.size, FIT_COMFORT_PX), FIT_MIN_PX]) {
+    for (const floor of [Math.min(one.size, FIT_COMFORT_PX), FIT_MIN_PX, 7.0]) {
       for (const text of first) {
         const px = sizeOf(text, floor);
         if (px) return out(text, px, "", under(px));
       }
     }
-    // Not even the shortest name fits: dots, so it cannot pass for another code.
-    return out(first.at(-1) || "?", FIT_MIN_PX, "truncate");
+    // Not even the shortest name fits at 7px: shrink to fit instead of ellipsis.
+    const shortest = first.at(-1) || "?";
+    return out(shortest, 7.0, "shrink", under(7.0));
   }
 
   /** A lesson shared by neighbouring rows reads as one block: the name sits on
@@ -2160,12 +2220,15 @@ window.Editor = (function () {
     // shorter — and in a ~35px cell the honorific is what eats the space while
     // being the least informative token. Dropping it is what makes the near-zoom
     // second line readable ("Zaid") instead of clipped ("Mr. Z").
-    const teacherCompact = (lesson?.teacherIds || [])
+    const _tBare = (lesson?.teacherIds || [])
       .map(tid => S._idx.teacherById[tid])
       .filter(Boolean)
-      .map(t => String(t.abbr || t.name).replace(/^(mr|mrs|ms|miss|dr|shri|smt|sri)\.?\s+/i, ""))
-      .filter(Boolean)
-      .join(", ");
+      .map(t => String(t.abbr || t.name).replace(/^(mr|mrs|ms|miss|md|dr|shri|smt|sri)\.?\s+/i, "").trim())
+      .filter(Boolean);
+    const _wholeSchool = (S.classes || []).length > 2 && (lesson?.classIds || []).length >= (S.classes || []).length;
+    const teacherCompact = _tBare.length > 2
+      ? (_wholeSchool ? "All" : `${_tBare[0].split(/\s+/)[0]} +${_tBare.length - 1}`)
+      : _tBare.join(", ");
     const roomShort = (() => {
       const rid = card.classroomId || lesson?.preferredRoomId;
       const r = rid ? S._idx.classroomById[rid] : null;
@@ -2265,17 +2328,20 @@ window.Editor = (function () {
       .filter(Boolean).join(", ") + ` — ${dayName} period ${period}` + (card.span > 1 ? `–${period + card.span - 1}` : "") + (locked ? ", locked" : "");
     // Overview cards get their final text, and so this name, when fitted.
     const ariaLabel = !inFocus && !display ? spoken : nameWithText(spoken, [line1, line2].filter(Boolean).join(" "));
+    const wFam = subjectFamily(subject);
+    const famStyle = wFam.custom ? `;--c:${wFam.c};--l:${wFam.l};--dl:${wFam.dl};--t:${wFam.t}` : "";
     return `
       <div class="chrx-vkarta${locked}${zoomClass}${stripeBg ? " chrx-vkarta--striped" : ""}"
            data-card-id="${cardId}"
            data-lesson-id="${esc(card.lessonId)}"
            data-day="${day}"
            data-period="${period}"
+           data-fam="${wFam.key}"
            data-block-len="${blockLen || 1}"${joint ? " data-joint" : ""}
            data-classroom-id="${esc(card.classroomId || "")}"
            role="button" tabindex="-1" aria-pressed="false" aria-label="${esc(ariaLabel)}"
            aria-roledescription="timetable card"
-           style="--chrx-card-hue:${hue};--chrx-card-solid:${solid.bg};--chrx-card-ink:${solid.ink};--card-s:${solid.s}%${bgStyle}">
+           style="--chrx-card-hue:${hue};--chrx-card-solid:${solid.bg};--chrx-card-ink:${solid.ink};--card-s:${solid.s}%${famStyle}${bgStyle}">
         ${subject?.pictureUrl ? `<img class="chrx-subject-picture" src="${esc(subject.pictureUrl)}" alt="" loading="lazy" draggable="false" referrerpolicy="no-referrer">` : ""}
         ${line1 ? `<div class="chrx-vk-line1">${esc(line1)}</div>` : ""}
         ${line2 ? `<div class="chrx-vk-line2">${esc(line2)}</div>` : ""}
@@ -3592,10 +3658,22 @@ window.Editor = (function () {
     // Measure from where the first class row actually starts, so headers,
     // borders and toolbars above it are all accounted for.
     const firstTop = rows[0].getBoundingClientRect().top + scroll.scrollTop + offset;
-    const reserve = window.Curtain?.collapsedHeight?.() ?? (window.innerWidth >= 901 ? 44 : 32);
+    const curtainEl = document.getElementById("chrx-curtain");
+    const curtainActualH = (curtainEl && curtainEl.dataset.state === "collapsed")
+      ? Math.round(curtainEl.getBoundingClientRect().height)
+      : 0;
+    const restingFloor = window.innerWidth >= 901 ? 44 : 32;
+    const reserve = (curtainActualH >= restingFloor && curtainActualH <= 56)
+      ? curtainActualH
+      : (window.Curtain?.collapsedHeight?.() ?? restingFloor);
     // Room for the grid above the resting tray; a raised tray takes its share in CSS.
     rootEl.style.setProperty("--grid-room", Math.floor(window.innerHeight - reserve - top) + "px");
-    const gradeGaps = 4 * grid.querySelectorAll(".chrx-row--grade").length;
+    const denseRows = rows.length > 26;
+    grid.toggleAttribute("data-dense-rows", denseRows);
+    const gradeGapPx = denseRows ? 2 : 4;
+    const tallLinePx = denseRows ? 11.5 : TALL_LINE;
+    grid.style.setProperty("--tall-line", tallLinePx + "px");
+    const gradeGaps = gradeGapPx * grid.querySelectorAll(".chrx-row--grade").length;
     // One subject runs in several classes at once. Its row grows until every
     // class in its busiest period has a line of its own.
     const stacked = window.APP.editor.perspective === "subject";
@@ -3607,10 +3685,10 @@ window.Editor = (function () {
       const most = Math.max(1, ...Array.from(row.querySelectorAll(stacked ? ".chrx-slot" : ".chrx-slot--split"), s => s.childElementCount));
       const grows = !stacked && most > 2 && window.innerWidth >= 1024;
       row.toggleAttribute("data-tall", grows);
-      if (grows) { tall++; tallH += most * TALL_LINE; }
+      if (grows) { tall++; tallH += most * tallLinePx; }
       if (stacked || grows) row.style.setProperty("--stack", most); else row.style.removeProperty("--stack");
     }
-    const avail = Math.floor(window.innerHeight - reserve - 1 - gradeGaps - Math.max(firstTop, top + headH));
+    const avail = Math.floor(window.innerHeight - reserve - 2 - gradeGaps - Math.max(firstTop, top + headH));
     // Fractional heights: rounding each of ~23 rows down to whole pixels left
     // a visible blank band under the last class.
     const fit = Math.max(FIT_ROW_MIN, Math.min(FIT_ROW_MAX, Math.floor((avail - tallH) / Math.max(1, rows.length - tall) * 100) / 100));
@@ -3629,6 +3707,24 @@ window.Editor = (function () {
     html.toggleAttribute("data-grid-overflows-tray", overflows);
     setSize(grid, "--chrx-fit-row-h", fitted ? rowH.toFixed(2) + "px" : "");
     grid.toggleAttribute("data-fit-rows", fitted);
+    const compactSplit = fitted && rowH < 24;
+    grid.toggleAttribute("data-compact-split", !stacked && compactSplit);
+    if (compactSplit) {
+      grid.querySelectorAll(".chrx-slot--split2 .chrx-vkarta").forEach(cardEl => {
+        const l1 = cardEl.querySelector(".chrx-vk-line1");
+        if (!l1) return;
+        if (!("origSplitText" in l1.dataset)) l1.dataset.origSplitText = l1.textContent;
+        const orig = l1.dataset.origSplitText.trim();
+        const short = orig.replace(/[^A-Za-z0-9]+/g, "").slice(0, 3);
+        if (short && l1.textContent !== short) { l1.textContent = short; nameCard(cardEl); }
+      });
+    } else {
+      grid.querySelectorAll(".chrx-vk-line1[data-orig-split-text]").forEach(l1 => {
+        l1.textContent = l1.dataset.origSplitText;
+        delete l1.dataset.origSplitText;
+        nameCard(l1.parentElement);
+      });
+    }
     applyLabels?.();
     _fits.set(fitKey(rows.length), { row: fitted ? rowH.toFixed(2) + "px" : "", label: grid.style.getPropertyValue("--chrx-rowlabel-w"),
       wrap: grid.hasAttribute("data-label-wrap"), overflows });

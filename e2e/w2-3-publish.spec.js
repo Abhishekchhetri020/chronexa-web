@@ -28,6 +28,7 @@ const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch:
 
 async function openPublishDialog(page) {
   await page.locator('[data-job="print"]').click();
+  await page.getByRole("button", { name: "Save or share" }).click();
   await page.getByRole("button", { name: "Make the file" }).click();
   await expect(page.locator(DIALOG)).toBeVisible();
 }

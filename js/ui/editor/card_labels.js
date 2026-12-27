@@ -13,31 +13,34 @@ export function tidyName(value) {
   return s;
 }
 
-function rawForms(subject) {
+function rawForms(subject, extraShort) {
   const own = tidyName(subject.abbr || subject.name);
   const full = tidyName(subject.name);
   const out = [];
   // "Science" says more than "Sci" and is still short.
   if (full && !/[\s.]/.test(full) && full.length <= 9 && full.length > own.length) out.push(full);
   out.push(own);
+  if (extraShort) out.push(extraShort);
   const words = own.replace(/\./g, " ").trim().split(/\s+/);
   if (words.length >= 2 && words[0].length > 1) {
     const last = words.at(-1);
     out.push(words.join(" "));
     if (words.length > 2) out.push(words.slice(0, -1).join(" "));
     const first = words[0].length > 3 ? words[0][0] : words[0];
-    out.push(words[0], `${first} ${last}`, `${first} ${last.slice(0, 3)}`, `${words[0][0]} ${last.slice(0, 3)}`);
+    const head3 = words[0].length > 3 ? words[0].slice(0, 3) : words[0];
+    out.push(words[0], `${head3} ${last[0]}`, `${first} ${last}`, `${first} ${last.slice(0, 3)}`, `${words[0][0]} ${last.slice(0, 3)}`);
   } else if (words.length === 1 && own.length > 4) out.push(own.slice(0, 3));
   return [...new Set(out.filter(Boolean))];
 }
 
 let memo = { sig: "", map: null };
 /** Forms that belong to this subject alone, then its unique short codes. */
-export function subjectLabels(subjects, subject, codes) {
+export function subjectLabels(subjects, subject, codes, shortFn) {
   const sig = subjects.map(s => `${s.id}~${s.name}~${s.abbr}`).join("|");
-  if (memo.sig !== sig) {
+  const fullSig = (shortFn ? 'w|' : '') + sig;
+  if (memo.sig !== fullSig) {
     const owners = new Map();
-    const raw = new Map(subjects.map(s => [s.id, rawForms(s)]));
+    const raw = new Map(subjects.map(s => [s.id, rawForms(s, shortFn ? shortFn(s) : '')]));
     // A subject's own name is never taken by another one's shortening:
     // "Maths" stays Maths although "Maths Lab" could shrink to it.
     for (const s of subjects) for (const f of [s.abbr, s.name]) if (f) owners.set(key(tidyName(f)), new Set([s.id]));
@@ -48,10 +51,10 @@ export function subjectLabels(subjects, subject, codes) {
       if (!owners.has(k)) owners.set(k, new Set());
       owners.get(k).add(id);
     }
-    memo = { sig, map: new Map([...raw].map(([id, forms]) =>
+    memo = { sig: fullSig, map: new Map([...raw].map(([id, forms]) =>
       [id, forms.filter(f => owners.get(key(f)).size === 1 && owners.get(key(f)).has(id))])) };
   }
-  const forms = memo.map.get(subject.id) || rawForms(subject);
+  const forms = memo.map.get(subject.id) || rawForms(subject, shortFn ? shortFn(subject) : '');
   return [...new Set([...forms, ...codes])];
 }
 
@@ -87,7 +90,7 @@ export function classLabels(names, all = []) {
 
 /** ["Mr. Zaid Khan"] → "Zaid Khan", "Zaid"; two teachers → "Zaid +1" */
 export function personLabels(names) {
-  const bare = names.map(n => String(n).replace(/^(mr|mrs|ms|miss|dr|shri|smt|sri)\.?\s+/i, "").trim()).filter(Boolean);
+  const bare = names.map(n => String(n).replace(/^(mr|mrs|ms|miss|md|dr|shri|smt|sri)\.?\s+/i, "").trim()).filter(Boolean);
   if (!bare.length) return [];
   const first = bare[0].split(/\s+/)[0];
   const more = bare.length > 1 ? ` +${bare.length - 1}` : "";

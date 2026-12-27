@@ -1,0 +1,156 @@
+/* Chronexa "Desk": the frame. One slim bar, one labelled toolbar, upright tabs
+ * beside the timetable, the tray below. Colours are the tokens in woven.css. */
+@media screen {
+:root { --bar-bg: #ffffff; --ribbon-bg: #fff0e8; --ribbon-line: #f3d9cc; --icon: #8c1d4a; --icon-2: #ff8a63; }
+[data-theme="dark"] { --bar-bg: #21151a; --ribbon-bg: #2b1b21; --ribbon-line: #4d353f; --icon: #ffc2ad; --icon-2: #e0507a; }
+
+/* ── Bar ── */
+#chrx-shell > .chrx-topbar { grid-column: 1 / -1; grid-row: 1; height: 48px !important; min-height: 48px !important; gap: 8px; padding: 0 14px 0 54px !important; background: var(--bar-bg) !important; color: var(--ink) !important; }
+.woven-brand { width: 46px; height: 48px; background: transparent; grid-column: 1; grid-row: 1; z-index: 42; position: relative; left: 4px; }
+.woven-brand:hover { background: transparent; }
+.woven-brand svg { width: 28px; height: 28px; }
+.woven-school-head { gap: 10px; margin-right: 6px; flex: 0 1 auto; }
+.woven-school-name { font-size: 20px; color: var(--ink); max-width: 260px; }
+.woven-saved { color: var(--mut); font-size: 13px; }
+.chrx-topbar #woven-tb-hist-slot { order: 2; }
+html body #chrx-shell .chrx-topbar #woven-tb-hist-slot .woven-tb-hist { font-size: 0 !important; width: 34px !important; height: 32px; padding: 0; justify-content: center; border-radius: 9px; border: 0 !important; background: transparent !important; color: var(--ink) !important; }
+.chrx-topbar .woven-tb-hist:hover:not(:disabled) { background: var(--surface-2) !important; }
+.chrx-topbar .chrx-kbd-search { order: 3; width: 230px; height: 34px; border-radius: 10px; background: var(--surface-2) !important; color: var(--mut) !important; }
+.chrx-topbar .chrx-kbd-search * { color: var(--mut) !important; }
+.chrx-topbar .chrx-kbd-search__kbd { background: var(--surface) !important; }
+.desk-menus, .desk-scope, .desk-quick { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.desk-menus { order: 4; margin-left: 4px; } .desk-scope { order: 5; background: var(--surface-2); border-radius: 10px; padding: 3px; margin: 0 4px; } .desk-quick { order: 6; }
+.desk-menus > button, .desk-menus .chrx-menubar__item, .desk-quick button, .desk-scope button {
+  height: 32px; padding: 0 10px; border: 0; border-radius: 9px; background: transparent; color: var(--ink); font: 600 13px/1 var(--woven-font); white-space: nowrap; cursor: pointer; }
+.desk-menus > button:hover, .desk-menus .chrx-menubar__item:hover, .desk-quick button:hover, .desk-menus [aria-expanded="true"] { background: var(--surface-2); }
+.desk-scope button { height: 28px; border-radius: 8px; color: var(--mut); }
+.desk-scope button[aria-pressed="true"] { background: var(--ind); color: #fff; }
+.chrx-topbar.chrx-topbar.chrx-topbar :is(#chrx-clash, #woven-clean-pill) { order: 9 !important; height: 32px !important; min-height: 32px !important; margin-left: auto; padding: 0 13px !important; border-radius: 16px !important; font-size: 13.5px !important; box-shadow: none !important; }
+.chrx-topbar #chrx-clash { background: #ffe1e1 !important; color: #a50f24 !important; } .chrx-topbar #chrx-clash * { color: inherit !important; }
+.chrx-topbar #woven-clean-pill { background: #e3f3e6; color: #1d5b32; }
+[data-theme="dark"] .chrx-topbar #chrx-clash { background: #5c1a26 !important; color: #ffd9dc !important; } [data-theme="dark"] .chrx-topbar #woven-clean-pill { background: #1f3a28; color: #c5ecd0; }
+
+/* ── Toolbar ── */
+#woven-rail.woven-rail { grid-column: 1 / -1; grid-row: 2; display: flex; align-items: center; gap: 6px; padding: 0 12px; background: var(--ribbon-bg); border-block: 1px solid var(--ribbon-line); overflow: auto hidden; scrollbar-width: none; }
+#woven-rail .woven-nav { position: static; inset: auto; flex: 1; display: flex; align-items: center; height: 100%; margin: 0; padding: 0; background: none; border: 0; box-shadow: none; }
+.desk-group { display: flex; align-items: center; flex: 1 1 auto; justify-content: space-evenly; padding: 0 5px; }
+.desk-group + .desk-group { border-left: 1px solid var(--ribbon-line); }
+#woven-rail .woven-nav-item, .desk-gen .chrx-slim-main.chrx-slim-main { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; flex: 1 1 62px; min-width: 50px; max-width: 86px; height: 62px; padding: 0 4px; margin: 0; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font: 600 13px/1 var(--woven-font); font-stretch: 92%; white-space: nowrap; cursor: pointer; transition: background-color .12s; }
+#woven-rail .woven-nav-item svg { width: 27px; height: 27px; color: var(--icon); --command-detail: var(--icon-2); stroke-width: 1.6; }
+#woven-rail .woven-nav-item:hover { background: var(--surface); }
+html body #chrx-shell #woven-rail .woven-nav-item[aria-current="page"] { background: var(--ind) !important; color: #fff !important; border-radius: 12px !important; box-shadow: none !important; border: 0 !important; }
+html body #chrx-shell #woven-rail .woven-nav-item[aria-current="page"]::after { display: none !important; }
+html body #chrx-shell #woven-rail .woven-nav-item[aria-current="page"] :is(svg, span) { color: #fff !important; }
+html body #chrx-shell #woven-rail .woven-nav-item { color: var(--ink) !important; height: 62px !important; }
+.desk-gen { display: flex; }
+.chrx-shell .desk-gen .chrx-slim-main.chrx-slim-main { flex: none; width: 96px !important; max-width: none; height: 62px !important; min-height: 62px !important; margin: 0 4px !important; border-radius: 14px !important; background: var(--mar) !important; color: var(--mar-ink) !important; font: 750 15px/1 var(--woven-font) !important; box-shadow: none !important; }
+.desk-gen .chrx-slim-main svg { width: 27px; height: 27px; stroke-width: 1.8; }
+.desk-gen .chrx-slim-main:hover { filter: brightness(1.06); }
+#woven-rail .woven-theme-btn { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border: 0; border-radius: 10px; background: transparent; color: var(--ink); cursor: pointer; }
+#woven-rail .woven-theme-btn:hover { background: var(--surface); }
+#chrx-shell :focus-visible { outline-color: var(--ind); } [data-theme="dark"] #chrx-shell :focus-visible { outline-color: var(--mar); }
+
+/* ── Upright tabs ── */
+@media (min-width: 721px) {
+  .chrx-topbar .woven-week-bar { top: var(--ft) !important; bottom: 0; left: 0; right: auto; width: var(--fl); height: auto; padding: 10px 0 0 !important; border: 0 !important; flex-direction: column; align-items: stretch; gap: 6px !important; overflow: hidden; z-index: 26; }
+  :root { --tab-h: clamp(74px, calc((100dvh - var(--ft) - 92px) / 5), 104px); }
+  /* The height is written out because Safari measures upright text too short. */
+  .woven-week-bar .chrx-slim-tabs.chrx-slim-tabs { flex: none; height: calc(4 * var(--tab-h) + 18px); flex-direction: column; gap: 6px; padding: 0 !important; background: none !important; border-radius: 0; }
+  .woven-week-bar.woven-week-bar .chrx-slim-tabs button, html body .woven-week-bar .chrx-slim-matrix.chrx-slim-matrix { writing-mode: vertical-rl; transform: rotate(180deg); width: 32px !important; height: var(--tab-h) !important; min-height: 0 !important; flex: none; margin: 0; padding: 0 !important; display: grid; place-items: center; border: 0 !important; border-radius: 10px 0 0 10px !important; background: var(--surface-2) !important; color: var(--ink) !important; font: 650 14px/1 var(--woven-font) !important; }
+  .woven-week-bar.woven-week-bar .chrx-slim-tabs button[aria-selected="true"], html body .woven-week-bar .chrx-slim-matrix.is-on.is-on { background: var(--ind) !important; color: #fff !important; }
+  #chrx-shell.editing > .chrx-topbar > #chrx-topbar-editor-slot { position: static !important; order: 7; height: 32px; margin-left: auto; padding: 0 !important; background: none !important; border: 0 !important; }
+  .chrx-topbar #chrx-clash, .chrx-topbar #woven-clean-pill { margin-left: 0; }
+  html body #chrx-shell.editing .woven-week-bar .chrx-slim-matrix { display: grid; }
+  body:not(.chrx-page-open) #chrx-shell:not(.editing) { --fl: 0px; }
+  .pg, body > .chrx-ent-sheet-scrim, .chrx-ent-standalone, .chrx-ent-standalone .chrx-ent-sheet-scrim { left: 0 !important; }
+}
+@media (max-width: 1360px) { .desk-quick, .woven-saved { display: none; } .chrx-topbar .chrx-kbd-search { width: 170px; } }
+@media (max-width: 1240px) { #woven-rail.woven-rail { padding: 0 4px; gap: 2px; } #woven-rail .woven-nav-item { min-width: 0 !important; padding: 0 2px !important; font-size: 12px !important; font-stretch: 82%; } .desk-group { padding: 0 2px; } .chrx-shell .desk-gen .chrx-slim-main.chrx-slim-main { width: 78px !important; font-size: 13.5px !important; } }
+@media (max-width: 1100px) { .chrx-topbar .chrx-kbd-search { width: 38px; padding: 0 10px; } .chrx-topbar .woven-find-txt, .chrx-topbar .chrx-kbd-search__kbd { display: none; } #woven-rail .woven-nav-item { font-size: 11.5px; min-width: 44px; } .chrx-shell .desk-gen .chrx-slim-main.chrx-slim-main { width: 78px !important; } }
+
+/* Tablet: the view tools get their own row between the toolbar and the grid. */
+@media (min-width: 721px) and (max-width: 1023px) {
+  #chrx-shell.editing > .chrx-topbar { flex-wrap: nowrap !important; gap: 4px; }
+  .chrx-topbar > .chrx-topbar__spacer { display: none !important; }
+  .woven-school-name { font-size: 17px; max-width: 120px; }
+  .desk-menus .chrx-slim-check { display: none; }
+  html body #chrx-shell.editing > .chrx-topbar > #chrx-topbar-editor-slot { position: absolute !important; top: var(--ft) !important; left: var(--fl) !important; right: 0 !important; height: 44px; margin: 0; padding: 0 10px !important; display: flex; align-items: center; justify-content: flex-start; z-index: 25; }
+  html body #chrx-shell.editing #editor-root { margin-top: 44px !important; }
+  #chrx-shell.editing .chrx-overview-bar { display: none !important; }
+  .chrx-topbar :is(#chrx-clash, #woven-clean-pill) { margin-left: auto !important; }
+  #woven-rail .woven-nav-item { font-size: 11px !important; font-stretch: 80%; } #woven-rail .woven-nav-item svg { width: 24px; height: 24px; }
+}
+
+/* ── Timetable ── */
+html body #chrx-shell.editing #editor-root .chrx-grid .chrx-h-day { background: var(--ind) !important; color: #fff !important; border-radius: 8px 8px 0 0; padding: 4px 9px 3px !important; font-size: 15px !important; }
+html body #editor-root .chrx-grid .chrx-h-day .woven-day-count { color: #f3cfdc; }
+
+/* What a held lesson can do: green can go, coral sends the other lesson to the tray. */
+html body #chrx-shell#chrx-shell { --swap: #13813f; --swap-on: #fff; }
+[data-theme="dark"] html body #chrx-shell#chrx-shell { --swap: #5fd68c; --swap-on: #06270f; }
+#editor-root .chrx-overview-body .chrx-slot[data-target="tray"] .chrx-vkarta { outline-color: var(--mar) !important; }
+.woven-where-key { display: inline-flex; gap: 14px; margin-left: 18px; font: 500 12.5px/1 var(--woven-font); color: #f0cbd8; }
+.woven-where-key i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; background: #22c55e; vertical-align: -1px; }
+.woven-where-key i.is-tray { background: var(--mar); }
+
+/* ── One at a time ── */
+#chrx-shell.editing .chrx-editor--focus { padding: 10px 14px 0 12px; background: var(--sheet) !important; border: 0 !important; box-shadow: none !important; }
+.chrx-shell.chrx-shell .chrx-focus-boardbar { margin: 0 0 10px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.chrx-shell.chrx-shell .chrx-focus-boardbar :is(p:not(.chrx-student-hint), .chrx-entbar) { display: none; }
+.chrx-shell.chrx-shell .chrx-focus-boardbar__picker > span { font: 600 14px/1 var(--woven-font); color: var(--mut); }
+.chrx-shell.chrx-shell .chrx-focus-boardbar__picker select { height: 36px; border: 0; border-radius: 10px; background-color: var(--surface-2); color: var(--ink); font: 750 17px/1 var(--woven-font); }
+.chrx-shell.chrx-shell .chrx-focus-boardbar__nav { height: 36px !important; width: 36px !important; border-radius: 10px; background: var(--surface-2); color: var(--ind); }
+[data-theme="dark"] .chrx-shell.chrx-shell .chrx-focus-boardbar__nav { color: var(--ink); }
+.chrx-shell.chrx-shell .chrx-focus-boardbar__overview { margin-left: auto; font: 650 14px/1 var(--woven-font); }
+#chrx-shell .chrx-focus-workspace { gap: 12px; background: none; }
+#chrx-shell .chrx-class-rail { border: 0; background: none; box-shadow: none; }
+#chrx-shell .chrx-class-rail__item { border: 0; border-radius: 9px; font: 600 14px/1 var(--woven-font); color: var(--ink); }
+#chrx-shell .chrx-class-rail__item:hover { background: var(--surface-2); }
+#chrx-shell .chrx-class-rail__item.is-active { background: var(--ind); color: #fff; } #chrx-shell .chrx-class-rail__item.is-active .chrx-class-rail__count { color: #ffd0be; }
+.chrx-shell.chrx-shell .chrx-focus-board { border: 0; border-radius: 0; background: none; box-shadow: none; gap: 4px; }
+.chrx-shell.chrx-shell :is(.chrx-focus-corner, .chrx-focus-day, .chrx-focus-period, .chrx-focus-slot) { background: none; border: 0; box-shadow: none; outline: 0; font-family: var(--woven-font); }
+.chrx-shell.chrx-shell .chrx-focus-corner { color: transparent; }
+.chrx-shell.chrx-shell .chrx-focus-day { min-height: 34px; border-radius: 9px 9px 0 0; background: var(--ind); color: #fff; font: 700 16px/1 var(--woven-font); }
+.chrx-shell.chrx-shell .chrx-focus-day.is-today { background: var(--ind3); }
+.chrx-shell.chrx-shell .chrx-focus-period strong { font: 750 18px/1 var(--woven-font); color: var(--ink); }
+.chrx-shell.chrx-shell .chrx-focus-period span { font: 500 12px/1.2 var(--woven-font); color: var(--mut); }
+.chrx-shell.chrx-shell .chrx-focus-slot.empty { border-radius: 9px; background: color-mix(in srgb, var(--surface-2) 45%, transparent); }
+#editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vkarta[data-fam]:not(.is-clash):not(.is-conflict) { background: var(--l) !important; color: var(--ink) !important; border: 0 !important; border-left: 5px solid var(--c) !important; border-radius: 9px !important; }
+[data-theme="dark"] #editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vkarta[data-fam][style*="--dl"]:not(.is-clash):not(.is-conflict) { background: var(--dl) !important; }
+#editor-root.chrx-editor--focus .chrx-focus-slot:not(.chrx-slot--split2, .chrx-slot--splitmany, .chrx-slot--split3, .chrx-slot--split4) .chrx-vkarta { inset: 0; }
+#editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vkarta { padding: 6px 10px 6px 12px !important; }
+#editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vk-line1 { font: 700 16px/1.15 var(--woven-font) !important; letter-spacing: 0; white-space: normal !important; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+#editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vk-line2 { font: 500 13.5px/1.25 var(--woven-font) !important; opacity: .85; text-overflow: ellipsis; }
+
+/* ── Front page fills the window ── */
+body.chrx-landing-active #chrx-shell > :is(.chrx-topbar, .woven-brand, #woven-rail) { display: none !important; }
+body.chrx-landing-active #chrx-shell { --ft: 0px; grid-template: minmax(0, 1fr) / minmax(0, 1fr) !important; }
+body.chrx-landing-active #chrx-shell > #chrx-main { grid-area: 1 / 1; }
+
+/* ── Phone: the jobs become the bottom bar ── */
+@media (max-width: 720px) {
+  :root { --ft: 56px; --fl: 0px; }
+  #chrx-shell > .chrx-topbar { height: 56px !important; min-height: 56px !important; padding: 0 10px !important; }
+  .chrx-topbar .chrx-slim-main.chrx-slim-main { background: var(--mar) !important; color: var(--mar-ink) !important; order: 10; } .chrx-topbar .chrx-slim-main svg { width: 18px; height: 18px; }
+  .woven-school-head { flex: 1 1 0; margin: 0; } #chrx-shell .woven-school-name { font-size: 15.5px !important; }
+  #chrx-shell > .chrx-topbar { gap: 4px; } #chrx-shell .chrx-topbar .chrx-slim-main.chrx-slim-main { flex: none; padding: 0 12px !important; gap: 5px; font-size: 14px !important; margin: 0 !important; }
+  .chrx-shell.chrx-shell .chrx-focus-board .chrx-focus-slot { min-height: 0 !important; height: auto !important; }
+  #editor-root.chrx-editor--focus .chrx-focus-slot .chrx-vkarta { height: auto !important; min-height: 0 !important; inset: 0 !important; } .chrx-topbar :is(.woven-saved) { display: none; }
+  .desk-menus, .desk-quick, .desk-scope, #woven-rail .desk-cmd, .desk-gen { display: none; }
+  #woven-rail.woven-rail { grid-row: 4; height: 60px; padding: 0 4px; border-block: 1px solid var(--ribbon-line) 0; }
+  .desk-group { padding: 0; } .desk-group + .desk-group { border: 0; }
+  .desk-group:nth-child(1) { flex: 1; } .desk-group:nth-child(2) { flex: 2; } .desk-group:nth-child(3) { display: none; } .desk-group:nth-child(4) { flex: 3; }
+  html body #chrx-shell #woven-rail .woven-nav-item { flex: 1 1 0; min-width: 0; height: 52px !important; font-size: 11px !important; font-stretch: 92%; } #woven-rail .woven-nav-item svg { width: 23px; height: 23px; }
+}
+}
+@media print { #woven-rail, .woven-brand { display: none !important; } }
+@media screen {
+  /* Safari cuts off the view tabs when a parent of theirs blurs or clips. */
+  html body #chrx-shell .chrx-topbar .chrx-ribbon, html body #chrx-shell #chrx-ribbon { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  html body #chrx-shell > .chrx-topbar { overflow: visible !important; }
+}
+@media screen {
+  /* Beside the assistant two lessons share a very narrow period: use all of it. */
+  html body.chrx-copilot-open #editor-root .chrx-grid[data-compact-split] .chrx-slot--split2 > .chrx-vkarta { padding: 0 !important; border-left-width: 1px !important; }
+  html body.chrx-copilot-open #editor-root .chrx-grid[data-compact-split] .chrx-slot--split2 > .chrx-vkarta .chrx-vk-line1 { font-size: 7px !important; }
+}

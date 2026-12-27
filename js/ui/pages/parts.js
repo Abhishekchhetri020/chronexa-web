@@ -1,6 +1,7 @@
 /* Small pieces every page is built from. Pages are written as HTML text; all
  * names from the timetable go through esc(). */
 import { nameOf, subjectName, cellName } from "./model.js";
+import { subjectFamily } from "../woven/palette.js";
 
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
@@ -14,13 +15,15 @@ export const more = items => `<details class="pg-more"><summary class="pg-btn">M
 /** One day of a week as bars: a colour is a lesson, a gap is a free period. */
 export function bars(m, kind, id, row) {
   const n = row.length;
+  const famColor = lesson => subjectFamily(m.map.subjects.get(lesson?.subjectId)).c;
   const stops = row.map((slot, p) => {
-    const colour = !slot.length ? "var(--free)" : m.clash(kind, id, slot) ? "var(--bad)" : `hsl(${m.hue(slot[0].lesson)} 42% 58%)`;
+    const c0 = slot.length ? famColor(slot[0].lesson) : "";
+    const colour = !slot.length ? "var(--free)" : m.clash(kind, id, slot) ? "var(--bad)" : c0;
     const a = (p / n * 100).toFixed(2), b = ((p + 1) / n * 100).toFixed(2);
-    const other = slot.length && slot.find(x => m.hue(x.lesson) !== m.hue(slot[0].lesson));
+    const other = slot.length && slot.find(x => famColor(x.lesson) !== c0);
     const mid = ((p + .5) / n * 100).toFixed(2);
     const fill = other && colour !== "var(--bad)"
-      ? `${colour} ${a}% ${mid}%,hsl(${m.hue(other.lesson)} 42% 58%) ${mid}% calc(${b}% - 1.5px)`
+      ? `${colour} ${a}% ${mid}%,${famColor(other.lesson)} ${mid}% calc(${b}% - 1.5px)`
       : `${colour} ${a}% calc(${b}% - 1.5px)`;
     return `${fill},transparent calc(${b}% - 1.5px) ${b}%`;
   });
@@ -52,7 +55,9 @@ export function week(m, kind, entity) {
     const bad = m.clash(kind, entity.id, slot);
     const text = lines.length > 1 ? lines.map(l => `<b>${esc(l[0])}</b>`).join(" ") : `<b>${esc(lines[0][0])}</b> ${lines[0][1] ? `<span>${esc(lines[0][1])}</span>` : ""}`;
     const long = lines.flat().some(t => t.split(" ").some(w => w.length > 7)) || lines.flat().join(" ").split(" ").length > 3;
-    return `<button type="button" class="pg-cell ${bad ? "is-clash" : ""} ${lines.length > 1 || long ? "is-small" : ""} ${kind === "classes" && lines.length === 1 ? "is-wrap" : ""}" style="--h:${m.hue(slot[0].lesson)}" data-go="lesson" data-id="${esc(slot[0].lesson.id)}" aria-label="${esc(`${say}: ${lines.map(l => l.join(" ")).join(" ")}${bad ? ", clash" : ""}`)}">${text}</button>`;
+    const fam = subjectFamily(m.map.subjects.get(slot[0].lesson.subjectId));
+    const famStyle = fam.custom ? `;--c:${fam.c};--l:${fam.l};--t:${fam.t}` : "";
+    return `<button type="button" class="pg-cell ${bad ? "is-clash" : ""} ${lines.length > 1 || long ? "is-small" : ""} ${kind === "classes" && lines.length === 1 ? "is-wrap" : ""}" data-fam="${fam.key}" style="--h:${m.hue(slot[0].lesson)}${famStyle}" data-go="lesson" data-id="${esc(slot[0].lesson.id)}" aria-label="${esc(`${say}: ${lines.map(l => l.join(" ")).join(" ")}${bad ? ", clash" : ""}`)}">${text}</button>`;
   };
   return `<div class="pg-week" style="--n:${m.nPeriods}"><span></span>${Array.from({ length: m.nPeriods }, (_, p) => `<span class="pg-week-h">${p + 1}</span>`).join("")}${
     rows.map((r, d) => `<span class="pg-week-d">${m.days[d]}</span>${r.map((slot, p) => cell(d, p, slot)).join("")}`).join("")}</div>`;

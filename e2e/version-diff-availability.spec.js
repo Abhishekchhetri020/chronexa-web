@@ -81,6 +81,7 @@ test("the Print page saves which teachers are free in every period", async ({ pa
   await loadDemoSchool(page);
   await page.locator('[data-job="print"]').click();
   const pending = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save or share" }).click();
   await page.getByRole("button", { name: /^Free teachers list/ }).click();
   const download = await pending;
   expect(download.suggestedFilename()).toMatch(/available_teachers.*\.xlsx$/);

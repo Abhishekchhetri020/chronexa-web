@@ -54,6 +54,8 @@ import "./cell_style_dialog.js";
     pageNumberTemplate: "Page {page} of {pages}",
     pageNumberSkipFirst: false,
     previewSheets: true,
+    sheetStyle: "colour",  // colour | saver | classic | notice (sheet_style.js)
+    sheetColours: true,
   };
 
   function load() {

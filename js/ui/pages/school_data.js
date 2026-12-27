@@ -3,6 +3,12 @@ import { count, nameOf, subjectName, cellName, stepOf, readLesson } from "./mode
 import { esc, plural, joined, btn, more, strip, bars, week, teachers, subject, rules } from "./parts.js";
 import { roomMaxConcurrentLessons } from "../../solver/constraints.js";
 import { subjectLabels } from "../editor/card_labels.js";
+import { teacherDominantFamily, teacherInitials, subjectFamily, wovenIcon } from "../woven/palette.js";
+
+const famAttrs = subj => {
+  const f = subjectFamily(subj);
+  return `data-fam="${f.key}"${f.custom ? ` style="--c:${f.c};--l:${f.l};--t:${f.t}"` : ""}`;
+};
 
 const natural = new Intl.Collator(undefined, { numeric: true });
 const byName = (a, b) => natural.compare(nameOf(a), nameOf(b));
@@ -27,7 +33,7 @@ const extraWork = (kind, entity, items = []) => more([...items, act("Time off", 
 const waiting = (m, list) => list.reduce((n, l) => n + Math.max(0, count(l) - (m.placed.get(l.id) || 0)), 0);
 const waitingSay = n => n ? `, ${plural(n, "period")} not placed yet` : "";
 
-// ── Teachers ──
+// ── Teachers (Woven layout) ──
 export function teachersPage(m, view) {
   const all = m.S.teachers || [];
   const load = new Map(all.map(t => [t.id, m.load("teachers", t.id)]));
@@ -40,16 +46,71 @@ export function teachersPage(m, view) {
   const rows = all.filter(view.filter === "heavy" ? heavy : view.filter === "idle" ? idle : () => true)
     .map(t => [t, teaches(t)]).filter(([t, s]) => matches(view, nameOf(t), t.abbr, s))
     .sort(view.filter === "name" ? (a, b) => byName(a[0], b[0]) : (a, b) => load.get(b[0].id) - load.get(a[0].id) || byName(a[0], b[0]));
-  const main = `${head("Teachers", "Each bar is that teacher’s real week. Gaps are free periods.", "teachers", "Add teacher", listTools("teachers"))}
-  <div class="pg-tools">${chips(view, [["", "Busiest first"], ["name", "A to Z"], ["heavy", "More than 30 periods", all.filter(heavy).length], ["idle", "No lessons yet", all.filter(idle).length]])}${find(view, "Find a teacher")}</div>
-  <div class="pg-table is-teachers"><div class="pg-tr is-head"><span>Name</span><span>Teaches</span><span class="pg-num">Periods</span>${dayHeads(m)}</div>
-  ${rows.map(([t, s]) => `<button type="button" class="pg-tr" data-go="pick" data-id="${esc(t.id)}"><b>${esc(nameOf(t))}</b><span class="pg-cut pg-mute">${esc(s)}</span><b class="pg-num">${load.get(t.id)}</b>${strip(m, "teachers", t.id)}</button>`).join("") || nothing(view, "No teachers here.")}</div>`;
+
+  const chipItems = [["", "Busiest first"], ["name", "A to Z"], ["heavy", "Over 30", all.filter(heavy).length]];
+  if (all.some(idle)) chipItems.push(["idle", "No lessons yet", all.filter(idle).length]);
+
+  const main = `<div class="woven-tt-hd">
+    <h1 tabindex="-1">Teachers</h1>
+    ${chips(view, chipItems)}
+    <button type="button" class="pg-btn is-main woven-add-btn" data-go="act" data-act="new" data-kind="teachers">${wovenIcon("plus", 17)} Teacher</button>
+    ${listTools("teachers", [act("Paste a list", "paste", "teachers")])}
+  </div>
+  <div class="pg-tools woven-tt-tools">${find(view, "Find a teacher")}</div>
+  <div class="pg-table is-teachers woven-sk-list">
+  ${rows.map(([t, s]) => {
+    const fam = teacherDominantFamily(m.S, t.id);
+    const avStyle = fam.custom ? ` style="--c:${fam.c};--t:${fam.t}"` : "";
+    return `<button type="button" class="pg-tr woven-sk" data-go="pick" data-id="${esc(t.id)}">` +
+      `<span class="woven-av" data-fam="${fam.key}"${avStyle} aria-hidden="true">${esc(teacherInitials(nameOf(t)))}</span>` +
+      `<span class="woven-sk-who"><b>${esc(nameOf(t))}</b><small class="pg-cut">${esc(s || "No lessons yet")}</small></span>` +
+      `${strip(m, "teachers", t.id)}` +
+      `<em class="pg-num woven-sk-count">${load.get(t.id)}</em>` +
+    `</button>`;
+  }).join("") || nothing(view, "No teachers here.")}</div>`;
+
   const first = rows[0]?.[0];
   return { main, first: first?.id, side: t => {
-    const own = m.lessonsOf("teachers", t.id), classes = new Set(own.flatMap(l => l.classIds || []));
-    return `${sideHead(t, own.length ? `${plural(load.get(t.id), "period")} a week in ${plural(classes.size, "class", "classes")}${waitingSay(waiting(m, own))}` : "No lessons yet", "teachers")}
-    ${week(m, "teachers", t)}${weekHint()}${rules(m, "teacher", t, "teachers")}
-    <div class="pg-row">${btn("Mark absent", "absent", { id: t.id })}${btn("Lessons", "lessons", { scope: "teachers", id: t.id })}${btn("Print week", "print", { type: "teacher", id: t.id })}${extraWork("teachers", t)}</div>`;
+    const own = m.lessonsOf("teachers", t.id);
+    const classes = new Set(own.flatMap(l => l.classIds || []));
+    const tWeek = m.week("teachers", t.id);
+    const totalSlots = m.nDays * m.nPeriods;
+    const filledSlots = tWeek.reduce((n, r) => n + r.filter(s => s.length).length, 0);
+    const freeSlots = Math.max(0, totalSlots - filledSlots);
+    const fullDayNames = tWeek
+      .map((r, d) => r.filter(s => s.length).length >= m.nPeriods ? m.days[d] : null)
+      .filter(Boolean);
+    const fullDaySub = fullDayNames.length
+      ? `full day${fullDayNames.length === 1 ? "" : "s"}, ${joined(fullDayNames)}`
+      : "full days";
+    const ownRules = (window.InputtedConstraintsDialog?.collectConstraints(m.S) || [])
+      .filter(r => /^teacher-(timeoff|constraint|field)/.test(r.type) && r.show?.[0] === "teacher" && r.show[1] === t.id);
+    const mainSubj = teaches(t);
+    const subLine = own.length
+      ? `Teaches ${mainSubj || "lessons"} to ${plural(classes.size, "class", "classes")}. Free ${plural(freeSlots, "period")} a week.${waitingSay(waiting(m, own))}`
+      : "No lessons yet.";
+
+    return `<div class="woven-one-head">
+      <h2>${esc(nameOf(t))}</h2>
+      <p class="pg-mute">${esc(subLine)}</p>
+    </div>
+    ${week(m, "teachers", t)}
+    <div class="woven-facts">
+      <div><b>${load.get(t.id)}</b><span>periods a week</span></div>
+      <div><b>${fullDayNames.length}</b><span>${esc(fullDaySub)}</span></div>
+      <div><b>${ownRules.length}</b><span>${ownRules.length === 1 ? "rule" : "rules"}</span></div>
+    </div>
+    <div class="pg-row woven-one-act">
+      <button type="button" class="pg-btn is-main woven-thread-btn" data-go="thread" data-id="${esc(t.id)}">Show thread</button>
+      ${btn("Mark absent", "absent", { id: t.id })}
+      ${btn("Edit details", "act", { act: "edit", kind: "teachers", id: t.id })}
+      ${extraWork("teachers", t, [
+        `<button type="button" data-go="lessons" data-scope="teachers" data-id="${esc(t.id)}">Lessons</button>`,
+        `<button type="button" data-go="print" data-type="teacher" data-id="${esc(t.id)}">Print week</button>`,
+      ])}
+    </div>
+    ${weekHint()}
+    ${rules(m, "teacher", t, "teachers")}`;
   } };
 }
 
@@ -81,7 +142,7 @@ export function classroomsPage(m, view) {
   const list = all.filter(r => matches(view, nameOf(r), r.abbr)).sort((a, b) => used.get(b.id) - used.get(a.id) || byName(a, b));
   const { d, p } = view.slot, free = all.filter(r => !m.week("classrooms", r.id)[d]?.[p]?.length && m.closed(r, d, p) !== 2).sort(byName);
   const pick = (what, options, now) => `<select data-in="${what}" aria-label="${what === "day" ? "Day" : "Period"}">${options.map((o, i) => `<option value="${i}"${i === now ? " selected" : ""}>${o}</option>`).join("")}</select>`;
-  const main = `${head("Classrooms", "Coloured periods are taken, grey ones are free. Red means a clash.", "classrooms", "Add classroom", listTools("classrooms"))}
+  const main = `${head("Classrooms", "Coloured periods are taken, blank ones are free. Red means a clash.", "classrooms", "Add classroom", listTools("classrooms"))}
   ${all.length > 12 ? `<div class="pg-tools">${find(view, "Find a classroom")}</div>` : ""}
   <div class="pg-table is-rooms"><div class="pg-tr is-head"><span>Room</span><span>Periods</span>${dayHeads(m)}</div>
   ${list.map(r => `<button type="button" class="pg-tr" data-go="pick" data-id="${esc(r.id)}"><b>${esc(nameOf(r))}</b><span class="pg-mute">${used.get(r.id) ? `${total - used.get(r.id)} free` : "Not used"}</span>${strip(m, "classrooms", r.id)}</button>`).join("") || nothing(view, "No classrooms yet.")}</div>
@@ -118,10 +179,12 @@ export function subjectsPage(m, view) {
   const cell = view.cell && cells.has(view.cell.s) && m.map.classes.has(view.cell.c) ? view.cell : null;
   const row = s => {
     const staff = new Set(m.lessonsOf("subjects", s.id).flatMap(l => l.teacherIds || [])).size;
-    const hue = Math.round(window.Editor?.cardHue?.(m.S, {}, { subjectId: s.id }, s) ?? 170);
-    return `<tr style="--h:${hue}"><th scope="row"><button type="button" data-go="pick" data-id="${esc(s.id)}">${esc(subjectName(s))}</button></th><td class="pg-num">${total.get(s.id)}</td><td class="pg-num pg-mute">${staff || "None"}</td>${cols.map(c => {
+    const fam = subjectFamily(s);
+    const customStyle = fam.custom ? ` style="--c:${fam.c};--l:${fam.l};--t:${fam.t}"` : "";
+    return `<tr data-fam="${fam.key}"${customStyle}><th scope="row"><button type="button" data-go="pick" data-id="${esc(s.id)}"><i class="wv-subj-dot" aria-hidden="true"></i>${esc(subjectName(s))}</button></th><td class="pg-num">${total.get(s.id)}</td><td class="pg-num pg-mute">${staff || "None"}</td>${cols.map(c => {
       const n = load(s, c), on = cell?.s === s.id && cell.c === c.id;
-      return `<td><button type="button" class="pg-n" data-go="cell" data-s="${esc(s.id)}" data-c="${esc(c.id)}"${n ? ` style="--n:${Math.min(n, 8)}"` : ""} aria-pressed="${on}" aria-label="${esc(`${subjectName(s)} in ${nameOf(c)}: ${n}`)}">${n || ""}</button></td>`;
+      const level = n >= 3 ? "high" : n ? "low" : "";
+      return `<td><button type="button" class="pg-n" data-go="cell" data-s="${esc(s.id)}" data-c="${esc(c.id)}"${n ? ` style="--n:${Math.min(n, 8)}" data-level="${level}"` : ""} aria-pressed="${on}" aria-label="${esc(`${subjectName(s)} in ${nameOf(c)}: ${n}`)}">${n || ""}</button></td>`;
     }).join("")}</tr>`;
   };
   const main = `${head("Subjects", "The whole school on one page: periods a week for each class in each subject. Select a number to change it.", "subjects", "Add subject", listTools("subjects"))}
@@ -190,11 +253,17 @@ export function lessonsPage(m, view) {
   blocks.sort((a, b) => b.n - a.n);
   const sum = Math.max(1, scope === "classes" ? Math.max(cap, load) : load);
   const block = b => {
-    const names = [...new Set(b.of.map(l => cellName(m.S, m.map.subjects.get(l.subjectId))))], hues = [...new Set(b.of.map(l => m.hue(l)))];
-    const share = b.n / sum * 100, step = 100 / hues.length, fits = t => share > t.length * .62 + 1;
+    const names = [...new Set(b.of.map(l => cellName(m.S, m.map.subjects.get(l.subjectId))))];
+    const fams = [...new Map(b.of.map(l => {
+      const f = subjectFamily(m.map.subjects.get(l.subjectId));
+      return [f.custom ? f.c : f.key, f];
+    })).values()];
+    const share = b.n / sum * 100, step = 100 / fams.length, fits = t => share > t.length * 1.05 + 2.2;
     const say = names.length > 2 ? `${names.length} choices` : names.length === 2 ? names.join(" or ")
       : [names[0], ...subjectLabels(m.S.subjects, m.map.subjects.get(b.of[0].subjectId) || {}, [])].find(fits) || "";
-    return `<span style="flex:${b.n} 1 0;background:linear-gradient(90deg,${hues.map((h, i) => `hsl(${h} 50% var(--block-l)) ${i * step}% ${(i + 1) * step}%`).join()})" title="${esc(`${names.join(", ")}: ${plural(b.n, "period")}`)}">${fits(say) ? esc(say) : ""}</span>`;
+    const bg = fams.length === 1 ? fams[0].c : `linear-gradient(90deg,${fams.map((f, i) => `${f.c} ${i * step}% ${(i + 1) * step}%`).join()})`;
+    const ink = fams[0].t;
+    return `<span style="flex:${b.n} 1 0;background:${bg};color:${ink}" title="${esc(`${names.join(", ")}: ${plural(b.n, "period")}`)}">${fits(say) ? esc(say) : ""}</span>`;
   };
   const row = l => {
     const put = Math.min(count(l), m.placed.get(l.id) || 0), n = count(l), g = scope === "classes" ? m.groupsOf(l, id) : [];
@@ -204,7 +273,7 @@ export function lessonsPage(m, view) {
     const classes = scope === "classes" ? "" : with_.length > 4 ? plural(with_.length, "class", "classes") : with_.join(", ");
     const detail = [classes, who].filter(Boolean).join(", ");
     const note = [g.length ? `Group ${g.map(x => x.name).join(", ")}` : "", scope === "classes" && with_.length ? `with ${with_.length > 3 ? plural(with_.length, "other class", "other classes") : with_.join(", ")}` : ""].filter(Boolean).join(", ");
-    return `<div class="pg-tr" style="--h:${m.hue(l)}"><button type="button" class="pg-open" data-go="lesson" data-id="${esc(l.id)}"><b>${esc(subject(m, l))}</b>${note ? `<small>${esc(note)}</small>` : ""}</button><span>${esc(detail)}${room ? `<span class="pg-mute">${detail ? ", " : ""}${esc(nameOf(room))}</span>` : ""}</span><span class="pg-dots" role="img" aria-label="${put} of ${n} placed">${Array.from({ length: Math.min(n, 14) }, (_, i) => `<i class="${i < put ? "is-in" : ""}"></i>`).join("")}</span>${stepper(l)}<button type="button" class="pg-x" data-go="act" data-act="delete" data-kind="lessons" data-id="${esc(l.id)}" aria-label="${esc(`Delete ${subject(m, l)}`)}">×</button></div>`;
+    return `<div class="pg-tr" ${famAttrs(m.map.subjects.get(l.subjectId))}><button type="button" class="pg-open" data-go="lesson" data-id="${esc(l.id)}"><i class="wv-subj-dot" aria-hidden="true"></i><span><b>${esc(subject(m, l))}</b>${note ? `<small>${esc(note)}</small>` : ""}</span></button><span>${esc(detail)}${room ? `<span class="pg-mute">${detail ? ", " : ""}${esc(nameOf(room))}</span>` : ""}</span><span class="pg-dots" role="img" aria-label="${put} of ${n} placed">${Array.from({ length: Math.min(n, 14) }, (_, i) => `<i class="${i < put ? "is-in" : ""}"></i>`).join("")}</span>${stepper(l)}<button type="button" class="pg-x" data-go="act" data-act="delete" data-kind="lessons" data-id="${esc(l.id)}" aria-label="${esc(`Delete ${subject(m, l)}`)}">×</button></div>`;
   };
   const tools = more([act("New lesson with every option", "new", "lessons"), `<button type="button" data-go="act" data-act="change" data-kind="lessons" data-ids="own">Change all ${own.length} together</button>`]);
   // The example is made of this school's own names.

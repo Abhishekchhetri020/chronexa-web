@@ -14,7 +14,7 @@ test("landing paints and accepts a school before editor assets arrive", async ({
     await page.goto("/", { waitUntil: "commit" });
     await expect(page.locator(".lx-hero")).toHaveCSS("display", "grid");
     await expect(page.locator("#start-open-card")).toBeInViewport();
-    await page.locator(".lx-campus").evaluate(image => image.decode());
+    await expect(page.locator("#dk-hero-board .dk-cell")).toHaveCount(42);
     expect(await page.evaluate(() => !!window.__CHRX_READY__)).toBe(false);
     const chooser = page.waitForEvent("filechooser");
     await page.locator("#start-open-card").click();

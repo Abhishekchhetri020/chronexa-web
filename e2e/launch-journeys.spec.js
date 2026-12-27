@@ -34,7 +34,7 @@ async function generate(page) {
 
 async function exportXml(page, info) {
   await page.keyboard.press("ControlOrMeta+e");
-  await page.getByText("Classic XML (.xml)", { exact: true }).click();
+  await page.getByText("Classic XML", { exact: true }).click();
   const download = page.waitForEvent("download");
   await button(page, "Export").click();
   const path = info.outputPath("roundtrip.xml");

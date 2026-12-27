@@ -3,6 +3,7 @@ import * as Search from "./pages/search.js";
 import "./state.js";
 import { ChrxIcons } from "./components/icons.js";
 import { schoolColours } from "./editor/card_tone.js";
+import { WOVEN_LOGO_SVG, wovenIcon } from "./woven/palette.js";
 
 /* Studio v3 shell — wraps the existing app DOM in the 3-column layout
  * (sidebar nav + topbar with wordmark + ⌘K palette + main + right rail
@@ -103,14 +104,10 @@ import { schoolColours } from "./editor/card_tone.js";
     const search = el("button", { type: "button", class: "chrx-kbd-search",
       onclick: () => openPalette() });
     const searchIc = el("span", { class: "chrx-kbd-search__icon" });
-    searchIc.innerHTML = global.ChrxIcons ? global.ChrxIcons.svg("search", 14) : "";
+    searchIc.innerHTML = wovenIcon("find", 18);
     search.appendChild(searchIc);
-    search.appendChild(el("span", null, "Search or do anything"));
+    search.appendChild(el("span", { class: "woven-find-txt" }, "Find or do anything"));
     search.appendChild(el("span", { class: "chrx-kbd-search__kbd" }, "⌘K"));
-
-    const actions = el("div", { class: "chrx-action-row", style: "display:flex; gap:8px" },
-      el("button", { class: "chrx-btn", onclick: () => fire("app:test") }, "Test"),
-      el("button", { class: "chrx-btn chrx-btn--primary", onclick: () => fire("app:generate") }, "Generate"));
 
     const fsBtn = el("button", { class: "chrx-shell-toggle", "data-toggle": "fs",
       title: "Full screen  F (Esc to leave)", "aria-label": "Full screen",
@@ -123,7 +120,6 @@ import { schoolColours } from "./editor/card_tone.js";
       editorToolsSlot,
       el("div", { class: "chrx-topbar__spacer" }),
       search,
-      actions,
       fsBtn);
   }
 
@@ -268,7 +264,39 @@ import { schoolColours } from "./editor/card_tone.js";
       n.tagName !== "SCRIPT" && n.tagName !== "STYLE");
 
     const shell = el("div", { class: "chrx-shell", id: "chrx-shell" });
-    shell.appendChild(buildTopbar());
+    const brand = el("button", { type: "button", class: "woven-brand", id: "woven-brand",
+      title: "Chronexa — back to Week", "aria-label": "Chronexa — Week",
+      onclick: () => { if (global.ChrxPages?.isOpen?.()) global.ChrxPages.close(); focusEditor(); } });
+    brand.innerHTML = WOVEN_LOGO_SVG;
+    const topbar = buildTopbar();
+    const schoolTitle = el("div", { class: "woven-school-head" },
+      el("span", { class: "woven-school-name", id: "woven-school-name" }, "Sample school"),
+      el("small", { class: "woven-saved", id: "woven-saved" }, "Saved just now"));
+    topbar.prepend(schoolTitle);
+    const railHost = el("aside", { class: "woven-rail", id: "woven-rail", "aria-label": "Navigation rail" });
+    const themeBtn = el("button", { type: "button", class: "woven-theme-btn", id: "woven-theme-toggle",
+      title: "Switch light or dark theme", "aria-label": "Switch light or dark theme",
+      onclick: () => {
+        const html = document.documentElement;
+        const dark = html.getAttribute("data-theme") === "dark" ||
+          (!html.getAttribute("data-theme") && matchMedia("(prefers-color-scheme: dark)").matches);
+        const next = dark ? "light" : "dark";
+        html.setAttribute("data-theme", next);
+        try { localStorage.setItem("chronexa.theme", next); } catch {}
+        syncThemeBtn();
+      } });
+    function syncThemeBtn() {
+      const html = document.documentElement;
+      const dark = html.getAttribute("data-theme") === "dark" ||
+        (!html.getAttribute("data-theme") && matchMedia("(prefers-color-scheme: dark)").matches);
+      themeBtn.innerHTML = wovenIcon(dark ? "sun" : "moon", 19);
+      themeBtn.setAttribute("aria-pressed", String(dark));
+    }
+    syncThemeBtn();
+    railHost.appendChild(themeBtn);
+    shell.appendChild(brand);
+    shell.appendChild(topbar);
+    shell.appendChild(railHost);
     const main = el("main", { class: "chrx-main", id: "chrx-main" });
     shell.appendChild(main);
     shell.appendChild(buildStatus());
@@ -291,10 +319,14 @@ import { schoolColours } from "./editor/card_tone.js";
     crumbs.appendChild(el("span", null, name));
     crumbs.appendChild(el("span", { class: "chrx-crumbs__sep" }, "/"));
     crumbs.appendChild(el("span", { class: "chrx-crumbs__current" }, "Editor"));
+    const sn = document.getElementById("woven-school-name");
+    if (sn) sn.textContent = name;
   }
   function statusSaved(msg) {
     const s = document.getElementById("chrx-status-saved");
     if (s) s.textContent = msg;
+    const ws = document.getElementById("woven-saved");
+    if (ws) ws.textContent = msg;
   }
 
   global.addEventListener("app:school-loaded", () => updateCrumbs());
@@ -304,7 +336,10 @@ import { schoolColours } from "./editor/card_tone.js";
     setEditorWorkspace(step === 6);
     if (step === 6) updateCrumbs();
   });
-  global.addEventListener("entity:changed", () => statusSaved("Saved · " + new Date().toLocaleTimeString().slice(0,5)));
+  const markSaved = () => statusSaved("Saved · " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+  global.addEventListener("entity:changed", markSaved);
+  document.addEventListener("editor:place", markSaved);
+  document.addEventListener("editor:unplace", markSaved);
 
   // Mount as early as possible
   if (document.readyState === "loading") {

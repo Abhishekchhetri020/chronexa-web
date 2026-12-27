@@ -380,7 +380,7 @@ window.Curtain = (function () {
       if (e.type === "pointerup") latest = clamp(startH + (startY - e.clientY), collapsedHeight(), ceiling);
       cleanup();
       // A click on the handle, or a tremor, is not a resize.
-      if (Math.abs(latest - startH) < 3) return void applyHeight(heightFor(state));
+      if (e.type === "pointerup" ? Math.abs(startY - e.clientY) < 3 : Math.abs(latest - startH) < 3) return void applyHeight(heightFor(state));
       setState(snapFor(latest), { user: true, pin: true, height: latest });
     }
 

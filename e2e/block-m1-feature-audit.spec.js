@@ -250,7 +250,7 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
     // 2. TOPBAR: click every visible topbar button and assert observable effect
     const topbarSelectors = await page.evaluate(() => {
       let seq = 0;
-      return Array.from(document.querySelectorAll(".chrx-topbar button"))
+      return Array.from(document.querySelectorAll(".chrx-topbar button, #woven-rail button"))
         .filter((el) => el.offsetParent !== null && !el.disabled)
         .map((el) => {
           const label = (el.innerText || el.getAttribute("aria-label") || el.title || "").trim().replace(/\s+/g, " ");
@@ -264,7 +264,7 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
 
     // Close ends the editing session, so exercise it after the board controls.
     for (const b of topbarSelectors.filter(b => b.label !== "Close")) {
-      const btn = page.locator(`.chrx-topbar button[data-m1-tb="${b.tag}"]`).first();
+      const btn = page.locator(`button[data-m1-tb="${b.tag}"]`).first();
       if (!(await btn.isVisible())) continue;
       // The tab or menu page already showing has nothing to change.
       if (await btn.evaluate(el => el.getAttribute("aria-selected") === "true" || el.hasAttribute("aria-current"))) continue;

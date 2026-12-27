@@ -233,13 +233,15 @@ test("L3-B6 the 390px topbar wraps instead of covering its own actions", async (
   await page.waitForTimeout(500);
 
   const m = await page.evaluate(() => {
-    const testBtn = [...document.querySelectorAll(".chrx-topbar .chrx-btn")].find(
-      (b) => b.textContent.trim() === "Test"
+    const legacyTest = [...document.querySelectorAll(".chrx-topbar .chrx-btn")].find(
+      (b) => b.textContent.trim() === "Test" && b.offsetParent
     );
+    const testBtn = legacyTest || document.querySelector(".chrx-topbar .chrx-slim-main");
     const t = testBtn.getBoundingClientRect();
     const hit = document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2);
     const tools = document.getElementById("chrx-topbar-editor-slot").getBoundingClientRect();
-    const crumbs = document.getElementById("chrx-crumbs");
+    const legacyCrumbs = document.getElementById("chrx-crumbs");
+    const crumbs = (legacyCrumbs && legacyCrumbs.offsetParent) ? legacyCrumbs : (document.querySelector(".woven-brand")?.offsetParent ? document.querySelector(".woven-brand") : testBtn);
     return {
       vw: window.innerWidth,
       docW: document.documentElement.scrollWidth,

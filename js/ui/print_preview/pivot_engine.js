@@ -3,6 +3,7 @@ import { weekdayClosed, classBellTime } from "../../solver/weekday_bells.js";
 import "../state.js";
 import { cardPeriods, cardRooms } from "../../solver/card_patterns.js";
 import { entityLabel, entityFull } from "./entity_label.js";
+import { sheetStyle, paperFor, masthead, dressPage } from "./sheet_style.js";
 import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervision } from "./supervision_section.js";
 
 /* Pivot engine — Phase 1 of the print-system rewrite.
@@ -158,13 +159,13 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
       "font-size:" + fontSize + "px;line-height:1.05;text-align:center;overflow:hidden;" +
       "color:#4a463c;word-break:keep-all;overflow-wrap:normal;white-space:nowrap;vertical-align:middle";
     if (rotate) {
-      return el("th", { style: base },
+      return el("th", { class: "pp-breakh", style: base },
         el("div", { style: "writing-mode:vertical-lr;transform:rotate(180deg);margin:0 auto;" +
           "font-weight:" + (BS.breakBold ? "700" : "400") + ";" +
           (BS.breakUpper ? "text-transform:uppercase;" : "") + "letter-spacing:.06em" },
           bLabel + (bTime ? " · " + bTime : "")));
     }
-    return el("th", { style: base, title: bLabel + (bTime ? " · " + bTime : "") },
+    return el("th", { class: "pp-breakh", style: base, title: bLabel + (bTime ? " · " + bTime : "") },
       !showLabel ? null : el("div", { style: "font-weight:" + (BS.breakBold ? "700" : "400") + ";" +
         "font-size:" + fitFontSize + "px;" +
         (BS.breakUpper ? "text-transform:uppercase;" : "") }, bLabel),
@@ -641,12 +642,20 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
     const userMargin = Math.max(0, Math.min(40, parseInt(PS0.marginMM, 10) || 0));
     const paperW = orientation === "portrait" ? 210 : 297;
     const paperH = orientation === "portrait" ? 297 : 210;
-    const pageWidth = (paperW - userMargin * 2) + "mm";
-    const pageHeight = (paperH - userMargin * 2) + "mm";
+    // "classic" is drawn exactly as before; the other sheet styles are dressed
+    // at the end and are the only ones that grow with bigger paper.
+    const sheet = sheetStyle();
+    const styled = sheet !== "classic";
+    const paper = styled ? paperFor(PS0, orientation) : { w: paperW, h: paperH, k: 1 };
+    const k = paper.k;
+    const pageWidth = (paper.w - userMargin * 2) + "mm";
+    const pageHeight = (paper.h - userMargin * 2) + "mm";
     const isDayPeriodGrid = colsAreDayPeriod(report);
     const summaryDayLayout = report.cells === "summary-class-day" || report.cells === "summary-class-day-period" || isDayPeriodGrid
       ? computeSummaryDayLayout(visibleRows, visibleCols, pageBindings, pageCards, denseRows, compactLevel, orientation, school, report.cells, isDayPeriodGrid)
       : {};
+    report._sheet = sheet;
+    report._sheetK = k;
     report._layout = {
       compactLevel,
       cellMinHeightPx: summaryDayLayout.summaryDayCellMinHeightPx || (compactLevel === 2 ? 22 : compactLevel === 1 ? 34 : 54),
@@ -659,7 +668,11 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
 
     const page = el("div", {
       class: "chrx-preview-page chrx-print-page chrx-pivot-page",
-      style: "background:#fff;color:#111;width:" + pageWidth + ";min-height:" + pageHeight + ";padding:14mm 12mm;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;font-family:system-ui",
+      // A styled sheet has narrower margins and takes its letters from the CSS.
+      style: "background:#fff;color:#111;width:" + pageWidth + ";min-height:" + pageHeight +
+        ";padding:" + (styled ? `${8 * k}mm ${9 * k}mm ${6 * k}mm` : "14mm 12mm") +
+        ";box-sizing:border-box;display:flex;flex-direction:column;gap:" + (!styled ? "6px" : report.rows.includes("day") ? `${8 * k}px` : "5px") +
+        (styled ? ";--pp-k:" + k : ";font-family:system-ui"),
     });
     // A page whose scope holds no placed cards prints as an empty grid; the
     // preview and the printer can skip it (aSc prints the blank page).
@@ -669,17 +682,17 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
     const schoolName = printTitle(school, PS);
     // Logo, top-left, like aSc — only when the user asked for it.
     const logoUrl = report.design?.logoEnabled === false ? "" : (report.design?.logoDataUrl || (PS.showLogo ? (PS.logoUrl || school.logoUrl || school.logo || "") : ""));
-    if (logoUrl) {
+    if (logoUrl && !styled) {
       page.appendChild(el("div", { style: "position:relative;height:0" },
         el("img", { src: logoUrl, alt: "",
           style: "position:absolute;left:0;top:-2px;max-height:16mm;max-width:32mm;width:auto;height:auto;object-fit:contain" })));
     }
-    if ((schoolName && !pageBindings.get("class")) || report.design?.headerText) {
+    if (!styled && ((schoolName && !pageBindings.get("class")) || report.design?.headerText)) {
       page.appendChild(el("div", {
         style: pageTitle && !report.design?.headerText ? "font-size:11px;text-align:left" : "text-align:center;font-weight:700;font-size:15px",
       }, report.design?.headerText || schoolName));
     }
-    if (pageTitle) {
+    if (pageTitle && !styled) {
       page.appendChild(el("div", {
         // data-chrx-scope names the page for warnings and jump-lists
         "data-chrx-scope": pageTitle,
@@ -711,7 +724,22 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
       if (roomName) meta.push("Home classroom: " + roomName);
       if (ctName) meta.push("Class teacher: " + ctName);
       if (meta.length) sub.appendChild(el("span", null, meta.join(" · ")));
-      page.appendChild(sub);
+      if (!styled) page.appendChild(sub);
+    }
+    if (styled) {
+      const facts = [];
+      if (pageClassTeacher) facts.push("Class teacher: " + pageClassTeacher);
+      if (pageHomeRoom) facts.push("Home classroom: " + pageHomeRoom);
+      const teacherId = pageBindings.get("teacher")?.id;
+      if (teacherId != null) {
+        const own = (school.classes || []).filter(c => (c._teacherId || c.teacherId || c.classTeacherId) === teacherId).map(c => c.name);
+        if (own.length) facts.push("Class teacher of " + own.join(", "));
+        const n = pageCards.filter(c => !c._isDuty).length;
+        if (n) facts.push(n + " periods a week");
+      }
+      // Lists (one row per class or teacher) keep a low head so the rows fit.
+      const compact = !report.rows.includes("day");
+      page.append(masthead({ title: pageTitle, school: report.design?.headerText || schoolName, facts, logoUrl, compact, k }));
     }
     // Page numbers are stamped by the sheet engine, which is the only layer that
     // knows the real total (companions and batch layouts included). Printing a
@@ -730,6 +758,7 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
     } else {
       const headerRow = el("tr");
       headerRow.appendChild(el("th", {
+        class: "pp-corner",
         style: "border:1px solid #111;padding:3px;background:#fff;width:" + report._layout.rowHeaderWidthPx + "px",
       }, ""));
       for (let ci = 0; ci < visibleCols.length; ci++) {
@@ -743,15 +772,16 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
         }
         const HS = periodHeaderStyle(report, APP.printSettings);
         const th = el("th", {
+          class: "pp-colh",
           style: "border:1px solid #111;padding:3px 2px;background:#fff;" +
             "font-weight:" + (HS.bold ? "700" : "400") + ";" +
             (HS.italic ? "font-style:italic;" : "") +
             (HS.underline ? "text-decoration:underline;" : "") +
-            "font-size:" + HS.labelPx + "px;text-align:" + HS.align + ";font-family:" + HS.font + headerColorCss(report.colors, "col", ci),
+            "font-size:" + Math.round(HS.labelPx * (styled ? 1.3 * k : 1)) + "px;text-align:" + HS.align + ";font-family:" + HS.font + headerColorCss(report.colors, "col", ci),
         });
         th.appendChild(el("div", { style: "font-weight:" + (HS.bold ? "700" : "400") }, labels.join(" · ")));
         if (HS.showTimes && startMin != null && endMin != null) {
-          const timeStyle = "font-size:" + HS.timePx + "px;font-weight:" + (HS.timeBold !== false ? "700" : "400") + ";color:#333;margin-top:1px;font-family:" + HS.timeFont;
+          const timeStyle = "font-size:" + Math.round(HS.timePx * (styled ? 1.35 * k : 1)) + "px;font-weight:" + (HS.timeBold !== false ? "700" : "400") + ";color:#333;margin-top:1px;font-family:" + HS.timeFont;
           if (HS.twoLines) {
             th.appendChild(el("div", { style: timeStyle }, fmtMin(startMin)));
             th.appendChild(el("div", { style: timeStyle }, fmtMin(endMin)));
@@ -771,6 +801,11 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
     }
     table.appendChild(thead);
 
+    // The narrow break head cannot hold a readable time, so a styled sheet puts
+    // it beside the name, down the column.
+    const breakText = (brk, name) => styled && APP.printSettings?.showBellTimes !== false && brk.starttime && brk.endtime
+      ? `${name}  ${brk.starttime}–${brk.endtime}` : name;
+
     const tbody = el("tbody");
     for (let ri = 0; ri < visibleRows.length; ri++) {
       const rc = visibleRows[ri];
@@ -781,16 +816,18 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
       for (const [dim, ent] of rc.entries()) {
         const isDay = dim === "day" || ent._dim === "day";
         const short = ent.abbr || ent.short;
-        rowLabels.push(isDay && short ? short : (ent.name || ent.abbr));
+        // Styled sheets have room for "Mon" rather than "Mo".
+        rowLabels.push(isDay && styled ? String(ent.name).slice(0, 3) : isDay && short ? short : (ent.name || ent.abbr));
       }
       const DHS = periodHeaderStyle(report, APP.printSettings);
       const rowIsDay = rc.entries().every(([dim, ent]) => dim === "day" || ent._dim === "day");
       tr.appendChild(el("td", {
+        class: rowIsDay ? "pp-rowh pp-day" : "pp-rowh",
         style: "border:1px solid #111;padding:4px 5px;background:#fff;text-align:center;vertical-align:middle;" +
           (rowIsDay
-            ? "font-family:" + DHS.dayFont + ";font-size:" + (compactLevel ? DHS.dayPx : Math.round(DHS.dayPx * 1.55)) + "px;font-weight:" + (DHS.dayBold ? "700" : "400") + ";" +
+            ? "font-family:" + DHS.dayFont + ";font-size:" + Math.round((compactLevel ? DHS.dayPx : DHS.dayPx * (styled ? 1.4 : 1.55)) * k) + "px;font-weight:" + (DHS.dayBold ? "700" : "400") + ";" +
               (DHS.dayItalic ? "font-style:italic;" : "")
-            : "font-weight:600;font-family:'Fraunces',serif;font-size:" + report._layout.rowFontPx + "px;") + headerColorCss(report.colors, "row", ri),
+            : "font-weight:600;font-family:'Fraunces',serif;font-size:" + Math.round(report._layout.rowFontPx * (styled ? 1.25 : 1) * k) + "px;") + headerColorCss(report.colors, "row", ri),
       }, rowLabels.join(" · ")));
       const summaryCols = (report.cells === "summary-class-day-period" || isDayPeriodGrid)
         ? report._layout.summaryDayColumns
@@ -800,8 +837,9 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
         const col = colList[ci];
         if (summaryCols && col.kind === "break") {
           if (ri === 0) {
-            const brkText = col.breakItem.printtext || col.breakItem.name || "BREAK";
+            const brkText = breakText(col.breakItem, col.breakItem.printtext || col.breakItem.name || "BREAK");
             const brkTd = el("td", {
+              class: "pp-break",
               rowspan: String(visibleRows.length),
               style: "border:1px solid #111;padding:2px;background:#fff;width:" + report._layout.summaryDayBreakColWidthPx + "px;vertical-align:middle;text-align:center",
             });
@@ -882,8 +920,9 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
         if (!summaryCols) {
           const brk = breakAfterCol(visibleCols, ci, school);
           if (brk && ri === 0) {
-            const brkText = brk.printtext || brk.name || "BREAK";
+            const brkText = breakText(brk, brk.printtext || brk.name || "BREAK");
             const brkTd = el("td", {
+              class: "pp-break",
               rowspan: String(visibleRows.length),
               style: "border:1px solid #111;padding:2px;background:#fff;width:28px;vertical-align:middle;text-align:center",
             });
@@ -902,6 +941,11 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
       tbody.appendChild(tr);
     }
     table.appendChild(tbody);
+    // A styled timetable fills the sheet from the band to the foot. A grid
+    // stretches a table; a flex row does not.
+    if (styled) tableWrap.className = visibleRows.length >= 5 ? "pp-wrap is-full" : "pp-wrap";
+    // A long list draws its boxes closer, so the style costs no extra paper.
+    if (styled && visibleRows.length > 12) page.classList.add("pp-dense");
     tableWrap.appendChild(table);
 
     if (report.extraCols && report.extraCols.length > 0) {
@@ -1050,6 +1094,11 @@ import { homeRoomId, renderSupervisionSection, supervisionForReport, hasSupervis
       el("span", { style: "flex:1 1 0;text-align:center" }, fMid),
       el("span", { style: "flex:1 1 0;text-align:right" }, fRight)));
 
+    if (styled) {
+      page.lastElementChild.className = "pp-foot";
+      page.lastElementChild.removeAttribute("style");
+      dressPage(page, { style: sheet, school, report, colours: PS.sheetColours !== false });
+    }
     return page;
   }
 
