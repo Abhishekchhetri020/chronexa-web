@@ -74,3 +74,13 @@ test("Lesson grid: its panel and its totals close before the grid", async ({ pag
   await esc(page);
   await expect(grid).toHaveCount(0);
 });
+
+test("Lesson grid totals: scrolled, the headings stay in their own columns", async ({ page }) => {
+  await page.locator(".chrx-slim-matrix").click();
+  await page.locator(".chrx-matrix-root").getByRole("button", { name: "By teacher", exact: true }).click();
+  const wrap = page.locator(".chrx-matrix-pivot-wrap");
+  await wrap.evaluate(w => w.scrollTo(700, 500));
+  const [first, second, third] = await wrap.locator("thead th").evaluateAll(cells => cells.slice(0, 3).map(c => c.getBoundingClientRect().x));
+  expect(third).toBeGreaterThan(second);
+  expect(second).toBeLessThan(first);
+});
