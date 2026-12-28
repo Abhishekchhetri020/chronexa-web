@@ -75,10 +75,11 @@
     display: flex !important; align-items: center; gap: 9px; flex: 0 1 40% !important; min-width: 0; margin-right: auto; overflow: hidden;
     color: #fff; font: 500 13px/1.3 var(--woven-font);
   }
-  html body #chrx-shell.editing #chrx-curtain.is-low:not([data-state="collapsed"]) .chrx-curtain__inspector { display: none !important; }
-  html body #chrx-shell.editing #chrx-curtain.is-low:not([data-state="collapsed"]) .chrx-curtain__body { grid-template-columns: minmax(0, 1fr) !important; }
-  html body #chrx-shell.editing #chrx-curtain.is-low:not([data-state="collapsed"]) .chrx-curtain__handle { flex: none; }
+  html body #chrx-shell.editing #chrx-curtain.is-low:not([data-state="collapsed"], .is-tight) .chrx-curtain__inspector { display: none !important; }
+  html body #chrx-shell.editing #chrx-curtain.is-low:not([data-state="collapsed"], .is-tight) .chrx-curtain__body { grid-template-columns: minmax(0, 1fr) !important; }
+  html body #chrx-shell.editing #chrx-curtain.is-low:not([data-state="collapsed"], .is-tight) .chrx-curtain__handle { flex: none; }
   html body.chrx-card-in-hand #chrx-shell.editing #chrx-curtain[data-state="collapsed"] #chrx-carry-say { order: 0; }
+  html body #chrx-shell.editing #chrx-curtain .chrx-curtain__head :is(button, #chrx-tray-stats) { white-space: nowrap; flex-shrink: 0; }
   /* With the "where can it go" panel open the bar is one line high. */
   html body.woven-dock-open #chrx-shell.editing #chrx-curtain #chrx-compact-preview { height: 28px !important; font-size: 13px !important; }
   html body.woven-dock-open #chrx-shell.editing #chrx-curtain #chrx-compact-preview > div { display: flex; gap: 12px; min-width: 0; }

@@ -70,6 +70,6 @@ test("saving School settings keeps what it does not show; print choices have one
   await expect(page.getByLabel("Show teacher names")).not.toBeChecked();
   await page.getByLabel("Show teacher names").check();
   await page.getByLabel("Show classroom names").uncheck();
-  await page.locator(".chrx-ent-sheet").getByRole("button", { name: "Save", exact: true }).click();
+  await page.locator(".pb").getByRole("button", { name: "Save", exact: true }).click();
   expect(await page.evaluate(() => { const s = window.APP.school.settings; return [s.printShowTeacherNames, s.printShowClassroomNames]; })).toEqual([true, false]);
 });
