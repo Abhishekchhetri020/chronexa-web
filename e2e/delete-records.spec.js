@@ -10,8 +10,8 @@ const ghosts = (page) => page.evaluate(() => {
 
 for (const [entity, kind] of [["Classes", "classes"], ["Teachers", "teachers"], ["Subjects", "subjects"], ["Classrooms", "classrooms"]]) {
   test(`deleting two ${kind} asks by name, removes both cleanly, and undo restores everything`, async ({ page }) => {
-    const asked = [];
-    page.on("dialog", (d) => { asked.push(d.message()); d.accept(); });
+    const browserDialogs = [];
+    page.on("dialog", (d) => { browserDialogs.push(d.type() + ":" + d.message()); d.dismiss(); });
     await loadDemoSchool(page, { view: null });
     const before = await school(page);
     const [first, second] = await page.evaluate(([entity, kind]) => {
@@ -19,10 +19,13 @@ for (const [entity, kind] of [["Classes", "classes"], ["Teachers", "teachers"], 
       return APP.school[kind].slice(0, 2).map((x) => ({ id: x.id, name: x.name }));
     }, [entity, kind]);
     const dialog = page.locator(`.chrx-ent-dialog[data-entity="${kind}"]`);
+    const ask = page.locator(".chrx-ask");
     await dialog.locator(`.chrx-ent-tr[data-id="${first.id}"]`).click();
     await dialog.locator('[data-act="delete"]').click();
+    await expect(ask).toBeVisible();
+    await expect(ask.locator(".chrx-ask__title")).toContainText(`Delete ${first.name}?`);
+    await ask.locator('[data-ask="yes"]').click();
     await expect.poll(() => page.evaluate(([k, id]) => APP.school[k].some((x) => x.id === id), [kind, first.id])).toBe(false);
-    expect(asked[0]).toContain(`Delete ${first.name}?`);
     expect(await ghosts(page)).toBe(0);
     await page.evaluate(() => APP.undo());
     await expect.poll(() => school(page)).toBe(before);
@@ -31,10 +34,13 @@ for (const [entity, kind] of [["Classes", "classes"], ["Teachers", "teachers"], 
     await dialog.locator(`.chrx-ent-tr[data-id="${first.id}"]`).click();
     await dialog.locator(`.chrx-ent-tr[data-id="${second.id}"]`).click({ modifiers: ["ControlOrMeta"] });
     await dialog.locator('[data-act="delete"]').click();
+    await expect(ask).toBeVisible();
+    await expect(ask.locator(".chrx-ask__title")).toContainText("Delete 2 items?");
+    await ask.locator('[data-ask="yes"]').click();
     await expect.poll(() => page.evaluate(([k, ids]) => APP.school[k].filter((x) => ids.includes(x.id)).length, [kind, [first.id, second.id]])).toBe(0);
-    expect(asked[1]).toContain("Delete 2 items?");
     expect(await ghosts(page)).toBe(0);
     await page.evaluate(() => APP.undo());
     await expect.poll(() => school(page)).toBe(before);
+    expect(browserDialogs).toEqual([]);
   });
 }

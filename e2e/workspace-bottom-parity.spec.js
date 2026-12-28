@@ -264,8 +264,9 @@ test("Students dialog supports manual chosen-subject enrollment, edit, undo, and
 
   // Delete student and verify orphaned enrollments are cleaned up
   await dlg.locator("tbody tr", { hasText: "Aanya Verma" }).click();
-  page.once("dialog", d => d.accept());
   await dlg.getByRole("button", { name: "Delete" }).click();
+  await expect(page.locator(".chrx-ask")).toBeVisible();
+  await page.locator('.chrx-ask [data-ask="yes"]').click();
   await expect(dlg.locator("tbody tr", { hasText: "Aanya Verma" })).toHaveCount(0);
   const orphans = await page.evaluate(() => {
     const ids = new Set((APP.school.students || []).map(s => s.id));
@@ -530,8 +531,12 @@ test("Lesson grid handles stream reduction, room choices clearing stale aliases,
   await cellTd.click({ button: "right" });
   await page.locator(".chrx-matrix-menu button", { hasText: "Remove all classrooms" }).click();
 
-  page.once("dialog", d => d.accept()); // accept "Saving removes 1 card records"
   await matrix.getByRole("button", { name: "Save" }).click();
+  const ask = page.locator(".chrx-ask");
+  await expect(ask).toBeVisible();
+  await expect(ask).toContainText(/Saving removes \d+ card records?/);
+  await ask.locator('[data-ask="yes"]').click();
+  await expect(ask).toHaveCount(0);
 
   const afterSave = await page.evaluate(() => {
     const l = APP.school.lessons.find(x => x.id === "L_B8_ORIGIN");
