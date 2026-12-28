@@ -163,3 +163,17 @@ test.describe("on a phone", () => {
     expect(await onTop(dock.locator("h2"))).toBe(true);
   });
 });
+
+test("zooming out a whole school already at its smallest says so; one that shrinks says nothing", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await loadDemoSchool(page, { view: null });
+  const toast = page.locator(".chrx-toast", { hasText: "already as small" });
+  const zoom = z => page.evaluate(v => window.dispatchEvent(new CustomEvent("app:zoom", { detail: { zoom: v } })), z);
+  await zoom(200);
+  await page.waitForTimeout(600);
+  await zoom(100);
+  await page.waitForTimeout(700);
+  await expect(toast).toHaveCount(0);
+  await zoom(50);
+  await expect(toast).toHaveCount(1);
+});

@@ -378,16 +378,41 @@ import { sheetPicker, makeStrip, pageName } from "./page_strip.js";
     const printKey = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "p";
     // The shell marks ⌘P as handled so the browser does not print the app
     // itself, then leaves it to this preview.
-    if ((e.defaultPrevented && !printKey) || document.querySelector(".chrx-ent-standalone,.chrx-ent-sheet") ||
-        (!printKey && e.target.closest?.("input,select,textarea"))) return;
+    if ((e.defaultPrevented && !printKey) || document.querySelector(".chrx-ent-standalone,.chrx-ent-sheet")) return;
+    // Before the form-field check: a ticked box in an open chooser still hears Escape.
+    if (e.key === "Escape") {
+      if (!overlay?.classList.contains("is-open")) return;
+      e.preventDefault();
+      if (!closeInner()) closePreview();
+      return;
+    }
+    if ((!printKey && e.target.closest?.("input,select,textarea"))) return;
     if (e.key === "+" || e.key === "-") { e.preventDefault(); setZoom(zoom + (e.key === "+" ? .1 : -.1)); return; }
     if (!overlay || !overlay.classList.contains("is-open")) return;
-    if (e.key === "Escape")     { e.preventDefault(); if (toggleShare(false)) overlay.querySelector(".chrx-pp-open-share")?.focus(); else closePreview(); }
     if (e.key === "ArrowLeft")  { e.preventDefault(); stepPage(-1); }
     if (e.key === "ArrowRight") { e.preventDefault(); stepPage(1); }
     if ((e.metaKey || e.ctrlKey) && (e.key === "p" || e.key === "P")) {
       e.preventDefault(); printAllPages();
     }
+  }
+
+  /** Escape shuts the box on top, one at a time; false when nothing was open. */
+  function closeInner() {
+    if (toggleShare(false)) { overlay.querySelector(".chrx-pp-open-share")?.focus(); return true; }
+    const pick = overlay.querySelector(".chrx-pp-pick");
+    if (pick) {
+      // The chip above the list is its switch; the click draws the group again.
+      const name = pick.closest(".chrx-pp-group").getAttribute("aria-label");
+      const chip = () => overlay.querySelector(`.chrx-pp-group[aria-label="${name}"] .chrx-pp-chip:nth-of-type(2)`);
+      chip().click();
+      chip()?.focus();
+      return true;
+    }
+    const drawer = document.getElementById("chrx-preview-tuning");
+    if (drawer && !drawer.hidden) { toggleTuningDrawer(); drawer.previousElementSibling?.focus(); return true; }
+    const more = overlay.querySelector("details.chrx-pp-more[open]");
+    if (more) { more.open = false; more.querySelector("summary").focus(); return true; }
+    return false;
   }
 
   function stepPage(delta) {

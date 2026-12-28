@@ -4,7 +4,7 @@ import { buildModel, setCount, addLessons, toggleClosed, setRoomLimit, readLesso
 import { teachersPage, classesPage, classroomsPage, subjectsPage, lessonsPage, studentsPage, addSays } from "./school_data.js";
 import { checkPage, checkGo, forget } from "./check_page.js";
 import { rulesPage, rulesGo, rulesChange } from "./rules_page.js";
-import { substitutionsPage, substitutionsGo, substitutionsChange, substitutionsInput, substitutionsSubmit, openSubstitutions } from "./substitutions_page.js";
+import { substitutionsPage, substitutionsGo, substitutionsChange, substitutionsInput, substitutionsSubmit, openSubstitutions, substitutionsBack } from "./substitutions_page.js";
 import { reportsPage, reportsGo } from "./reports_page.js";
 import { bellsPage, bellsGo, bellsInput, bellsChange, bellsWire, forgetBells, resetBells } from "./bells_page.js";
 import { startPage, startGo, startWire, forgetStart } from "./start_page.js";
@@ -337,9 +337,8 @@ function wire() {
   // Up and Down walk through the rows; the timetable underneath hears no key.
   root.addEventListener("keydown", e => {
     if (e.key === "Escape" && !e.defaultPrevented) {
-      const list = root.querySelector("details[open]");
       e.preventDefault(); e.stopPropagation();
-      if (list) { list.open = false; list.querySelector("summary").focus(); }
+      if (stepBack()) { /* one thing at a time */ }
       else if (e.target.dataset.in === "find" && e.target.value) { view().find = ""; render(); }
       else close();
       return;
@@ -386,12 +385,22 @@ window.addEventListener("app:close", close);
 // A new timetable, or another view of it, is something to look at.
 window.addEventListener("app:solve-applied", close);
 window.addEventListener("app:perspective", () => { if (kind !== "help") close(); });
+/** Shuts what is open inside the page, the top one only; false when nothing is. */
+function stepBack() {
+  const list = root.querySelector("details[open]");
+  if (list) { list.open = false; list.querySelector("summary").focus(); return true; }
+  const v = view();
+  if (v.pasting) { GO["paste-lessons"](); return true; }
+  if (v.cell) { GO.cell({}); return true; }
+  if (v.picked.length > 1) { GO.unpick(); return true; }
+  return kind === "substitutions" && substitutionsBack(v, ctx);
+}
 // Escape goes back to the timetable even when nothing on the page has the focus.
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape" || e.defaultPrevented || !kind || JOBS[kind]?.mount || document.activeElement !== document.body) return;
   if (document.querySelector("dialog[open], .chrx-ent-sheet, .chrx-ent-standalone, #chrx-palette, .csu-backdrop.is-open")) return;
   e.preventDefault();
-  close();
+  if (!stepBack()) close();
 });
 const needsFile = () => { if (!app().school) { say("Open a timetable first.", "error"); return true; } };
 const page = kind => e => { if (!needsFile()) open(kind, e.detail || {}); };
