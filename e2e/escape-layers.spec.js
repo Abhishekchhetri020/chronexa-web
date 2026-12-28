@@ -84,3 +84,18 @@ test("Lesson grid totals: scrolled, the headings stay in their own columns", asy
   expect(third).toBeGreaterThan(second);
   expect(second).toBeLessThan(first);
 });
+
+test("Escape while a card is carried drops the carry only", async ({ page }) => {
+  await page.locator("#chrx-menu-button").click();
+  await page.locator("#chrx-palette").getByRole("button", { name: "Assistant", exact: true }).first().click();
+  const assistant = page.getByRole("complementary", { name: "Timetable assistant" });
+  const box = await page.locator("#editor-root .chrx-slot[data-day] .chrx-vkarta").nth(1).boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(500, 400, { steps: 8 });
+  await expect.poll(() => page.evaluate(() => !!window.APP.editor.cardInHand)).toBe(true);
+  await esc(page);
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => !!window.APP.editor.cardInHand)).toBe(false);
+  await expect(assistant).toBeVisible();
+});
