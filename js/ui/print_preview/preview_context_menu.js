@@ -160,16 +160,19 @@ export function attach(host) {
       }
     }
     panel.style.position = "fixed";
-    panel.style.left = Math.min(ev.clientX, window.innerWidth - 280) + "px";
-    panel.style.top = Math.min(ev.clientY, window.innerHeight - 260) + "px";
     panel.style.zIndex = "9500";
     document.body.appendChild(panel);
+    panel.style.left = Math.max(8, Math.min(ev.clientX, window.innerWidth - panel.offsetWidth - 8)) + "px";
+    panel.style.top = Math.max(8, Math.min(ev.clientY, window.innerHeight - panel.offsetHeight - 8)) + "px";
 
     const away = (e) => {
       if (panel && !panel.contains(e.target)) { closePanel(); document.removeEventListener("mousedown", away, true); }
     };
     const esc = (e) => {
-      if (e.key === "Escape") { closePanel(); document.removeEventListener("keydown", esc, true); }
+      if (e.key !== "Escape") return;
+      // The menu only: the same key must not also leave the print page.
+      if (panel) { e.preventDefault(); e.stopPropagation(); closePanel(); }
+      document.removeEventListener("keydown", esc, true);
     };
     document.addEventListener("mousedown", away, true);
     document.addEventListener("keydown", esc, true);
