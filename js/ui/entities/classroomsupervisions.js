@@ -130,7 +130,7 @@ import "./dialog_shell.js";
           (x.term || "") === (payload.term || "") &&
           (!r || x.id !== r._ref.id));
         if (dup) {
-          alert("This teacher already has a supervision at that slot.");
+          window._chrxNotify?.("This teacher already has a supervision at that time.", "warn");
           fTeach.focus(); return;
         }
         if (!isNew) {

@@ -529,7 +529,8 @@ import { schoolColours, setSchoolColours } from "./editor/card_tone.js";
         if (status) {
           status.innerHTML = `<span class="text-rose-700 font-semibold">${escapeHtml(t("parseFail"))} ${escapeHtml(msg)}</span> <span class="text-slate-600">${escapeHtml(window.StartScreen.INPUT_FORMATS)}</span>`;
         }
-        if (typeof window._chrxNotify === "function") {
+        // Said once: beside the button when that line shows, otherwise as a message.
+        if (!status?.getClientRects().length && typeof window._chrxNotify === "function") {
           window._chrxNotify("Could not open file: " + msg, "error");
         }
         input.value = "";

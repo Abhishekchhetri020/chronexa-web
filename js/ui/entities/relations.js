@@ -928,7 +928,7 @@ import { PERIODS, relationExample } from "./relation_examples.js";
       message = "Enter a seminar limit from 0 to 50.";
     }
     // Empty filter axes mean All (aSc wildcard rule) — no validation block.
-    if (message) alert(message);
+    if (message) window._chrxNotify?.(message, "warn");
     return !message;
   }
 
