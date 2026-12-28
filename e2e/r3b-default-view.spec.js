@@ -1,11 +1,11 @@
 import { test, expect } from "@playwright/test";
 import { loadDemoSchool } from "./helpers.js";
 
-test("first run on a laptop opens the whole school in Compact; the choice is remembered", async ({ page }) => {
+test("first run on a laptop opens the whole school in full cards; the choice is remembered", async ({ page }) => {
   await page.setViewportSize({ width: 1470, height: 900 });
   await loadDemoSchool(page, { view: null });
   const state = () => page.evaluate(() => ({ view: window.APP.editor.viewMode, zoom: window.APP.editor.zoom }));
-  expect(await state()).toEqual({ view: "overview", zoom: "far" });
+  expect(await state()).toEqual({ view: "overview", zoom: "mid" });
   expect(await page.locator("#editor-root .chrx-row[data-row]").count()).toBeGreaterThan(20);
 
   await page.locator('[data-menu="view"]').click();

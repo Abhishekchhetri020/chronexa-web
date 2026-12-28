@@ -3,6 +3,7 @@ import "../state.js";
 import "../entities/dialog_shell.js";
 import "../ribbon/topbar.js";
 import "./cell_style_dialog.js";
+import { openBox } from "./box.js";
 
 /* Print settings — paper, sheets, what a cell shows, layout and page header.
  * Colours and cell design of one report live in the preview's own dialogs.
@@ -13,8 +14,7 @@ import "./cell_style_dialog.js";
  *
  * Persists to APP.printSettings (also mirrored to localStorage so settings
  * survive reload). Dispatches `app:print-settings-changed` after save so
- * the preview re-renders. Mounts via EntityDialog.openSheet (standalone
- * host machinery from p49 means no full EntityDialog needs to be open).
+ * the preview re-renders.
  */
 (function (global) {
   "use strict";
@@ -101,19 +101,19 @@ import "./cell_style_dialog.js";
   }
   function row(label, control) {
     if (control.matches("input,select,textarea") && !control.hasAttribute("aria-label")) control.setAttribute("aria-label", label);
-    return el("div", { style: "display:flex;align-items:center;gap:12px;margin:6px 0" },
-      el("label", { style: "min-width:160px;font-size:12px;color:var(--chrx-fg-secondary,#475569)" }, label),
+    return el("div", { class: "ps-row" },
+      el("label", null, label),
       control);
   }
   function num(key, min, max, step) {
     const i = el("input", { type: "number", min, max, step: step || 1, value: APP.printSettings[key],
-      style: "width:90px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px",
+      class: "is-short",
       oninput: e => APP.printSettings[key] = parseFloat(e.target.value) || 0 });
     return i;
   }
   function text(key, width) {
     return el("input", { type: "text", value: APP.printSettings[key] || "",
-      style: `width:${width || 280}px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px`,
+      style: `width:${width || 280}px`,
       oninput: e => APP.printSettings[key] = e.target.value });
   }
   function bool(key) {
@@ -124,9 +124,7 @@ import "./cell_style_dialog.js";
   }
   /** Options are values, or [value, label] when the value is not readable. */
   function pick(key, options) {
-    const s = el("select",
-      { style: "padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px",
-        onchange: e => APP.printSettings[key] = e.target.value });
+    const s = el("select", { onchange: e => APP.printSettings[key] = e.target.value });
     for (const o of options) {
       const [value, label] = Array.isArray(o) ? o : [o, o];
       const opt = el("option", { value }, label);
@@ -146,11 +144,11 @@ import "./cell_style_dialog.js";
     const wrap = el("div", { style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap" });
     const preview = el("img", {
       alt: "", src: APP.printSettings.logoUrl || "",
-      style: "height:34px;max-width:90px;object-fit:contain;border:1px solid #e2e8f0;border-radius:4px;background:#fff;padding:2px" });
+      class: "ps-logo" });
     if (!APP.printSettings.logoUrl) preview.style.display = "none";
 
     const input = el("input", { type: "file", accept: "image/png,image/jpeg,image/svg+xml,image/webp",
-      style: "font-size:11px;max-width:220px",
+      
       onchange: (e) => {
         const f = e.target.files && e.target.files[0];
         if (!f) return;
@@ -172,7 +170,7 @@ import "./cell_style_dialog.js";
         reader.readAsDataURL(f);
       } });
     const clear = el("button", {
-      type: "button", style: "padding:4px 10px;border:1px solid #cbd5e1;background:#fff;border-radius:6px;font-size:11px;cursor:pointer",
+      type: "button", class: "chrx-btn",
       onclick: () => {
         APP.printSettings.logoUrl = "";
         preview.src = "";
@@ -188,7 +186,7 @@ import "./cell_style_dialog.js";
       row("Page size",     pick("pageSize",    ["A4","A3","Letter","Legal","Tabloid"])),
       row("Orientation",   pick("orientation", ["portrait","landscape"])),
       row("Margin (mm)",   num("marginMM", 0, 40, 1)),
-      el("p", { style: "color:var(--chrx-fg-secondary,#475569);font-size:11px;margin:2px 0 0" },
+      el("p", { class: "ps-say" },
         "Pages already carry their own margins as page padding — keep this at 0 unless you want the printer to add more."));
   }
   // What every printed timetable shows belongs to the school file, so it prints
@@ -213,7 +211,7 @@ import "./cell_style_dialog.js";
   }
   function tabStructure() {
     const wrap = el("div", null,
-      el("p", { style: "color:var(--chrx-fg-secondary,#475569);font-size:11px;margin:0 0 8px" },
+      el("p", { class: "ps-say" },
         "Whether each template lays out days as rows × periods as columns, or vice-versa. Some templates may ignore this if they have a fixed shape."),
       row("Days are… (default)", pick("structure", ["rows-days","columns-days"])));
 
@@ -227,13 +225,13 @@ import "./cell_style_dialog.js";
       Object.assign(APP.printTemplateStructure, saved);
     } catch {}
 
-    const head = el("h3", { style: "margin:14px 0 6px;font-size:11px;text-transform:uppercase;color:var(--chrx-fg-secondary,#334155);letter-spacing:.04em" }, "Per-template overrides");
+    const head = el("h3", { class: "ps-head" }, "Per-template overrides");
     wrap.appendChild(head);
 
     const list = (APP.printTemplates && APP.printTemplates.list && APP.printTemplates.list()) || [];
     for (const t of list) {
       const cur = APP.printTemplateStructure[t.id] || "inherit";
-      const sel = el("select", { "aria-label": (t.name || t.id) + " layout", style: "padding:3px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11px" });
+      const sel = el("select", { "aria-label": (t.name || t.id) + " layout", class: "is-small" });
       ["inherit", "rows-days", "columns-days"].forEach(v => {
         const opt = el("option", { value: v }, v);
         if (v === cur) opt.setAttribute("selected", "selected");
@@ -245,8 +243,8 @@ import "./cell_style_dialog.js";
         else APP.printTemplateStructure[t.id] = v;
         try { localStorage.setItem("chronexa.printTemplateStructure", JSON.stringify(APP.printTemplateStructure)); } catch {}
       });
-      const row2 = el("div", { style: "display:flex;align-items:center;gap:12px;margin:3px 0;font-size:12px" });
-      const lab = el("label", { style: "flex:1;color:var(--chrx-fg-secondary,#475569)" }, t.name || t.id);
+      const row2 = el("div", { class: "ps-row is-list" });
+      const lab = el("label", null, t.name || t.id);
       row2.appendChild(lab);
       row2.appendChild(sel);
       wrap.appendChild(row2);
@@ -261,7 +259,7 @@ import "./cell_style_dialog.js";
       row("Footer left",   text("footerLeft", 300)),
       row("Footer centre", text("footerCenter", 300)),
       row("Footer right",  text("footerRight", 300)),
-      el("p", { style: "color:var(--chrx-fg-secondary,#475569);font-size:11px;margin:2px 0 0" },
+      el("p", { class: "ps-say" },
         "Tokens: {school} {date} {scope} {classTeacher} {room} {report}. Page numbers live on the Sheet & PDF tab."),
       row("Show logo",    bool("showLogo")),
       row("Logo URL",     text("logoUrl", 360)),
@@ -275,8 +273,7 @@ import "./cell_style_dialog.js";
       ["4 pages per sheet (2 x 2, poster)", 2, 2],
       ["8 pages per sheet (2 x 4)", 2, 4],
     ];
-    const sel = el("select", { style: "padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px",
-      onchange: e => {
+    const sel = el("select", { onchange: e => {
         const [w, h] = e.target.value.split("x").map(n => parseInt(n, 10));
         APP.printSettings.splitW = w;
         APP.printSettings.splitH = h;
@@ -288,12 +285,12 @@ import "./cell_style_dialog.js";
       sel.appendChild(opt);
     }
     return el("div", null,
-      el("p", { style: "color:var(--chrx-fg-secondary,#475569);font-size:11px;margin:0 0 8px" },
+      el("p", { class: "ps-say" },
         "Paper and multi-up for printing and for “Save as PDF”. Paper size and orientation come from the Sizes tab."),
       row("Pages per sheet", sel),
       row("Fill order", pick("splitOrder", ["columns", "rows"])),
       row("Imposition", pick("imposition", ["none", "booklet"])),
-      el("p", { style: "color:var(--chrx-fg-secondary,#475569);font-size:11px;margin:2px 0 0" },
+      el("p", { class: "ps-say" },
         "Booklet puts the pages in fold order (8,1,2,7 …) so a 2-per-sheet print folds into a booklet. It needs 2 pages per sheet."),
       row("Copies of each sheet", num("repeatCopies", 1, 9, 1)),
       row("Page numbers", pick("pageNumberFormat", ["none", "page", "of-total", "slash", "custom"])),
@@ -306,7 +303,7 @@ import "./cell_style_dialog.js";
       row("Skip pages with no lessons", bool("skipEmptyPages")),
       row("Fit to page (shrink if too big)", bool("fitToPage")),
       row("Preview as printed sheets", bool("previewSheets")),
-      el("p", { style: "color:var(--chrx-fg-secondary,#475569);font-size:11px;margin:10px 0 4px" },
+      el("p", { class: "ps-say" },
         "Also print, in the same job (any report):"),
       (function () {
         const list = (APP.printTemplates && APP.printTemplates.list && APP.printTemplates.list()) || [];
@@ -338,14 +335,14 @@ import "./cell_style_dialog.js";
     schoolPrint = APP.school && Object.fromEntries(SCHOOL_PRINT.map(([key]) => [key, APP.school.settings?.[key] !== false]));
     if (schoolPrint && original.showBellTimes === false) schoolPrint.printShowBellTimes = false;
     activeTabId = activeTabId || "sizes";
-    const tabBar = el("div", { style: "display:flex;flex-wrap:wrap;gap:2px;margin-bottom:12px;border-bottom:1px solid #e2e8f0" });
-    const body = el("div", { style: "min-height:160px;padding:4px 2px" });
+    const { body: inside, foot, remove } = openBox({ title: "Print settings", width: 720, onClose: () => close() });
+    const close = () => { remove(); if (!committed) APP.printSettings = original; };
+    const tabBar = el("div", { class: "ps-tabs" });
+    const body = el("div", { class: "ps-body" });
     function showTab(id) {
       activeTabId = id;
       tabBar.querySelectorAll("button").forEach(b => {
-        const on = b.dataset.tab === id;
-        b.style.borderBottom = on ? "2px solid var(--chrx-accent,#0d4f54)" : "2px solid transparent";
-        b.style.color = on ? "var(--chrx-accent,#0d4f54)" : "var(--chrx-fg-secondary,#475569)";
+        b.setAttribute("aria-pressed", String(b.dataset.tab === id));
       });
       while (body.firstChild) body.removeChild(body.firstChild);
       const t = TABS.find(t => t.id === id);
@@ -354,25 +351,20 @@ import "./cell_style_dialog.js";
     for (const t of TABS) {
       tabBar.appendChild(el("button", {
         type: "button", "data-tab": t.id,
-        style: "padding:8px 12px;background:none;border:0;border-bottom:2px solid transparent;font-size:12px;cursor:pointer",
         onclick: () => showTab(t.id) }, t.label));
     }
     showTab(activeTabId);
 
-    const closeBtn = el("button", { class: "chrx-btn", type: "button",
-      onclick: () => D.closeSheet() }, "Cancel");
-    const saveBtn = el("button", { class: "chrx-btn chrx-btn--primary", type: "button",
+    const closeBtn = el("button", { class: "pb-btn", type: "button", onclick: close }, "Cancel");
+    const saveBtn = el("button", { class: "pb-btn is-main", type: "button",
       onclick: () => { if (APP.school && APP.printSettings.logoUrl !== original.logoUrl) {
           const set = school => {school.logoUrl = APP.printSettings.logoUrl;};
           if (APP.mutate) APP.mutate("Set school logo",set);
           else set(APP.school);
         }
-        committed = true; saveSchoolPrint(); save(); D.closeSheet(); } }, "Save");
-    const actions = el("div", { style: "display:flex;justify-content:flex-end;gap:8px;margin-top:14px;border-top:1px solid #e2e8f0;padding-top:10px" },
-      closeBtn, saveBtn);
-
-    const wrap = el("div", { style: "padding:6px 4px 0" }, tabBar, body, actions);
-    D.openSheet(wrap, { title: "Print settings", onClose() { if (!committed) APP.printSettings = original; } });
+        committed = true; saveSchoolPrint(); save(); close(); } }, "Save");
+    foot.append(closeBtn, saveBtn);
+    inside.append(el("div", { class: "ps" }, tabBar, body));
   }
 
   global.PrintSettingsDialog = { open, load, store };

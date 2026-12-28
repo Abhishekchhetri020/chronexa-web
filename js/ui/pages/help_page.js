@@ -15,8 +15,8 @@ const SETTINGS = [
     set: (v, ctx) => ctx.fire("app:appearance", { mode: v }), of: [["system", "Same as computer"], ["light", "Light"], ["dark", "Dark"]] },
   { id: "color", name: "Colour cards by", now: () => get("chronexa.editor.colorBy", "subject"),
     set: (v, ctx) => ctx.fire("app:color-by", { axis: v }), of: [["subject", "Subject"], ["teacher", "Teacher"], ["class", "Class"], ["room", "Room"]] },
-  { id: "zoom", name: "Card size", now: () => get("chronexa.editor.zoom", "far"),
-    set: (v, ctx) => ctx.fire("app:editor-zoom", { zoom: v }), of: [["far", "Whole school"], ["mid", "Comfortable"], ["near", "Big"]] },
+  { id: "zoom", name: "Card size", now: () => window.APP?.editor?.zoom || get("chronexa.editor.zoom", "mid"),
+    set: (v, ctx) => ctx.fire("app:editor-zoom", { zoom: v }), of: [["far", "Whole school"], ["mid", "Full cards"], ["near", "Big"]] },
   { id: "start", name: "Open the timetable on", now: () => get(START_ON, "class"), set: v => { put(START_ON, v); }, of: [["class", "Classes"], ["teacher", "Teachers"], ["room", "Rooms"]] },
   { id: "own", name: "Colours from the opened file", now: () => String(schoolColours()), set: () => document.getElementById("editor-toggle-skin")?.click(), of: [["false", "Off"], ["true", "On"]] },
 ];

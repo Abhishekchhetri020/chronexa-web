@@ -335,7 +335,7 @@ import "../entities/dialog_shell.js";
     }
     const densBtn = document.getElementById("editor-density");
     if (densBtn && APP.editor && APP.editor.zoom) {
-      const ZOOM_LABEL = { far: "Compact", mid: "Standard", near: "Detail" };
+      const ZOOM_LABEL = { far: "Whole school", mid: "Full cards", near: "Detail" };
       const lbl = densBtn.querySelector(".chrx-tool__label");
       const text = ZOOM_LABEL[APP.editor.zoom] || APP.editor.zoom;
       if (lbl) lbl.textContent = text; else densBtn.textContent = text;

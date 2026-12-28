@@ -39,7 +39,7 @@ window.Editor = (function () {
   // "Standard", not "Codes": the legend button beside it is also called "Codes",
   // and two controls with one name read as one feature. This label names the
   // LEVEL (what a cell shows at the working zoom); the legend decodes codes.
-  const ZOOM_LABELS = { far: "Compact", mid: "Standard", near: "Detail" };
+  const ZOOM_LABELS = { far: "Whole school", mid: "Full cards", near: "Detail" };
   let pendingCardClickTimer = null;
   let pendingClickEvents = null;
 
@@ -1038,6 +1038,12 @@ window.Editor = (function () {
     return some.length ? some : all;
   }
 
+  // Rows keep a readable height and scroll; this squeezes them all on one screen.
+  function fitAllHtml() {
+    const on = currentZoom() === "far", label = on ? "Bigger cards" : "Whole school on one screen";
+    return `<button type="button" class="chrx-fit-all" aria-label="${label}" title="${label}">${icon(on ? "maximize" : "minimize", 16)}</button>`;
+  }
+
   function subjectToggleHtml(S) {
     if (window.APP.editor.perspective !== "subject") return "";
     const total = (S.subjects || []).length, open = !!window.APP.editor.allSubjects;
@@ -1632,7 +1638,7 @@ window.Editor = (function () {
     }
     return `
       <div class="chrx-row chrx-row-head" role="row" data-row="head">
-        <div class="chrx-rowlabel chrx-h chrx-corner" role="columnheader"><span class="chrx-sr-only">${esc(PERSPECTIVE_LABEL[(window.APP.editor && window.APP.editor.perspective) || "class"].replace("By ", ""))}</span>${subjectToggleHtml(S)}</div>
+        <div class="chrx-rowlabel chrx-h chrx-corner" role="columnheader"><span class="chrx-sr-only">${esc(PERSPECTIVE_LABEL[(window.APP.editor && window.APP.editor.perspective) || "class"].replace("By ", ""))}</span>${subjectToggleHtml(S)}${fitAllHtml()}</div>
         ${dayBlocks.join("")}
       </div>
     `;
@@ -2113,16 +2119,16 @@ window.Editor = (function () {
     for (const f of fresh.values()) {
       f.inline = f.el.style.fontSize;
       f.inline2 = f.second?.style.fontSize;
-      if (f.inline) f.el.style.fontSize = "";
-      if (f.inline2) f.second.style.fontSize = "";
+      if (f.inline) setType(f.el, "");
+      if (f.inline2) setType(f.second, "");
     }
     for (const [kind, { el, card, split, joint, second }] of fresh) {
       samples.set(kind, { avail: Math.max(10, el.clientWidth) - 1, height: card.clientHeight, one: sample(el, 11.5),
         two: second && !split && !joint && !near ? sample(second, 10.5) : null, split, joint, preferTeacher });
     }
     for (const f of fresh.values()) {
-      if (f.inline) f.el.style.fontSize = f.inline;
-      if (f.inline2) f.second.style.fontSize = f.inline2;
+      if (f.inline) setType(f.el, f.inline);
+      if (f.inline2) setType(f.second, f.inline2);
     }
     const done = new Map(), labels = new Map(), topics = new Map();
     for (const { el, card, lesson, kind } of targets) {
@@ -2133,16 +2139,22 @@ window.Editor = (function () {
       let fit = done.get(id);
       if (!fit) done.set(id, fit = fitCard(first, second, box));
       if (el.textContent !== fit.text) el.textContent = fit.text;
-      if (el.style.fontSize !== fit.px) el.style.fontSize = fit.px;
+      if (el.style.fontSize !== fit.px) setType(el, fit.px);
       if (fit.fit) el.dataset.fit = fit.fit; else delete el.dataset.fit;
       const under = el.nextElementSibling;
       if (box.two && under) {
         if (under.textContent !== fit.under) under.textContent = fit.under;
-        if (under.style.fontSize !== fit.underPx) under.style.fontSize = fit.underPx;
+        if (under.style.fontSize !== fit.underPx) setType(under, fit.underPx);
         card.toggleAttribute("data-two", Boolean(fit.under));
       }
       nameCard(card);
     }
+  }
+
+  /** The fitted size, also as --fs for the full cards (css/full-cards.css). */
+  function setType(el, px) {
+    el.style.fontSize = px;
+    if (px) el.style.setProperty("--fs", px); else el.style.removeProperty("--fs");
   }
 
   function fitCard(first, second, { avail, height, one, two, split, joint, preferTeacher }) {
@@ -2157,10 +2169,22 @@ window.Editor = (function () {
     const under = (px) => {
       if (!two || !second.length) return "";
       const line1H = Math.min(one.size, px || one.size);
-      if ((line1H + Math.min(two.size, 7.0)) * 0.98 > height) return "";
+      if ((line1H + Math.min(two.size, 7.0)) > height) return "";
+      // A card with room for two lines never drops to tiny type: a long name is shortened
+      // the way a school writes it ("Alexan.", "Rob. +2"). The lesson box says it whole.
+      if (preferTeacher && height >= 20 && two.size >= 8) {
+        for (const text of second) {
+          for (let s2 = two.size; s2 >= 8; s2 -= FIT_STEP_PX) if (two.width(text, s2) <= avail) return [text, s2];
+        }
+        const [, name, more = ""] = /^(.*?)( \+\d+)?$/.exec(second.at(-1));
+        for (let n = name.length - 2; n >= 3; n--) {
+          const text = `${name.slice(0, n).trim()}.${more}`;
+          if (two.width(text, 8) <= avail) return [text, 8];
+        }
+      }
       for (const text of second) {
         for (let s2 = two.size; s2 >= 6.5; s2 -= FIT_STEP_PX) {
-          if ((line1H + s2) * 0.98 <= height && two.width(text, s2) <= avail) return [text, s2];
+          if (line1H + s2 <= height && two.width(text, s2) <= avail) return [text, s2];
         }
       }
       if (preferTeacher) {
@@ -2490,8 +2514,6 @@ window.Editor = (function () {
     if (vk && vk.dataset.lessonId) {
       if (vk.contains(ev.relatedTarget)) return;
       setPasteAnchor(vk.closest(".chrx-slot"));
-      // While a card is in hand the carry panel and its popup explain the slot.
-      if (document.body.classList.contains("chrx-card-in-hand")) return;
       showCardPanel(vk.dataset.lessonId, {
         day: parseInt(vk.dataset.day, 10),
         period: parseInt(vk.dataset.period, 10),
@@ -2524,9 +2546,7 @@ window.Editor = (function () {
   }
 
   function onMouseOut(ev) {
-    const card = ev.target.closest(".chrx-vkarta");
-    if (card && !card.contains(ev.relatedTarget) && !document.body.classList.contains("chrx-card-in-hand"))
-      document.getElementById("chrx-compact-preview")?.replaceChildren();
+    // The box on the left keeps the last lesson pointed at, so it never blinks.
     const cell = ev.target.closest(".chrx-slot");
     if (cell && !cell.contains(ev.relatedTarget)) {
       highlightedPeriod?.classList.remove("is-inspected");
@@ -2552,6 +2572,11 @@ window.Editor = (function () {
     if (ev.target.closest(".chrx-all-subjects")) {
       window.APP.editor.allSubjects = !window.APP.editor.allSubjects;
       window.Editor.render(document.getElementById("editor-root"));
+      return;
+    }
+    if (ev.target.closest(".chrx-fit-all")) {
+      window.dispatchEvent(new CustomEvent("app:editor-zoom", { detail: { zoom: currentZoom() === "far" ? "mid" : "far" } }));
+      document.querySelector("#editor-root .chrx-fit-all")?.focus({ preventScroll: true });
       return;
     }
     if (dayHead && !window.APP.editor.cardInHand) { toggleWideDay(dayHead); return; }
@@ -2892,7 +2917,8 @@ window.Editor = (function () {
     const code = subject?.abbr || subjectName;
     const solid = cardSolid(S, opts, L, subject, cardHue(S, opts, L, subject));
     const team = teamFill(S, L);
-    const tile = `<span class="chrx-preview-tile" style="--tile:${solid.bg}${team ? ";background-image:"+team : ""}" aria-hidden="true">${esc(code)}</span>`;
+    const fam = subjectFamily(subject);
+    const tile = `<span class="chrx-preview-tile" data-fam="${fam.key}" style="${fam.custom ? `--c:${fam.c};` : ""}--tile:${solid.bg}${team ? ";background-image:"+team : ""}" aria-hidden="true">${esc(code)}</span>`;
     const compact = document.getElementById("chrx-compact-preview");
     if (compact) {
       const fields = [["subject", subjectName], ["class", classNames], ["teacher", teacherNames], ["room", room?.name]];

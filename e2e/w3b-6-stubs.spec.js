@@ -16,7 +16,7 @@ test("All tools has nothing that is not ready, and none of the old empty entries
 
 test("Print settings opens its form", async ({ page }) => {
     await runTool(page, "Print defaults…");
-    await expect(page.locator(".chrx-ent-sheet, .chrx-ent-standalone").first()).toBeVisible();
+    await expect(page.locator(".pb").first()).toBeVisible();
   });
 
   test("Lessons specification Change dialog has no dead 'Group' option or 'coming soon' stubs", async ({ page }) => {

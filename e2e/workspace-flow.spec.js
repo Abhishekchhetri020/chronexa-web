@@ -55,7 +55,7 @@ test("print settings are foreground and cancel restores options",async({page})=>
   const before=await settings();
   await page.getByText("More layout choices").click();
   await global.click();
-  const sheet=page.locator(".chrx-ent-sheet");
+  const sheet=page.locator(".pb");
   await expect(sheet).toBeFocused();
   const first=sheet.locator('input[type="checkbox"]').first();
   await first.click();

@@ -447,11 +447,6 @@ window.PendingStrip = (function () {
       const tile = ev.target.closest(".chrx-vk-pending");
       openContextMenu(rootEl, ev.clientX, ev.clientY, tile);
     });
-    rootEl.addEventListener("mouseout", ev => {
-      const card = ev.target.closest(".chrx-vk-pending");
-      if (card && !card.contains(ev.relatedTarget) && !document.body.classList.contains("chrx-card-in-hand"))
-        document.getElementById("chrx-compact-preview")?.replaceChildren();
-    });
     rootEl.addEventListener("mouseover", (ev) => {
       const vk = ev.target.closest(".chrx-vk-pending");
       if (!vk || !window.EditorCardInspector) return;

@@ -174,6 +174,7 @@ test.describe("Woven Stage 1 — Section A regressions", () => {
     expect(week.pct, "Majority of Week cards should display teacher name on line 2").toBeGreaterThanOrEqual(70);
     expect(week.rowLblBg).toBe("rgb(255, 250, 247)");
 
+    await wholeSchoolOnOneScreen(page);
     // Pick a card -> verify picked-card slim tray contrast, X B clear of curtain, zero dead band
     await page.locator("#editor-root .chrx-vkarta").first().click();
     await page.waitForTimeout(300);
@@ -239,7 +240,15 @@ test.describe("Woven Stage 1 — Section A regressions", () => {
   });
 });
 
+async function wholeSchoolOnOneScreen(page) {
+  await page.evaluate(() => { if (window.APP.editor.zoom !== "far") document.querySelector(".chrx-fit-all").click(); });
+  await page.waitForFunction(() => window.APP.editor.zoom === "far");
+  await page.waitForTimeout(300);
+}
+
 async function loadSynthetic34RowSchool(page) {
+  // These checks are about the whole school on one screen.
+  await page.addInitScript(() => { localStorage.setItem("chronexa.editor.fullCards", "1"); localStorage.setItem("chronexa.editor.zoom", "far"); });
   await loadDemoSchool(page, { view: null });
   await page.evaluate(() => {
     const daysPerWeek = 6;
@@ -424,7 +433,7 @@ test.describe("Woven Stage 1 — FINAL_2 fixes (items 1–8)", () => {
     }
   });
 
-  test("F2-2: slim tray hides lesson details when dock or thread is open and clips no bar text", async ({ page }) => {
+  test("F2-2: slim tray keeps the lesson under the mouse in view when dock or thread is open and clips no bar text", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await loadDemoSchool(page, { view: null });
     await page.locator("#editor-root .chrx-vkarta").first().click();
@@ -448,13 +457,13 @@ test.describe("Woven Stage 1 — FINAL_2 fixes (items 1–8)", () => {
     });
 
     const withDock = await checkBar();
-    expect(withDock.previewVisible, "#chrx-compact-preview must be hidden while dock is open").toBe(false);
+    expect(withDock.previewVisible, "the lesson box stays in view while dock is open").toBe(true);
     expect(withDock.clipped, "no slim tray bar text may clip vertically").toEqual([]);
 
     await page.locator('#woven-dock [data-dock-act="thread"]').click();
     await page.waitForTimeout(200);
     const withThread = await checkBar();
-    expect(withThread.previewVisible, "#chrx-compact-preview must be hidden while thread is open").toBe(false);
+    expect(withThread.previewVisible, "the lesson box stays in view while thread is open").toBe(true);
     expect(withThread.clipped).toEqual([]);
   });
 

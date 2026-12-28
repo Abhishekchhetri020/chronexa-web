@@ -187,7 +187,8 @@ test.describe("bottom curtain", () => {
       const last = [...document.querySelectorAll("#editor-root .chrx-row[data-row]")].at(-1).getBoundingClientRect();
       return last.bottom <= document.querySelector("#chrx-curtain").getBoundingClientRect().top + 1;
     })).toBe(true);
-    // Lowering the tray gives the whole grid back at once.
+    // Back at the top with the tray lowered, everything stands where it was.
+    await page.mouse.wheel(0, -3000);
     await setCurtainState(page, "collapsed");
     await expect.poll(geometry).toEqual(before);
   });

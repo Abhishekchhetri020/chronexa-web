@@ -189,6 +189,8 @@ import "../../css/woven-dialogs.css";
 import "../../css/woven-print.css";
 import "../../css/guided.css";
 import "../../css/ask.css";
+import "../../css/print-boxes.css";
+import "../../css/full-cards.css";
 import "../ui/woven/dock_and_thread.js";
 
 // Solver shims for the main thread (was an inline <script type="module">

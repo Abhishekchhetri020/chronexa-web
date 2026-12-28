@@ -54,6 +54,7 @@ window.Curtain = (function () {
   const PEEK_EMPTY_PX = 158;
   const PEEK_TIGHT_PX = 118;
   const PEEK_WORK_PX = 168;
+  const LOW_PX = 156;
   const EXPANDED_MIN = 190;
   const EXPANDED_DEFAULT = 268;
   const EXPANDED_MAX_RATIO = 0.55;   // small screens; desktop may cover the grid
@@ -188,6 +189,8 @@ window.Curtain = (function () {
   function applyHeight(h, instant, user) {
     if (!root) return;
     const px = Math.round(h) + "px";
+    // Too low for the lesson box: its short form in the bar takes over.
+    root.classList.toggle("is-low", h < LOW_PX);
     const settled = px === appliedPx && !sliding;
     appliedPx = px;
     sliding = !instant;
