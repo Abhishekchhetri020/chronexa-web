@@ -325,3 +325,19 @@ test("dark mode, 390px phone sizing, and reduced motion", async ({ page }) => {
 
   expect(nativeDialogs).toEqual([]);
 });
+
+test("two things asking for the same unsaved form to go ask once, and both then run", async ({ page }) => {
+  await loadDemoSchool(page, { view: null });
+  await page.evaluate(() => {
+    const D = window.EntityDialog, box = text => Object.assign(document.createElement("div"), { textContent: text });
+    D.openSheet(box("first form"), { title: "First" });
+    document.querySelector(".chrx-ent-sheet-scrim").dataset.unsaved = "1";
+    D.openSheet(box("second form"), { title: "Second" });
+    D.openSheet(box("third form"), { title: "Third" });
+  });
+  const ask = page.locator(".chrx-ask");
+  await expect(ask).toHaveCount(1);
+  await ask.getByRole("button", { name: "Discard changes" }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(page.locator(".chrx-ent-sheet").last()).toContainText("third form");
+});

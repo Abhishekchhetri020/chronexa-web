@@ -223,17 +223,20 @@ import { keyText } from "../core/keys.js";
   let standaloneKeyHandler = null;
   // Guard user dismissals only. Programmatic closeSheet() after a
   // successful save must never ask the user to discard committed work.
+  let discardAsk = null;
   // Runs `next` synchronously when the sheet has no unsaved edits.
   function whenMayDiscard(next) {
     if (!sheet?.dataset.unsaved) { next(); return; }
     const target = sheet;
-    askYesNo({
+    // Two things that want the same form gone (open a window, then a form in it) ask once.
+    if (discardAsk?.target !== target) discardAsk = { target, answer: askYesNo({
       title: "Discard unsaved changes?",
       text: "Your edits in this form have not been saved yet.",
       yes: "Discard changes",
       no: "Keep editing",
       danger: true,
-    }).then((ok) => {
+    }).finally(() => { discardAsk = null; }) };
+    discardAsk.answer.then((ok) => {
       if (!ok) return;
       if (sheet === target) delete sheet.dataset.unsaved;
       next();
