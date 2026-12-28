@@ -1,5 +1,6 @@
 import { periodCards } from "../../solver/card_patterns.js";
 import { localDateYmd, schoolSlug } from "./export_filename.js";
+import { safeCell } from "./safe_cell.js";
 // [vite-esm] imports
 import "../state.js";
 
@@ -15,7 +16,7 @@ const daysOf = (school) => DAYS.slice(0, Number(school && school.daysPerWeek) >=
 
 function escCsv(s) {
   if (s == null) return "";
-  const str = String(s);
+  const str = typeof s === "string" ? safeCell(s) : String(s);
   if (/[",\n\r]/.test(str)) {
     return '"' + str.replace(/"/g, '""') + '"';
   }

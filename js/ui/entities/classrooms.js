@@ -199,6 +199,7 @@ import "../components/time_off_matrix.js";
           school.classrooms.push(nr);
           window.APP.audit.append({ entity:"classrooms", op:"add", after:{...nr} });
         });
+        window.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "classrooms", addedId: nr.id } }));
       }
       D.closeSheet(); D.refresh(rows());
       return true;

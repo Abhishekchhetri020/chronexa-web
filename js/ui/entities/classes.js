@@ -273,6 +273,7 @@ import { openBulkGroupRename } from "./bulk_group_rename.js";
           school.classes.push(nc);
           window.APP.audit.append({ entity:"classes", op:"add", after:{...nc} });
         });
+        window.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "classes", addedId: nc.id } }));
       }
       D.closeSheet(); D.refresh(rows());
       return true;

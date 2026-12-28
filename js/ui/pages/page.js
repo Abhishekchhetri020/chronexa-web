@@ -191,6 +191,16 @@ function hold() {
   return () => { back(); if (!root.contains(document.activeElement)) (root.querySelector("h1") || root).focus({ preventScroll: true }); };
 }
 
+/** Make a record the chosen one — a new one, after adding it on its page. */
+export function select(id) {
+  if (!kind || !RENDER[kind] || !id) return false;
+  model = null;
+  Object.assign(view(), { chosen: id, picked: [], filter: "", find: "" });
+  render();
+  root.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: "center" });
+  return true;
+}
+
 function stale() {
   model = null;
   for (const job of Object.values(JOBS)) job.forget?.();
@@ -364,10 +374,14 @@ function wire() {
 }
 document.addEventListener("app:school-changed", stale);
 document.addEventListener("customfields:changed", stale);
-for (const target of [window, document]) {
-  target.addEventListener("entity:changed", stale);
-  target.addEventListener("app:school-loaded", () => { views = {}; resetBells(); close(); });
-}
+// A record just added on this page becomes its chosen one.
+window.addEventListener("entity:changed", (e) => {
+  const added = e.detail?.addedId;
+  if (added && e.detail?.entity === kind && RENDER[kind]) return void select(added);
+  stale();
+});
+document.addEventListener("entity:changed", stale);
+for (const target of [window, document]) target.addEventListener("app:school-loaded", () => { views = {}; resetBells(); close(); });
 window.addEventListener("app:close", close);
 // A new timetable, or another view of it, is something to look at.
 window.addEventListener("app:solve-applied", close);
@@ -396,4 +410,4 @@ window.addEventListener("app:verification-pro", page("check"));
 window.addEventListener("app:suggest-fix", page("check"));
 document.addEventListener("step:changed", close);
 
-window.ChrxPages = { open, close, openLast, isOpen, current };
+window.ChrxPages = { open, close, openLast, isOpen, current, select };

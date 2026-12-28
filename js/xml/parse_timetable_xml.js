@@ -389,7 +389,7 @@ _global.parseTimetableXml = (function () {
       let cardPatterns;
       if (patternAttribute) {
         try {
-          cardPatterns = parseCardPatterns(attr(l, patternAttribute), periodsPerWeek);
+          cardPatterns = parseCardPatterns(attr(l, patternAttribute), periodsPerWeek, { keepOrder: true });
         } catch (error) {
           const id = attr(l, "id");
           invalidPatterns.add(id);

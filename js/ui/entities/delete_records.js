@@ -10,6 +10,7 @@ const LESSON_ROOMS = ["requiredRoomIds", "_lessonRoomIds", "classroomIds", "clas
 const HOME_ROOMS = ["classroomIds", "_classroomIds"];
 const CLASS_TEACHER = ["teacherId", "_teacherId", "classTeacherId", "teacherid", "classteacher", "classTeacher"];
 
+const PRINT_FILTER_KEYS = { teachers: "teachers", classes: "classes", subjects: "subjects", classrooms: "rooms" };
 const keep = (list, test) => { for (let i = (list || []).length - 1; i >= 0; i--) if (!test(list[i])) list.splice(i, 1); };
 const names = (list, gone) => Array.isArray(list) && list.some((id) => gone.has(id));
 const without = (list, gone) => list.filter((id) => !gone.has(id));
@@ -72,6 +73,8 @@ export function deleteRecords(school, kind, ids) {
   if (kind === "classes") {
     const groups = new Set((school.groups || []).filter((g) => gone.has(g.classId ?? g.classid)).map((g) => g.id));
     keep(school.groups, (g) => !groups.has(g.id));
+    keep(school.divisions, (d) => !gone.has(d.classId ?? d.classid));
+    for (const d of school.divisions || []) if (names(d.groupids, groups)) d.groupids = without(d.groupids, groups);
     for (const l of p.kept) {
       l.classIds = without(l.classIds, gone);
       if (names(l.groupIds, groups)) l.groupIds = without(l.groupIds, groups);
@@ -84,6 +87,8 @@ export function deleteRecords(school, kind, ids) {
     keep(school.studentSubjects, (e) => !gone.has(e.subjectId));
     for (const r of school.classrooms || []) if (names(r.allowedSubjectIds, gone)) r.allowedSubjectIds = without(r.allowedSubjectIds, gone);
     for (const caps of Object.values(school.subjectDailyLimit || {})) for (const id of gone) if (caps && typeof caps === "object") delete caps[id];
+    for (const g of school.coursegroups || []) if (names(g.subjectids, gone)) g.subjectids = without(g.subjectids, gone);
+    for (const b of school.optionBlocks || []) if (names(b.subjectIds, gone)) b.subjectIds = without(b.subjectIds, gone);
   }
   if (kind === "classrooms") {
     for (const l of p.kept) {
@@ -100,6 +105,22 @@ export function deleteRecords(school, kind, ids) {
       for (const k of HOME_ROOMS) if (names(x[k], gone)) x[k] = without(x[k], gone);
     }
     keep(school.classroomsupervisions, (d) => !gone.has(d.classroomId ?? d.classroomid));
+  }
+  // Saved views and print layouts keep ids; drop the ones that just went.
+  for (const view of school.savedViews || []) {
+    for (const key of ["selectedEntityId", "selectedClassId"]) if (gone.has(view[key])) view[key] = null;
+    for (const [perspective, id] of Object.entries(view.focusRowByPerspective || {})) {
+      if (gone.has(id)) delete view.focusRowByPerspective[perspective];
+    }
+  }
+  const filterKey = PRINT_FILTER_KEYS[kind];
+  const cleanFilters = (filters) => {
+    if (!filterKey || !names(filters?.[filterKey], gone)) return;
+    filters[filterKey] = without(filters[filterKey], gone);
+  };
+  for (const report of school.printReports || []) {
+    cleanFilters(report?.reportSnapshot?.style?.filters);
+    cleanFilters(report?.filters);
   }
   return p;
 }

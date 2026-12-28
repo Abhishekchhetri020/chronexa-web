@@ -6,6 +6,8 @@
 // and changed nothing: the user sat looking at "12 unplaced". The master-solver
 // wizard had its own copy of this logic; this module is the shareable one.
 
+import { expectedCardCount } from "../../solver/card_patterns.js";
+
 /**
  * @param {object} school  the live APP.school
  * @param {object} cfg     { mode, generatorMode, preset, timeLimitSec, algorithm, complexity, conditions }
@@ -14,7 +16,9 @@
  */
 export async function runAndApply(school, cfg, onProgress) {
   const log = (phase, detail) => { try { if (onProgress) onProgress(phase, detail); } catch {} };
-  const total = (school.lessons || []).reduce((n, l) => n + (l.periodsPerWeek || 0), 0);
+  // Cards, not periods: a double lesson is one card of two periods, as the
+  // editor and the result panel both count it.
+  const total = expectedCardCount({ lessons: school.lessons || [], cards: [] });
   if (!school || !(school.lessons || []).length) return { placed: 0, total: 0, status: "no lessons" };
   if (!window.SolverUI || typeof window.SolverUI.run !== "function") {
     return { placed: 0, total, status: "solver unavailable" };

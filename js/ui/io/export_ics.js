@@ -58,12 +58,22 @@ const daysOf = (school) => (Number(school && school.daysPerWeek) >= 7 ? 7 : 6);
       .replace(/,/g, "\\,")
       .replace(/;/g, "\\;");
   }
+  function octets(text) {
+    return typeof TextEncoder === "function" ? new TextEncoder().encode(text).length : unescape(encodeURIComponent(text)).length;
+  }
   function fold(line) {
     // RFC 5545 line folding: 75-octet limit, continuation = CRLF + space.
-    if (line.length <= 75) return line;
-    const parts = [line.slice(0, 75)];
-    for (let i = 75; i < line.length; i += 74) parts.push(" " + line.slice(i, i + 74));
-    return parts.join("\r\n");
+    // Counted in octets, not letters, so Hindi names fold too.
+    if (octets(line) <= 75) return line;
+    const parts = [];
+    let part = "", size = 0, limit = 75;
+    for (const ch of line) {
+      const n = octets(ch);
+      if (size + n > limit) { parts.push(part); part = ""; size = 0; limit = 74; }
+      part += ch; size += n;
+    }
+    if (part) parts.push(part);
+    return parts.join("\r\n ");
   }
 
   // ── Indexers ──────────────────────────────────────────────────────────────
@@ -112,7 +122,7 @@ const daysOf = (school) => (Number(school && school.daysPerWeek) >= 7 ? 7 : 6);
       "PRODID:-//Chronexa//Timetable Export//EN",
       "CALSCALE:GREGORIAN",
       "METHOD:PUBLISH",
-      `X-WR-CALNAME:${escIcs(s.schoolName || "Chronexa")} — ${escIcs(scopeLabel)}`,
+      fold(`X-WR-CALNAME:${escIcs(s.schoolName || "Chronexa")} — ${escIcs(scopeLabel)}`),
     ];
 
     let emitted = 0;

@@ -59,6 +59,19 @@ export function gridSizeError(s, days, count) {
       return "Move or unplace the lessons in the days or periods you want to remove first.";
     }
   }
+  // A lesson fixed to a day or period, or a duty standing in one, would point
+  // at a slot the school day no longer has.
+  const taken = new Set(removed);
+  for (const l of s.lessons || []) {
+    if (l.fixedDay >= days || (l.fixedPeriod != null && taken.has(Number(l.fixedPeriod)))) {
+      return "Move or unpin the lessons fixed to the days or periods you want to remove first.";
+    }
+  }
+  for (const d of [...(s.classroomsupervisions || []), ...(s.supervisions || [])]) {
+    if (d.day >= days || (d.period != null && taken.has(Number(d.period)))) {
+      return "Move the supervision duties in the days or periods you want to remove first.";
+    }
+  }
   return "";
 }
 
