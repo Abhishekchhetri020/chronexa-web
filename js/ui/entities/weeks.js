@@ -201,7 +201,7 @@ import "./dialog_shell.js";
     ensure();
     D.open({
       entity:"weeks", title:"Weeks",
-      columns:columns(), rows:rows(),
+      columns:columns(), rows:rows(), getRows: rows,
       onAction:(cmd, row) => {
         if (cmd === "new") return openEdit(null);
         if (cmd === "edit" && row) return openEdit(row);

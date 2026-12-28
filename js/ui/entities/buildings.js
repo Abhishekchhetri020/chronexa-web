@@ -115,7 +115,7 @@ import "./dialog_shell.js";
   function open() {
     D.open({
       entity: "buildings", title: "Buildings",
-      columns: columns(), rows: rows(),
+      columns: columns(), rows: rows(), getRows: rows,
       extras: [
         { id: "rooms", label: "Classrooms" },
       ],

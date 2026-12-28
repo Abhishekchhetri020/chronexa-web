@@ -117,7 +117,7 @@ import { openBulkGroupRename } from "./bulk_group_rename.js";
     ensure();
     D.open({
       entity:"divisions", title:"Class divisions",
-      columns:columns(), rows:rows(),
+      columns:columns(), rows:rows(), getRows: rows,
       extras:[{ id:"bulk-rename", label:"Bulk rename divisions", needRow:false }],
       onAction:(cmd, row) => {
         if (cmd === "bulk-rename") return openBulkGroupRename("division", () => D.refresh(rows()));

@@ -112,7 +112,7 @@ import "./dialog_shell.js";
   function open() {
     D.open({
       entity: "studentSubjects", title: "Students' chosen subjects",
-      columns: columns(), rows: rows(),
+      columns: columns(), rows: rows(), getRows: rows,
       extras: [],
       onRowOpen: openEdit,
       onAdd: () => openEdit(null),
