@@ -78,11 +78,20 @@ window.Editor = (function () {
     const scale = Number(event.detail?.zoom) / 100;
     if (!Number.isFinite(scale) || scale <= 0) return;
     window.APP.editor = window.APP.editor || {};
+    const smaller = scale < (window.APP.editor.gridZoom || 1);
     window.APP.editor.gridZoom = scale;
     document.documentElement.style.setProperty("--cx-tray-scale",String(Math.max(.9,Math.min(1.45,scale))));
     document.getElementById("editor-root")?.classList.toggle("chrx-picture-zoom", scale > 1);
     const grid = document.querySelector("#editor-root .chrx-grid");
     if (grid) {
+      const box = () => { const r = grid.querySelector(".chrx-row:not(.chrx-row-head)")?.getBoundingClientRect(); return r && [r.width, r.height].map(Math.round); };
+      const was = box();
+      // A whole school that fits the screen is at its smallest readable size: say so
+      // rather than seem not to hear. Looked at after the rows have finished moving.
+      if (smaller && was) setTimeout(() => {
+        const now = grid.isConnected && window.APP.editor.gridZoom === scale && box();
+        if (now && now[0] >= was[0] - 2 && now[1] >= was[1] - 2) window._chrxNotify?.("The rows are already as small as they can be and still be read.", "info");
+      }, 400);
       grid.style.setProperty("--chrx-grid-zoom", String(scale));
       grid.classList.toggle("chrx-grid--low-zoom", scale < 0.85);
       const rootEl = document.getElementById("editor-root");
