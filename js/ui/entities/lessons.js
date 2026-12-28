@@ -614,7 +614,10 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       }
       renderSlots();
 
-      // OK / Cancel
+      // Inline error beside the action buttons for duplicate class picks.
+      const errNote = D.el("p", { class: "chrx-field-error", role: "alert", hidden: "hidden" });
+      body.addEventListener("change", () => { errNote.hidden = true; errNote.textContent = ""; });
+      // Save / Cancel
       const btns = D.el("div", { style: "display:flex;gap:8px;justify-content:flex-end;margin-top:12px" });
       btns.appendChild(D.el("button", {
         type: "button",
@@ -626,7 +629,11 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
         class: "chrx-btn chrx-btn--primary",
         onclick: () => {
           const picked = slots.map(slot=>slot.classId).filter(Boolean);
-          if (new Set(picked).size !== picked.length) { alert("Choose each class only once."); return; }
+          if (new Set(picked).size !== picked.length) {
+            errNote.textContent = "Choose each class only once.";
+            errNote.hidden = false;
+            return;
+          }
           // Apply: merge slots into draft
           classSet.clear();
           draft.classGroupMap = {};
@@ -644,7 +651,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
           D.closeSubSheet();
         }
       }, "OK"));
-      const wrap = D.el("div", null, body, btns);
+      const wrap = D.el("div", null, body, errNote, btns);
       D.openSubSheet(wrap, { title: "Joint classes" });
     }
 

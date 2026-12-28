@@ -565,9 +565,14 @@ import { keyText } from "../core/keys.js";
     // the same way Escape does, so unsaved changes are still asked about.
     const PANELS = ".chrx-ent-standalone, .chrx-ent-dialog, body > .chrx-ent-sheet-scrim, .chrx-adv-root, .chrx-export-modal-scrim, .chrx-bulk-root, .chrx-tpl-modal, .chrx-dlg-scrim.is-open";
     document.addEventListener("click", e => {
-      if (!e.isTrusted || !document.querySelector(PANELS) || !e.target.closest?.("#chrx-shell .chrx-topbar, #woven-rail, #woven-brand")) return;
-      for (let i = 0; i < 3 && document.querySelector(PANELS); i++) document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-      if (document.querySelector(PANELS)) { e.preventDefault(); e.stopPropagation(); }
+      if (!e.isTrusted || !e.target.closest?.("#chrx-shell .chrx-topbar, #woven-rail, #woven-brand")) return;
+      if (document.querySelector(".chrx-ask-scrim")) { e.preventDefault(); e.stopPropagation(); return; }
+      if (!document.querySelector(PANELS)) return;
+      for (let i = 0; i < 3 && document.querySelector(PANELS); i++) {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+        if (document.querySelector(".chrx-ask-scrim")) break;
+      }
+      if (document.querySelector(PANELS) || document.querySelector(".chrx-ask-scrim")) { e.preventDefault(); e.stopPropagation(); }
     }, true);
     host.appendChild(bar);
 

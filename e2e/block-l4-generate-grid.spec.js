@@ -23,7 +23,7 @@ test.describe("Block L4 — Generate flow & Grid polish", () => {
 
     // Item (a): pre-launch counts cards, the same unit as progress and result
     const sumText = await page.locator("#csu-prelaunch-summary").innerText();
-    expect(sumText).toMatch(/946\s+periods to place/i);
+    expect(sumText).toMatch(/946\s+lessons to place/i);
     expect(sumText).toMatch(/946\s+placed now, 2 clashes/i);
 
     // Item (f): no stray hover tooltip while dialog is open

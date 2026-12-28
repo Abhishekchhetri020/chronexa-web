@@ -2,6 +2,7 @@
 import "../state.js";
 import "../wizard/create_new.js";
 import { teacherAbbr, subjectAbbr } from "../entities/auto_abbr.js";
+import { askYesNo } from "../core/ask.js";
 
 /* Bulk-add wizard — paste a list / spreadsheet to create N entities at once.
  *
@@ -145,9 +146,16 @@ import { teacherAbbr, subjectAbbr } from "../entities/auto_abbr.js";
     const info = labels[kind];
     if (!info) return;
 
-    const dismiss = () => {
+    const dismiss = async () => {
       if (root.dataset.unsaved === "true") {
-        if (!window.confirm("Discard unsaved bulk list? Choose Cancel to keep editing.")) return;
+        const ok = await askYesNo({
+          title: "Discard pasted list?",
+          text: "The names you pasted have not been added yet.",
+          yes: "Discard list",
+          no: "Keep editing",
+          danger: true,
+        });
+        if (!ok) return;
       }
       delete root.dataset.unsaved;
       document.removeEventListener("keydown", onKey, true);

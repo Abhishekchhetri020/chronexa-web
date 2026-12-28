@@ -68,8 +68,14 @@ test("a name already on the list is refused out loud, beside the field", async (
     await add();
     await expect(sheet(page).getByRole("alert")).toHaveText(`A ${noun} with this name is already on the list.`);
     await page.keyboard.press("Escape");
-    page.once("dialog", d => d.accept());
-    if (await page.locator(".chrx-ent-sheet").count()) await page.locator(".chrx-ent-sheet__x").last().click();
+    const ask = page.locator(".chrx-ask");
+    if (await ask.count()) {
+      await ask.getByRole("button", { name: "Discard changes" }).click();
+    }
+    if (await page.locator(".chrx-ent-sheet").count()) {
+      await page.locator(".chrx-ent-sheet__x").last().click();
+      if (await ask.count()) await ask.getByRole("button", { name: "Discard changes" }).click();
+    }
   }
 });
 

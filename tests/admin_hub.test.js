@@ -33,32 +33,40 @@ describe("saved timetables", () => {
     expect(window.APP.school.schoolName).toBe("A");
   });
 
-  it("removing from the hub asks first and keeps the open timetable", () => {
+  it("removing from the hub asks first and keeps the open timetable", async () => {
     pin("A");
     pin("B");
     window.AdminHub.open();
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     button("Remove")[1].click();
+    const ask1 = document.querySelector(".chrx-ask");
+    expect(ask1).toBeTruthy();
+    expect(ask1.textContent).toContain("B");
+    ask1.querySelector('[data-ask="no"]').click();
+    await vi.waitFor(() => expect(document.querySelector(".chrx-ask")).toBeNull());
     expect(saved()).toHaveLength(2);
-    confirm.mockReturnValue(true);
     button("Remove")[1].click();
-    expect(saved()).toEqual([["A", "A"]]);
+    const ask2 = document.querySelector(".chrx-ask");
+    expect(ask2).toBeTruthy();
+    ask2.querySelector('[data-ask="yes"]').click();
+    await vi.waitFor(() => expect(saved()).toEqual([["A", "A"]]));
     expect(window.APP.school.schoolName).toBe("B");
   });
 
-  it("opening another warns only when the open timetable is not pinned", () => {
+  it("opening another warns only when the open timetable is not pinned", async () => {
     pin("A");
     pin("B");
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     window.AdminHub.open();
     button("Open")[0].click();
-    expect(confirm).not.toHaveBeenCalled();
+    expect(document.querySelector(".chrx-ask")).toBeNull();
     expect(window.APP.school.schoolName).toBe("A");
 
     window.MultiDocTabs.close(window.MultiDocTabs.list()[0].id, { keepSchool: true });
     window.AdminHub.open();
     button("Open")[0].click();
-    expect(confirm).toHaveBeenCalledTimes(1);
+    const ask = document.querySelector(".chrx-ask");
+    expect(ask).toBeTruthy();
+    ask.querySelector('[data-ask="no"]').click();
+    await vi.waitFor(() => expect(document.querySelector(".chrx-ask")).toBeNull());
     expect(window.APP.school.schoolName).toBe("A");
   });
 

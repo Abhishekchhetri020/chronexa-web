@@ -4,6 +4,7 @@ import { CreateNew } from "../wizard/create_new.js";
 import { schoolSlug } from "./export_filename.js";
 import { historyKey, attachHistory, exportVersions, importVersions } from "../components/version_history.js";
 import "../ribbon/topbar.js";
+import { askYesNo } from "../core/ask.js";
 
 /* Snapshot system — Save / Save-as / Version history.
  *
@@ -268,7 +269,17 @@ import "../ribbon/topbar.js";
         el("td", null, summary),
       );
       const rm = el("button", { class: "chrx-tb-btn", style: "padding:2px 6px;font-size:11px" }, "✕");
-      rm.onclick = (e) => { e.stopPropagation(); if (confirm("Delete " + s.name + "?")) { removeOne(s.id); wrap.remove(); openVersionHistory(); } };
+      rm.onclick = async (e) => {
+        e.stopPropagation();
+        const ok = await askYesNo({
+          title: "Delete version",
+          text: `Delete "${s.name}" from version history?`,
+          yes: "Delete version",
+          no: "Keep version",
+          danger: true,
+        });
+        if (ok) { removeOne(s.id); wrap.remove(); openVersionHistory(); }
+      };
       tr.appendChild(el("td", null, rm));
       tr.onclick = () => { wrap.remove(); open(s.id); };
       tableBody.appendChild(tr);

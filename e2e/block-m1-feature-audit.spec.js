@@ -71,7 +71,7 @@ async function captureSignature(page) {
         });
 
     const overlays = visibleSel(
-      "[role='dialog'], dialog[open], [role='menu'], .chrx-dlg-scrim.is-open, .chrx-ent-dialog, .chrx-ent-sheet, .chrx-timeoff-body, .chrx-ent-tomatrix, .chrx-vh-panel, .chrx-vh-dialog, .chrx-exp-dialog, .chrx-export-dialog, .chrx-pub-dialog, .chrx-publish-dialog, .chrx-pp-overlay, #chrx-print-preview, .chrx-ver-drawer, .chrx-adv-dialog, .chrx-matrix-root, .chrx-sub-dialog, .chrx-sub-shell, .chrx-preview-overlay.is-open, .chrx-preview-shell, .chrx-popover, .chrx-menu-panel, .chrx-ctx-menu, #chrx-card-ctx, #chrx-row-ctx, #chrx-help-guide-scrim, .csu-dialog, .chrx-sv-pop, .chrx-vf-pop, .chrx-menu-sheet"
+      "[role='dialog'], [role='alertdialog'], dialog[open], [role='menu'], .chrx-ask-scrim, .chrx-dlg-scrim.is-open, .chrx-ent-dialog, .chrx-ent-sheet, .chrx-timeoff-body, .chrx-ent-tomatrix, .chrx-vh-panel, .chrx-vh-dialog, .chrx-exp-dialog, .chrx-export-dialog, .chrx-pub-dialog, .chrx-publish-dialog, .chrx-pp-overlay, #chrx-print-preview, .chrx-ver-drawer, .chrx-adv-dialog, .chrx-matrix-root, .chrx-sub-dialog, .chrx-sub-shell, .chrx-preview-overlay.is-open, .chrx-preview-shell, .chrx-popover, .chrx-menu-panel, .chrx-ctx-menu, #chrx-card-ctx, #chrx-row-ctx, #chrx-help-guide-scrim, .csu-dialog, .chrx-sv-pop, .chrx-vf-pop, .chrx-menu-sheet"
     );
     const toastTexts = Array.from(document.querySelectorAll(".chrx-toast, [role='status'], #chrx-toast"))
       .filter((el) => el.checkVisibility({ opacityProperty: true }))
@@ -156,7 +156,7 @@ async function closeAnyOverlay(page) {
     await page.keyboard.press("Escape");
     await page.waitForTimeout(70);
     const stillOpen = await page.evaluate(() =>
-      Boolean(document.querySelector("dialog[open], .chrx-ent-dialog, .chrx-ent-sheet, .chrx-dlg-scrim.is-open, .csu-dialog, .chrx-export-dialog, .chrx-publish-dialog, .chrx-vh-panel, .chrx-matrix-root, #chrx-help-guide-scrim"))
+      Boolean(document.querySelector("dialog[open], .chrx-ask-scrim, .chrx-ent-dialog, .chrx-ent-sheet, .chrx-dlg-scrim.is-open, .csu-dialog, .chrx-export-dialog, .chrx-publish-dialog, .chrx-vh-panel, .chrx-matrix-root, #chrx-help-guide-scrim"))
     );
     if (!stillOpen) break;
   }
@@ -220,8 +220,8 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
     const pageErrors = [];
     page.on("pageerror", (e) => pageErrors.push(e.message || String(e)));
 
-    let asked = 0;
-    page.on("dialog", (d) => { asked++; d.dismiss(); });
+    const browserDialogs = [];
+    page.on("dialog", (d) => { browserDialogs.push(d.type() + ":" + d.message()); d.dismiss(); });
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await loadDemoSchool(page);
@@ -236,13 +236,14 @@ test.describe("Block M1/M1b — Leftovers + strict before/after EFFECT CHECK on 
     for (let i = 0; i < toolCount; i++) {
       const before = await captureSignature(page);
       const tool = (await openTools(page)).nth(i), label = await tool.innerText();
-      const questions = asked;
       await tool.click();
-      const { effect } = asked > questions ? { effect: "asked before changing anything" } : await waitForEffect(page, before, `All tools: ${label}`);
+      const askedOwn = await page.locator(".chrx-ask").isVisible().catch(() => false);
+      const { effect } = askedOwn ? { effect: "asked before changing anything" } : await waitForEffect(page, before, `All tools: ${label}`);
       await assertNoComingSoon(page, `All tools: ${label}`);
       report.tools.push({ label, status: "WORKS", effect });
       await closeAnyOverlay(page);
     }
+    expect(browserDialogs).toEqual([]);
     await page.evaluate(() => { window.APP.editor.viewMode = "overview"; window.APP.ribbon.setPerspective("class"); });
     await page.locator('[data-menu="view"]').click();
     await page.locator(".chrx-view-tools").getByText("Focus board").click();

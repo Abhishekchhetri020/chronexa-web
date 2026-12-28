@@ -4,6 +4,7 @@ import "../wizard/create_new.js";
 import "../ribbon/topbar.js";
 import { teacherContractRows, contractLimitOf } from "../entities/contract_totals.js";
 import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js";
+import { askText, askYesNo } from "../core/ask.js";
 
 /* Smart Lesson Grid — class × subject curriculum-load editor.
  *
@@ -782,8 +783,17 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
     }
     // Keep the matrix visible, but never let an older draft overwrite
     // changes from the list. Rebuild from the school when the list closes.
-    function openLessons(classId) {
-      if (dirty && (!confirm("Save Lesson Grid changes before opening Lessons?") || save({close:false}) === false)) return;
+    async function openLessons(classId) {
+      if (dirty) {
+        const proceed = await askYesNo({
+          title: "Unsaved lesson grid",
+          text: "Save your Lesson Grid changes before opening Lessons?",
+          yes: "Save and open",
+          no: "Stay in grid",
+          danger: false,
+        });
+        if (!proceed || (await save({ close: false })) === false) return;
+      }
       const origin = selected?.classId === classId ? selected.subjectId : null;
       const selectId = school.lessons.find(l=>l.subjectId===origin && l.classIds?.includes(classId))?.id;
       const restore={classId,origin,query:search.value,top:wrap.scrollTop,left:wrap.scrollLeft};
@@ -845,7 +855,17 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
       items.push({ sep: true });
       items.push({ label: "Lessons…", run: () => openLessons(classId) });
       items.push({label:"Test saved timetable",run:()=>window.SolverUI._runTest(school)});
-      items.push({label:"Help",run:()=>alert("Edit weekly counts in the table. For joined or parallel lessons use the stream details. Load counts parallel groups together. Test checks the saved timetable only. Undo changes here before saving.")});
+      items.push({label:"Help",run:()=>{
+        const msg = "Edit weekly counts in the table. For joined or parallel lessons use the stream details. Load counts parallel groups together. Test checks the saved timetable only. Undo changes here before saving.";
+        if (window.EntityDialog?.openSheet) {
+          const p = document.createElement("p");
+          p.style.cssText = "padding:12px 4px;max-width:460px;font-size:14px;line-height:1.5;color:var(--ink,#2a1a1f)";
+          p.textContent = msg;
+          window.EntityDialog.openSheet(p, { title: "Lesson grid help" });
+        } else {
+          notify(msg, "info");
+        }
+      }});
       items.push({ label: "Delete", danger: true, disabled: !streams.some(l => (l.classIds || []).length === 1),
         run: () => { for (const l of streams) if ((l.classIds || []).length === 1) l.periodsPerWeek = 0; markDirty(); refreshAll(); } });
       return items;
@@ -1187,9 +1207,19 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
       notify(assigned ? `Assigned teachers to ${assigned} lesson streams.` : "No teacherless lesson streams found.");
     }
 
-    function bulkSubjectCount(subjectId) {
+    async function bulkSubjectCount(subjectId) {
       const subject = subjects.find(s => s.id === subjectId);
-      const answer = prompt(`Set ${subject?.name || "subject"} periods/week for every class. Multi-stream cells are preserved.`, "0");
+      const answer = await askText({
+        title: "Set periods per week",
+        label: `${subject?.name || "Subject"} periods per week for every class`,
+        text: "Cells with more than one stream stay as they are.",
+        value: "0",
+        ok: "Apply count",
+        cancel: "Keep counts",
+        check: (v) => /^\s*\d+\s*$/.test(v) && Number(v) >= 0 && Number(v) <= 99
+          ? null
+          : "Enter a whole number from 0 to 99.",
+      });
       if (answer == null) return;
       const count = Math.max(0, Math.min(99, Number(answer) || 0));
       let changed = 0, skipped = 0;
@@ -1229,17 +1259,17 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
       notify(`Pasted ${changed} counts${skipped ? ` · preserved ${skipped} multi-stream cells` : ""}.`);
     }
 
-    function jumpToGrid() {
+    async function jumpToGrid() {
       if (!selected) return;
       const targetClass = selected.classId;
-      if (save({ close: true }) === false) return;
+      if ((await save({ close: true })) === false) return;
       window.APP.editor = window.APP.editor || {};
       window.APP.editor.perspective = "class";
       window.APP.editor.selectedClassId = targetClass;
       document.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "lessons", source: "lesson-grid-jump" } }));
     }
 
-    function save(opts) {
+    async function save(opts) {
       if (JSON.stringify(draft.lessons) === initialLessons) {
         if (opts?.close !== false) cleanupAndRemove();
         return true;
@@ -1250,10 +1280,19 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
       const invalid = draft.lessons.find(l => draft.originalCounts.get(l.id) !== positiveCount(l)
         && positiveCount(l) && (l.cardPatterns?.length || positiveCount(l) % (l.lessonLength || (l.isLabDouble ? 2 : 1))));
       if (invalid || discarded.some(c=>c.locked || (school._idx?.lessonById[c.lessonId]?.lessonLength || 1) > 1)) {
-        alert("Review this change in Edit lesson. Check card lengths, patterns and locked placements before reducing counts.");
+        notify("Review this change in Edit lesson. Check card lengths, patterns and locked placements before reducing counts.", "warn");
         return false;
       }
-      if (removed > 0 && !confirm("Saving removes " + removed + " card records. Cancel to review counts or undo edits.")) return false;
+      if (removed > 0) {
+        const ok = await askYesNo({
+          title: "Remove card records",
+          text: `Saving removes ${removed} card ${removed === 1 ? "record" : "records"}. Undo brings them back.`,
+          yes: "Save and remove",
+          no: "Keep editing",
+          danger: true,
+        });
+        if (!ok) return false;
+      }
       const beforeLessons = JSON.parse(initialLessons);
       const beforeCards = JSON.parse(initialCards);
       let cleaned;
@@ -1272,6 +1311,7 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
       notify(`Lesson grid saved. ${cleaned.lessons.length} lessons, ${cleaned.cards.length} periods placed.`);
       dirty = false;
       if (opts?.close !== false) cleanupAndRemove();
+      return true;
     }
 
     function showPivot(mode) {

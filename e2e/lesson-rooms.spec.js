@@ -3,7 +3,6 @@ import { loadDemoSchool } from "./helpers.js";
 
 test.setTimeout(60_000);
 test.beforeEach(async ({ page }) => {
-  page.on("dialog", (d) => d.accept());
   await loadDemoSchool(page, { view: null });
 });
 const dialog = (page) => page.locator('.chrx-ent-dialog[data-entity="lessons"]');
@@ -25,6 +24,8 @@ test("deleting a lesson takes its placed cards with it, and undo brings both bac
     return { id: l.id, cards: APP.school.cards.length, own: APP.school.cards.filter((c) => c.lessonId === l.id).length };
   });
   await dialog(page).locator('[data-act="delete"]').click();
+  await expect(page.locator(".chrx-ask")).toBeVisible();
+  await page.locator('.chrx-ask [data-ask="yes"]').click();
   const state = () => page.evaluate((id) => [APP.school.lessons.some((l) => l.id === id), APP.school.cards.filter((c) => c.lessonId === id).length, APP.school.cards.length], before.id);
   await expect.poll(state).toEqual([false, 0, before.cards - before.own]);
   await page.evaluate(() => APP.undo());

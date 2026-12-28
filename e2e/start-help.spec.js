@@ -18,10 +18,12 @@ test("Start shows what is ready and opens the job that is not", async ({ page })
 });
 
 test("a new school puts the open timetable away, and Recent brings it back", async ({ page }) => {
-  page.on("dialog", d => d.accept());
+  const dialogs = [];
+  page.on("dialog", d => { dialogs.push(d.message()); d.dismiss(); });
   await fire(page, "app:new");
   await box(page).getByRole("button", { name: "Empty school" }).click();
   await expect.poll(() => page.evaluate(() => window.APP.school.lessons.length)).toBe(0);
+  expect(dialogs).toEqual([]);
   await expect(box(page).locator(".pg-steps button")).toHaveCount(7);
   await box(page).locator(".pg-recent button").first().click();
   await expect.poll(() => page.evaluate(() => window.APP.school.lessons.length)).toBe(381);
@@ -83,8 +85,10 @@ test("a panel sits beside the timetable and the bar still works", async ({ page 
   // Typed changes are asked about, and No keeps the panel.
   await open();
   await panel.getByRole("textbox").first().fill("Changed");
-  page.once("dialog", d => d.dismiss());
   await page.locator('[data-job="rules"]').click();
+  await expect(page.locator(".chrx-ask")).toBeVisible();
+  await page.locator(".chrx-ask").getByRole("button", { name: "Keep editing" }).click();
+  await expect(page.locator(".chrx-ask")).toHaveCount(0);
   await expect(panel).toBeVisible();
   await expect(panel.getByRole("textbox").first()).toHaveValue("Changed");
 });

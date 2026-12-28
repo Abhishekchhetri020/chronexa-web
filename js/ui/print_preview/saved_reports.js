@@ -1,5 +1,6 @@
 // [vite-esm] imports resolved by the Vite build.
 import "../state.js";
+import { askText, askYesNo } from "../core/ask.js";
 
 /* Saved print layouts — aSc's `ttreports`, done per file.
  *
@@ -308,14 +309,27 @@ import "../state.js";
         applyBtn.onclick = () => { apply(r.id); if (typeof D.closeSubSheet === "function") D.closeSubSheet(); };
         const renBtn = document.createElement("button");
         renBtn.type = "button"; renBtn.className = "chrx-btn"; renBtn.textContent = "Rename";
-        renBtn.onclick = () => {
-          const next = global.prompt ? global.prompt("New name for this layout:", r.name) : null;
+        renBtn.onclick = async () => {
+          const next = await askText({
+            title: "Rename layout",
+            label: "Layout name",
+            value: r.name,
+            ok: "Rename layout",
+            cancel: "Keep name",
+            check: (v) => v.trim() ? null : "Enter a name for this layout.",
+          });
           if (next && rename(r.id, next)) render();
         };
         const delBtn = document.createElement("button");
         delBtn.type = "button"; delBtn.className = "chrx-btn"; delBtn.textContent = "Delete";
-        delBtn.onclick = () => {
-          const ok = global.confirm ? global.confirm(`Delete layout “${r.name}”?`) : true;
+        delBtn.onclick = async () => {
+          const ok = await askYesNo({
+            title: "Delete layout",
+            text: `Delete layout "${r.name}"?`,
+            yes: "Delete layout",
+            no: "Keep layout",
+            danger: true,
+          });
           if (ok && remove(r.id)) render();
         };
         line.append(nm, applyBtn, renBtn, delBtn);

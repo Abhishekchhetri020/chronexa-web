@@ -64,13 +64,13 @@ test("room-row deletion removes only cards in the clicked room and remains undoa
     };
   });
 
-  let confirmation = "";
-  page.once("dialog", async dialog => {
-    confirmation = dialog.message();
-    await dialog.accept();
-  });
   await card.click({ button: "right" });
   await page.getByRole("button", { name: "Clear this row" }).click();
+  const ask = page.locator(".chrx-ask");
+  await expect(ask).toBeVisible();
+  const confirmation = await ask.innerText();
+  await ask.locator('[data-ask="yes"]').click();
+  await expect(ask).toHaveCount(0);
 
   expect(confirmation).toContain(`every lesson of ${before.roomName} off`);
   const after = await page.evaluate(({ roomId, subjectId }) => {

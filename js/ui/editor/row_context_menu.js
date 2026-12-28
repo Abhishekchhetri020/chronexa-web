@@ -7,6 +7,7 @@ import "../solver_ui/backend_client.js";
 import "./activator.js";
 import "./grid_canvas.js";
 import { rowMatcher, removeUnlockedCards, clearClassrooms } from "./grid_actions.js";
+import { askYesNo } from "../core/ask.js";
 
 /**
  * Editor row right-click context menu.
@@ -89,8 +90,15 @@ import { rowMatcher, removeUnlockedCards, clearClassrooms } from "./grid_actions
     APP.editor.focusedRowId = rowId;
     if (window.EditorActivator) window.EditorActivator.activate();
   }
-  function deleteRow(perspective, rowId, rowLabel) {
-    if (!confirm(`Delete "${rowLabel}"? This removes the row and any cards belonging to it.`)) return;
+  async function deleteRow(perspective, rowId, rowLabel) {
+    const ok = await askYesNo({
+      title: "Delete row",
+      text: `Delete "${rowLabel}"? This removes the row and any cards belonging to it.`,
+      yes: "Delete row",
+      no: "Keep row",
+      danger: true,
+    });
+    if (!ok) return;
     const APP = window.APP;
     if (!APP || !APP.school) return;
     const listKey = perspective === "class" ? "classes"
@@ -162,8 +170,15 @@ import { rowMatcher, removeUnlockedCards, clearClassrooms } from "./grid_actions
     notify(what === "cards" ? `${n} unlocked card(s) moved to unplaced.` : `Classroom removed from ${n} card(s).`);
   }
   // Whole-timetable versions (Timetable menu). Locked cards always stay.
-  window.addEventListener("app:remove-unlocked", () => {
-    if (confirm("Move every unlocked card to unplaced? Locked cards stay. You can undo this.")) rowBulk(null, null, "cards");
+  window.addEventListener("app:remove-unlocked", async () => {
+    const ok = await askYesNo({
+      title: "Remove unlocked cards",
+      text: "Move every unlocked card to unplaced? Locked cards stay. Undo brings them back.",
+      yes: "Remove cards",
+      no: "Keep cards",
+      danger: true,
+    });
+    if (ok) rowBulk(null, null, "cards");
   });
   // aSc "Add or optimize classrooms": rooms only, no lesson moves.
   window.addEventListener("app:assign-rooms", (e) => {
@@ -171,8 +186,15 @@ import { rowMatcher, removeUnlockedCards, clearClassrooms } from "./grid_actions
     if (!APP || !APP.school) return;
     openRoomPlan(APP, e.detail?.mode);
   });
-  window.addEventListener("app:clear-rooms", () => {
-    if (confirm("Remove the classroom from every unlocked card? You can undo this.")) rowBulk(null, null, "rooms");
+  window.addEventListener("app:clear-rooms", async () => {
+    const ok = await askYesNo({
+      title: "Remove classrooms",
+      text: "Remove the classroom from every unlocked card? Undo brings them back.",
+      yes: "Remove classrooms",
+      no: "Keep classrooms",
+      danger: true,
+    });
+    if (ok) rowBulk(null, null, "rooms");
   });
 
   function lockRow(perspective, rowId, lock) {

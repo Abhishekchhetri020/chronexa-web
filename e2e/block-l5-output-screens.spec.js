@@ -109,12 +109,12 @@ test.describe("Block L5/L6 — Output screens, local-date exports & strict subst
     await expect(page.locator(".csu-result")).toBeVisible({ timeout: 45_000 });
     expect(await page.locator("#csu-result-status").innerText()).toMatch(/The earlier clashes are gone/i);
     // Discard asks first: "no" keeps the result open, "yes" closes it.
-    for (const [answer, visible] of [["dismiss", true], ["accept", false]]) {
-      page.once("dialog", (dialog) => {
-        expect(dialog.message()).toContain("Throw this timetable away?");
-        return dialog[answer]();
-      });
+    for (const [choice, visible] of [["no", true], ["yes", false]]) {
       await page.locator("#csu-result-reject").click();
+      const ask = page.locator(".chrx-ask");
+      await expect(ask).toBeVisible();
+      await expect(ask.locator(".chrx-ask__title")).toContainText("Throw this timetable away?");
+      await ask.locator(`[data-ask="${choice}"]`).click();
       await expect(page.locator(".csu-result")).toBeVisible({ visible, timeout: 5_000 });
     }
 

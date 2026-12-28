@@ -310,7 +310,8 @@ import "../components/time_off_matrix.js";
       ],
       onApply: (fieldId, value, ids) => {
         if (fieldId === "maxConcurrentLessons" && (!Number.isInteger(value) || value < 1)) {
-          alert("Enter at least one simultaneous lesson."); return;
+          window._chrxNotify?.("Enter at least one simultaneous lesson.", "warn");
+          return false;
         }
         const byId = {}; all.forEach(r => byId[r.id] = r._ref);
         window.APP.mutate("Batch edit classrooms", () => ids.forEach(id => {
