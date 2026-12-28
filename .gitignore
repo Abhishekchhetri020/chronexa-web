@@ -34,3 +34,8 @@ playwright-report/
 
 # Isolated agent worktrees
 .worktrees/
+
+# Pictures and copies made while testing never belong here.
+/tmp/
+/[0-9]*/
+/*.png
