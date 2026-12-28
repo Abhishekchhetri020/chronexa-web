@@ -637,7 +637,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
   function doApply() {
     if (!state || state.mode === "test") return;
     if (state.record && (global.APP?.school !== state.source || state.record.input !== fingerprint(state.source))) {
-      global.alert("The timetable changed. Generate again before applying this draft.");
+      global._chrxNotify?.("The timetable changed. Generate again before applying this draft.", "warn");
       return;
     }
     if (isDestructiveApply() || state.strictWarning) { confirmApply(); return; }
@@ -718,7 +718,7 @@ import "./progress_modal.js";  // provides SolverUI.expectedCardCount
       id:"csu-resume-draft", onclick:() => {
         if (global.APP?.school !== source || record.input !== fingerprint(source)) {
           resume.remove();
-          global.alert("The timetable changed. Generate again before applying this draft.");
+          global._chrxNotify?.("The timetable changed. Generate again before applying this draft.", "warn");
           return;
         }
         open(draft);

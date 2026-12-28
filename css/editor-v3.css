@@ -584,6 +584,9 @@
   background: var(--chrx-red); -webkit-mask: none; mask: none; opacity: 1; font-size: 0; left: auto; bottom: auto; border: 0; transform: none;
 }
 .chrx-shell .chrx-vkarta[data-halo="amber"]::after { background: var(--chrx-amber); }
+/* A card of the whole-school view is as wide as its name: a dot would cover a letter,
+   so there the mark is a short bar along the card's lower edge. */
+.chrx-shell .chrx-vkarta--zoom-far[data-halo="amber"]::after { top: auto; right: 30%; bottom: 1px; left: 30%; width: auto; height: 2px; border-radius: 2px; }
 
 /* Locked — a state that has to be readable off the grid at EVERY zoom level, and
    it is placed AFTER the halo rules on purpose.
@@ -1153,8 +1156,7 @@ body .chrx-shell :where([data-drop-target]) .chrx-slot.empty:focus, body.chrx-ca
   z-index: 10020;
   transform: translate(-50%, 24px);
   padding: 10px 16px 12px; border: 0; border-radius: 12px;
-  background: var(--chrx-bg-modal); color: var(--chrx-fg);
-  backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);
+  background: var(--chrx-bg-elev, #fff); color: var(--chrx-fg);
   box-shadow: var(--chrx-shadow-lg);
   font: 500 13px/1.35 var(--chrx-font-sans); letter-spacing: -0.005em;
   transition: transform 300ms var(--e3-spring), opacity 220ms var(--e3-ease);

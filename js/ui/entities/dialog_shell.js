@@ -1172,8 +1172,8 @@ import { keyText } from "../core/keys.js";
       el("button", { type:"button", class:"chrx-btn", onclick: closeSheet }, "Cancel"),
       el("button", { type:"button", class:"chrx-btn chrx-btn--primary",
         onclick:()=>{
-          if (!state.targets.size) { alert("Pick at least one row to apply to."); return; }
-          if (state.value == null) { alert("Set a value first."); return; }
+          if (!state.targets.size) { window._chrxNotify?.("Choose at least one row first.", "warn"); return; }
+          if (state.value == null) { window._chrxNotify?.("Set a value first.", "warn"); return; }
           const ids = Array.from(state.targets);
           if (typeof o.onApply === "function")
             o.onApply(state.fieldId, state.value, ids);

@@ -33,7 +33,9 @@ import { minCostMaxFlow } from "./min_cost_flow.js";
 /** The school's own weights. Kept as one table so the reason string the user
  *  sees is always the number the sort used. */
 export const POLICY = Object.freeze({
-  minimumScore: 30,             // below this, leave it for a human
+  // Any free teacher is better than a class alone, so only someone badly overloaded
+  // is refused. Who suits best is the order of the points, never a reason to leave a gap.
+  minimumScore: -100,
   dutyPoolBonus: 200,           // already on duty that day — pays for itself
   coTeacherBonus: 120,          // co-teaches this class in this period
   sameSubjectBonus: 100,
@@ -72,7 +74,6 @@ export const WEIGHT_FIELDS = Object.freeze([
   ["overConsecutivePenalty", "Penalty per period above that", "penalty"],
   ["motherTeacherPenalty", "Early-years class teacher protection", "penalty"],
   ["swapRequiredPenalty", "Needs a swap", "penalty"],
-  ["minimumScore", "Lowest score auto-fill will accept", "limit"],
 ]);
 
 /** The policy for this school: the defaults above with any weights the school
@@ -1162,10 +1163,13 @@ export function fillDay(school, plan) {
     // two lessons), so the fill first covers the most lessons and then takes
     // the best total points.
     const SCORE_SCALE = 1000;
-    let maxScore = 0;
-    for (const list of rankings) for (const c of list) if (c.score > maxScore) maxScore = c.score;
+    let maxScore = 0, minScore = 0;
+    for (const list of rankings) for (const c of list) {
+      if (c.score > maxScore) maxScore = c.score;
+      if (c.score < minScore) minScore = c.score;
+    }
     const most = Math.min(groups.length, new Set(groups.map((g) => g.period)).size);
-    const BIG = Math.max(1, Math.round((maxScore + extraCoverCost(P, 0, most)) * SCORE_SCALE) * groups.length + 1);
+    const BIG = Math.max(1, Math.round((maxScore - minScore + extraCoverCost(P, Math.max(0, ...teachers.map((t) => baseLoad.day[t.id] || 0)), most)) * SCORE_SCALE) * groups.length + 1);
     const source = 0;
     const groupBase = 1;
     const teacherBase = groupBase + groups.length;
@@ -1284,6 +1288,7 @@ export function fillDay(school, plan) {
   const uncovered = groups.some((g) => !isFilled(byKey.get(g.members[0].slotKey)));
   if (uncovered && groups.length) {
     const old = buildSmartPlanOneByOne(school, plan);
+    const basePeriodsOf = (id, period) => Boolean(baseLoad.dayPeriods?.[id]?.has(period));
     const scoreOf = (resPlan) => {
       const map = new Map(resPlan.slots.map((s) => [s.slotKey, s]));
       let total = 0;
@@ -1293,6 +1298,7 @@ export function fillDay(school, plan) {
         if (!first) continue;
         const chosen = rankings[gi].find((c) => c.teacherId === map.get(first.slotKey).substituteTeacherId);
         if (!chosen) continue;
+        if (basePeriodsOf(chosen.teacherId, groups[gi].period)) { total += chosen.score; continue; }
         total += chosen.score - extraCoverCost(P, baseLoad.day[chosen.teacherId] || 0, taken.get(chosen.teacherId) || 0);
         taken.set(chosen.teacherId, (taken.get(chosen.teacherId) || 0) + 1);
       }

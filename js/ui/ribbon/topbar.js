@@ -474,8 +474,11 @@ import { keyText } from "../core/keys.js";
       const targetJob = overlay ? "" : !p ? "timetable" : p === "bells" ? "data" : JOBS.some(j => j[0] === p) ? p : "";
       const targetEntity = overlay === "students" ? "students" : (!overlay && /^(teachers|classes|subjects|classrooms|lessons|students)$/.test(p || "")) ? p : "";
       const targetDesk = overlay || (p === "help" ? "app:help-center" : "");
+      // A phone has no buttons of their own for these pages: they all sit under School.
+      const inSchool = targetEntity && window.matchMedia("(max-width: 720px)").matches;
       for (const b of jobs.querySelectorAll("button")) {
         const isOn = (targetJob && b.dataset.job === targetJob)
+          || (inSchool && b.dataset.job === "data")
           || (targetEntity && b.dataset.openEntity === targetEntity)
           || (targetDesk && (b.dataset.desk === targetDesk || b.dataset.entbarAction === targetDesk));
         if (isOn) b.setAttribute("aria-current", "page");

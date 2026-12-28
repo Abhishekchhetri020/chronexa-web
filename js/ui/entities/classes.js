@@ -486,7 +486,7 @@ import { openBulkGroupRename } from "./bulk_group_rename.js";
         D.el("button", { type:"button", class:"chrx-btn chrx-btn--primary",
           onclick:()=>{
             const err = window.DivisionsTree.validate(draft);
-            if (err) { alert(err); return; }
+            if (err) { window._chrxNotify?.(err, "warn"); return; }
             const ids = new Set(draft.flatMap(d=>d.groups.map(g=>g.id)));
             const linked = originalIds.some(id=>!ids.has(id) && isLinked(id));
             if (linked) { alert("This group belongs to the timetable. Review its lessons and relationships in Groups before removing it."); return; }

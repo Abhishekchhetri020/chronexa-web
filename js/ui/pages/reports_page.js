@@ -40,7 +40,7 @@ function histogram(f, m) {
       const n = i + 1;
       const isHeavy = n > f.heavy;
       const countLbl = list.length ? `<em class="wv-hist-n${isHeavy ? " is-heavy" : ""}" aria-hidden="true">${list.length}</em>` : "";
-      const axisLbl = (n === 1 || n % 5 === 0 || n === most) ? String(n) : "";
+      const axisLbl = (n === 1 || (n % 5 === 0 && most - n !== 1) || n === most) ? String(n) : "";
       return `<div role="listitem" aria-label="${esc(list.length ? `${n} periods: ${list.map(t => t.name).join(", ")}` : `${n} periods: nobody`)}">${countLbl}${list.map(t => {
         const fam = teacherDominantFamily(m.S, t.id);
         const st = fam.custom ? ` style="--c:${fam.c};--t:${fam.t}"` : "";
