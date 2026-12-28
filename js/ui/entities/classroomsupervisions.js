@@ -28,6 +28,8 @@ import "./dialog_shell.js";
     const s = window.APP.school || {};
     return ensure().map(v => ({
       id: v.id,
+      // What the delete question calls this row; no column shows it.
+      name: `duty in ${nameOf(s.classrooms, v.classroomid)}`,
       classroom: nameOf(s.classrooms, v.classroomid),
       teacher: nameOf(s.teachers, v.teacherid),
       day: v.day != null ? DAYS[v.day] || ("D"+v.day) : "—",
@@ -158,7 +160,7 @@ import "./dialog_shell.js";
     ensure();
     D.open({
       entity:"classroomsupervisions", title:"Supervision duty", about:"Who watches which place, and when.",
-      columns:columns(), rows:rows(),
+      columns:columns(), rows:rows(), getRows: rows,
       onAction:(cmd, row) => {
         if (cmd === "new") return openEdit(null);
         if (cmd === "edit" && row) return openEdit(row);

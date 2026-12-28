@@ -131,7 +131,7 @@ import { subjectFamily } from "../woven/palette.js";
       document.addEventListener("pointermove", onMove, true);
       document.addEventListener("pointerup", onUp, true);
       document.addEventListener("pointercancel", onUp, true);
-      document.addEventListener("keydown", onKey, true);
+      window.addEventListener("keydown", onKey, true);
       document.addEventListener("click", swallowClick, true);
     } else {
       // Click / tap carry mode: lift a visible floating card that glides smoothly
@@ -178,7 +178,7 @@ import { subjectFamily } from "../woven/palette.js";
       
       document.addEventListener("pointermove", onClickMove, true);
       document.addEventListener("pointerdown", onCurtainPointerDown, true);
-      document.addEventListener("keydown", onKey, true);
+      window.addEventListener("keydown", onKey, true);
     }
     document.addEventListener("focusin", onHandFocus, true);
     setUnplaceZoneState(!inHand.fromPending, false);
@@ -883,7 +883,7 @@ import { subjectFamily } from "../woven/palette.js";
   function onKey(e) {
     // Escape cancels both drag and click pickup, even inside the search field.
     if (!inHand) return;
-    if (e.key === "Escape") { e.preventDefault(); return cancel(); }
+    if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); return cancel(); }
     if (e.target.closest?.("input, textarea, select, [contenteditable=true]")) return;
     if (collisionMenu) return;   // Tab and Enter belong to its buttons
     if (e.key === "Delete" || e.key === "Backspace") {
@@ -1364,7 +1364,7 @@ import { subjectFamily } from "../woven/palette.js";
     document.removeEventListener("focusin", onHandFocus, true);
     document.removeEventListener("pointerup", onUp, true);
     document.removeEventListener("pointercancel", onUp, true);
-    document.removeEventListener("keydown", onKey, true);
+    window.removeEventListener("keydown", onKey, true);
     document.removeEventListener("click", swallowClick, true);
     setUnplaceZoneState(false, false);
     suppressClickUntil = 0;

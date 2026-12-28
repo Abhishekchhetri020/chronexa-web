@@ -121,7 +121,7 @@ import "./dialog_shell.js";
     ensure();
     D.open({
       entity:"ttreports", title:"Saved print layouts",
-      columns:columns(), rows:rows(),
+      columns:columns(), rows:rows(), getRows: rows,
       onAction:(cmd, row) => {
         if (cmd === "new") return openEdit(null);
         if (cmd === "edit" && row) return openEdit(row);

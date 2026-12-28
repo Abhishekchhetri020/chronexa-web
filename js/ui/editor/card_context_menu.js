@@ -27,10 +27,26 @@ import { allowedRooms, mergeSinglesToDouble } from "./grid_actions.js";
     if (menu && menu.parentNode) menu.parentNode.removeChild(menu);
     menu = null;
     document.removeEventListener("click", onOutside, true);
-    document.removeEventListener("keydown", onKey, true);
+    window.removeEventListener("keydown", onKey, true);
   }
   function onOutside(e) { if (menu && !menu.contains(e.target)) close(); }
-  function onKey(e)     { if (e.key === "Escape") { e.preventDefault(); close(); } }
+  // On the window, so this menu hears Escape before anything lying under it, and
+  // goes back one step at a time: the room list, then an inner list, then itself.
+  function onKey(e) {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const rooms = menu?.querySelector(".chrx-classroom-menu:not([hidden])");
+    const back = menu?.querySelector("[data-back]");
+    if (rooms) {
+      rooms.hidden = true;
+      const opener = menu.querySelector('[aria-haspopup="menu"][aria-expanded="true"]');
+      opener?.setAttribute("aria-expanded", "false");
+      opener?.focus({ preventScroll: true });
+    }
+    else if (back) back.click();
+    else close();
+  }
 
   function notify(msg) {
     (window._chrxNotify || function (m) { console.log("[card-ctx]", m); })(msg);
@@ -152,6 +168,7 @@ import { allowedRooms, mergeSinglesToDouble } from "./grid_actions.js";
       }
       const back = document.createElement("button");
       back.textContent = "← " + button.textContent;
+      back.dataset.back = "";
       back.style.cssText = button.style.cssText;
       const original = Array.from(menu.childNodes);
       back.onclick = () => { menu.replaceChildren(...original); button.focus(); };
@@ -458,7 +475,7 @@ import { allowedRooms, mergeSinglesToDouble } from "./grid_actions.js";
     menu.style.left = Math.max(8, x) + "px";
     menu.style.top  = Math.max(8, y) + "px";
     document.addEventListener("click", onOutside, true);
-    document.addEventListener("keydown", onKey, true);
+    window.addEventListener("keydown", onKey, true);
   }
 
   /* ─── Event Listener ─── */

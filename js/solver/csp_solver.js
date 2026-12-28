@@ -7078,11 +7078,10 @@ function maybeEmitProgress(ctx, state, unassignedCount0, initiallyInfeasibleCoun
 }
 
 // Deepest recursion backtrack() may reach before treating the node as a
-// leaf. Sized for Web Worker stacks (smaller than the main thread's): a
-// 946-placement chain fits, ~1400 overflows, so 1000 keeps known-good
-// behavior while the RangeError salvage at the call site covers browsers
-// with even tighter stacks.
-const MAX_STACK_DEPTH = 1000;
+// leaf. Sized for Web Worker stacks (smaller than the main thread's): in
+// Chromium the sample school overflows between 900 and 946 frames, so stop at
+// 800 and leave the rest to the repair phases. The RangeError salvage at the call site covers tighter stacks.
+const MAX_STACK_DEPTH = 800;
 
 function backtrack(model, state, unassigned, unassignedCount, ctx) {
   if (ctx.timedOut) return;
