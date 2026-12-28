@@ -4,6 +4,7 @@ import { loadDemoSchool, openList } from "./helpers.js";
 test("overview rows stretch to fill the window like aSc", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await loadDemoSchool(page, { view: null });
+  await page.locator(".chrx-fit-all").click(); // the whole school on one screen
   const grid = page.locator("#editor-root .chrx-grid");
   await expect(grid).toHaveAttribute("data-fit-rows", "");
   const box = await page.evaluate(() => {

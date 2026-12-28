@@ -883,7 +883,13 @@ import { subjectFamily } from "../woven/palette.js";
   function onKey(e) {
     // Escape cancels both drag and click pickup, even inside the search field.
     if (!inHand) return;
-    if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); return cancel(); }
+    if (e.key === "Escape") {
+      e.preventDefault(); e.stopImmediatePropagation();
+      cancel();
+      // "Where this lesson can go" was about the lesson just put back.
+      window.WovenDock?.closeDock?.();
+      return;
+    }
     if (e.target.closest?.("input, textarea, select, [contenteditable=true]")) return;
     if (collisionMenu) return;   // Tab and Enter belong to its buttons
     if (e.key === "Delete" || e.key === "Backspace") {

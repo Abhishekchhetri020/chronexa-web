@@ -779,20 +779,27 @@ import { askYesNo } from "./core/ask.js";
     if (densBtn) {
       window.APP.editor = window.APP.editor || {};
       const ZOOM_ORDER = ["far", "mid", "near"];
-      const ZOOM_LABEL = { far: "Compact", mid: "Standard", near: "Detail" };
+      const ZOOM_LABEL = { far: "Whole school", mid: "Full cards", near: "Detail" };
       const ZOOM_HINT = {
-        far: "Zoom: 26px compact — full school view",
-        mid: "Zoom: standard — one subject code per cell; click for teacher and room",
-        near: "Zoom: code, teacher and room — click to zoom back out",
+        far: "Every class on one screen, in small rows",
+        mid: "Full-size cards; scroll for more classes",
+        near: "The biggest cards, with teacher and room",
       };
       // Read the saved level, migrating a legacy density value.
       let savedZoom = "";
       try { savedZoom = localStorage.getItem("chronexa.editor.zoom") || ""; } catch {}
+      // "far" used to be what everyone started with, not something they chose.
+      try {
+        if (!localStorage.getItem("chronexa.editor.fullCards")) {
+          localStorage.setItem("chronexa.editor.fullCards", "1");
+          if (savedZoom === "far" && window.innerWidth > 767) savedZoom = "mid";
+        }
+      } catch {}
       if (ZOOM_ORDER.indexOf(savedZoom) === -1) {
         let legacy = "";
         try { legacy = localStorage.getItem("chronexa.editor.density") || ""; } catch {}
-        // First run: Compact, the whole-school density aSc opens with.
-        savedZoom = legacy === "comfortable" ? "near" : legacy === "compact" ? "mid" : "far";
+        // First run: full-size cards that scroll. A phone has its own card size.
+        savedZoom = legacy === "comfortable" ? "near" : legacy === "compact" || window.innerWidth > 767 ? "mid" : "far";
       }
       window.APP.editor.zoom = savedZoom;
       window.APP.editor.density = savedZoom === "near" ? "comfortable" : "compact";

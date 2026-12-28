@@ -55,7 +55,7 @@ test("lessons sharing a slot can be printed one box each, and the choice is kept
   for (const [choice, value] of [["One box each", "split"], ["Together in one box", "merged"]]) {
     await page.evaluate(() => PrintSettingsDialog.open("globals"));
     await page.getByLabel("Lessons sharing a slot").selectOption({ label: choice });
-    await page.locator(".chrx-ent-sheet").getByRole("button", { name: "Save" }).click();
+    await page.locator(".pb").getByRole("button", { name: "Save" }).click();
     if (value === "split") await expect.poll(() => boxes.count()).toBeGreaterThan(1);
     else await expect(boxes).toHaveCount(0);
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem("chronexa.printSettings")).multiCardMode)).toBe(value);

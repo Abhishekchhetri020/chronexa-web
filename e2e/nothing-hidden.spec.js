@@ -168,6 +168,7 @@ test("zooming out a whole school already at its smallest says so; one that shrin
   await page.setViewportSize({ width: 1440, height: 800 });
   await loadDemoSchool(page, { view: null });
   const toast = page.locator(".chrx-toast", { hasText: "already as small" });
+  await page.locator(".chrx-fit-all").click(); // the whole school on one screen
   const zoom = z => page.evaluate(v => window.dispatchEvent(new CustomEvent("app:zoom", { detail: { zoom: v } })), z);
   await zoom(200);
   await page.waitForTimeout(600);

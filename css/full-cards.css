@@ -1,0 +1,86 @@
+/* Full cards: a lesson fills its whole cell in a strong colour, with thin
+ * lines between lessons, and the lesson pointed at always stands in one small
+ * box at the far left of the tray. Loaded last. */
+@media screen and (min-width: 768px) {
+  html body #chrx-shell #editor-root .chrx-overview-body .chrx-slot {
+    margin: 0 !important; padding: 0 !important;
+  }
+  html body #chrx-shell #editor-root .chrx-overview-body .chrx-vkarta {
+    border-radius: 0 !important;
+    box-shadow: none !important; border: solid rgba(42, 26, 31, .42) !important; border-width: 0 0 1px 1px !important;
+    padding-left: 0 !important; padding-right: 0 !important;
+  }
+  html body #chrx-shell #editor-root .chrx-overview-body .chrx-grid[data-color-by="subject"] .chrx-vkarta:not(.chrx-vkarta--striped, [data-halo="red"], .is-clash, .is-conflict) {
+    background: color-mix(in srgb, var(--c, #77706a) 48%, #fff) !important;
+  }
+  html body #chrx-shell #editor-root .chrx-overview-body .chrx-grid:not([data-color-by="subject"]) .chrx-vkarta:not(.chrx-vkarta--striped, [data-halo="red"], .is-clash, .is-conflict) {
+    background: hsl(var(--chrx-card-hue) 62% 76%) !important;
+  }
+  /* Free time, clubs and the rest: a lighter grey than any subject. */
+  html:not([data-theme="dark"]) body #chrx-shell #editor-root .chrx-overview-body .chrx-vkarta[data-fam="li"] { --c: #a39c94; }
+  html[data-theme="dark"] body #chrx-shell #editor-root .chrx-overview-body .chrx-vkarta { border-color: rgba(10, 4, 7, .7) !important; }
+  html[data-theme="dark"] body #chrx-shell #editor-root .chrx-overview-body .chrx-grid[data-color-by="subject"] .chrx-vkarta:not(.chrx-vkarta--striped, [data-halo="red"], .is-clash, .is-conflict) {
+    background: color-mix(in srgb, var(--c, #77706a) 42%, #1a1013) !important;
+  }
+  html[data-theme="dark"] body #chrx-shell #editor-root .chrx-overview-body .chrx-grid:not([data-color-by="subject"]) .chrx-vkarta:not(.chrx-vkarta--striped, [data-halo="red"], .is-clash, .is-conflict) {
+    background: hsl(var(--chrx-card-hue) 45% 30%) !important;
+  }
+  html body #chrx-shell #editor-root .chrx-overview-body .chrx-vkarta:is([data-join="top"], [data-join="mid"]) { border-bottom-width: 0 !important; }
+  /* One lesson for several classes: the number of classes close under its name. */
+  html body #chrx-shell #editor-root .chrx-overview-body .chrx-vkarta[data-join]:not([data-join-say="name"])::after {
+    place-content: start center; padding-top: 2px; font: 600 10.5px/1.1 var(--woven-font);
+  }
+  html body #chrx-shell #editor-root .chrx-overview-body .chrx-row--grade .chrx-vkarta[data-join]:not([data-join-say="name"])::after { padding-top: 9px; }
+  /* A row of full height has room for type that reads from a chair. */
+  html body #chrx-shell #editor-root.chrx-editor--zoom-mid .chrx-overview-body .chrx-slot:not(.chrx-slot--split, .chrx-slot--split2) > .chrx-vkarta .chrx-vk-line1 { font-size: var(--fs, 13px) !important; font-weight: 650 !important; }
+  html body #chrx-shell #editor-root.chrx-editor--zoom-mid .chrx-overview-body .chrx-slot:not(.chrx-slot--split, .chrx-slot--split2) > .chrx-vkarta .chrx-vk-line2 { font-size: var(--fs, 10px) !important; }
+
+  /* A note on a card is a small corner, clear of its letters. */
+  html body #chrx-shell #editor-root .chrx-overview-body .chrx-vkarta[data-halo="amber"]::after {
+    inset: 0 0 auto auto !important; width: 7px !important; height: 7px !important; border: 0 !important; border-radius: 0 !important;
+    box-shadow: none !important; clip-path: polygon(0 0, 100% 0, 100% 100%);
+  }
+  /* Lessons stacked in one cell are half as high: the name alone, whole. */
+  html body #chrx-shell #editor-root.chrx-editor--zoom-mid .chrx-overview-body :is(.chrx-slot--split, .chrx-slot--split2) > .chrx-vkarta .chrx-vk-line2 { display: none !important; }
+  html body #chrx-shell #editor-root.chrx-editor--zoom-mid .chrx-overview-body :is(.chrx-slot--split, .chrx-slot--split2) > .chrx-vkarta .chrx-vk-line1 { font-size: var(--fs, 11.5px) !important; font-weight: 650 !important; line-height: 1.15 !important; }
+
+  #editor-root .chrx-corner { position: relative; }
+  html body #editor-root .chrx-row.chrx-row-head .chrx-corner.is-inspected { box-shadow: none !important; background-color: transparent !important; }
+  /* The name of a joint block may hang into the next row without being cut. */
+  html body #chrx-shell #editor-root.chrx-editor--zoom-far .chrx-overview-body .chrx-vkarta[data-join-say="name"] .chrx-vk-line1 { transform: translateY(-3px); }
+  #editor-root .chrx-fit-all {
+    position: absolute; left: 2px; bottom: 2px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0;
+    border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); color: var(--ind); cursor: pointer;
+  }
+  [data-theme="dark"] #editor-root .chrx-fit-all { color: var(--mar); }
+  #editor-root .chrx-fit-all:hover { background: var(--ind); color: #fff; }
+  #editor-root .chrx-fit-all:focus-visible { outline: 2.5px solid var(--mar); outline-offset: 1px; }
+}
+@media (max-width: 767px) { #editor-root .chrx-fit-all { display: none; } }
+
+@media screen and (min-width: 901px) {
+  html body #chrx-shell.editing #chrx-curtain .chrx-preview-tile:not(button, [style*="gradient"]) {
+    background: color-mix(in srgb, var(--c, #77706a) 48%, #fff) !important; color: #2a1a1f !important;
+    border: 0 !important; border-radius: 3px !important; min-width: 44px; text-align: center; font-weight: 700 !important;
+  }
+  /* The lesson box: one small fixed size, however tall the tray is. */
+  html body #chrx-shell.editing #chrx-curtain #chrx-card-panel {
+    flex: 0 0 auto !important; padding: 7px 12px 8px !important;
+  }
+  html body #chrx-shell.editing #chrx-curtain #chrx-card-panel :is(.chrx-card-panel__eyebrow, .chrx-card-panel__progress) { display: none !important; }
+  html body #chrx-shell.editing #chrx-curtain #chrx-card-panel .chrx-card-panel__title { font-size: 15px !important; }
+
+  /* The bar's short form, wherever the box itself has no room. */
+  html body #chrx-shell.editing #chrx-curtain:is([data-state="collapsed"], .is-low) #chrx-compact-preview {
+    display: flex !important; align-items: center; gap: 9px; flex: 0 1 40% !important; min-width: 0; margin-right: auto; overflow: hidden;
+    color: #fff; font: 500 13px/1.3 var(--woven-font);
+  }
+  html body #chrx-shell.editing #chrx-curtain.is-low:not([data-state="collapsed"]) .chrx-curtain__inspector { display: none !important; }
+  html body #chrx-shell.editing #chrx-curtain.is-low:not([data-state="collapsed"]) .chrx-curtain__body { grid-template-columns: minmax(0, 1fr) !important; }
+  html body #chrx-shell.editing #chrx-curtain.is-low:not([data-state="collapsed"]) .chrx-curtain__handle { flex: none; }
+  html body.chrx-card-in-hand #chrx-shell.editing #chrx-curtain[data-state="collapsed"] #chrx-carry-say { order: 0; }
+  /* With the "where can it go" panel open the bar is one line high. */
+  html body.woven-dock-open #chrx-shell.editing #chrx-curtain #chrx-compact-preview { height: 28px !important; font-size: 13px !important; }
+  html body.woven-dock-open #chrx-shell.editing #chrx-curtain #chrx-compact-preview > div { display: flex; gap: 12px; min-width: 0; }
+  html body.woven-dock-open #chrx-shell.editing #chrx-curtain #chrx-compact-preview > div span { flex: 0 1 auto; min-width: 0; }
+}

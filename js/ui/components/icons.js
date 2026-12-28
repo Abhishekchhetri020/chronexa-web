@@ -21,6 +21,7 @@
     plus:     '<path d="M12 5v14M5 12h14"/>',
     minus:    '<path d="M5 12h14"/>',
     maximize: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
+    minimize: '<path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/>',
     check:    '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
     x:        '<path d="M6 6l12 12M18 6 6 18"/>',
     menu:     '<path d="M4 6h16M4 12h16M4 18h16"/>',

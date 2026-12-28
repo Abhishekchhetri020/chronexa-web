@@ -58,13 +58,14 @@ test("picking a waiting lesson reveals a row hidden behind the tray", async ({ p
   await page.mouse.move(x,300,{steps:8});
   await page.mouse.up();
 
-  const target = page.locator("#editor-root .chrx-row[data-row]").nth(15);
-  const visible = () => target.evaluate(el => {
+  // A lesson shared by several classes may land in any of their rows.
+  const classIds = await page.evaluate(i => window.APP.school._idx.lessonById[i].classIds, id);
+  const visible = () => page.locator("#editor-root .chrx-row[data-row]").evaluateAll((els, ids) => els.filter(el => ids.includes(el.dataset.row)).some(el => {
     const r = el.getBoundingClientRect();
     return r.top >= Math.max(document.querySelector("#chrx-main").getBoundingClientRect().top,
       document.querySelector(".chrx-row-head").getBoundingClientRect().bottom) &&
       r.bottom <= document.querySelector("#chrx-curtain").getBoundingClientRect().top;
-  });
+  }), classIds);
   await expect.poll(visible).toBe(false);
   await pending.click();
   await expect.poll(visible).toBe(true);
