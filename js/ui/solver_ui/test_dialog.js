@@ -49,6 +49,7 @@ import { EntityDialog } from "../entities/dialog_shell.js";
     confirmHost = el("div", { class: "csu-backdrop", role: "presentation", "aria-hidden": "true" });
     confirmDlg = el("section", {
       class: "csu-dialog csu-confirm",
+      tabindex: "-1",
       role: "alertdialog",
       "aria-modal": "true",
       "aria-labelledby": "csu-test-confirm-title",

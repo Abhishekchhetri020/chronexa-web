@@ -115,6 +115,8 @@ import "./backend_client.js";
       role: "dialog",
       "aria-modal": "true",
       "aria-labelledby": "csu-prelaunch-title",
+      // A click on the dialog's own text keeps the keys here, so Escape still closes it.
+      tabindex: "-1",
     });
 
     const titleEl = el("h2", { class: "csu-dialog__title", id: "csu-prelaunch-title" }, "Generate timetable");

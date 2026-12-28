@@ -35,7 +35,7 @@ import { TYPS } from "../../solver/relation_enforcer.js";
 
   function build() {
     host = el("div", { class: "csu-backdrop chrx-runcond", role: "presentation", "aria-hidden": "true" });
-    const dlg = el("section", { class: "csu-dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "chrx-runcond-title" });
+    const dlg = el("section", { class: "csu-dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "chrx-runcond-title", tabindex: "-1" });
     list = el("div", { class: "chrx-runcond__list" });
     const allOn = el("button", { type: "button", class: "chrx-btn", onclick: () => {
       list.querySelectorAll("input[type=checkbox]").forEach((b) => { b.checked = true; });
