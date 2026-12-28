@@ -2,6 +2,7 @@
 import "../state.js";
 import "../wizard/create_new.js";
 import "../ribbon/topbar.js";
+import { askText, askYesNo } from "../core/ask.js";
 
 /* Snapshot / Version history — ports Classic's tt_snapshots flow.
  *
@@ -57,11 +58,18 @@ import "../ribbon/topbar.js";
     return snap;
   }
 
-  function restore(id) {
+  async function restore(id) {
     const list = load();
     const s = list.find(x => x.id === id);
-    if (!s) { notify("Snapshot not found.", "error"); return; }
-    if (!confirm(`Restore '${s.note}' from ${new Date(s.ts).toLocaleString()}? Current state will be lost.`)) return;
+    if (!s) { notify("Snapshot not found.", "error"); return false; }
+    const ok = await askYesNo({
+      title: "Restore snapshot",
+      text: `Restore "${s.note}" from ${new Date(s.ts).toLocaleString()}? Unsaved changes in the open timetable will be replaced.`,
+      yes: "Restore snapshot",
+      no: "Keep current",
+      danger: true,
+    });
+    if (!ok) return false;
     const restored = structuredClone ? structuredClone(s.payload) : JSON.parse(JSON.stringify(s.payload));
     APP.mutate("Restore snapshot", (school) => {
       for (const key of Object.keys(school)) {
@@ -72,6 +80,7 @@ import "../ribbon/topbar.js";
     window.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "school", source: "snapshot", id } }));
     if (window.APP.audit?.append) APP.audit.append({ entity: "school", op: "restore-snapshot", id });
     notify(`↶ Restored from snapshot '${s.note}'.`);
+    return true;
   }
 
   function remove(id) {
@@ -128,15 +137,31 @@ import "../ribbon/topbar.js";
     }
 
     panel.querySelector(".chrx-snaps-close").onclick = () => root.remove();
-    panel.querySelector('[data-act="checkpoint"]').onclick = () => {
-      const note = prompt("Optional note for this snapshot:") || "";
+    panel.querySelector('[data-act="checkpoint"]').onclick = async () => {
+      const note = await askText({
+        title: "Take snapshot",
+        label: "Note (optional)",
+        value: "",
+        ok: "Save snapshot",
+        cancel: "Keep editing",
+      });
+      if (note === null) return;
       const s = take({ note });
-      if (s) root.remove(), showHistory();
+      if (s) { root.remove(); showHistory(); }
     };
     listEl.querySelectorAll('[data-act="restore"]').forEach(b =>
-      b.onclick = () => { restore(b.dataset.id); root.remove(); });
+      b.onclick = async () => { if (await restore(b.dataset.id)) root.remove(); });
     listEl.querySelectorAll('[data-act="delete"]').forEach(b =>
-      b.onclick = () => { if (confirm("Delete this snapshot?")) { remove(b.dataset.id); root.remove(); showHistory(); } });
+      b.onclick = async () => {
+        const ok = await askYesNo({
+          title: "Delete snapshot",
+          text: "Delete this snapshot from version history?",
+          yes: "Delete snapshot",
+          no: "Keep snapshot",
+          danger: true,
+        });
+        if (ok) { remove(b.dataset.id); root.remove(); showHistory(); }
+      });
   }
 
   function escapeHtml(s) {
@@ -171,8 +196,15 @@ import "../ribbon/topbar.js";
   }
 
   // Wire to ribbon events
-  global.addEventListener("app:snapshot", () => {
-    const note = prompt("Snapshot note (optional):") || "";
+  global.addEventListener("app:snapshot", async () => {
+    const note = await askText({
+      title: "Take snapshot",
+      label: "Note (optional)",
+      value: "",
+      ok: "Save snapshot",
+      cancel: "Don't save",
+    });
+    if (note === null) return;
     take({ note });
   });
   global.addEventListener("app:version-history", showHistory);

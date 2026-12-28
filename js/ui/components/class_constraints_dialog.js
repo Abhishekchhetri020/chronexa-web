@@ -208,7 +208,7 @@ const help = (key) => enforcementHelp("class", key) || undefined;
     const others = ((window.APP.school && window.APP.school.classes) || [])
       .filter(c => c.id !== srcRow.id);
     if (!others.length) {
-      alert("No other classes to apply this to.");
+      window._chrxNotify?.("No other classes to apply this to.", "info");
       return;
     }
     const displayLabel = label || fieldKey;

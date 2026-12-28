@@ -102,7 +102,7 @@ const help = (key) => enforcementHelp("teacher", key) || undefined;
     const others = ((window.APP.school && window.APP.school.teachers) || [])
       .filter(t => t.id !== srcRow.id);
     if (!others.length) {
-      alert("No other teachers to apply this to.");
+      window._chrxNotify?.("No other teachers to apply this to.", "info");
       return;
     }
     const nameOf = (t) => t.name

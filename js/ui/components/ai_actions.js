@@ -145,7 +145,7 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
     if (window.EntityDialog?.openSheet) {
       window.EntityDialog.openSheet(div, { title: "AI suggestions" });
     } else {
-      alert(suggestions.map(s => `${s.subjectName} → D${s.day + 1}P${s.period + 1}`).join("\n"));
+      notify(suggestions.map(s => `${s.subjectName} → D${s.day + 1}P${s.period + 1}`).join("; "), "info");
     }
   }
 

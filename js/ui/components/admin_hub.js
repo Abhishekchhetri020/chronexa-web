@@ -3,6 +3,7 @@ import "../state.js";
 import "../multi_doc_tabs.js";
 import "./verification_panel_pro.js";
 import "./version_history.js";
+import { askYesNo } from "../core/ask.js";
 
 /* Visual Multi-Timetable Admin Hub (Phase 3 — EduPage parity).
  *
@@ -357,11 +358,19 @@ import "./version_history.js";
             el("button", {
               type: "button",
               class: "chrx-ahub-btn chrx-ahub-btn--primary",
-              onclick: () => {
+              onclick: async () => {
                 if (global.MultiDocTabs && typeof global.MultiDocTabs.switchTo === "function") {
                   const current = global.APP && global.APP.school;
-                  if (current && !global.MultiDocTabs.isCurrentSaved() && !window.confirm(
-                    `Open “${tab.name}”? “${current.schoolName || "The open timetable"}” is not pinned, so changes you have not saved may be lost.`)) return;
+                  if (current && !global.MultiDocTabs.isCurrentSaved()) {
+                    const ok = await askYesNo({
+                      title: "Open another timetable",
+                      text: `Open "${tab.name}"? "${current.schoolName || "The open timetable"}" is not pinned, so changes you have not saved may be lost.`,
+                      yes: "Open timetable",
+                      no: "Keep current",
+                      danger: true,
+                    });
+                    if (!ok) return;
+                  }
                   if (global.MultiDocTabs.switchTo(tab.id)) close();
                 }
               }
@@ -369,9 +378,16 @@ import "./version_history.js";
             el("button", {
               type: "button",
               class: "chrx-ahub-btn chrx-ahub-btn--danger",
-              onclick: () => {
+              onclick: async () => {
                 if (global.MultiDocTabs && typeof global.MultiDocTabs.close === "function") {
-                  if (!window.confirm(`Delete the saved copy “${tab.name}”? This cannot be undone.`)) return;
+                  const ok = await askYesNo({
+                    title: "Remove saved copy",
+                    text: `Delete the saved copy "${tab.name}"? This cannot be undone.`,
+                    yes: "Delete copy",
+                    no: "Keep copy",
+                    danger: true,
+                  });
+                  if (!ok) return;
                   global.MultiDocTabs.close(tab.id, { keepSchool: true });
                   open();
                 }

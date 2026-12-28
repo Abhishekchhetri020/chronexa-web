@@ -15,6 +15,7 @@ import "./editor/grid_canvas.js";
 import "./start_screen.js";
 import { showTimetableImportSummary } from "./io/import_timetable_xml.js";
 import { schoolColours, setSchoolColours } from "./editor/card_tone.js";
+import { askYesNo } from "./core/ask.js";
 
 /**
  * Orchestrator — step navigation, XML upload, search, language toggle.
@@ -38,7 +39,16 @@ import { schoolColours, setSchoolColours } from "./editor/card_tone.js";
         try {
           const S = window.APP && window.APP.school;
           const hasData = S && ((S.teachers && S.teachers.length) || (S.cards && S.cards.length));
-          if (hasData && !confirm("A timetable is already loaded. Replace it with a fresh start?")) return;
+          if (hasData) {
+            const ok = await askYesNo({
+              title: "Replace open timetable?",
+              text: "A timetable is already loaded. Replace it with a fresh start?",
+              yes: "Replace timetable",
+              no: "Keep current",
+              danger: true,
+            });
+            if (!ok) return;
+          }
         } catch (err) {}
         window.SchoolTemplates.showPicker((id, result) => {
           if (window.OnboardingWiring && window.OnboardingWiring.onTemplatePicked) {
@@ -59,7 +69,14 @@ import { schoolColours, setSchoolColours } from "./editor/card_tone.js";
       
       // Fallback build-new handler
       if (window.APP.school && (window.APP.school.teachers.length || window.APP.school.cards.length)) {
-        if (!confirm("A timetable is already loaded. Replace it with a new one?")) return;
+        const ok = await askYesNo({
+          title: "Replace open timetable?",
+          text: "A timetable is already loaded. Replace it with a new one?",
+          yes: "Replace timetable",
+          no: "Keep current",
+          danger: true,
+        });
+        if (!ok) return;
       }
       if (window.CreateNew && window.CreateNew.createBlank) {
         window.CreateNew.createBlank();
@@ -746,7 +763,7 @@ import { schoolColours, setSchoolColours } from "./editor/card_tone.js";
         if (window.LessonsGridMatrix && window.LessonsGridMatrix.open) {
           window.LessonsGridMatrix.open(window.APP.school);
         } else {
-          alert("Lesson grid matrix is not loaded yet — try again in a moment.");
+          window._chrxNotify?.("Lesson grid matrix is not loaded yet. Try again in a moment.", "warn");
         }
       };
     }

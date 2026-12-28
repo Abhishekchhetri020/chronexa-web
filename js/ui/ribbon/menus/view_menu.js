@@ -4,6 +4,7 @@ import { toggleRelated, compareTimetables } from "../../editor/related.js";
 import "../../editor/grid_canvas.js";
 import "../../components/saved_views.js";
 import "../topbar.js";
+import { askText } from "../../core/ask.js";
 
 /* View — perspectives / zoom / theme toggle */
 (function () {
@@ -53,9 +54,17 @@ import "../topbar.js";
     }
     if (v.colorBy) setColorBy(v.colorBy);
   }
-  function saveCurrentView() {
+  async function saveCurrentView() {
     if (window.SavedViews && typeof window.SavedViews.promptSave === "function") return window.SavedViews.promptSave();
-    const name = (window.prompt("Name this view:") || "").trim();
+    const raw = await askText({
+      title: "Save current view",
+      label: "View name",
+      value: "",
+      ok: "Save view",
+      cancel: "Keep editing",
+      check: (v) => v.trim() ? null : "Enter a name for this view.",
+    });
+    const name = (raw || "").trim();
     if (!name) return;
     const list = loadSaved().filter(v => v.name !== name);
     list.push(Object.assign({ name }, captureView()));
@@ -111,10 +120,18 @@ import "../topbar.js";
           icon: "play", label: v.name, run: () => applyView(v),
         })),
         ...(getViewsList().length ? [{ icon: "x", label: "Delete a saved view…",
-          run: () => {
+          run: async () => {
             const list = getViewsList();
-            const name = (window.prompt("Delete which view?\n\n" +
-              list.map(v => "• " + v.name).join("\n")) || "").trim();
+            const raw = await askText({
+              title: "Delete saved view",
+              label: "View name to delete",
+              text: list.map(v => "• " + v.name).join("\n"),
+              value: "",
+              ok: "Delete view",
+              cancel: "Keep views",
+              check: (v) => list.some(x => x.name === v.trim()) ? null : "Type one of the listed view names.",
+            });
+            const name = (raw || "").trim();
             if (name) deleteSavedView(name);
           } }] : []),
         { sep: true },
