@@ -479,7 +479,12 @@ import { openBulkGroupRename } from "./bulk_group_rename.js";
         preset("Group 1", "Group 2"), preset("Boys", "Girls"), custom,
         D.el("button", { type:"button", class:"chrx-btn", onclick:addCustom }, "Add")));
 
-    D.openSheet(D.el("div", null, wrap,
+    const errNote = D.el("p", { class: "chrx-field-error", role: "alert", hidden: "hidden" });
+    wrap.addEventListener("input", () => { errNote.hidden = true; errNote.textContent = ""; });
+    wrap.addEventListener("click", () => { errNote.hidden = true; errNote.textContent = ""; });
+    const showErr = (msg) => { errNote.textContent = msg; errNote.hidden = false; };
+
+    D.openSheet(D.el("div", null, wrap, errNote,
       D.el("div", { class:"chrx-ent-form__foot" },
         D.el("button", { type:"button", class:"chrx-btn",
           onclick:()=>{ D.closeSheet(); } }, "Cancel"),
@@ -489,9 +494,9 @@ import { openBulkGroupRename } from "./bulk_group_rename.js";
             if (err) { window._chrxNotify?.(err, "warn"); return; }
             const ids = new Set(draft.flatMap(d=>d.groups.map(g=>g.id)));
             const linked = originalIds.some(id=>!ids.has(id) && isLinked(id));
-            if (linked) { alert("This group belongs to the timetable. Review its lessons and relationships in Groups before removing it."); return; }
+            if (linked) { showErr("This group belongs to the timetable. Review its lessons and relationships in Groups before removing it."); return; }
             if (draft.some(d=>new Set(d.groups.map(g=>g.name.trim().toLowerCase())).size !== d.groups.length)) {
-              alert("Use distinct group names within each division."); return;
+              showErr("Use distinct group names within each division."); return;
             }
             window.APP.mutate("Edit class divisions", () => {
               saveDivisions(window.APP.school,ref,draft);

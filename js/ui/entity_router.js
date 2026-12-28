@@ -88,7 +88,7 @@ import "./pages/page.js";
       window.EntityDialog.openSheet(div, { title });
       return;
     }
-    alert(`${title}\n\n${body}`);
+    window._chrxNotify?.(`${title}: ${body}`, title === "Error" ? "error" : "info");
   }
 
   function escapeHtml(s) {

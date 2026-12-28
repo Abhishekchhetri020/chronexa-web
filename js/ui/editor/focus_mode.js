@@ -3,6 +3,7 @@ import "../state.js";
 import "../entities/dialog_shell.js";
 import "./grid_canvas.js";
 import "../ribbon/topbar.js";
+import { askText } from "../core/ask.js";
 
 /**
  * FocusMode — spotlight every editor card related to one entity, dim the rest.
@@ -182,7 +183,7 @@ import "../ribbon/topbar.js";
   }
 
   /** Convenience picker — used by the View → Focus mode menu entry. */
-  function openPicker() {
+  async function openPicker() {
     const S = school();
     if (!S) {
       if (window._chrxNotify) window._chrxNotify("Load a timetable first.");
@@ -190,15 +191,34 @@ import "../ribbon/topbar.js";
     }
     const D = window.EntityDialog;
     if (!D || !D.openSheet) {
-      // Fallback to prompt
-      const k = (prompt("Focus on which kind? teacher / class / room / subject", "teacher") || "").trim();
+      const kRaw = await askText({
+        title: "Focus mode",
+        label: "Kind (teacher, class, room, or subject)",
+        value: "teacher",
+        ok: "Next",
+        cancel: "Close",
+        check: (v) => ["teacher", "class", "room", "subject"].includes(v.trim().toLowerCase())
+          ? null
+          : "Type teacher, class, room, or subject.",
+      });
+      const k = (kRaw || "").trim().toLowerCase();
       if (!k) return;
       const list = listFor(k);
-      if (!list || !list.length) { alert("No " + k + "s loaded."); return; }
-      const name = prompt(k + " name (exact or substring)?", list[0].name || "");
+      if (!list || !list.length) {
+        window._chrxNotify?.("No " + (k === "class" ? "classes" : k + "s") + " loaded.", "warn");
+        return;
+      }
+      const name = await askText({
+        title: "Focus mode",
+        label: k.charAt(0).toUpperCase() + k.slice(1) + " name (full or part)",
+        value: list[0].name || "",
+        ok: "Focus on this",
+        cancel: "Close",
+        check: (v) => v.trim() ? null : "Type part of a name.",
+      });
       if (!name) return;
-      const hit = list.find(e => (e.name || "").toLowerCase().includes(name.toLowerCase()));
-      if (!hit) { alert("No " + k + " matched."); return; }
+      const hit = list.find(e => (e.name || "").toLowerCase().includes(name.trim().toLowerCase()));
+      if (!hit) { window._chrxNotify?.("No " + k + " matched.", "warn"); return; }
       enter(k, hit.id);
       return;
     }
