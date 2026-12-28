@@ -27,7 +27,7 @@ export function showTimetableImportSummary(school, status) {
   }
   const report = school._meta?.parallelSubgroups;
   if (!report) return;
-  const summary = `${report.created} parallel-subgroup ${report.created === 1 ? "set" : "sets"} created`;
+  const summary = report.created === 1 ? "1 set of group lessons will stay at the same time" : `${report.created} sets of group lessons will stay at the same time`;
   if (status) {
     const line = document.createElement("div");
     line.textContent = summary;
@@ -42,11 +42,11 @@ export function showTimetableImportSummary(school, status) {
         const lesson = index.lessonById[id];
         return index.subjectById[lesson.subjectId]?.name || id;
       });
-      return el("li", null, `${className} · Division ${division} · ${labels.join(" / ")}`);
+      return el("li", null, `${className} · Group set ${division} · ${labels.join(" / ")}`);
     });
     openSheet(el("div", null, el("p", null, summary),
-      el("p", null, "These possible sets differ by one slot. Review them in Rules between lessons before adding a rule."),
-      el("ul", null, ...nearMisses)), { title: "Parallel subgroups import summary" });
+      el("p", null, "These look like sets too, but one lesson is at another time. If they belong together, add a rule in Rules."),
+      el("ul", null, ...nearMisses)), { title: "Lessons taught in groups" });
   } else if (report.created) {
     window._chrxNotify?.(summary);
   }

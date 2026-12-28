@@ -33,7 +33,7 @@ test("F-A/B/C/H/H2: imported parallel lessons appear together and WASM keeps all
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await openFixture(page);
-  await expect(page.locator("#xml-status")).toContainText("7 parallel-subgroup sets created");
+  await expect(page.locator("#xml-status")).toContainText("7 sets of group lessons will stay at the same time");
   const school = await page.evaluate(() => {
     const { _idx, _meta, ...school } = window.APP.school;
     return { ...school, cards: [] };
@@ -120,9 +120,9 @@ test("F-F/E: the import lists a near miss and the relation picker saves the sele
   const near = readFileSync(fixture, "utf8")
     .replace('lessonid="vi-urd" days="000001" period="3"', 'lessonid="vi-urd" days="000001" period="4"');
   await openFixture(page, { name: "near-miss.xml", mimeType: "application/xml", buffer: Buffer.from(near) });
-  const summary = page.getByRole("dialog", { name: "Parallel subgroups import summary" });
-  await expect(summary.getByText("6 parallel-subgroup sets created")).toBeVisible();
-  await expect(summary.getByText("VI A · Division 2 · Sanskrit / Urdu")).toBeVisible();
+  const summary = page.getByRole("dialog", { name: "Lessons taught in groups" });
+  await expect(summary.getByText("6 sets of group lessons will stay at the same time")).toBeVisible();
+  await expect(summary.getByText("VI A · Group set 2 · Sanskrit / Urdu")).toBeVisible();
   await summary.getByRole("button", { name: "Close" }).click();
 
   await page.evaluate(() => window.EntityRelations.open());
