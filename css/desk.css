@@ -252,7 +252,8 @@ body.chrx-landing-active #chrx-shell > #chrx-main { grid-area: 1 / 1; }
     border-radius: 999px !important;
   }
   #chrx-topbar-editor-slot #editor-tools-more { min-width: 44px !important; }
-  #chrx-topbar-editor-slot #editor-quick-tools.is-tools-expanded { top: 152px !important; }
+  /* Fixed 8px from each side: a width of 100% would push the right end off the phone. */
+  #chrx-topbar-editor-slot #editor-quick-tools.is-tools-expanded { top: 152px !important; width: auto !important; }
 
   /* Room for the top bars (48 + 48) and the closed tray (48 + 4); the bottom tabs have their own row.
      The timetable scrolls in what is left, so the last period can always be reached. */

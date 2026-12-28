@@ -193,7 +193,9 @@ import { sheetPicker, makeStrip, pageName } from "./page_strip.js";
 
     const indicator = el("button", { type: "button", class: "chrx-pp-indicator", title: "Go to a page", onclick: () => {
       const box = el("input", { type: "number", min: "1", max: String(pageCount()), "aria-label": "Page number", class: "chrx-pp-goto" });
-      const done = go => { if (!box.isConnected) return; const n = Number(box.value); box.replaceWith(indicator); if (go && n >= 1 && n <= pageCount()) stepPage(n - 1 - pageNow()); indicator.focus(); };
+      let left = false;
+      // Taking the box away blurs it, which asks a second time: answer once only.
+      const done = go => { if (left) return; left = true; const n = Number(box.value); box.replaceWith(indicator); if (go && n >= 1 && n <= pageCount()) stepPage(n - 1 - pageNow()); indicator.focus(); };
       box.addEventListener("keydown", e => { if (e.key === "Enter") done(true); if (e.key === "Escape") { e.stopPropagation(); done(false); } });
       box.addEventListener("blur", () => done(true));
       indicator.replaceWith(box); box.focus();
@@ -254,7 +256,10 @@ import { sheetPicker, makeStrip, pageName } from "./page_strip.js";
 
   function toggleTuningDrawer() {
     const drawer = document.getElementById("chrx-preview-tuning");
-    if (drawer) drawer.hidden = !drawer.hidden;
+    if (!drawer) return;
+    drawer.hidden = !drawer.hidden;
+    // It opens under the button, at the foot of the column: bring it into sight.
+    if (!drawer.hidden) drawer.previousElementSibling?.scrollIntoView({ block: "start" });
   }
 
   /**

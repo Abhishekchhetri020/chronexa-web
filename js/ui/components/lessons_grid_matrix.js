@@ -493,6 +493,9 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
             onclick: e => {
               if (e.target.tagName !== "INPUT") selectCell(c.id, s.id);
             },
+            // A right press must not move the focus: that opens the details panel
+            // over the cell, and the menu request then lands on the panel.
+            onmousedown: e => { if (e.button === 2) e.preventDefault(); },
             oncontextmenu: e => { e.preventDefault(); selectCell(c.id, s.id); showMenu(e.clientX, e.clientY, cellMenu(c.id, s.id)); },
             ondblclick: () => openLessons(c.id),
           });
@@ -551,6 +554,17 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
       refreshSelection();
       renderInspector();
       if (contractsOpen) renderContracts();
+      reveal(cellMap.get(classId + "_" + subjectId)?.td);
+    }
+
+    /** The details panel takes room from the grid as it opens: keep the chosen
+     * cell clear of it, and of the names and totals that stay at the edges. */
+    function reveal(td) {
+      if (!td) return;
+      const head = td.closest("table");
+      const width = selector => head.querySelector(selector)?.offsetWidth || 0;
+      wrap.style.scrollPadding = `${head.tHead?.offsetHeight || 0}px ${width("thead .chrx-matrix-rowtotal")}px 0 ${width("tbody .chrx-matrix-classhead")}px`;
+      td.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
 
     function refreshSelection() {

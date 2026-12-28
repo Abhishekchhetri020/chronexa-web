@@ -30,7 +30,7 @@ import { revealEntity } from "../editor/reveal_entity.js";
 
   function build() {
     host = el("div", { class: "csu-backdrop chrx-spec", role: "presentation", "aria-hidden": "true" });
-    const dlg = el("section", { class: "csu-dialog chrx-spec__dlg", role: "dialog", "aria-modal": "true", "aria-labelledby": "chrx-spec-title" });
+    const dlg = el("section", { class: "csu-dialog chrx-spec__dlg", role: "dialog", "aria-modal": "true", "aria-labelledby": "chrx-spec-title", tabindex: "-1" });
     const stages = el("div", { class: "chrx-spec__stages" });
     const bar = el("div", { class: "chrx-spec__bar" }, el("div", { class: "chrx-spec__fill" }));
     const now = el("div", { class: "chrx-spec__now" });
