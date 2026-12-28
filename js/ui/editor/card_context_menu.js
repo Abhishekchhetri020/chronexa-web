@@ -155,7 +155,9 @@ import { allowedRooms, mergeSinglesToDouble } from "./grid_actions.js";
       const original = Array.from(menu.childNodes);
       back.onclick = () => { menu.replaceChildren(...original); button.focus(); };
       menu.replaceChildren(back,list);
-      list.firstChild?.focus();
+      // The list can be taller than the menu it replaces: keep it on the screen.
+      menu.style.top = Math.max(8, Math.min(parseFloat(menu.style.top), innerHeight - menu.offsetHeight - 8)) + "px";
+      list.firstChild?.focus({ preventScroll: true });
     };
   }
 
@@ -313,8 +315,14 @@ import { allowedRooms, mergeSinglesToDouble } from "./grid_actions.js";
       const rect = button.getBoundingClientRect();
       sub.hidden = false;
       button.setAttribute("aria-expanded", "true");
-      sub.style.left = Math.max(4, rect.right + sub.offsetWidth < innerWidth ? rect.right : rect.left - sub.offsetWidth) + "px";
-      sub.style.top = Math.max(4, Math.min(rect.top, innerHeight - sub.offsetHeight - 8)) + "px";
+      // Beside the menu where there is room. On a phone there is none on either
+      // side, so the rooms hang under "Classroom" instead of lying across it.
+      const fitsRight = rect.right + sub.offsetWidth < innerWidth, fitsLeft = rect.left - sub.offsetWidth >= 4;
+      const under = !fitsRight && !fitsLeft;
+      const left = under ? Math.min(rect.left + 24, innerWidth - sub.offsetWidth - 8) : fitsRight ? rect.right : rect.left - sub.offsetWidth;
+      const top = !under ? rect.top : rect.bottom + sub.offsetHeight < innerHeight - 8 ? rect.bottom : rect.top - sub.offsetHeight;
+      sub.style.left = Math.max(4, left) + "px";
+      sub.style.top = Math.max(4, Math.min(top, innerHeight - sub.offsetHeight - 8)) + "px";
     }
     button.onmouseenter = button.onclick = show;
     menu.addEventListener("mouseover", e => {
