@@ -553,7 +553,7 @@ import { computeFreeTeachers } from "../io/free_teachers.js";
   }
 
   function onKey(e) {
-    if (e.key === "Escape") {
+    if (e.key === "Escape" && !e.defaultPrevented) {
       // An open dialog on top gets Escape first.
       // (Closed dialogs stay in the page, hidden: those do not count.)
       if ([...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].some(d => d !== drawerEl && d.checkVisibility({ visibilityProperty: true }))) return;

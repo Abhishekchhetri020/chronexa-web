@@ -405,7 +405,12 @@ import { cardsByLesson, unplacedCardCount } from "../../solver/card_patterns.js"
       if ([...document.querySelectorAll('[role="dialog"],[data-entity]')].some(n => !root.contains(n) && n.getClientRects().length)) return;
       if (e.key === "Escape") {
         e.preventDefault();
-        tryClose();
+        // What is open inside the grid shuts first, the grid itself last.
+        const pivot = [...root.querySelectorAll(".chrx-matrix-pivot-root")].pop();
+        if (pivot) pivot.remove();
+        else if (leaveBar?.isConnected) leaveBar.remove();
+        else if (contractsOpen) panel.querySelector(".chrx-matrix-contracts-btn").click();
+        else tryClose();
         return;
       }
       if (!(e.ctrlKey || e.metaKey)) return;

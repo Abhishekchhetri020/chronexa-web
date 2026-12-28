@@ -325,6 +325,16 @@ export const substitutionsGo = {
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   },
 };
+/** Escape shuts the question or box open on the day page before the page itself. */
+export function substitutionsBack(view, ctx) {
+  const open = [["doing", view.doing && `[data-go="do"][data-id="${view.doing.id}"]`], ["away", view.away && `[data-go="away"][data-id="${view.away}"]`],
+    ["longer", '[data-go="longer"]'], ["other", '[data-go="other"]'], ["duty", '[data-go="duty"]']].find(([key]) => view[key]);
+  if (!open) return false;
+  view[open[0]] = null;
+  ctx.render();
+  ctx.focus(open[1]);
+  return true;
+}
 export function substitutionsChange(target, view, ctx) {
   const what = target.dataset.in, value = target.value;
   if (what === "date" && value) substitutionsGo.date({ id: value }, view, ctx);
