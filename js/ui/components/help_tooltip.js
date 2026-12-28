@@ -96,9 +96,13 @@
   // key press also closed the form underneath, and what was typed was lost.
   global.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || !active) return;
+    // A bubble that only came up because the mouse rests there was not asked for: it goes,
+    // and Escape still does what the person meant.
+    const asked = active.pinned || document.activeElement === active.button;
+    close();
+    if (!asked) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    close();
   }, true);
   global.addEventListener("resize", position);
   global.addEventListener("scroll", position, true);

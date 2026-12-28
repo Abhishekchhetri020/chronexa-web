@@ -33,6 +33,17 @@ test("Escape puts away a help bubble and leaves the form open with what was type
   await expect(field).toHaveValue("I A new");
 });
 
+test("a bubble that is up only because the mouse rests there does not use up the Escape", async ({ page }) => {
+  await loadDemoSchool(page, { view: null });
+  await openPage(page, "classes");
+  await page.locator('#chrx-page .pg-side [data-act="edit"]').click();
+  const sheet = page.locator(".chrx-ent-sheet");
+  await sheet.locator(".chrx-help-tip").first().hover();
+  await expect(page.locator(".chrx-help-popover")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+});
+
 test("Escape still closes Generate and Test after a click on their own text", async ({ page }) => {
   await loadDemoSchool(page, { view: null });
   const open = page.locator(".csu-backdrop.is-open");
