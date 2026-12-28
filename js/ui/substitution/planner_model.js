@@ -74,7 +74,6 @@ export const WEIGHT_FIELDS = Object.freeze([
   ["overConsecutivePenalty", "Penalty per period above that", "penalty"],
   ["motherTeacherPenalty", "Early-years class teacher protection", "penalty"],
   ["swapRequiredPenalty", "Needs a swap", "penalty"],
-  ["minimumScore", "Lowest score auto-fill will accept", "limit"],
 ]);
 
 /** The policy for this school: the defaults above with any weights the school

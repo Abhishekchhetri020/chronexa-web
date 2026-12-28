@@ -584,6 +584,9 @@
   background: var(--chrx-red); -webkit-mask: none; mask: none; opacity: 1; font-size: 0; left: auto; bottom: auto; border: 0; transform: none;
 }
 .chrx-shell .chrx-vkarta[data-halo="amber"]::after { background: var(--chrx-amber); }
+/* A card of the whole-school view is as wide as its name: a dot would cover a letter,
+   so there the mark is a short bar along the card's lower edge. */
+.chrx-shell .chrx-vkarta--zoom-far[data-halo="amber"]::after { top: auto; right: 30%; bottom: 1px; left: 30%; width: auto; height: 2px; border-radius: 2px; }
 
 /* Locked — a state that has to be readable off the grid at EVERY zoom level, and
    it is placed AFTER the halo rules on purpose.

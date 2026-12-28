@@ -305,7 +305,7 @@ window.ConstraintExplainer = (function () {
     const sev = data.severity;
     const badge = sev === "hard"
       ? { label: "Clash", bg: "#dc2626" }
-      : { label: "Soft penalty",  bg: "#d97706" };
+      : { label: "A wish not met",  bg: "#d97706" };
 
     const reasons = (data.reasons && data.reasons.length)
       ? data.reasons
