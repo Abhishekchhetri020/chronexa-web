@@ -280,14 +280,29 @@ function wire() {
     const own = JOBS[kind]?.go[b.dataset.go];
     if (own) own(b.dataset, view(), ctx); else GO[b.dataset.go]?.(b.dataset, e);
   });
-  // "More" hangs from whichever side keeps it on the screen; the button wraps to either.
+  // "More" opens to whichever side, and up or down, keeps all of it in view. The side panel
+  // and the list cut off whatever passes their edge, so their edges count, not only the window's.
   root.addEventListener("toggle", e => {
     const list = e.target.open && e.target.querySelector(":scope > .pg-more-list");
     if (!list) return;
-    list.style.left = list.style.right = "";
-    const box = list.getBoundingClientRect();
-    if (box.left < 8) Object.assign(list.style, { left: "0", right: "auto" });
-    else if (box.right > innerWidth - 8) Object.assign(list.style, { left: "auto", right: "0" });
+    list.removeAttribute("style");
+    const room = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+    for (let n = e.target.parentElement; n; n = n.parentElement) {
+      if (getComputedStyle(n).overflow === "visible") continue;
+      const r = n.getBoundingClientRect();
+      room.left = Math.max(room.left, r.left); room.right = Math.min(room.right, r.right);
+      room.top = Math.max(room.top, r.top); room.bottom = Math.min(room.bottom, r.bottom);
+    }
+    const at = e.target.getBoundingClientRect(), box = list.getBoundingClientRect(), gap = 8;
+    if (box.left < room.left + gap || box.right > room.right - gap) {
+      const toRight = room.right - at.left >= at.right - room.left;
+      Object.assign(list.style, toRight ? { left: "0", right: "auto" } : { left: "auto", right: "0" });
+    }
+    if (box.top < room.top + gap || box.bottom > room.bottom - gap) {
+      const above = at.top - room.top, below = room.bottom - at.bottom, down = below >= above;
+      Object.assign(list.style, down ? { top: "calc(100% + 4px)", bottom: "auto" } : { top: "auto", bottom: "calc(100% + 4px)" },
+        { maxHeight: `${Math.max(below, above) - gap - 4}px`, overflowY: "auto" });
+    }
   }, true);
   root.addEventListener("submit", e => { e.preventDefault(); const own = JOBS[kind]?.submit; if (own) own(e.target, view(), ctx); else submit(e.target); });
   root.addEventListener("input", e => {
