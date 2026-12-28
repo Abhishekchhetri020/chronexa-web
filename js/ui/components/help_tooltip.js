@@ -92,9 +92,18 @@
   document.addEventListener("click", (event) => {
     if (active && !event.target.closest(".chrx-help-popover") && !event.target.closest(".chrx-help-tip")) close();
   });
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") close();
-  });
+  // First in line: Escape puts away the help bubble only. Without this the same
+  // key press also closed the form underneath, and what was typed was lost.
+  global.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !active) return;
+    // A bubble that only came up because the mouse rests there was not asked for: it goes,
+    // and Escape still does what the person meant.
+    const asked = active.pinned || document.activeElement === active.button;
+    close();
+    if (!asked) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
   global.addEventListener("resize", position);
   global.addEventListener("scroll", position, true);
 

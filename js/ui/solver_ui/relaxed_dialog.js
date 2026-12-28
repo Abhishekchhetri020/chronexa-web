@@ -46,7 +46,7 @@ import { relaxedReport, IMPORTANCE_ORDER } from "../../solver/relaxed_report.js"
 
   function build() {
     host = el("div", { class: "csu-backdrop chrx-relaxed", role: "presentation", "aria-hidden": "true" });
-    const dlg = el("section", { class: "csu-dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "chrx-relaxed-title" });
+    const dlg = el("section", { class: "csu-dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "chrx-relaxed-title", tabindex: "-1" });
     body = el("div", { class: "chrx-relaxed__body" });
     const close = el("button", { type: "button", class: "chrx-btn chrx-btn--primary", onclick: hide }, "Close");
     dlg.append(

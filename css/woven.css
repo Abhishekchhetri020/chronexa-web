@@ -416,6 +416,15 @@ body.woven-dock-open #chrx-curtain[data-state="expanded"] {
   height: 88px !important;
   min-height: 88px !important;
 }
+/* On a phone the thread panel stacks name, week and buttons. Held to 88px and
+ * centred, its top (the name) was cut off where no scrolling could reach it. */
+@media (max-width: 720px) {
+  .woven-dock {
+    height: auto !important;
+    min-height: 0 !important;
+    align-items: flex-start;
+  }
+}
 
 /* ── Slim Week Utility Bar (above Week Grid) ─────────────────────────────── */
 .woven-week-bar {
