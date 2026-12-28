@@ -236,6 +236,7 @@ import "../components/teacher_constraints_dialog.js";
           school.teachers.push(nt);
           window.APP.audit.append({ entity:"teachers", op:"add", after:{...nt} });
         });
+        window.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "teachers", addedId: nt.id } }));
       }
       D.closeSheet(); D.refresh(rows());
       return true;

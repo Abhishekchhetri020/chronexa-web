@@ -1,19 +1,22 @@
 // A pattern is a multiset of occurrence lengths. Every alternative covers
 // the same weekly period demand. The scalar fields remain the legacy format.
-export function parseCardPatterns(text, periodsPerWeek) {
+export function parseCardPatterns(text, periodsPerWeek, options = {}) {
   const choices = String(text).trim().split(/\s*(?:\||\bor\b|;)\s*/i);
   const patterns = [];
   const seen = new Set();
   for (const choice of choices) {
     if (!/^\d+(?:\s*\+\s*\d+)*$/.test(choice)) throw new Error("Enter card lengths like 1+2+2, with | between alternatives.");
-    const spans = choice.split("+").map(Number).sort((a, b) => a - b);
+    const spans = choice.split("+").map(Number);
+    // The lesson form keeps the order that was typed; callers that only know
+    // a pattern as a multiset still get the old sorted form.
+    if (!options.keepOrder) spans.sort((a, b) => a - b);
     if (!spans.every(n => Number.isInteger(n) && n >= 1 && n <= 30)) {
       throw new Error("Each card length must be between 1 and 30 periods.");
     }
     if (spans.reduce((sum, n) => sum + n, 0) !== Number(periodsPerWeek)) {
       throw new Error("Each pattern must add up to the periods per week.");
     }
-    const key = spans.join("+");
+    const key = options.keepOrder ? spans.join("+") : spans.slice().sort((a, b) => a - b).join("+");
     if (!seen.has(key)) patterns.push(spans);
     seen.add(key);
   }
@@ -286,7 +289,7 @@ export function cardPatternSearch(school, preservePlaced = false) {
     if (!lesson.cardPatterns?.length) continue;
     const cards = placedByLesson.get(lesson.id) || [];
     const locks = preservePlaced ? cards : cards.filter(card => card.locked);
-    const patterns = parseCardPatterns(formatCardPatterns(lesson.cardPatterns), lesson.periodsPerWeek)
+    const patterns = parseCardPatterns(formatCardPatterns(lesson.cardPatterns), lesson.periodsPerWeek, { keepOrder: true })
       .filter(pattern => remainingCardSpans(pattern, locks) !== null);
     if (preservePlaced) patterns.sort((a, b) => a.length - b.length);
     rows.push({ index, lesson, patterns });

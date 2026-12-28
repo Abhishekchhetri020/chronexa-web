@@ -248,7 +248,8 @@
 .chrx-pp-tile-art i { flex: 1 1 0; min-width: 0; background: #eeeeef; }
 .chrx-pp-tile-art i.is-word { background: #c6c6c9; }
 .chrx-pp-tile-art i.is-lesson { background: color-mix(in srgb, var(--pp-c) 55%, #fff); }
-.chrx-pp-tile[data-sheet="saver"] i.is-lesson, .chrx-pp-tile[data-sheet="classic"] i.is-lesson { background: #c6c6c9; }
+.chrx-pp-tile[data-sheet="saver"] i.is-lesson, .chrx-pp-tile[data-sheet="classic"] i.is-lesson,
+.chrx-pp-tile[data-colours="off"] i.is-lesson, .chrx-pp-tile-art i.is-plain { background: #c6c6c9; }
 .chrx-pp-tile[data-sheet="notice"] i.is-lesson { background: var(--pp-c); }
 .chrx-pp-tile-name { font-size: 13px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
 

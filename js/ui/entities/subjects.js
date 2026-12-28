@@ -137,6 +137,7 @@ import "../components/time_off_matrix.js";
           window.APP.audit.append({ entity:"subjects", op:"add", after:{...ns} });
         }
       });
+      if (isNew) window.dispatchEvent(new CustomEvent("entity:changed", { detail: { entity: "subjects", addedId: ns.id } }));
       D.closeSheet(); D.refresh(rows());
       return true;
     }

@@ -941,7 +941,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       cardPreview.innerHTML = "";
       if (fCardPattern.value.trim()) {
         try {
-          const patterns = parseCardPatterns(fCardPattern.value, draft.periodsPerWeek);
+          const patterns = parseCardPatterns(fCardPattern.value, draft.periodsPerWeek, { keepOrder: true });
           cardPreview.textContent = patterns.map(spans =>
             spans.map(n => n === 1 ? "1 period" : `${n} periods`).join(" + ")).join(" or ");
           showPlacementEdit(placementEdit(patterns));
@@ -1019,7 +1019,7 @@ import { teacherContractRows, contractStatusText } from "./contract_totals.js";
       onSave:()=>{
         let cardPatterns;
         try {
-          if (fCardPattern.value.trim()) cardPatterns = parseCardPatterns(fCardPattern.value, draft.periodsPerWeek);
+          if (fCardPattern.value.trim()) cardPatterns = parseCardPatterns(fCardPattern.value, draft.periodsPerWeek, { keepOrder: true });
         } catch (error) {
           fCardPattern.setCustomValidity(error.message);
           fCardPattern.reportValidity();

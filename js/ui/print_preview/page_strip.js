@@ -40,6 +40,8 @@ export function pageName(page) {
 
 /** A rough picture of the page's grid, taken from its own colours. */
 function drawArt(art, page) {
+  // With Colours off the page has no colours; its picture has none either.
+  const plain = page?.dataset?.colours === "off";
   const rows = [...page.querySelectorAll("table tbody tr")].slice(0, 9);
   for (const tr of rows) {
     const line = el("span");
@@ -47,7 +49,8 @@ function drawArt(art, page) {
       const box = el("i");
       const lesson = td.classList.contains("pp-lesson") ? td : td.querySelector(".pp-lesson");
       const own = td.style.backgroundColor;
-      if (own && own !== "rgb(255, 255, 255)") box.style.background = own;
+      if (plain) box.classList.add("is-plain");
+      else if (own && own !== "rgb(255, 255, 255)") box.style.background = own;
       else if (lesson) box.style.setProperty("--pp-c", lesson.style.getPropertyValue("--pp-c"));
       if (lesson) box.className = "is-lesson";
       else if (td.textContent.trim()) box.className = "is-word";
@@ -78,6 +81,7 @@ export function makeStrip(onJump) {
       tile.type = "button";
       tile.dataset.index = String(i);
       tile.dataset.sheet = page.dataset.sheet || "";
+      tile.dataset.colours = page.dataset.colours || "";
       const name = pageName(page) || `Page ${i + 1}`;
       tile.setAttribute("aria-label", `Go to ${name}, page ${i + 1}`);
       tile.onclick = () => onJump(i);

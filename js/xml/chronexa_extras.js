@@ -5,14 +5,15 @@ import { cardFills } from "../solver/card_patterns.js";
 // Files without such data are written exactly as before.
 const RECORD_FIELDS = {
   lessons: ["classGroupMap", "divisionGroupIds", "classroomIdsByCard", "classroomIdsExpansion", "classroomIdsExpanded",
-    "conditional", "allowNoTeacher", "tags", "wildcardTeacher", "wildcardRoom", "maxstudents", "preferredRoomId", "requiredRoomIds", "customValues"],
+    "conditional", "allowNoTeacher", "tags", "wildcardTeacher", "wildcardRoom", "maxstudents", "preferredRoomId", "requiredRoomIds",
+    "studentIds", "seminarStudentIds", "customValues"],
   classes: ["bellId", "color", "divisions", "constraints", "customValues"],
   teachers: ["color", "constraints", "maxGapsPerDay", "maxConsecutivePeriods", "customValues"],
   classrooms: ["color", "constraints", "maxConcurrentLessons", "needsSupervision", "roomType", "customValues"],
   subjects: ["color", "constraints", "contractWeight", "allowNoTeacher", "customValues"],
 };
-const SCHOOL_FIELDS = ["bells", "weekdayBellIds", "classroomsupervisions", "globals", "students", "seminars", "studentSubjects", "studentsubjects", "coursegroups",
-  "optionBlocks", "holidays", "tags", "grades", "customFields", "savedViews", "settings"];
+const SCHOOL_FIELDS = ["bell", "bells", "weekdayBellIds", "classroomsupervisions", "globals", "students", "seminars", "seminarMaxGaps", "studentSubjects", "studentsubjects", "coursegroups",
+  "optionBlocks", "holidays", "tags", "grades", "customFields", "savedViews", "printReports", "settings"];
 
 // The standard lesson row has one room list, read back as required rooms. Where
 // the school set only a preferred room, the file says so with a null.

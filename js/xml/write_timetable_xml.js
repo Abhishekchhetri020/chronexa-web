@@ -80,7 +80,10 @@ function definitions(school, unit) {
 
 function defaultDefinition(school, unit, preferredName) {
   const defs = definitions(school, unit) ?? [];
-  return (defs.find((d) => preferredName.test(d.name)) ?? defs.at(-1))?.id;
+  // A lesson with no pattern runs every day / week / term. Pin it to a
+  // definition that says the same; the last one would narrow it instead.
+  const coversAll = (d) => /^1+$/.test(String(d?.bits ?? d?.[unit] ?? ""));
+  return (defs.find((d) => preferredName.test(d.name)) ?? defs.find(coversAll))?.id;
 }
 
 function lessonRooms(lesson) {
