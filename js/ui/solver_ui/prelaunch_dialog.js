@@ -395,7 +395,7 @@ import "./backend_client.js";
         el("ul", {}, ...short.map(x => el("li", {}, `${x.cls.name}: ${x.why}.`))),
         el("p", {}, "You can still generate. Those periods go to other teachers. To fix them, untick the extra periods for the class, or give its class teacher another lesson there.")));
     }
-    chip(expected, "periods to place");
+    chip(expected, "lessons to place");
     const placed = placementSummary(school).placed;
     if (cards > 0) {
       const gridNote = conflicts > 0
